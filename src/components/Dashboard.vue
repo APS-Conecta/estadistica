@@ -18,6 +18,10 @@
 		</p>
 
 		<template v-else>
+			<NcEmptyContent v-if="gone"
+				name="Este tablero ya no existe"
+				description="Elija otro tablero de la lista." />
+
 			<section class="estadistica-dashboards__list">
 				<p v-if="tableros.length === 0" class="estadistica-dashboards__hint">
 					Todavía no hay tableros. Cree el primero y agréguele preguntas guardadas.
@@ -31,7 +35,14 @@
 						:clearable="false"
 						placeholder="Elija un tablero"
 						@update:model-value="open" />
-					<span v-if="tablero" class="estadistica-dashboards__hint">de {{ tablero.autor_nombre }}</span>
+					<template v-if="tablero">
+						<span class="estadistica-dashboards__hint">de {{ tablero.autor_nombre }}</span>
+						<NcActions :aria-label="`Acciones del tablero «${tablero.titulo}»`" force-menu>
+							<NcActionButton close-after-click @click="copyLink">
+								Copiar enlace
+							</NcActionButton>
+						</NcActions>
+					</template>
 				</div>
 
 				<form class="estadistica-dashboards__form" @submit.prevent="create">
@@ -131,9 +142,11 @@ import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcDialog from '@nextcloud/vue/components/NcDialog'
+import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import QuestionCard from './QuestionCard.vue'
+import { generateUrl, getBaseUrl } from '@nextcloud/router'
 import { ocsDelete, ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
 import { MAX_TITLE } from '../query.js'
 
@@ -146,7 +159,14 @@ let nextKey = 0
 export default {
 	name: 'EstadisticaDashboard',
 
-	components: { NcActionButton, NcActions, NcButton, NcDialog, NcNoteCard, NcSelect, QuestionCard },
+	components: { NcActionButton, NcActions, NcButton, NcDialog, NcEmptyContent, NcNoteCard, NcSelect, QuestionCard },
+
+	props: {
+		/** The tablero the address names; null for the list alone. */
+		tableroId: { type: Number, default: null },
+	},
+
+	emits: ['open', 'gone'],
 
 	data() {
 		return {
@@ -163,6 +183,8 @@ export default {
 			saving: false,
 			saveFailed: '',
 			confirmingRemove: false,
+			/** The address named a tablero the server doesn't have. */
+			gone: false,
 		}
 	},
 
@@ -178,11 +200,18 @@ export default {
 		},
 	},
 
+	watch: {
+		tableroId() {
+			this.openLinked()
+		},
+	},
+
 	async mounted() {
 		try {
 			const [tableros, preguntas] = await Promise.all([ocsGet('tableros'), ocsGet('preguntas')])
 			this.preguntas = preguntas
 			this.tableros = tableros
+			await this.openLinked()
 		} catch (error) {
 			warnError('could not read the tableros', error)
 			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer los tableros. Recargue la página.')
@@ -203,6 +232,48 @@ export default {
 			this.cards = this.tablero.tarjetas.map((card) => ({ ...card, key: nextKey++ }))
 			this.title = this.tablero.titulo
 			this.saveFailed = ''
+			this.gone = false
+			this.$emit('open', id)
+		},
+
+		/** Opens the tablero the address names, as the server has it now, or says it no longer exists when the server doesn't have it. */
+		async openLinked() {
+			if (this.tableros === null || this.tableroId === this.openId) {
+				return
+			}
+			this.openId = null
+			this.cards = []
+			this.gone = false
+			if (this.tableroId === null) {
+				return
+			}
+			try {
+				const linked = await ocsGet(`tableros/${this.tableroId}`)
+				if (this.tableros.some((item) => item.id === linked.id)) {
+					this.replace(linked)
+				} else {
+					this.tableros = [...this.tableros, linked]
+				}
+				this.open(linked.id)
+			} catch (error) {
+				if (error?.response?.status !== 404) {
+					throw error
+				}
+				this.gone = true
+				this.$emit('gone')
+			}
+		},
+
+		/** The tablero's absolute address, Nextcloud's URL for the app plus its hash, with the platform's own toast. */
+		async copyLink() {
+			try {
+				const link = `${generateUrl('/apps/estadistica/', {}, { baseURL: getBaseUrl() })}#/tableros/${this.openId}`
+				await window.navigator.clipboard.writeText(link)
+				window.OCP.Toast.success('Enlace copiado.')
+			} catch (error) {
+				warnError('could not copy the tablero link', error)
+				window.OCP.Toast.error('No se pudo copiar el enlace.')
+			}
 		},
 
 		/** The tablero as the server now has it, in the list; the cards on screen stay as they are. */
@@ -291,6 +362,7 @@ export default {
 				this.tableros = this.tableros.filter((item) => item.id !== this.openId)
 				this.openId = null
 				this.cards = []
+				this.$emit('open', null)
 			} catch (error) {
 				warnError('could not delete the tablero', error)
 				this.saveFailed = await ocsMessageFrom(error, 'No se pudo eliminar el tablero. Inténtelo de nuevo.')

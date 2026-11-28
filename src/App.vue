@@ -50,8 +50,11 @@
 					     are read afresh each time they open. -->
 					<QueryBuilder v-if="builderOpened" v-show="view === 'consultar'" :establishment="establishment" />
 					<SavedQuestions v-if="view === 'preguntas'" />
-					<EstadisticaDashboard v-if="view === 'tableros'" />
-					<SanitaryGoals v-if="view === 'metas'" :establishment="establishment" :year="metasYear" @year="followYear" />
+					<EstadisticaDashboard v-if="view === 'tableros'"
+						:tablero-id="tableroId"
+						@open="(id) => show('tableros', id)"
+						@gone="follow('tableros', null)" />
+					<SanitaryGoals v-if="view === 'metas'" :establishment="establishment" :year="metasYear" @year="(anio) => follow('metas', anio)" />
 				</template>
 			</div>
 		</NcAppContent>
@@ -100,16 +103,20 @@ const VIEWS = [
 	{ id: 'tableros', nombre: 'Tableros', icon: mdiViewGridOutline },
 ]
 
-/** A view's address: #/<view>, and Metas Sanitarias' year as #/metas/<año>. */
-const addressOf = (view, metasYear) => `#/${view}${metasYear ? `/${metasYear}` : ''}`
+/** A view's address: #/<view>, with Metas Sanitarias' year as #/metas/<año> and a tablero as #/tableros/<id>. */
+const addressOf = (view, item) => `#/${view}${item ? `/${item}` : ''}`
 
-/** The view and Metas year an address names; null for an address the app doesn't know. */
+/** What an address may name after its view: a year of Metas Sanitarias, or a tablero's id. */
+const ITEMS = { metas: /^\d{4}$/, tableros: /^\d+$/ }
+
+/** The view, Metas year and tablero an address names; null for an address the app doesn't know. */
 function routeOf(hash) {
-	const [, view, year] = /^#\/(\w+)(?:\/(\d{4}))?$/.exec(hash) ?? []
-	if (!VIEWS.some((item) => item.id === view) || (year && view !== 'metas')) {
+	const [, view, item] = /^#\/(\w+)(?:\/(\d+))?$/.exec(hash) ?? []
+	if (!VIEWS.some((entry) => entry.id === view) || (item && !ITEMS[view]?.test(item))) {
 		return null
 	}
-	return { view, metasYear: year ? Number(year) : null }
+	const number = item ? Number(item) : null
+	return { view, metasYear: view === 'metas' ? number : null, tableroId: view === 'tableros' ? number : null }
 }
 
 export default {
@@ -127,6 +134,8 @@ export default {
 			view: VIEWS[0].id,
 			/** The year Metas Sanitarias opens on when the Resumen offers one; null for its own. */
 			metasYear: null,
+			/** The tablero the address names; null for the list alone. */
+			tableroId: null,
 			builderOpened: false,
 			settingsUrl: getCurrentUser()?.isAdmin ? generateUrl('/settings/admin/estadistica') : null,
 		}
@@ -166,23 +175,23 @@ export default {
 			if (!route) {
 				window.history.replaceState(null, '', addressOf('resumen'))
 			}
-			Object.assign(this, route ?? { view: 'resumen', metasYear: null })
+			Object.assign(this, route ?? { view: 'resumen', metasYear: null, tableroId: null })
 		},
 
 		/** Opens a view as a new history entry, so Back returns to the one before. */
-		show(id, metasYear = null) {
-			const address = addressOf(id, metasYear)
+		show(id, item = null) {
+			const address = addressOf(id, item)
 			if (window.location.hash !== address) {
 				window.history.pushState(null, '', address)
 			}
 			this.route()
 		},
 
-		/** The address follows the year Metas Sanitarias shows, in the same history entry. */
-		followYear(anio) {
-			if (this.view === 'metas') {
-				this.metasYear = anio
-				window.history.replaceState(null, '', addressOf('metas', anio))
+		/** The address follows what the open view shows (Metas Sanitarias' year, the tablero gone), in the same history entry. */
+		follow(view, item) {
+			if (this.view === view) {
+				window.history.replaceState(null, '', addressOf(view, item))
+				this.route()
 			}
 		},
 	},

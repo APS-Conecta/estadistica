@@ -13,6 +13,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `#/metas/<año>`, `#/consultar`, `#/preguntas` and `#/tableros` open their view; a change of the Metas Sanitarias
   year replaces its history entry. A year with no Metas opens the newest year with «No hay Metas Sanitarias
   de <año>», and an address the app doesn't know opens the Resumen as `#/resumen`. The server is unchanged.
+- **A tablero has a link** (#128): `#/tableros/<id>` opens that tablero, and a reload keeps it. A tablero's actions
+  offer «Copiar enlace», which copies its absolute address and confirms with a toast, or says «No se pudo copiar el
+  enlace.» when the browser refuses the copy. A link to a tablero the server doesn't have shows «Este tablero ya no
+  existe» above the list of tableros, and the address becomes `#/tableros`.
 
 ### Changed
 

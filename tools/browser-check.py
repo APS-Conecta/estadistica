@@ -52,6 +52,13 @@ and Forward step between the views opened, a change of the Metas year replacing 
 Metas opens the newest year with its notice; an unknown address opens the Resumen as #/resumen; and a
 half-built consulta survives a visit to Tableros without reaching the address.
 
+And a tablero's address (#128), in Chromium and Firefox: #/tableros/<id> opens it, and a reload keeps it, and so
+does a change of the hash to a tablero created after the view opened; Back from a tablero chosen in the picker
+returns to the list; «Copiar enlace» copies the absolute address with a toast, and a refused copy says «No se pudo
+copiar el enlace.»; and a link to a tablero the server doesn't have, deleted on its own page or a wrong number,
+shows «Este tablero ya no existe» above the list at #/tableros, until a tablero is chosen, and Back from it returns
+to the address before it.
+
 And Administración → Estadística on a phone (#22): every table fits its
 section or scrolls inside it, and the page does not scroll sideways.
 
@@ -327,6 +334,17 @@ def walk_the_navigation(page, fetched, browser):
     return failures
 
 
+def open_address(page, address):
+    """The app at `address`, as a link opens it: a fresh page load, not a change of the hash."""
+    page.goto("about:blank")
+    page.goto(APP + address)
+
+
+def change_hash(page, address):
+    """The open app sent to `address` by a change of the hash alone, as a person edits the address bar."""
+    page.evaluate("(address) => { location.hash = address }", address)
+
+
 def addresses(page, where, metas):
     """Every view's address (#127), given GET indicadores' own year: each opens its view, and a reload keeps it;
     Back and Forward step between the views opened, and a change of the Metas year replaces its entry; a change of
@@ -346,19 +364,15 @@ def addresses(page, where, metas):
         if (title, page.evaluate("() => location.hash")) != (name, at):
             failures.append(f"{where}: {how} shows {title!r} at {page.evaluate('() => location.hash')!r}, not {name} at {at}")
 
-    def opens(address):
-        page.goto("about:blank")
-        page.goto(APP + address)
-
     for name, view, selector in VIEWS:
         at, selector = metas_of(metas["anio"]) if view == "metas" else (f"#/{view}", selector)
-        opens(at)
+        open_address(page, at)
         shows(name, at, selector, f"opening {at}")
         page.reload()
         shows(name, at, selector, f"a reload of {at}")
 
     other = next(anio for anio in metas["anios"] if anio != metas["anio"])
-    opens("#/resumen")
+    open_address(page, "#/resumen")
     for name in ("Consultar", "Tableros", "Metas Sanitarias"):
         navigation_entry(page, name).click()
     shows("Metas Sanitarias", *metas_of(metas["anio"]), "Metas Sanitarias from the navigation")
@@ -373,7 +387,7 @@ def addresses(page, where, metas):
     shows("Metas Sanitarias", *metas_of(other), "go_forward to Metas Sanitarias")
 
     # A change of the address's year reaches the open view: from the navigation, then Back.
-    opens(f"#/metas/{other}")
+    open_address(page, f"#/metas/{other}")
     shows("Metas Sanitarias", *metas_of(other), f"opening #/metas/{other}")
     navigation_entry(page, "Metas Sanitarias").click()
     shows("Metas Sanitarias", *metas_of(metas["anio"]), f"Metas Sanitarias from the navigation at #/metas/{other}")
@@ -383,12 +397,12 @@ def addresses(page, where, metas):
     # The year before the first with Metas (GET indicadores answers 404), and the year before the window (400).
     for absent in (min(metas["anios"]) - 1, YEAR - 1):
         ASKED_REFUSALS.append(f"/api/v1/indicadores?pares=tipo&anio={absent}]")
-        opens(f"#/metas/{absent}")
+        open_address(page, f"#/metas/{absent}")
         shows("Metas Sanitarias", *metas_of(max(metas["anios"])), f"opening #/metas/{absent}, a year with no Metas,")
         if not page.get_by_text(f"No hay Metas Sanitarias de {absent}").is_visible():
             failures.append(f"{where}: #/metas/{absent} does not say «No hay Metas Sanitarias de {absent}»")
 
-    opens("#/no-existe")
+    open_address(page, "#/no-existe")
     shows("Resumen", "#/resumen", shown["resumen"], "opening #/no-existe")
 
     navigation_entry(page, "Consultar").click()
@@ -456,6 +470,117 @@ def open_the_tablero(page, title):
     rows = page.locator(".estadistica-card .estadistica-answer__table tbody tr")
     rows.first.wait_for(timeout=30_000)
     return rows
+
+
+def tablero_links(page, where, tablero, token):
+    """A tablero's address (#128): #/tableros/<id> opens it, and a reload keeps it, and so does a change of the hash
+    to a tablero created after the view opened; Back from a tablero chosen in the picker returns to the list;
+    «Copiar enlace» copies the absolute address and says so in a toast, and a refused copy says so in an error
+    toast; and a link to a tablero the server doesn't have, a wrong number or one deleted on its own page, shows
+    «Este tablero ya no existe» above the list at #/tableros, until a tablero is chosen, and Back from it returns to
+    the address before it."""
+    failures = []
+    link = f"#/tableros/{tablero['id']}"
+    notice = page.get_by_text("Este tablero ya no existe")
+
+    def shows(titulo, at, how):
+        """The tablero titled `titulo`, or the list alone when None, at the address `at`."""
+        board = page.locator(".estadistica-dashboards__board h2")
+        try:
+            page.locator(".estadistica-dashboards__picker").wait_for(timeout=30_000)
+            if titulo:
+                board.filter(has_text=titulo).wait_for(timeout=30_000)
+            else:
+                board.wait_for(state="detached", timeout=30_000)
+            page.wait_for_function("(at) => location.hash === at", arg=at, timeout=30_000)
+        except PlaywrightTimeout:
+            pass
+        shown = board.inner_text().strip() if board.count() else None
+        if (shown, page.evaluate("() => location.hash")) != (titulo, at):
+            failures.append(f"{where}: {how} shows the tablero {shown!r} at {page.evaluate('() => location.hash')!r}, not {titulo!r} at {at}")
+
+    open_address(page, link)
+    shows(tablero["titulo"], link, f"opening {link}")
+    page.reload()
+    shows(tablero["titulo"], link, f"a reload of {link}")
+    open_address(page, "#/tableros")
+    open_the_tablero(page, tablero["titulo"])
+    shows(tablero["titulo"], link, "choosing the tablero in the picker")
+    page.go_back()
+    shows(None, "#/tableros", "Back from the tablero chosen in the picker")
+
+    later = ocs("POST", "tableros", token, {"titulo": f"Tablero posterior {RUN}", "tarjetas": []})
+    try:
+        change_hash(page, f"#/tableros/{later['id']}")
+        shows(later["titulo"], f"#/tableros/{later['id']}", "a change of the hash to a tablero created after the view opened")
+        if notice.is_visible():
+            failures.append(f"{where}: a tablero created after the view opened says «Este tablero ya no existe»")
+    finally:
+        ocs("DELETE", f"tableros/{later['id']}", token)
+
+    open_address(page, link)
+    page.get_by_role("button", name=f"Acciones del tablero «{tablero['titulo']}»").click()
+    page.get_by_role("menuitem", name="Copiar enlace").click()
+    try:
+        page.get_by_text("Enlace copiado").wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: «Copiar enlace» showed no toast")
+    # Nextcloud's URL for the app drops index.php where its rewrite works: the copied address is checked by opening it.
+    copied = page.evaluate("() => navigator.clipboard.readText()")
+    if copied.startswith(f"{BASE}/") and copied.endswith(link):
+        page.goto("about:blank")
+        page.goto(copied)
+        shows(tablero["titulo"], link, f"opening the copied {copied}")
+    else:
+        failures.append(f"{where}: «Copiar enlace» copied {copied!r}, not an absolute address on {BASE} ending in {link}")
+
+    # A copy the browser refuses: its Clipboard API rejects the write.
+    refused = page.context.browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+    refused.add_init_script("navigator.clipboard.writeText = () => Promise.reject(new DOMException('denied', 'NotAllowedError'))")
+    log_in(refused, ADMIN, ADMIN_PASSWORD)
+    refused.goto(APP + link)
+    refused.get_by_role("button", name=f"Acciones del tablero «{tablero['titulo']}»").click()
+    refused.get_by_role("menuitem", name="Copiar enlace").click()
+    try:
+        refused.get_by_text("No se pudo copiar el enlace.").wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: a refused «Copiar enlace» does not say «No se pudo copiar el enlace.»")
+    refused.context.close()
+
+    gone = ocs("POST", "tableros", token, {"titulo": f"Tablero borrado {RUN}", "tarjetas": []})
+    wrong = f"#/tableros/{gone['id'] + 1000}"
+    # GET tableros/<id> answers 404 for the deleted tablero and the wrong number.
+    ASKED_REFUSALS.extend(f"/api/v1/tableros/{absent}]" for absent in (gone["id"], gone["id"] + 1000))
+    try:
+        open_address(page, f"#/tableros/{gone['id']}")
+        shows(gone["titulo"], f"#/tableros/{gone['id']}", "opening the tablero to delete")
+        page.get_by_role("button", name="Eliminar el tablero", exact=True).click()
+        page.get_by_role("dialog", name="Eliminar el tablero").get_by_role("button", name="Eliminar el tablero").click()
+        shows(None, "#/tableros", "deleting the tablero on its page")
+        page.go_back()
+    finally:
+        try:
+            ocs("DELETE", f"tableros/{gone['id']}", token)
+        except urllib.error.HTTPError:
+            pass  # deleted on its page, as it should be
+    for how, step in (("Back to the deleted tablero", None),
+                      ("a wrong number", lambda: open_address(page, wrong))):
+        if step:
+            step()
+        shows(None, "#/tableros", how)
+        if not notice.is_visible():
+            failures.append(f"{where}: {how} does not say «Este tablero ya no existe»")
+        open_the_tablero(page, tablero["titulo"])
+        shows(tablero["titulo"], link, f"choosing a tablero after {how}")
+        if notice.is_visible():
+            failures.append(f"{where}: «Este tablero ya no existe» stays after choosing a tablero")
+    # The address of a tablero gone replaces its own history entry, so Back returns to the address before it.
+    change_hash(page, wrong)
+    shows(None, "#/tableros", "a change of the hash to a wrong number")
+    page.go_back()
+    shows(tablero["titulo"], link, "Back from a wrong number")
+    page.screenshot(path=str(SHOTS / f"{where}-enlace-tablero.png"))
+    return failures
 
 
 def arrange_the_card(page, pregunta):
@@ -926,6 +1051,8 @@ def main():
             failures += open_the_pregunta(page, f"Navegador {RUN}", "chromium pregunta")
             failures += walk_the_navigation(page, fetched, "chromium")
             failures += addresses(page, "chromium", metas)
+            page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+            failures += tablero_links(page, "chromium", tablero, token)
 
             # #88: a consulta from the search to the answer, then the layout at the narrowest desktop.
             log_in(page, ADMIN, ADMIN_PASSWORD)
@@ -947,6 +1074,8 @@ def main():
                 failures.append(f"a8: the second user's card shows {card_figures(rows)}, the API answers {expected}")
             if reader.get_by_role("button", name=f"Acciones de la tarjeta «Navegador {RUN}»").count() != 0:
                 failures.append("a8: the second user sees controls to change someone else's tablero")
+            if reader.get_by_role("button", name=f"Acciones del tablero «Tablero navegador {RUN}»").count() != 1:
+                failures.append("#128: the second user is offered no tablero actions, where «Copiar enlace» is")
             if navigation_entry(reader, SETTINGS).count() != 0:
                 failures.append(f"the second user, no admin, is offered «{SETTINGS}»")
             reader.screenshot(path=str(SHOTS / "tablero-lector.png"), full_page=True)
@@ -987,13 +1116,15 @@ def main():
             browser.close()
 
             # The shell again in Firefox, whose CSP enforcement and module loading are its own.
-            firefox = p.firefox.launch()
+            # Firefox reads the clipboard back only with its testing preference.
+            firefox = p.firefox.launch(firefox_user_prefs={"dom.events.testing.asyncClipboard": True})
             page = firefox.new_page(viewport={"width": 1400, "height": 900})
             firefox_errors = console_errors(page)
             fetched = chunks_fetched(page)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             failures += walk_the_navigation(page, fetched, "firefox")
             failures += addresses(page, "firefox", metas)
+            failures += tablero_links(page, "firefox", tablero, token)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             if (asked := ask_in_consultar(page, "firefox")) != expected:
                 failures.append(f"Consultar in Firefox shows {asked}, the API answers {expected}")
@@ -1039,12 +1170,13 @@ def main():
         print(f"\n{len(failures)} check(s) failed")
         return 1
     print("ok    a15: the tablero card's local and national figures are the API's")
-    print("ok    a8: a second user reads the tablero, with no control to change it")
+    print("ok    a8: a second user reads the tablero, with no control to change it but the tablero's actions")
     print("ok    the Resumen opens first, its cards show GET resumen's figures and status, which are GET indicadores' local months, a keyboard reaches each card's buttons, each tile filters and says so, and it fits a phone")
     print("ok    the Resumen's and Metas Sanitarias' status badges take the light and the dark theme's own colours, in Chromium and Firefox, and a meta's row opens its month table")
     print("ok    a meta's detail opens on Evolución from its title and on Origen from its figure, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox")
     print(f"ok    Chromium and Firefox open every view from the navigation, each with its chunk, light and dark, and «{SETTINGS}» opens the admin section for an admin only")
     print("ok    every view opens from its address and a reload keeps it, Back and Forward step between views with the Metas year replacing its entry, a year with no Metas falls back to the newest year with its notice, an unknown address opens #/resumen, and a half-built consulta stays out of the address, in Chromium and Firefox")
+    print("ok    #/tableros/<id> opens its tablero, after a reload and for a tablero created after the view opened, Back from a tablero chosen returns to the list, «Copiar enlace» copies the absolute address with a toast and a refused copy says so, and a deleted or wrong tablero says «Este tablero ya no existe» above the list at #/tableros, with Back returning to the address before it, in Chromium and Firefox")
     print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
     print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
     print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")
