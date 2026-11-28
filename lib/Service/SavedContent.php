@@ -82,11 +82,17 @@ class SavedContent {
 	}
 
 	/**
+	 * The pregunta as listed, and tableros: every tablero with a card for it,
+	 * as {id, titulo}, the most recently changed first.
+	 *
 	 * @return array<string, mixed>
 	 * @throws DoesNotExistException
 	 */
 	public function getQuestion(int $id): array {
-		return $this->served($this->questions->find($id));
+		$question = $this->served($this->questions->find($id));
+		$showing = array_values(array_filter($this->dashboards->findAll(), static fn (Dashboard $dashboard): bool => in_array($id, $dashboard->questionIds(), true)));
+
+		return $question + ['tableros' => array_map(static fn (Dashboard $dashboard): array => ['id' => $dashboard->getId(), 'titulo' => $dashboard->getTitle()], $showing)];
 	}
 
 	/**

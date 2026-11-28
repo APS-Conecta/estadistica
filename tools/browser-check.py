@@ -65,6 +65,12 @@ And reopening a pregunta (#129), in Chromium and Firefox: a pregunta the builder
 admin's pregunta; and a pregunta the steps can't show, made through the API, has «Editar consulta» disabled with the
 reason, and its address shows the reason over a fresh builder.
 
+And «Reemplazar» (#130), in Chromium and Firefox: a reopened pregunta's dialog says when no tablero shows it, and
+names the tableros made since it was reopened; confirmed, the pregunta and each tablero's card ask the new consulta
+under the new title; a pregunta deleted while the dialog is open shows «La pregunta ya no existe.» with the steps as
+they were, and «Guardar como nueva» saves them; and the second user is offered no «Reemplazar» on the admin's
+pregunta.
+
 And Administración → Estadística on a phone (#22): every table fits its
 section or scrolls inside it, and the page does not scroll sideways.
 
@@ -86,7 +92,8 @@ It makes everything it needs and removes it all however it ends:
 - for the metas, four rows in 2026 under the 2026 seed's Meta VI códigos,
   for the fabricated establishment only;
 - the establishment code, set to a fabricated one and put back after;
-- a pregunta, a tablero, an app password and a throwaway user, and the preguntas reopening saves;
+- a pregunta, a tablero, an app password and a throwaway user, the preguntas reopening saves, and the preguntas
+  and tableros «Reemplazar» is checked on;
 - the admin's dark theme, for one Consultar run and for each browser's walk
   through the views.
 
@@ -239,8 +246,9 @@ CORE_NOISE = ("/ocs/v2.php/apps/user_status/api/", "Failed to load user status")
 # What was let through as CORE_NOISE, said at the end: an ignored line is never silent.
 IGNORED = []
 
-# The refusals a step asks for on purpose, by URL: GET indicadores for a year with no Metas (#127), which the
-# browser logs as a failed resource. Let through as IGNORED is, and said at the end with it.
+# The refusals a step asks for on purpose, by URL: GET indicadores for a year with no Metas (#127), GET tableros/<id>
+# for a tablero the server doesn't have (#128) and PUT preguntas/<id> for a pregunta deleted meanwhile (#130), which
+# the browser logs as a failed resource. Let through as IGNORED is, and said at the end with it.
 ASKED_REFUSALS = []
 
 
@@ -650,6 +658,75 @@ def reopen(page, where, token, unshowable):
         if shown != fresh:
             failures.append(f"{where}: #/preguntas/{pregunta['id']}/editar of «{pregunta['titulo']}» shows {shown},"
                             f" not «{UNSHOWABLE}» over a fresh builder")
+    return failures
+
+
+def replace(page, where, token):
+    """«Reemplazar» (#130): a reopened pregunta's dialog says when no tablero shows it, and names the tableros made since
+    it was reopened; confirmed, the pregunta asks the new consulta under its new title, and so does each tablero's card.
+    A pregunta deleted while the dialog is open shows «La pregunta ya no existe.», the steps keep the work, and «Guardar
+    como nueva» saves it."""
+    failures = []
+    title = f"Por reemplazar {where} {RUN}"
+    fresh_builder(page, "#/consultar")
+    one_series(page)
+    page.get_by_role("button", name="Consultar", exact=True).click()
+    page.get_by_label("Título de la pregunta").fill(title)
+    page.get_by_role("button", name="Guardar como pregunta").click()
+    page.get_by_text(f"«{title}» quedó guardada en Preguntas.").wait_for(timeout=30_000)
+    pregunta = next(p for p in ocs("GET", "preguntas", token) if p["titulo"] == title)
+    form = page.locator(".estadistica-builder__save")
+    dialog = page.get_by_role("dialog")
+
+    open_address(page, f"#/preguntas/{pregunta['id']}/editar")
+    form.get_by_role("button", name="Reemplazar", exact=True).click()
+    if "Ningún tablero la muestra." not in dialog.inner_text():
+        failures.append(f"{where}: the «Reemplazar» dialog of a pregunta no tablero shows says {dialog.inner_text()!r}")
+    dialog.get_by_role("button", name="Cancelar").click()
+    tableros = [ocs("POST", "tableros", token, {"titulo": f"{name} {where} {RUN}", "tarjetas": [{"pregunta": pregunta["id"]}]})
+                for name in ("Reemplazo uno", "Reemplazo dos")]
+    asks = {**pregunta["consulta"], "periodo": {**pregunta["consulta"]["periodo"], "desde": f"{YEAR}-02"}}
+    try:
+        choose(page, "Desde", f"febrero de {YEAR}")
+        page.get_by_role("button", name="Consultar", exact=True).click()
+        page.get_by_label("Título de la pregunta").fill(f"{title} nueva")
+        form.get_by_role("button", name="Reemplazar", exact=True).click()
+        named = [t["titulo"] for t in reversed(tableros)]
+        if f"preguntarán lo nuevo: «{named[0]}», «{named[1]}»." not in dialog.inner_text():
+            failures.append(f"{where}: the «Reemplazar» dialog does not name {named}: {dialog.inner_text()!r}")
+        dialog.get_by_role("button", name="Reemplazar", exact=True).click()
+        page.get_by_text(f"«{title} nueva» quedó guardada en Preguntas.").wait_for(timeout=30_000)
+        if (after := ocs("GET", f"preguntas/{pregunta['id']}", token))["consulta"] != asks:
+            failures.append(f"{where}: «Reemplazar» left the pregunta asking {after['consulta']}, not {asks}")
+        for tablero in tableros:
+            with page.expect_request(lambda r: "/api/v1/consultas" in r.url and r.method == "POST") as card:
+                open_address(page, f"#/tableros/{tablero['id']}")
+            page.locator(".estadistica-card h3").filter(has_text=f"{title} nueva").wait_for(timeout=30_000)
+            if card.value.post_data_json["consulta"] != asks:
+                failures.append(f"{where}: the card of «{tablero['titulo']}» asks {card.value.post_data_json['consulta']}, not {asks}")
+    finally:
+        for tablero in tableros:
+            ocs("DELETE", f"tableros/{tablero['id']}", token)
+
+    open_address(page, f"#/preguntas/{pregunta['id']}/editar")
+    form.get_by_role("button", name="Reemplazar", exact=True).click()
+    dialog.wait_for(timeout=30_000)
+    work = builder_controls(page)
+    ASKED_REFUSALS.append(f"/api/v1/preguntas/{pregunta['id']}]")
+    ocs("DELETE", f"preguntas/{pregunta['id']}", token)
+    dialog.get_by_role("button", name="Reemplazar", exact=True).click()
+    try:
+        page.get_by_text("La pregunta ya no existe.").wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: «Reemplazar» on a pregunta deleted meanwhile does not say «La pregunta ya no existe.»")
+    if (kept := builder_controls(page)) != work:
+        failures.append(f"{where}: after «La pregunta ya no existe.» the steps show {kept}, not {work}")
+    page.get_by_label("Título de la pregunta").fill(f"{title} rescatada")
+    page.get_by_role("button", name="Guardar como nueva").click()
+    page.get_by_text(f"«{title} rescatada» quedó guardada en Preguntas.").wait_for(timeout=30_000)
+    rescued = [p["consulta"] for p in ocs("GET", "preguntas", token) if p["titulo"] == f"{title} rescatada"]
+    if rescued != [asks]:
+        failures.append(f"{where}: «Guardar como nueva» after the delete saved {rescued}, not one pregunta asking {asks}")
     return failures
 
 
@@ -1246,6 +1323,7 @@ def main():
             page.context.grant_permissions(["clipboard-read", "clipboard-write"])
             failures += tablero_links(page, "chromium", tablero, token)
             failures += reopen(page, "chromium", token, pregunta)
+            failures += replace(page, "chromium", token)
 
             # #88: a consulta from the search to the answer, then the layout at the narrowest desktop.
             log_in(page, ADMIN, ADMIN_PASSWORD)
@@ -1277,6 +1355,12 @@ def main():
             if navigation_entry(reader, SETTINGS).count() != 0:
                 failures.append(f"the second user, no admin, is offered «{SETTINGS}»")
             reader.screenshot(path=str(SHOTS / "tablero-lector.png"), full_page=True)
+            # #130: «Reemplazar» is offered to the pregunta's creator and whoever administers Estadística only.
+            shown = next(p for p in ocs("GET", "preguntas", token) if p["titulo"] == f"Reabierta chromium {RUN} 2")
+            open_address(reader, f"#/preguntas/{shown['id']}/editar")
+            reader.get_by_role("button", name="Guardar como nueva").wait_for(timeout=30_000)
+            if reader.get_by_role("button", name="Reemplazar").count() != 0:
+                failures.append("#130: the second user is offered «Reemplazar» on someone else's pregunta")
             failures += [f"console error for the second user: {e}" for e in reader_errors]
 
             # A phone: the cards stack, and nothing is wider than the screen.
@@ -1324,6 +1408,7 @@ def main():
             failures += addresses(page, "firefox", metas, pregunta)
             failures += tablero_links(page, "firefox", tablero, token)
             failures += reopen(page, "firefox", token, pregunta)
+            failures += replace(page, "firefox", token)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             if (asked := ask_in_consultar(page, "firefox")) != expected:
                 failures.append(f"Consultar in Firefox shows {asked}, the API answers {expected}")
@@ -1379,6 +1464,7 @@ def main():
     print("ok    every view opens from its address and a reload keeps it, Back and Forward step between views with the Metas year replacing its entry, a year with no Metas falls back to the newest year with its notice, an unknown address opens #/resumen, and a half-built consulta stays out of the address, in Chromium and Firefox")
     print("ok    #/tableros/<id> opens its tablero, after a reload and for a tablero created after the view opened, Back from a tablero chosen returns to the list, «Copiar enlace» copies the absolute address with a toast and a refused copy says so, and a deleted or wrong tablero says «Este tablero ya no existe» above the list at #/tableros, with Back returning to the address before it, in Chromium and Firefox")
     print("ok    a pregunta the builder saved reopens at #/preguntas/<id>/editar in the four steps it was built from, every control as it was, after a reload too; «Guardar como nueva» adds a pregunta and leaves the original; a second user is offered «Editar consulta» on the admin's pregunta; and a pregunta the steps can't show has «Editar consulta» disabled with the reason, which its address shows over a fresh builder, in Chromium and Firefox")
+    print("ok    «Reemplazar» says when no tablero shows the pregunta and names those made since it was reopened, then the pregunta and every card of it ask the new consulta under the new title; a pregunta deleted meanwhile says «La pregunta ya no existe.», keeps the steps, and «Guardar como nueva» saves them; a second user is offered no «Reemplazar», in Chromium and Firefox")
     print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
     print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
     print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")

@@ -198,10 +198,11 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * One pregunta, as GET preguntas serves it.
+	 * One pregunta, as GET preguntas serves it, and tableros: every tablero
+	 * with a card for it, the most recently changed first.
 	 *
 	 * @param int $id the pregunta's id, as the list served it
-	 * @return DataResponse<Http::STATUS_OK, array{id: int, titulo: string, consulta: array<string, mixed>, tipo: string, autor: string, autor_nombre: string, actualizada: int, editable: bool}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{id: int, titulo: string, consulta: array<string, mixed>, tipo: string, autor: string, autor_nombre: string, actualizada: int, editable: bool, tableros: list<array{id: int, titulo: string}>}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
 	 *
 	 * 200: The pregunta
 	 * 404: No pregunta has that id

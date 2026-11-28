@@ -246,11 +246,14 @@ final class ApiContractTest extends TestCase {
 	public function testTheSpecNamesExactlyThePreguntaAndTableroKeys(): void {
 		foreach ([[self::PREGUNTAS, self::PREGUNTA], [self::TABLEROS, self::TABLERO]] as [$path, $keys]) {
 			self::assertSame($keys, array_keys(self::data($path)['items']['properties']), "GET $path");
-			self::assertSame($keys, array_keys(self::data($path . '/{id}')['properties']), "GET $path/{id}");
+			// #130: GET preguntas/{id} adds the tableros that show the pregunta.
+			$one = $path === self::PREGUNTAS ? [...$keys, 'tableros'] : $keys;
+			self::assertSame($one, array_keys(self::data($path . '/{id}')['properties']), "GET $path/{id}");
 			self::assertSame($keys, array_keys(self::data($path, 'post', '201')['properties']), "POST $path");
 			self::assertSame($keys, array_keys(self::data($path . '/{id}', 'put')['properties']), "PUT $path/{id}");
 		}
 		self::assertSame(self::TARJETA, array_keys(self::data(self::TABLEROS)['items']['properties']['tarjetas']['items']['properties']));
+		self::assertSame(['id', 'titulo'], array_keys(self::data(self::PREGUNTAS . '/{id}')['properties']['tableros']['items']['properties']));
 	}
 
 	/** The bodies a consumer sends are exactly the controllers' parameters, the path's id aside. */

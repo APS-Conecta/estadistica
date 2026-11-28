@@ -580,6 +580,10 @@ is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_co
 is "$(web_as "$READER" "$READER_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_code}' "$PREGUNTAS/$PREGUNTA_ID")" '404' \
 	"a deleted pregunta is 404" \
 	"a deleted pregunta is NOT 404"
+is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H "$JSONH" -H "$CTYPE" -o /dev/null -w '%{http_code}' \
+	-X PUT --data "{\"consulta\":$SPEC}" "$PREGUNTAS/$PREGUNTA_ID")" '404' \
+	"a new consulta for a deleted pregunta is 404" \
+	"a new consulta for a deleted pregunta is NOT 404"
 PREGUNTA_ID=''
 
 # --- the icon ----------------------------------------------------------------

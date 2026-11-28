@@ -14,6 +14,8 @@
 	shown as, not the steps as they now stand. A pregunta reopens here from its
 	address, #/preguntas/<id>/editar: its consulta back in the four steps
 	(stepsFrom), asked again, and saved with «Guardar como nueva» as another.
+	Its creator, or whoever administers Estadística, may «Reemplazar» it: every
+	tablero that shows it asks the new consulta, once the dialog names them.
 -->
 <template>
 	<div class="estadistica-builder">
@@ -196,6 +198,9 @@
 						<NcButton type="submit" :disabled="title.trim() === '' || saving">
 							{{ reopened ? 'Guardar como nueva' : 'Guardar como pregunta' }}
 						</NcButton>
+						<NcButton v-if="reopened?.editable" :disabled="title.trim() === '' || saving" @click="confirmReplace">
+							Reemplazar
+						</NcButton>
 						<p class="estadistica-builder__hint">
 							Lo que guarde queda visible para todo el personal.
 						</p>
@@ -206,6 +211,12 @@
 					<NcNoteCard v-if="saveFailed" type="error">
 						{{ saveFailed }}
 					</NcNoteCard>
+					<NcDialog v-if="replacing"
+						open
+						name="Reemplazar la pregunta"
+						:message="replaceMessage"
+						:buttons="replaceButtons"
+						@update:open="replacing = null" />
 				</template>
 
 				<NcEmptyContent v-else
@@ -219,6 +230,7 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
@@ -227,7 +239,7 @@ import SourcesPanel from './SourcesPanel.vue'
 import Visualization from './Visualization.vue'
 import { textMatches } from '../aps/filters.js'
 import { formatValue } from '../charts.js'
-import { ocsGet, ocsMessageFrom, ocsPost, warnError } from '../api.js'
+import { ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
 import {
 	CHART_TYPES, consult, DIMENSIONS, dimensionName, freshFilters, hojaOf, initialState, loadSource, loadSources,
 	MAX_DIMENSIONS, MAX_TITLE, metricFor, missing, monthsOf, sameConsulta, seccionOf, seriesCount, specFrom, stepsFrom,
@@ -240,7 +252,7 @@ const SEARCH_LIMIT = 50
 export default {
 	name: 'QueryBuilder',
 
-	components: { NcButton, NcCheckboxRadioSwitch, NcEmptyContent, NcNoteCard, NcSelect, NcTextField, SourcesPanel, Visualization },
+	components: { NcButton, NcCheckboxRadioSwitch, NcDialog, NcEmptyContent, NcNoteCard, NcSelect, NcTextField, SourcesPanel, Visualization },
 
 	props: {
 		/** This install's establishment (initial state; Establishment::jsonSerialize). */
@@ -271,8 +283,10 @@ export default {
 			saving: false,
 			saved: '',
 			saveFailed: '',
-			/** Whether the steps hold a reopened pregunta, which saves as a new one. */
-			reopened: false,
+			/** The reopened pregunta the steps hold, as GET preguntas/{id} serves it, or null. */
+			reopened: null,
+			/** The reopened pregunta read afresh for the «Reemplazar» dialog, or null when it is closed. */
+			replacing: null,
 			reopenFailed: '',
 		}
 	},
@@ -330,6 +344,18 @@ export default {
 		},
 		reason() {
 			return missing(this.state, this.configured)
+		},
+		replaceMessage() {
+			const { titulo, tableros } = this.replacing
+			return tableros.length === 0
+				? `¿Reemplazar la pregunta «${titulo}»? Ningún tablero la muestra.`
+				: `¿Reemplazar la pregunta «${titulo}»? Los tableros que la muestran preguntarán lo nuevo: ${tableros.map((t) => `«${t.titulo}»`).join(', ')}.`
+		},
+		replaceButtons() {
+			return [
+				{ label: 'Cancelar' },
+				{ label: 'Reemplazar', variant: 'primary', callback: () => this.replace(this.replacing.id) },
+			]
 		},
 	},
 
@@ -510,7 +536,7 @@ export default {
 				if (state.filtrar.seccion === '' && sameConsulta(this.state.filtrar.codigos, seccion?.prestaciones.map((p) => p.codigo))) {
 					this.state.filtrar.codigos = []
 				}
-				this.reopened = sameConsulta(specFrom(this.state, { configured: this.configured, catalogo: this.catalogo }), pregunta.consulta)
+				this.reopened = sameConsulta(specFrom(this.state, { configured: this.configured, catalogo: this.catalogo }), pregunta.consulta) ? pregunta : null
 				if (!this.reopened) {
 					this.reopenFailed = UNSHOWABLE
 					this.startFrom(initialState(this.fuentes))
@@ -539,6 +565,37 @@ export default {
 			} finally {
 				this.saving = false
 			}
+		},
+
+		/** The reopened pregunta read afresh, so the dialog names every tablero that shows it now. */
+		async confirmReplace() {
+			this.saved = ''
+			this.saveFailed = ''
+			try {
+				this.replacing = await ocsGet(`preguntas/${this.reopened.id}`)
+			} catch (error) {
+				await this.replaceFailed(error)
+			}
+		},
+
+		/** The answer on screen in place of what pregunta `id` asks, in every tablero that shows it. */
+		async replace(id) {
+			this.saving = true
+			try {
+				this.saved = (await ocsPut(`preguntas/${id}`, { titulo: this.title, consulta: this.asked, tipo: this.state.visualizar.tipo })).titulo
+			} catch (error) {
+				await this.replaceFailed(error)
+			} finally {
+				this.saving = false
+			}
+		},
+
+		/** A pregunta deleted since it was reopened is said so; the steps keep the work for «Guardar como nueva». */
+		async replaceFailed(error) {
+			warnError('could not replace the pregunta', error)
+			this.saveFailed = error?.response?.status === 404
+				? 'La pregunta ya no existe.'
+				: await ocsMessageFrom(error, 'No se pudo reemplazar la pregunta. Inténtelo de nuevo.')
 		},
 	},
 }
