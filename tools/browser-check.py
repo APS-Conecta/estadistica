@@ -52,10 +52,12 @@ and Forward step between the views opened, a change of the Metas year replacing 
 Metas opens the newest year with its notice; an unknown address opens the Resumen as #/resumen; and a
 half-built consulta survives a visit to Tableros without reaching the address.
 
-And a tablero's address (#128), in Chromium and Firefox: #/tableros/<id> opens it, and a reload keeps it; Back
-from a tablero chosen in the picker returns to the list; «Copiar enlace» copies the absolute address with a toast;
-and a link to a tablero the server doesn't have, deleted on its own page or a wrong number, shows «Este tablero ya
-no existe» above the list at #/tableros, until a tablero is chosen.
+And a tablero's address (#128), in Chromium and Firefox: #/tableros/<id> opens it, and a reload keeps it, and so
+does a change of the hash to a tablero created after the view opened; Back from a tablero chosen in the picker
+returns to the list; «Copiar enlace» copies the absolute address with a toast, and a refused copy says «No se pudo
+copiar el enlace.»; and a link to a tablero the server doesn't have, deleted on its own page or a wrong number,
+shows «Este tablero ya no existe» above the list at #/tableros, until a tablero is chosen, and Back from it returns
+to the address before it.
 
 And Administración → Estadística on a phone (#22): every table fits its
 section or scrolls inside it, and the page does not scroll sideways.
@@ -338,6 +340,11 @@ def open_address(page, address):
     page.goto(APP + address)
 
 
+def change_hash(page, address):
+    """The open app sent to `address` by a change of the hash alone, as a person edits the address bar."""
+    page.evaluate("(address) => { location.hash = address }", address)
+
+
 def addresses(page, where, metas):
     """Every view's address (#127), given GET indicadores' own year: each opens its view, and a reload keeps it;
     Back and Forward step between the views opened, and a change of the Metas year replaces its entry; a change of
@@ -466,10 +473,12 @@ def open_the_tablero(page, title):
 
 
 def tablero_links(page, where, tablero, token):
-    """A tablero's address (#128): #/tableros/<id> opens it, and a reload keeps it; Back from a tablero chosen in the
-    picker returns to the list; «Copiar enlace» copies the absolute address and says so in a toast; and a link to a
-    tablero the server doesn't have, a wrong number or one deleted on its own page, shows «Este tablero ya no
-    existe» above the list at #/tableros, until a tablero is chosen."""
+    """A tablero's address (#128): #/tableros/<id> opens it, and a reload keeps it, and so does a change of the hash
+    to a tablero created after the view opened; Back from a tablero chosen in the picker returns to the list;
+    «Copiar enlace» copies the absolute address and says so in a toast, and a refused copy says so in an error
+    toast; and a link to a tablero the server doesn't have, a wrong number or one deleted on its own page, shows
+    «Este tablero ya no existe» above the list at #/tableros, until a tablero is chosen, and Back from it returns to
+    the address before it."""
     failures = []
     link = f"#/tableros/{tablero['id']}"
     notice = page.get_by_text("Este tablero ya no existe")
@@ -483,6 +492,7 @@ def tablero_links(page, where, tablero, token):
                 board.filter(has_text=titulo).wait_for(timeout=30_000)
             else:
                 board.wait_for(state="detached", timeout=30_000)
+            page.wait_for_function("(at) => location.hash === at", arg=at, timeout=30_000)
         except PlaywrightTimeout:
             pass
         shown = board.inner_text().strip() if board.count() else None
@@ -498,6 +508,15 @@ def tablero_links(page, where, tablero, token):
     shows(tablero["titulo"], link, "choosing the tablero in the picker")
     page.go_back()
     shows(None, "#/tableros", "Back from the tablero chosen in the picker")
+
+    later = ocs("POST", "tableros", token, {"titulo": f"Tablero posterior {RUN}", "tarjetas": []})
+    try:
+        change_hash(page, f"#/tableros/{later['id']}")
+        shows(later["titulo"], f"#/tableros/{later['id']}", "a change of the hash to a tablero created after the view opened")
+        if notice.is_visible():
+            failures.append(f"{where}: a tablero created after the view opened says «Este tablero ya no existe»")
+    finally:
+        ocs("DELETE", f"tableros/{later['id']}", token)
 
     open_address(page, link)
     page.get_by_role("button", name=f"Acciones del tablero «{tablero['titulo']}»").click()
@@ -515,7 +534,23 @@ def tablero_links(page, where, tablero, token):
     else:
         failures.append(f"{where}: «Copiar enlace» copied {copied!r}, not an absolute address on {BASE} ending in {link}")
 
+    # A copy the browser refuses: its Clipboard API rejects the write.
+    refused = page.context.browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+    refused.add_init_script("navigator.clipboard.writeText = () => Promise.reject(new DOMException('denied', 'NotAllowedError'))")
+    log_in(refused, ADMIN, ADMIN_PASSWORD)
+    refused.goto(APP + link)
+    refused.get_by_role("button", name=f"Acciones del tablero «{tablero['titulo']}»").click()
+    refused.get_by_role("menuitem", name="Copiar enlace").click()
+    try:
+        refused.get_by_text("No se pudo copiar el enlace.").wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: a refused «Copiar enlace» does not say «No se pudo copiar el enlace.»")
+    refused.context.close()
+
     gone = ocs("POST", "tableros", token, {"titulo": f"Tablero borrado {RUN}", "tarjetas": []})
+    wrong = f"#/tableros/{gone['id'] + 1000}"
+    # GET tableros/<id> answers 404 for the deleted tablero and the wrong number.
+    ASKED_REFUSALS.extend(f"/api/v1/tableros/{absent}]" for absent in (gone["id"], gone["id"] + 1000))
     try:
         open_address(page, f"#/tableros/{gone['id']}")
         shows(gone["titulo"], f"#/tableros/{gone['id']}", "opening the tablero to delete")
@@ -529,7 +564,7 @@ def tablero_links(page, where, tablero, token):
         except urllib.error.HTTPError:
             pass  # deleted on its page, as it should be
     for how, step in (("Back to the deleted tablero", None),
-                      ("a wrong number", lambda: open_address(page, f"#/tableros/{gone['id'] + 1000}"))):
+                      ("a wrong number", lambda: open_address(page, wrong))):
         if step:
             step()
         shows(None, "#/tableros", how)
@@ -539,6 +574,11 @@ def tablero_links(page, where, tablero, token):
         shows(tablero["titulo"], link, f"choosing a tablero after {how}")
         if notice.is_visible():
             failures.append(f"{where}: «Este tablero ya no existe» stays after choosing a tablero")
+    # The address of a tablero gone replaces its own history entry, so Back returns to the address before it.
+    change_hash(page, wrong)
+    shows(None, "#/tableros", "a change of the hash to a wrong number")
+    page.go_back()
+    shows(tablero["titulo"], link, "Back from a wrong number")
     page.screenshot(path=str(SHOTS / f"{where}-enlace-tablero.png"))
     return failures
 
@@ -1136,7 +1176,7 @@ def main():
     print("ok    a meta's detail opens on Evolución from its title and on Origen from its figure, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox")
     print(f"ok    Chromium and Firefox open every view from the navigation, each with its chunk, light and dark, and «{SETTINGS}» opens the admin section for an admin only")
     print("ok    every view opens from its address and a reload keeps it, Back and Forward step between views with the Metas year replacing its entry, a year with no Metas falls back to the newest year with its notice, an unknown address opens #/resumen, and a half-built consulta stays out of the address, in Chromium and Firefox")
-    print("ok    #/tableros/<id> opens its tablero and a reload keeps it, Back from a tablero chosen returns to the list, «Copiar enlace» copies the absolute address with a toast, and a deleted or wrong tablero says «Este tablero ya no existe» above the list at #/tableros, in Chromium and Firefox")
+    print("ok    #/tableros/<id> opens its tablero, after a reload and for a tablero created after the view opened, Back from a tablero chosen returns to the list, «Copiar enlace» copies the absolute address with a toast and a refused copy says so, and a deleted or wrong tablero says «Este tablero ya no existe» above the list at #/tableros, with Back returning to the address before it, in Chromium and Firefox")
     print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
     print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
     print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")

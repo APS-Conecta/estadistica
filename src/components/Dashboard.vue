@@ -211,7 +211,7 @@ export default {
 			const [tableros, preguntas] = await Promise.all([ocsGet('tableros'), ocsGet('preguntas')])
 			this.preguntas = preguntas
 			this.tableros = tableros
-			this.openLinked()
+			await this.openLinked()
 		} catch (error) {
 			warnError('could not read the tableros', error)
 			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer los tableros. Recargue la página.')
@@ -236,28 +236,44 @@ export default {
 			this.$emit('open', id)
 		},
 
-		/** Opens the tablero the address names, or says it no longer exists when the server doesn't have it. */
-		openLinked() {
+		/** Opens the tablero the address names, as the server has it now, or says it no longer exists when the server doesn't have it. */
+		async openLinked() {
 			if (this.tableros === null || this.tableroId === this.openId) {
-				return
-			}
-			if (this.tableros.some((item) => item.id === this.tableroId)) {
-				this.open(this.tableroId)
 				return
 			}
 			this.openId = null
 			this.cards = []
-			this.gone = this.tableroId !== null
-			if (this.gone) {
+			this.gone = false
+			if (this.tableroId === null) {
+				return
+			}
+			try {
+				const linked = await ocsGet(`tableros/${this.tableroId}`)
+				if (this.tableros.some((item) => item.id === linked.id)) {
+					this.replace(linked)
+				} else {
+					this.tableros = [...this.tableros, linked]
+				}
+				this.open(linked.id)
+			} catch (error) {
+				if (error?.response?.status !== 404) {
+					throw error
+				}
+				this.gone = true
 				this.$emit('gone')
 			}
 		},
 
 		/** The tablero's absolute address, Nextcloud's URL for the app plus its hash, with the platform's own toast. */
 		async copyLink() {
-			const link = `${generateUrl('/apps/estadistica/', {}, { baseURL: getBaseUrl() })}#/tableros/${this.openId}`
-			await window.navigator.clipboard.writeText(link)
-			window.OCP.Toast.success('Enlace copiado.')
+			try {
+				const link = `${generateUrl('/apps/estadistica/', {}, { baseURL: getBaseUrl() })}#/tableros/${this.openId}`
+				await window.navigator.clipboard.writeText(link)
+				window.OCP.Toast.success('Enlace copiado.')
+			} catch (error) {
+				warnError('could not copy the tablero link', error)
+				window.OCP.Toast.error('No se pudo copiar el enlace.')
+			}
 		},
 
 		/** The tablero as the server now has it, in the list; the cards on screen stay as they are. */
