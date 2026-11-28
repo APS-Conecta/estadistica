@@ -83,7 +83,7 @@ final class SavedContentTest extends IntegrationTestCase {
 		self::assertNotNull($listed, 'the second user does not see the pregunta');
 		self::assertSame(['titulo' => "Controles $this->run", 'consulta' => self::SPEC, 'tipo' => 'linea', 'autor' => $this->author, 'editable' => false],
 			array_intersect_key($listed, array_flip(['titulo', 'consulta', 'tipo', 'autor', 'editable'])));
-		self::assertSame($listed, $reader->getQuestion($pregunta['id']));
+		self::assertSame($listed + ['tableros' => [['id' => $tablero['id'], 'titulo' => "Metas $this->run"]]], $reader->getQuestion($pregunta['id']));
 
 		$board = array_column($reader->listDashboards(), null, 'id')[$tablero['id']] ?? null;
 		self::assertNotNull($board, 'the second user does not see the tablero');
@@ -114,7 +114,8 @@ final class SavedContentTest extends IntegrationTestCase {
 		}
 
 		$author = $this->savedFor($this->author);
-		self::assertSame([$pregunta, $tablero], [$author->getQuestion($pregunta['id']), $author->getDashboard($tablero['id'])]);
+		$shownOn = ['tableros' => [['id' => $tablero['id'], 'titulo' => "Metas $this->run"]]];
+		self::assertSame([$pregunta + $shownOn, $tablero], [$author->getQuestion($pregunta['id']), $author->getDashboard($tablero['id'])]);
 	}
 
 	/** a8: the creator's edit and delete go through. */
@@ -237,5 +238,47 @@ final class SavedContentTest extends IntegrationTestCase {
 
 		$this->expectException(RefusedException::class);
 		$author->updateDashboard($tablero['id'], null, [['pregunta' => $gone['id'] + 1_000_000]]);
+	}
+
+	/**
+	 * #130: GET preguntas/{id} names every tablero with a card for the pregunta, the most recently changed first, and
+	 * none for a pregunta no tablero shows. A new consulta is what each of those cards asks next; anyone but its creator
+	 * or whoever administers Estadística is refused it, and a deleted pregunta is gone, which the route answers 404.
+	 */
+	public function testANewConsultaReachesEveryTableroThatShowsThePregunta(): void {
+		$author = $this->savedFor($this->author);
+		$reader = $this->savedFor($this->reader);
+		$shown = $author->createQuestion("Mostrada $this->run", self::SPEC, 'barra');
+		$other = $author->createQuestion("Otra $this->run", self::SPEC, 'barra');
+		$both = $author->createDashboard("Ambas $this->run", [['pregunta' => $other['id']], ['pregunta' => $shown['id'], 'ancho' => 2]]);
+		$author->createDashboard("Sin ella $this->run", [['pregunta' => $other['id']]]);
+		$one = $reader->createDashboard("Una $this->run", [['pregunta' => $shown['id']]]);
+		$alone = $author->createQuestion("Sola $this->run", self::SPEC, 'linea');
+
+		self::assertSame([['id' => $one['id'], 'titulo' => "Una $this->run"], ['id' => $both['id'], 'titulo' => "Ambas $this->run"]],
+			$reader->getQuestion($shown['id'])['tableros']);
+		self::assertSame([], $reader->getQuestion($alone['id'])['tableros']);
+
+		$asks = ['periodo' => ['desde' => '2025-04', 'hasta' => '2025-06']] + self::SPEC;
+		try {
+			$reader->updateQuestion($shown['id'], null, $asks, null);
+			self::fail('a user who neither created the pregunta nor administers Estadística gave it a new consulta');
+		} catch (ForbiddenException $e) {
+			self::assertStringStartsWith('Solo quien creó', $e->getMessage());
+		}
+		self::assertSame(self::SPEC, $reader->getQuestion($shown['id'])['consulta']);
+
+		$author->updateQuestion($shown['id'], "Reemplazada $this->run", $asks, 'tabla');
+		foreach ([$one, $both] as $tablero) {
+			$card = array_values(array_filter($reader->getDashboard($tablero['id'])['tarjetas'],
+				static fn (array $card): bool => $card['pregunta'] === $shown['id']))[0];
+			$asked = $reader->getQuestion($card['pregunta']);
+			self::assertSame([$asks, 'tabla', "Reemplazada $this->run"], [$asked['consulta'], $asked['tipo'], $asked['titulo']],
+				"a card of «{$tablero['titulo']}» does not ask the new consulta");
+		}
+
+		$this->savedFor('admin')->deleteQuestion($shown['id']);
+		$this->expectException(DoesNotExistException::class);
+		$author->updateQuestion($shown['id'], null, self::SPEC, null);
 	}
 }

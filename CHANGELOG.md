@@ -24,6 +24,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   consulta» disabled with «Esta pregunta pide algo que Consultar no puede mostrar.», and one naming what the catálogo
   of its periodo, the Base de Establecimientos or the fuente's months lack shows that notice in Consultar instead of its
   steps.
+- **«Reemplazar» changes what a pregunta asks in every tablero that shows it** (#130): on a reopened pregunta, its
+  author or whoever administers Estadística also gets «Reemplazar», which sends `PUT preguntas/{id}` with the new
+  consulta, title and chart type once its confirmation names the tableros that show the pregunta, or says no tablero
+  shows it. `GET preguntas/{id}` serves `tableros: [{id, titulo}]`, every tablero with a card for the pregunta. A
+  pregunta deleted meanwhile shows «La pregunta ya no existe.», and the four steps keep the work for «Guardar como
+  nueva».
 
 ### Changed
 

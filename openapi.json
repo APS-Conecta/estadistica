@@ -1216,7 +1216,7 @@
         "/ocs/v2.php/apps/estadistica/api/v1/preguntas/{id}": {
             "get": {
                 "operationId": "api-pregunta",
-                "summary": "One pregunta, as GET preguntas serves it.",
+                "summary": "One pregunta, as GET preguntas serves it, and tableros: every tablero with a card for it, the most recently changed first.",
                 "tags": [
                     "api"
                 ],
@@ -1281,7 +1281,8 @@
                                                         "autor",
                                                         "autor_nombre",
                                                         "actualizada",
-                                                        "editable"
+                                                        "editable",
+                                                        "tableros"
                                                     ],
                                                     "properties": {
                                                         "id": {
@@ -1312,6 +1313,25 @@
                                                         },
                                                         "editable": {
                                                             "type": "boolean"
+                                                        },
+                                                        "tableros": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "id",
+                                                                    "titulo"
+                                                                ],
+                                                                "properties": {
+                                                                    "id": {
+                                                                        "type": "integer",
+                                                                        "format": "int64"
+                                                                    },
+                                                                    "titulo": {
+                                                                        "type": "string"
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
