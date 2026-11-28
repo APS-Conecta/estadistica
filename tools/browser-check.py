@@ -49,7 +49,7 @@ them.
 
 And every view's address (#127), in Chromium and Firefox: each opens its view, and a reload keeps it; Back
 and Forward step between the views opened, a change of the Metas year replacing its entry; a year with no
-Metas opens GET indicadores' own with its notice; an unknown address opens the Resumen as #/resumen; and a
+Metas opens the newest year with its notice; an unknown address opens the Resumen as #/resumen; and a
 half-built consulta survives a visit to Tableros without reaching the address.
 
 And Administración → Estadística on a phone (#22): every table fits its
@@ -329,9 +329,10 @@ def walk_the_navigation(page, fetched, browser):
 
 def addresses(page, where, metas):
     """Every view's address (#127), given GET indicadores' own year: each opens its view, and a reload keeps it;
-    Back and Forward step between the views opened, and a change of the Metas year replaces its entry; a year with
-    no Metas opens GET indicadores' own with its notice, and the address follows; an unknown address opens the Resumen as
-    #/resumen; and a half-built consulta survives a visit to another view, out of the address."""
+    Back and Forward step between the views opened, and a change of the Metas year replaces its entry; a change of
+    the address's year reaches the open view; a year with no Metas opens the newest year with its notice, and the
+    address follows; an unknown address opens the Resumen as #/resumen; and a half-built consulta survives a visit to
+    another view, out of the address."""
     failures = []
     shown = {view: selector for _, view, selector in VIEWS}
     metas_of = lambda anio: (f"#/metas/{anio}", f".estadistica-goals h2:has-text('{anio}')")
@@ -371,11 +372,19 @@ def addresses(page, where, metas):
     page.go_forward()
     shows("Metas Sanitarias", *metas_of(other), "go_forward to Metas Sanitarias")
 
+    # A change of the address's year reaches the open view: from the navigation, then Back.
+    opens(f"#/metas/{other}")
+    shows("Metas Sanitarias", *metas_of(other), f"opening #/metas/{other}")
+    navigation_entry(page, "Metas Sanitarias").click()
+    shows("Metas Sanitarias", *metas_of(metas["anio"]), f"Metas Sanitarias from the navigation at #/metas/{other}")
+    page.go_back()
+    shows("Metas Sanitarias", *metas_of(other), f"go_back to #/metas/{other}")
+
     # The year before the first with Metas (GET indicadores answers 404), and the year before the window (400).
     for absent in (min(metas["anios"]) - 1, YEAR - 1):
         ASKED_REFUSALS.append(f"/api/v1/indicadores?pares=tipo&anio={absent}]")
         opens(f"#/metas/{absent}")
-        shows("Metas Sanitarias", *metas_of(metas["anio"]), f"opening #/metas/{absent}, a year with no Metas,")
+        shows("Metas Sanitarias", *metas_of(max(metas["anios"])), f"opening #/metas/{absent}, a year with no Metas,")
         if not page.get_by_text(f"No hay Metas Sanitarias de {absent}").is_visible():
             failures.append(f"{where}: #/metas/{absent} does not say «No hay Metas Sanitarias de {absent}»")
 
@@ -661,9 +670,17 @@ def resumen_waiting_note(page, answer):
         page.locator(f".estadistica-goals h2:has-text('{previous}')").wait_for(timeout=30_000)
     except PlaywrightTimeout:
         return [f"the Resumen's note did not open the Metas Sanitarias {previous}"]
-    navigation_entry(page, "Resumen").click()
-    page.locator(".estadistica-meta").first.wait_for(timeout=30_000)
-    return []
+    failures = []
+    if (at := page.evaluate("() => location.hash")) != f"#/metas/{previous}":
+        failures.append(f"the Resumen's note opened the Metas Sanitarias {previous} at {at!r}, not #/metas/{previous}")
+    page.go_back()
+    try:
+        page.locator(".estadistica-meta").first.wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append("Back from the Resumen's note did not return to the Resumen")
+    if (at := page.evaluate("() => location.hash")) != "#/resumen":
+        failures.append(f"Back from the Resumen's note is at {at!r}, not #/resumen")
+    return failures
 
 
 def metas_rows(page, where):
@@ -1027,7 +1044,7 @@ def main():
     print("ok    the Resumen's and Metas Sanitarias' status badges take the light and the dark theme's own colours, in Chromium and Firefox, and a meta's row opens its month table")
     print("ok    a meta's detail opens on Evolución from its title and on Origen from its figure, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox")
     print(f"ok    Chromium and Firefox open every view from the navigation, each with its chunk, light and dark, and «{SETTINGS}» opens the admin section for an admin only")
-    print("ok    every view opens from its address and a reload keeps it, Back and Forward step between views with the Metas year replacing its entry, a year with no Metas falls back to GET indicadores' own year with its notice, an unknown address opens #/resumen, and a half-built consulta stays out of the address, in Chromium and Firefox")
+    print("ok    every view opens from its address and a reload keeps it, Back and Forward step between views with the Metas year replacing its entry, a year with no Metas falls back to the newest year with its notice, an unknown address opens #/resumen, and a half-built consulta stays out of the address, in Chromium and Firefox")
     print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
     print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
     print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")

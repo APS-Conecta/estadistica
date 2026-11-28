@@ -202,7 +202,7 @@ export default {
 			metas: null,
 			anios: [],
 			anio: this.year,
-			/** The year asked for that has no Metas, while GET indicadores' own shows in its place. */
+			/** The year asked for that has no Metas, while the newest year shows in its place. */
 			absent: null,
 			pares: ['tipo'],
 			loading: false,
@@ -288,11 +288,15 @@ export default {
 				this.missing = false
 				this.$emit('year', this.anio)
 			} catch (error) {
-				// A year asked for with no Metas (404), or outside the years Metas can have (400), opens GET indicadores' own.
+				// A year asked for with no Metas (404), or outside the years Metas can have (400), opens the newest year.
 				if ([400, 404].includes(error?.response?.status) && this.anio !== null) {
 					this.absent = this.anio
 					this.anio = null
 					await this.load()
+					if (this.metas && this.metas.anios[0] !== this.anio) {
+						this.anio = this.metas.anios[0]
+						await this.load()
+					}
 					return
 				}
 				if (error?.response?.status === 404) {
