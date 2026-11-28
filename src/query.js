@@ -228,6 +228,37 @@ export function specFrom(state, { configured, catalogo }) {
 	return spec
 }
 
+/** Why a pregunta does not reopen in the four steps (stepsFrom). */
+export const UNSHOWABLE = 'Esta pregunta pide algo que Consultar no puede mostrar.'
+
+/** Whether two consultas ask the same, whatever order their keys came in. */
+export function sameConsulta(one, other) {
+	const ordered = (key, value) => (value && typeof value === 'object' && !Array.isArray(value)
+		? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
+		: value)
+	return JSON.stringify(one, ordered) === JSON.stringify(other, ordered)
+}
+
+/**
+ * The four steps a pregunta's consulta was built from, with its chart type:
+ * the inverse of specFrom(). A consulta specFrom() would not ask exactly, such
+ * as one made through the API, has a part no control shows, so it is null
+ * rather than reopened half-shown. A sección with no name comes back as '',
+ * which specFrom() sends as its códigos.
+ */
+export function stepsFrom(consulta, tipo, configured) {
+	const { hoja = null, seccion = '', codigos = [], columnas = [] } = consulta.filtros ?? {}
+	const { desde = null, hasta = null } = consulta.periodo ?? {}
+	const { nacional = false, pares = {} } = consulta.comparar ?? {}
+	const state = {
+		datos: { fuente: consulta.fuente },
+		filtrar: { desde, hasta, hoja, seccion, codigos: [...codigos], columnas: [...columnas] },
+		resumir: { agrupar: [...(consulta.agrupar ?? [])], metrica: consulta.metrica ?? 'suma', nacional, pares: { ...pares } },
+		visualizar: { tipo },
+	}
+	return sameConsulta(specFrom(state, { configured, catalogo: null }), consulta) ? state : null
+}
+
 /** A hoja of the catálogo, or null. */
 export function hojaOf(catalogo, hoja) {
 	return catalogo?.hojas.find((h) => h.hoja === hoja) ?? null

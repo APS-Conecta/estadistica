@@ -22,7 +22,7 @@ const PREGUNTAS = [
 
 async function listed(preguntas = PREGUNTAS) {
 	axios.get.mockImplementation((url) => (url === `${OCS}/preguntas` ? ok(preguntas) : Promise.reject(new Error(`unexpected GET ${url}`))))
-	const wrapper = mount(Questions, { global: { stubs: { Visualization: true } } })
+	const wrapper = mount(Questions, { props: { establishment: { configured: true } }, global: { stubs: { Visualization: true } } })
 	await flushPromises()
 	return wrapper
 }

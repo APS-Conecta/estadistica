@@ -1,12 +1,9 @@
 <!--
 	Preguntas (a8): every saved pregunta, everyone's to read and to open (D6).
 	Its creator, or whoever administers Estadística, may rename it, change how
-	it is drawn, or delete it.
-
-	ponytail: what a pregunta asks is changed by saving a new one from the
-	builder (owner, Slice 7). Opening a pregunta back into the four steps needs
-	a spec → builder-state inverse; PUT preguntas/{id} already takes a new
-	consulta for when that is built.
+	it is drawn, or delete it. Anyone may reopen it in Consultar's four steps
+	with «Editar consulta», unless its consulta has a part no control shows
+	(stepsFrom).
 -->
 <template>
 	<div class="estadistica-questions">
@@ -33,7 +30,14 @@
 						<div class="estadistica-questions__title">
 							<strong>{{ pregunta.titulo }}</strong>
 							<span class="estadistica-questions__hint">de {{ pregunta.autor_nombre }} · {{ dateOf(pregunta.actualizada) }}</span>
+							<span v-if="!reopenable(pregunta)" class="estadistica-questions__hint">{{ UNSHOWABLE }}</span>
 						</div>
+						<NcButton variant="tertiary"
+							:aria-label="`Editar la consulta de «${pregunta.titulo}»`"
+							:disabled="!reopenable(pregunta)"
+							@click="$emit('reopen', pregunta.id)">
+							Editar consulta
+						</NcButton>
 						<NcButton variant="tertiary"
 							:aria-label="`${shown.includes(pregunta.id) ? 'Ocultar' : 'Ver'} la pregunta «${pregunta.titulo}»`"
 							@click="toggle(pregunta.id)">
@@ -106,17 +110,25 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import QuestionCard from './QuestionCard.vue'
 import { ocsDelete, ocsGet, ocsMessageFrom, ocsPut, warnError } from '../api.js'
 import { mdiPencilOutline, mdiTrashCanOutline } from '../icons.js'
-import { CHART_TYPES, MAX_TITLE } from '../query.js'
+import { CHART_TYPES, MAX_TITLE, stepsFrom, UNSHOWABLE } from '../query.js'
 
 export default {
 	name: 'SavedQuestions',
 
 	components: { NcActionButton, NcActions, NcButton, NcCheckboxRadioSwitch, NcDialog, NcEmptyContent, NcIconSvgWrapper, NcNoteCard, QuestionCard },
 
+	props: {
+		/** This install's establishment (initial state; Establishment::jsonSerialize). */
+		establishment: { type: Object, required: true },
+	},
+
+	emits: ['reopen'],
+
 	data() {
 		return {
 			CHART_TYPES,
 			MAX_TITLE,
+			UNSHOWABLE,
 			mdiPencilOutline,
 			mdiTrashCanOutline,
 			preguntas: null,
@@ -150,6 +162,11 @@ export default {
 	},
 
 	methods: {
+		/** Whether the four steps can show the pregunta's consulta (stepsFrom). */
+		reopenable(pregunta) {
+			return stepsFrom(pregunta.consulta, pregunta.tipo, this.establishment.configured === true) !== null
+		},
+
 		/** When it was last saved, as es-CL writes a date: «10 de noviembre de 2026». */
 		dateOf(seconds) {
 			return new Date(seconds * 1000).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })

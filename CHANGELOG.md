@@ -17,6 +17,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   offer «Copiar enlace», which copies its absolute address and confirms with a toast, or says «No se pudo copiar el
   enlace.» when the browser refuses the copy. A link to a tablero the server doesn't have shows «Este tablero ya no
   existe» above the list of tableros, and the address becomes `#/tableros`.
+- **A pregunta reopens in the four steps of Consultar** (#129): «Editar consulta», on any pregunta, opens Consultar at
+  `#/preguntas/<id>/editar` with the pregunta's consulta, title and chart type, and asks it; a reload reopens it.
+  «Guardar como nueva» saves the result as another pregunta and leaves the original. A consulta the steps can't show
+  whole is never reopened half-shown: one with a part no control holds, such as one made through the API, has «Editar
+  consulta» disabled with «Esta pregunta pide algo que Consultar no puede mostrar.», and one naming what the catálogo
+  of its periodo lacks shows that notice in Consultar, over fresh steps.
 
 ### Changed
 
