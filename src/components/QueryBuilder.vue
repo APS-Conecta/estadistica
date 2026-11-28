@@ -11,10 +11,16 @@
 
 	An answer can be saved as a pregunta, under a title, for all the staff
 	(a8, a22): what is saved is the spec that was asked and the chart it is
-	shown as, not the steps as they now stand.
+	shown as, not the steps as they now stand. A pregunta reopens here from its
+	address, #/preguntas/<id>/editar: its consulta back in the four steps
+	(stepsFrom), asked again, and saved with «Guardar como nueva» as another.
 -->
 <template>
 	<div class="estadistica-builder">
+		<NcNoteCard v-if="reopenFailed" type="error">
+			{{ reopenFailed }}
+		</NcNoteCard>
+
 		<NcNoteCard v-if="loadFailed" type="error">
 			{{ loadFailed }}
 		</NcNoteCard>
@@ -188,7 +194,7 @@
 					<form class="estadistica-builder__save" @submit.prevent="save">
 						<NcTextField v-model="title" label="Título de la pregunta" :maxlength="MAX_TITLE" />
 						<NcButton type="submit" :disabled="title.trim() === '' || saving">
-							Guardar como pregunta
+							{{ reopened ? 'Guardar como nueva' : 'Guardar como pregunta' }}
 						</NcButton>
 						<p class="estadistica-builder__hint">
 							Lo que guarde queda visible para todo el personal.
@@ -221,10 +227,11 @@ import SourcesPanel from './SourcesPanel.vue'
 import Visualization from './Visualization.vue'
 import { textMatches } from '../aps/filters.js'
 import { formatValue } from '../charts.js'
-import { ocsMessageFrom, ocsPost, warnError } from '../api.js'
+import { ocsGet, ocsMessageFrom, ocsPost, warnError } from '../api.js'
 import {
 	CHART_TYPES, consult, DIMENSIONS, dimensionName, freshFilters, hojaOf, initialState, loadSource, loadSources,
-	MAX_DIMENSIONS, MAX_TITLE, metricFor, missing, monthsOf, seccionOf, seriesCount, specFrom, TRAITS,
+	MAX_DIMENSIONS, MAX_TITLE, metricFor, missing, monthsOf, sameConsulta, seccionOf, seriesCount, specFrom, stepsFrom,
+	TRAITS, UNSHOWABLE,
 } from '../query.js'
 
 /** The search lists this many prestaciones at most: a year's catálogo holds thousands. */
@@ -238,6 +245,8 @@ export default {
 	props: {
 		/** This install's establishment (initial state; Establishment::jsonSerialize). */
 		establishment: { type: Object, required: true },
+		/** The pregunta the address reopens in the four steps, or null. */
+		preguntaId: { type: Number, default: null },
 	},
 
 	data() {
@@ -262,6 +271,9 @@ export default {
 			saving: false,
 			saved: '',
 			saveFailed: '',
+			/** Whether the steps hold a reopened pregunta, which saves as a new one. */
+			reopened: false,
+			reopenFailed: '',
 		}
 	},
 
@@ -321,6 +333,10 @@ export default {
 		},
 	},
 
+	watch: {
+		preguntaId: 'reopen',
+	},
+
 	async mounted() {
 		try {
 			this.fuentes = await loadSources()
@@ -331,6 +347,7 @@ export default {
 			return
 		}
 		await Promise.all([this.loadCatalog(), this.loadRegister()])
+		await this.reopen()
 	},
 
 	methods: {
@@ -448,6 +465,62 @@ export default {
 				this.askFailed = await ocsMessageFrom(error, 'No se pudo hacer la consulta. Revise la conexión e inténtelo de nuevo.')
 			} finally {
 				this.asking = false
+			}
+		},
+
+		/** The steps set to `state`, with the catálogo its periodo reads. */
+		startFrom(state) {
+			this.state = state
+			this.catalogo = null
+			return this.loadCatalog()
+		},
+
+		/** Whether each pares value and both ends of the periodo are among their controls' options (traits, months). */
+		offered(state) {
+			const months = monthsOf(this.fuentes.find((fuente) => fuente.id === state.datos.fuente)).map((month) => month.id)
+			return [state.filtrar.desde, state.filtrar.hasta].every((month) => months.includes(month))
+				&& Object.entries(state.resumir.pares).every(([trait, value]) => this.traits
+					.find((t) => t.id === trait)?.options.some((option) => option.id === value))
+		},
+
+		/**
+		 * The pregunta the address names, in the four steps and asked. One
+		 * stepsFrom() refuses, or one with a pares value or a month its control
+		 * does not offer (offered), leaves the steps as they are. The catálogo
+		 * lets go of what it lacks (keepWhatStillExists), so a consulta that
+		 * changes once it is read has a part no control shows: the steps start
+		 * afresh.
+		 */
+		async reopen() {
+			if (this.preguntaId === null) {
+				return
+			}
+			this.reopenFailed = ''
+			try {
+				const pregunta = await ocsGet(`preguntas/${this.preguntaId}`)
+				const state = stepsFrom(pregunta.consulta, pregunta.tipo, this.configured)
+				if (state === null || !this.offered(state)) {
+					this.reopenFailed = UNSHOWABLE
+					return
+				}
+				this.answer = null
+				await this.startFrom(state)
+				// specFrom() sends a sección with no name as its códigos: all of them are its empty Prestaciones choice.
+				const seccion = seccionOf(this.catalogo, state.filtrar.hoja, state.filtrar.seccion)
+				if (state.filtrar.seccion === '' && sameConsulta(this.state.filtrar.codigos, seccion?.prestaciones.map((p) => p.codigo))) {
+					this.state.filtrar.codigos = []
+				}
+				this.reopened = sameConsulta(specFrom(this.state, { configured: this.configured, catalogo: this.catalogo }), pregunta.consulta)
+				if (!this.reopened) {
+					this.reopenFailed = UNSHOWABLE
+					this.startFrom(initialState(this.fuentes))
+					return
+				}
+				this.title = pregunta.titulo
+				await this.ask()
+			} catch (error) {
+				warnError('could not reopen the pregunta', error)
+				this.reopenFailed = await ocsMessageFrom(error, 'No se pudo abrir la pregunta. Recargue la página.')
 			}
 		},
 

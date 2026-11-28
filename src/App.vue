@@ -48,8 +48,11 @@
 					<!-- The builder mounts when Consultar first opens and then stays mounted,
 					     so a consulta half-built survives a look at the tableros; the lists
 					     are read afresh each time they open. -->
-					<QueryBuilder v-if="builderOpened" v-show="view === 'consultar'" :establishment="establishment" />
-					<SavedQuestions v-if="view === 'preguntas'" />
+					<QueryBuilder v-if="builderOpened"
+						v-show="view === 'consultar'"
+						:establishment="establishment"
+						:pregunta-id="preguntaId" />
+					<SavedQuestions v-if="view === 'preguntas'" :establishment="establishment" @reopen="(id) => show('preguntas', `${id}/editar`)" />
 					<EstadisticaDashboard v-if="view === 'tableros'"
 						:tablero-id="tableroId"
 						@open="(id) => show('tableros', id)"
@@ -103,20 +106,28 @@ const VIEWS = [
 	{ id: 'tableros', nombre: 'Tableros', icon: mdiViewGridOutline },
 ]
 
-/** A view's address: #/<view>, with Metas Sanitarias' year as #/metas/<año> and a tablero as #/tableros/<id>. */
+/**
+ * A view's address: #/<view>, with Metas Sanitarias' year as #/metas/<año>, a tablero as #/tableros/<id>, and a
+ * pregunta reopened in Consultar as #/preguntas/<id>/editar.
+ */
 const addressOf = (view, item) => `#/${view}${item ? `/${item}` : ''}`
 
-/** What an address may name after its view: a year of Metas Sanitarias, or a tablero's id. */
-const ITEMS = { metas: /^\d{4}$/, tableros: /^\d+$/ }
+/** What an address may name after its view: a year of Metas Sanitarias, a tablero's id, or a pregunta's to reopen. */
+const ITEMS = { metas: /^\d{4}$/, tableros: /^\d+$/, preguntas: /^\d+\/editar$/ }
 
-/** The view, Metas year and tablero an address names; null for an address the app doesn't know. */
+/** The view, Metas year, tablero and reopened pregunta an address names; null for an address the app doesn't know. */
 function routeOf(hash) {
-	const [, view, item] = /^#\/(\w+)(?:\/(\d+))?$/.exec(hash) ?? []
+	const [, view, item] = /^#\/(\w+)(?:\/(\d+(?:\/editar)?))?$/.exec(hash) ?? []
 	if (!VIEWS.some((entry) => entry.id === view) || (item && !ITEMS[view]?.test(item))) {
 		return null
 	}
-	const number = item ? Number(item) : null
-	return { view, metasYear: view === 'metas' ? number : null, tableroId: view === 'tableros' ? number : null }
+	const number = item ? parseInt(item, 10) : null
+	return {
+		view: view === 'preguntas' && item ? 'consultar' : view,
+		metasYear: view === 'metas' ? number : null,
+		tableroId: view === 'tableros' ? number : null,
+		preguntaId: view === 'preguntas' ? number : null,
+	}
 }
 
 export default {
@@ -136,6 +147,8 @@ export default {
 			metasYear: null,
 			/** The tablero the address names; null for the list alone. */
 			tableroId: null,
+			/** The pregunta the address reopens in Consultar; null for the builder as it stands. */
+			preguntaId: null,
 			builderOpened: false,
 			settingsUrl: getCurrentUser()?.isAdmin ? generateUrl('/settings/admin/estadistica') : null,
 		}
@@ -175,7 +188,7 @@ export default {
 			if (!route) {
 				window.history.replaceState(null, '', addressOf('resumen'))
 			}
-			Object.assign(this, route ?? { view: 'resumen', metasYear: null, tableroId: null })
+			Object.assign(this, route ?? { view: 'resumen', metasYear: null, tableroId: null, preguntaId: null })
 		},
 
 		/** Opens a view as a new history entry, so Back returns to the one before. */
