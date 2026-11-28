@@ -22,7 +22,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   «Guardar como nueva» saves the result as another pregunta and leaves the original. A consulta the steps can't show
   whole is never reopened half-shown: one with a part no control holds, such as one made through the API, has «Editar
   consulta» disabled with «Esta pregunta pide algo que Consultar no puede mostrar.», and one naming what the catálogo
-  of its periodo lacks shows that notice in Consultar, over fresh steps.
+  of its periodo, the Base de Establecimientos or the fuente's months lack shows that notice in Consultar instead of its
+  steps.
 
 ### Changed
 

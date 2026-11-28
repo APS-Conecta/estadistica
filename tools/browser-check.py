@@ -351,12 +351,12 @@ def change_hash(page, address):
     page.evaluate("(address) => { location.hash = address }", address)
 
 
-def addresses(page, where, metas):
-    """Every view's address (#127), given GET indicadores' own year: each opens its view, and a reload keeps it;
-    Back and Forward step between the views opened, and a change of the Metas year replaces its entry; a change of
-    the address's year reaches the open view; a year with no Metas opens the newest year with its notice, and the
-    address follows; an unknown address opens the Resumen as #/resumen; and a half-built consulta survives a visit to
-    another view, out of the address."""
+def addresses(page, where, metas, pregunta):
+    """Every view's address (#127), given GET indicadores' own year and a pregunta: each opens its view, and a reload
+    keeps it; Back and Forward step between the views opened, and a change of the Metas year replaces its entry; a
+    change of the address's year reaches the open view; a year with no Metas opens the newest year with its notice, and
+    the address follows; an unknown address, the pregunta's #/preguntas/<id> among them, opens the Resumen as
+    #/resumen; and a half-built consulta survives a visit to another view, out of the address."""
     failures = []
     shown = {view: selector for _, view, selector in VIEWS}
     metas_of = lambda anio: (f"#/metas/{anio}", f".estadistica-goals h2:has-text('{anio}')")
@@ -408,8 +408,9 @@ def addresses(page, where, metas):
         if not page.get_by_text(f"No hay Metas Sanitarias de {absent}").is_visible():
             failures.append(f"{where}: #/metas/{absent} does not say «No hay Metas Sanitarias de {absent}»")
 
-    open_address(page, "#/no-existe")
-    shows("Resumen", "#/resumen", shown["resumen"], "opening #/no-existe")
+    for unknown in ("#/no-existe", f"#/preguntas/{pregunta['id']}"):
+        open_address(page, unknown)
+        shows("Resumen", "#/resumen", shown["resumen"], f"opening {unknown}")
 
     navigation_entry(page, "Consultar").click()
     search_the_prestacion(page)
@@ -432,10 +433,7 @@ def ask_in_consultar(page, where):
     """Consultar end to end (#88): the search finds the prestación by its código, col01 is summed; the answer's figures."""
     navigation_entry(page, "Consultar").click()
     search_the_prestacion(page)
-    # By text, not accessible name: NcSelect draws an option's label in two flex items, and a browser
-    # joins those with a space ("Total ( col01)").
-    page.get_by_label("Columnas que se suman").click()
-    page.get_by_role("option").filter(has_text="Total (col01)").click()
+    choose(page, "Columnas que se suman", "Total (col01)")
     page.get_by_role("button", name="Consultar", exact=True).click()
     rows = page.locator(".estadistica-builder__answer .estadistica-answer__table tbody tr")
     rows.first.wait_for(timeout=30_000)
@@ -477,6 +475,8 @@ UNSHOWABLE = "Esta pregunta pide algo que Consultar no puede mostrar"
 def choose(page, label, option):
     """One choice in the NcSelect labelled `label`, by the option's text."""
     page.get_by_label(label, exact=True).click()
+    # By text, not accessible name: NcSelect draws an option's label in two flex items, and a browser
+    # joins those with a space ("Total ( col01)").
     page.get_by_role("option").filter(has_text=option).first.click()
 
 
@@ -520,6 +520,37 @@ def one_series(page):
     page.get_by_text("Solo tabla", exact=True).click()
 
 
+def whole_seccion(page):
+    """The hoja whose one sección has no name, chosen with it: each of its prestaciones (an empty Prestaciones choice),
+    its column."""
+    choose(page, "Hoja del REM", HOJA)
+    choose(page, "Columnas que se suman", "Total (col01)")
+
+
+CATALOGO = "**/api/v1/fuentes/rem-a?*"
+
+
+def nameless_seccion(route):
+    """The catálogo read, its secciones with no name: the instance's one sección has a name."""
+    response = route.fetch()
+    answer = response.json()
+    for hoja in answer["ocs"]["data"]["catalogo"]["hojas"]:
+        for seccion in hoja["secciones"]:
+            seccion["seccion"] = ""
+    route.fulfill(response=response, json=answer)
+
+
+def unconfigured(route):
+    """The app's page as an install with no establishment configured serves it."""
+    response = route.fetch()
+    html = response.text()
+    field = 'id="initial-state-estadistica-establishment" value="'
+    start = html.index(field) + len(field)
+    end = html.index('"', start)
+    establishment = {**json.loads(base64.b64decode(html[start:end])), "configured": False}
+    route.fulfill(response=response, body=html[:start] + base64.b64encode(json.dumps(establishment).encode()).decode() + html[end:])
+
+
 def peers_from_the_country(route):
     """POST consultas comparing with pares, which this instance can't answer: its Base de Establecimientos is empty.
     The country's answer to the same consulta stands in as the pares' series."""
@@ -539,13 +570,17 @@ def peers_from_the_country(route):
 
 def reopen(page, where, token, unshowable):
     """Reopening a pregunta (#129): one the builder saved reopens at #/preguntas/<id>/editar in the four steps it was
-    built from, every control as it was and its title in the save form, and a reload reopens it; «Guardar como nueva»
-    adds a pregunta and leaves the original. `unshowable`, made through the API with no hoja, has «Editar consulta»
-    disabled with the reason in Preguntas; at its address, it and a pregunta naming a prestación its sección lacks
-    show the reason over a fresh builder."""
+    built from, every control as it was and its title in the save form, and a reload reopens it, a nameless sección's
+    too; «Guardar como nueva» adds a pregunta and leaves the original. `unshowable`, made through the API with no hoja,
+    and one comparing with a comuna by name have «Editar consulta» disabled with the reason in Preguntas, as pares
+    like the establishment's have where it is not configured; at their addresses, they and preguntas naming a
+    prestación their sección lacks, pares a value the Base de Establecimientos lacks, or a month with no figures show
+    the reason over a fresh builder."""
     failures = []
     page.route("**/api/v1/consultas*", peers_from_the_country)
-    for n, build in enumerate((every_filter, one_series)):
+    for n, (build, catalogo) in enumerate(((every_filter, None), (whole_seccion, nameless_seccion), (one_series, None))):
+        if catalogo:
+            page.route(CATALOGO, catalogo)
         title = f"Reabierta {where} {RUN} {n}"
         fresh_builder(page, "#/consultar")
         build(page)
@@ -566,6 +601,8 @@ def reopen(page, where, token, unshowable):
                      page.get_by_label("Título de la pregunta").input_value())
             if shown != expected:
                 failures.append(f"{where}: {how} reopens «{title}» as {shown}, not {expected}")
+        if catalogo:
+            page.unroute(CATALOGO, catalogo)
     page.screenshot(path=str(SHOTS / f"{where}-reabierta.png"), full_page=True)
 
     before = ocs("GET", f"preguntas/{saved['id']}", token)
@@ -580,16 +617,29 @@ def reopen(page, where, token, unshowable):
         failures.append(f"{where}: «Guardar como nueva» changed the original pregunta from {before} to {after}")
     page.unroute("**/api/v1/consultas*", peers_from_the_country)
 
+    consulta = {**SPEC, "filtros": {"hoja": HOJA, "seccion": SECCION, "codigos": [CODE], "columnas": ["col01"]}}
+    lacking, peers, comuna, late = (ocs("POST", "preguntas", token, {"titulo": f"{titulo} {where} {RUN}", "tipo": "barra",
+                                                                    "consulta": {**consulta, **part}}) for titulo, part in (
+        ("Sin prestación", {"filtros": {**consulta["filtros"], "codigos": [f"ZZ{RUN}"]}}),
+        ("Pares fuera de la Base", {"comparar": {"nacional": True, "pares": {"region": "Los Ríos"}}}),
+        ("Comuna por nombre", {"comparar": {"nacional": True, "pares": {"comuna": "Valdivia"}}}),
+        ("Mes sin cifras", {"periodo": {"desde": f"{YEAR}-01", "hasta": f"{YEAR}-03"}}),
+    ))
     navigation_entry(page, "Preguntas").click()
-    button = page.get_by_role("button", name=f"Editar la consulta de «{unshowable['titulo']}»")
-    item = page.locator(".estadistica-questions__item").filter(has=button)
-    if not button.is_disabled() or UNSHOWABLE not in item.inner_text():
-        failures.append(f"{where}: «Editar consulta» of «{unshowable['titulo']}» is not disabled with «{UNSHOWABLE}»")
-    lacking = ocs("POST", "preguntas", token, {"titulo": f"Sin prestación {where} {RUN}", "tipo": "barra", "consulta": {
-        **SPEC, "filtros": {"hoja": HOJA, "seccion": SECCION, "codigos": [f"ZZ{RUN}"], "columnas": ["col01"]}}})
+    for pregunta in (unshowable, comuna):
+        button = page.get_by_role("button", name=f"Editar la consulta de «{pregunta['titulo']}»")
+        item = page.locator(".estadistica-questions__item").filter(has=button)
+        if not button.is_disabled() or UNSHOWABLE not in item.inner_text():
+            failures.append(f"{where}: «Editar consulta» of «{pregunta['titulo']}» is not disabled with «{UNSHOWABLE}»")
+    # Pares like the establishment's have no option where it is not configured.
+    page.route(APP, unconfigured)
+    open_address(page, "#/preguntas")
+    if not page.get_by_role("button", name=f"Editar la consulta de «Reabierta {where} {RUN} 0»").is_disabled():
+        failures.append(f"{where}: with no establishment, «Editar consulta» of «Reabierta {where} {RUN} 0» is not disabled")
+    page.unroute(APP, unconfigured)
     fresh_builder(page, "#/consultar")
     fresh = builder_controls(page)
-    for pregunta in (unshowable, lacking):
+    for pregunta in (unshowable, lacking, peers, comuna, late):
         open_address(page, f"#/preguntas/{pregunta['id']}/editar")
         try:
             page.get_by_text(UNSHOWABLE).wait_for(timeout=30_000)
@@ -1192,7 +1242,7 @@ def main():
             failures += arrange_the_card(page, f"Navegador {RUN}")
             failures += open_the_pregunta(page, f"Navegador {RUN}", "chromium pregunta")
             failures += walk_the_navigation(page, fetched, "chromium")
-            failures += addresses(page, "chromium", metas)
+            failures += addresses(page, "chromium", metas, pregunta)
             page.context.grant_permissions(["clipboard-read", "clipboard-write"])
             failures += tablero_links(page, "chromium", tablero, token)
             failures += reopen(page, "chromium", token, pregunta)
@@ -1271,7 +1321,7 @@ def main():
             fetched = chunks_fetched(page)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             failures += walk_the_navigation(page, fetched, "firefox")
-            failures += addresses(page, "firefox", metas)
+            failures += addresses(page, "firefox", metas, pregunta)
             failures += tablero_links(page, "firefox", tablero, token)
             failures += reopen(page, "firefox", token, pregunta)
             log_in(page, ADMIN, ADMIN_PASSWORD)

@@ -243,8 +243,10 @@ export function sameConsulta(one, other) {
  * The four steps a pregunta's consulta was built from, with its chart type:
  * the inverse of specFrom(). A consulta specFrom() would not ask exactly, such
  * as one made through the API, has a part no control shows, so it is null
- * rather than reopened half-shown. A sección with no name comes back as '',
- * which specFrom() sends as its códigos.
+ * rather than reopened half-shown, as is one comparing with pares no trait's
+ * control offers without the register: like the establishment where it is
+ * not configured, or a comuna by name. A sección with no name comes back as
+ * '', which specFrom() sends as its códigos.
  */
 export function stepsFrom(consulta, tipo, configured) {
 	const { hoja = null, seccion = '', codigos = [], columnas = [] } = consulta.filtros ?? {}
@@ -256,7 +258,8 @@ export function stepsFrom(consulta, tipo, configured) {
 		resumir: { agrupar: [...(consulta.agrupar ?? [])], metrica: consulta.metrica ?? 'suma', nacional, pares: { ...pares } },
 		visualizar: { tipo },
 	}
-	return sameConsulta(specFrom(state, { configured, catalogo: null }), consulta) ? state : null
+	const offered = Object.entries(state.resumir.pares).every(([trait, value]) => (value === true ? configured : trait !== 'comuna'))
+	return offered && sameConsulta(specFrom(state, { configured, catalogo: null }), consulta) ? state : null
 }
 
 /** A hoja of the catálogo, or null. */

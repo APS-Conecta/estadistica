@@ -475,11 +475,21 @@ export default {
 			return this.loadCatalog()
 		},
 
+		/** Whether each pares value and both ends of the periodo are among their controls' options (traits, months). */
+		offered(state) {
+			const months = monthsOf(this.fuentes.find((fuente) => fuente.id === state.datos.fuente)).map((month) => month.id)
+			return [state.filtrar.desde, state.filtrar.hasta].every((month) => months.includes(month))
+				&& Object.entries(state.resumir.pares).every(([trait, value]) => this.traits
+					.find((t) => t.id === trait)?.options.some((option) => option.id === value))
+		},
+
 		/**
 		 * The pregunta the address names, in the four steps and asked. One
-		 * stepsFrom() refuses leaves the steps as they are. The catálogo lets go
-		 * of what it lacks (keepWhatStillExists), so a consulta that changes once
-		 * it is read has a part no control shows: the steps start afresh.
+		 * stepsFrom() refuses, or one with a pares value or a month its control
+		 * does not offer (offered), leaves the steps as they are. The catálogo
+		 * lets go of what it lacks (keepWhatStillExists), so a consulta that
+		 * changes once it is read has a part no control shows: the steps start
+		 * afresh.
 		 */
 		async reopen() {
 			if (this.preguntaId === null) {
@@ -489,12 +499,17 @@ export default {
 			try {
 				const pregunta = await ocsGet(`preguntas/${this.preguntaId}`)
 				const state = stepsFrom(pregunta.consulta, pregunta.tipo, this.configured)
-				if (state === null) {
+				if (state === null || !this.offered(state)) {
 					this.reopenFailed = UNSHOWABLE
 					return
 				}
 				this.answer = null
 				await this.startFrom(state)
+				// specFrom() sends a sección with no name as its códigos: all of them are its empty Prestaciones choice.
+				const seccion = seccionOf(this.catalogo, state.filtrar.hoja, state.filtrar.seccion)
+				if (state.filtrar.seccion === '' && sameConsulta(this.state.filtrar.codigos, seccion?.prestaciones.map((p) => p.codigo))) {
+					this.state.filtrar.codigos = []
+				}
 				this.reopened = sameConsulta(specFrom(this.state, { configured: this.configured, catalogo: this.catalogo }), pregunta.consulta)
 				if (!this.reopened) {
 					this.reopenFailed = UNSHOWABLE
