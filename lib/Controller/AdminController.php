@@ -16,6 +16,7 @@ use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
 use OCA\Estadistica\Register\Register;
 use OCA\Estadistica\Rem\DeisRepository;
+use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\YearWindow;
@@ -55,6 +56,7 @@ class AdminController extends Controller {
 		private Goals $goals,
 		private Planillas $planillas,
 		private ResumenStore $resumen,
+		private Archivos $archivos,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -102,7 +104,7 @@ class AdminController extends Controller {
 	 * (docs/adr/0005). And the PIV: FONASA's cortes, and this install's
 	 * establishment's figures, FONASA's beside the ones typed here. And the
 	 * metas: each year's, and this establishment's commitments. And the
-	 * planilla folder, with each file's state.
+	 * planilla folder, with each file's state, and the Archivos de la unidad.
 	 */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function ingests(): JSONResponse {
@@ -114,6 +116,7 @@ class AdminController extends Controller {
 			'piv' => $this->piv->status(),
 			'metas' => $this->goals->status(),
 			'planillas' => $this->planillas->status(),
+			'archivos' => $this->archivos->status(),
 			'resumen' => $this->resumen->status(),
 		]);
 	}
@@ -127,6 +130,23 @@ class AdminController extends Controller {
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function planillas(string $path = ''): JSONResponse {
 		return $this->attempt(fn (): array => $this->planillas->choose($path));
+	}
+
+	/**
+	 * A CSV in the caller's own Files, picked with the platform's picker,
+	 * which hands over a path, becomes the Archivo de la unidad $nombre. It is
+	 * read now: a file of the wrong shape or over a limit is refused whole, in
+	 * Spanish, with nothing stored (docs/adr/0011).
+	 */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function archivo(string $path = '', string $nombre = ''): JSONResponse {
+		return $this->attempt(fn (): array => $this->archivos->register($path, $nombre));
+	}
+
+	/** Removes the Archivo de la unidad $id (archivo-<id>) and its cifras; the file stays in Files. */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function removeArchivo(string $id): JSONResponse {
+		return $this->attempt(fn (): array => $this->archivos->remove($id));
 	}
 
 	/**

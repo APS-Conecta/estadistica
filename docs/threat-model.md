@@ -39,13 +39,14 @@ work.*
 | OCS `GET /api/v1/fuentes`, `/fuentes/{id}`, `/indicadores` (`ApiController`) | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]` |
 | OCS **`POST /api/v1/consultas`** (`ApiController`) | logged-in users | `#[UserRateLimit]`; the spec is compiled to bound SQL (`lib/Query/QueryCompiler.php`, ADR-0006) |
 | OCS preguntas and tableros: `GET`, `POST`, `PUT {id}`, `DELETE {id}` (`ApiController`) | logged-in users | `#[UserRateLimit]`; only the creator or an admin may change or delete (`SavedContent::owner`, `ForbiddenException`); unauthenticated writes return 403 (estadistica #4) |
-| Admin: `PUT /admin/window`, `POST /admin/drop`, `GET /admin/ingests`, `PUT /admin/planillas`, `PUT /admin/piv`, `PUT /admin/goals` (`AdminController`) | **admins, and users delegated the Estadística admin setting** | `#[AuthorizedAdminSetting(settings: AdminSettings::class)]` on each action (`lib/Controller/AdminController.php:67,88,105,124,139,157`; ADR-0003) |
+| Admin: `PUT /admin/window`, `POST /admin/drop`, `GET /admin/ingests`, `PUT /admin/planillas`, `POST /admin/archivos`, `DELETE /admin/archivos/{id}`, `PUT /admin/piv`, `PUT /admin/goals` (`AdminController`) | **admins, and users delegated the Estadística admin setting** | `#[AuthorizedAdminSetting(settings: AdminSettings::class)]` on each action (`lib/Controller/AdminController.php:71,92,109,130,141,147,162,180`; ADR-0003) |
 | Background job `RemJob` (`appinfo/info.xml:38`) | the server, on schedule | fetches DEIS at run time (ADR-0005, `lib/Rem/DeisRepository.php`); reads the planilla folder as the person who chose it (`Planillas::scan`) |
 | The nota's answer: Nextcloud TaskProcessing's `TaskSuccessfulEvent` (`lib/Listener/NotaListener.php`) | whatever text-to-text provider the Nextcloud admin connects | only this app's text-to-text task, matched by the fingerprint it was asked for, kept only while that fingerprint is the stored one and only when `Nota::check` passes it |
 | XLSX parser `lib/Xlsx/XlsxReader.php` (ZipArchive, then `XMLReader` and `DOMDocument`) | DEIS downloads; zips an admin drops; planillas staff save in the folder | `LIBXML_NONET` and no `LIBXML_NOENT` (`XlsxReader.php:277,287`); a 256 MiB inflate cap summed from the sizes the zip declares about itself (`:38`, `:60-63`), so a zip that under-declares is the edge to test |
 | PIV reader `lib/Piv/PivReader.php` | a CSV an admin drops | a locked eleven-column header; a file that adds a RUT or a name is refused whole, because that would be patient data (`PivReader.php:22`). Risks left: formula prefixes, encoding |
 | Dropped files: the path given to `POST /admin/drop` (`lib/Service/DroppedFiles.php`) | admins and delegates | resolved only inside the caller's own Nextcloud files; `Folder::get()` normalises `..` away (`DroppedFiles.php:237`) |
 | The planilla folder: the path given to `PUT /admin/planillas` (`lib/Service/Planillas.php`) | admins and delegates choose it; **anyone who can write in it** supplies the workbooks | the path resolves only inside the chooser's own Files and must be a folder; the job reads it as the chooser, so it reaches nothing they cannot. Each file: at most 64 MB, then XlsxReader's guards; read by `lib/Rem/PlanillaReader.php`, which refuses it whole unless its NOMBRE sheet carries the configured establishment and the version of that year's diccionario, and keeps only numeric cell values |
+| An Archivo de la unidad: the path given to `POST /admin/archivos` (`lib/Service/Archivos.php`) | admins and delegates register it; **anyone who can write the file** supplies its content | the path resolves only inside the caller's own Files and must be a file of at most 50 MB; read by `lib/Archivo/ArchivoReader.php`, which refuses it whole unless it has ADR-0011's shape, within 1,000,000 rows and 50 columns; every cifra and name reaches SQL bound. Its dimension values are stored as written: ADR-0011's identifier guard (#137) is what must refuse a file holding a person's data |
 
 ## Trust boundaries
 
@@ -55,6 +56,8 @@ work.*
   write in the folder. Macros never run: only the workbook's XML parts are read, `xl/vbaProject.bin` is
   never opened, and a formula counts as the value last saved with it, never evaluated. Its file name and
   refusal reason reach the admin section as text, which Vue escapes.
+- **A unit's CSV is untrusted.** Its header names and dimension values reach the database as bound values
+  and the admin section as text, which Vue escapes; nothing in it runs.
 - **The consulta spec is untrusted user input:** dimensions, filters, grouping and metric come from
   the client. Only whitelisted, bound fields may reach SQL (ADR-0006).
 - **Saved titles are untrusted on output.** `src/` has no `v-html`, and Vue text binding escapes them.

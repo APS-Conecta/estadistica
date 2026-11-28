@@ -14,6 +14,7 @@ use OCA\Estadistica\Db\QuestionMapper;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Piv\PivImporter;
 use OCA\Estadistica\Register\Register;
+use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
@@ -90,6 +91,16 @@ abstract class IntegrationTestCase extends TestCase {
 			Server::get(ITimeFactory::class),
 			Server::get(LoggerInterface::class),
 			Server::get(IJobList::class),
+		);
+	}
+
+	/** The Archivos de la unidad as the app wires them, registered by $uid the way the FilePicker drives it. */
+	final protected function archivosFor(string $uid): Archivos {
+		return new Archivos(
+			Server::get(IDBConnection::class),
+			Server::get(IRootFolder::class),
+			$this->sessionOf($uid),
+			Server::get(ITimeFactory::class),
 		);
 	}
 

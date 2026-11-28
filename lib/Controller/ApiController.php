@@ -85,11 +85,17 @@ class ApiController extends OCSController {
 	 * PIV), how many rows it holds, and whether it is whole (estado: ok,
 	 * incompleto, sin datos). A REM year also says how many of its códigos no
 	 * dictionary explains (sin_descripcion) and whose dictionary labels it
-	 * (etiquetas_de).
+	 * (etiquetas_de). These are of tipo sistema, with no archivo.
 	 *
-	 * @return DataResponse<Http::STATUS_OK, list<array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>}>, array{}>
+	 * Then each Archivo de la unidad, by name: id archivo-<id>, tipo archivo,
+	 * origen «archivo de la unidad, guardado el DD-MM-AAAA», fecha_corte its
+	 * last month with a figure (YYYY-MM), and its archivo: the reason its last
+	 * read was refused (rechazo, null when it was read), its dimensions and
+	 * its number columns (docs/adr/0011).
 	 *
-	 * 200: The fuentes, REM Serie A, REM Serie P, the establishments, then the PIV
+	 * @return DataResponse<Http::STATUS_OK, list<array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, tipo: string, archivo: ?array{rechazo: ?string, dimensiones: list<string>, numericas: list<string>}}>, array{}>
+	 *
+	 * 200: The fuentes, REM Serie A, REM Serie P, the establishments, the PIV, then the Archivos de la unidad
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
@@ -105,15 +111,16 @@ class ApiController extends OCSController {
 	 * from the nearest later year's (etiquetas_de). For establecimientos, the
 	 * values a peer group is chosen from, each with how many establishments
 	 * carry it. For piv, FONASA's cortes, newest first, each with how many
-	 * establishments and inscritos it holds.
+	 * establishments and inscritos it holds. For an Archivo de la unidad, the
+	 * values each of its dimensions holds (dimensiones: name → sorted values).
 	 *
 	 * An anio outside 2009 to the current year cannot be a REM year, and is
 	 * refused rather than answered with an empty catálogo (epi's blank lesson:
 	 * an empty answer is only for a question that was understood).
 	 *
-	 * @param string $id rem-a, rem-p, establecimientos or piv
+	 * @param string $id rem-a, rem-p, establecimientos, piv or archivo-<id>
 	 * @param ?int $anio for REM, the year whose catálogo to read; the newest loaded year when omitted
-	 * @return DataResponse<Http::STATUS_OK, array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, catalogo: array<string, mixed>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, tipo: string, archivo: ?array{rechazo: ?string, dimensiones: list<string>, numericas: list<string>}, catalogo: array<string, mixed>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
 	 *
 	 * 200: The fuente and its catálogo
 	 * 400: The year cannot be a REM year — {message: the Spanish sentence}
@@ -121,7 +128,7 @@ class ApiController extends OCSController {
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
-	#[ApiRoute(verb: 'GET', url: '/api/v1/fuentes/{id}', requirements: ['id' => '[a-z-]+'])]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/fuentes/{id}', requirements: ['id' => '[a-z0-9-]+'])]
 	public function fuente(string $id, ?int $anio = null): DataResponse {
 		try {
 			return new DataResponse($this->sources->one($id, $anio));
@@ -161,7 +168,7 @@ class ApiController extends OCSController {
 	 *
 	 * @param array<string, mixed> $consulta the spec: fuente, periodo, filtros, agrupar, metrica and comparar (docs/adr/0006)
 	 * @param ?string $establecimiento the six-digit DEIS code of the local series; this install's when omitted
-	 * @return DataResponse<Http::STATUS_OK, array{series: array{local: ?list<array{grupo: list<int|string|null>, valor: float, informantes: int}>, nacional: ?list<array{grupo: list<int|string|null>, valor: float, informantes: int}>, pares: ?list<array{grupo: list<int|string|null>, valor: float, informantes: int}>}, etiquetas: array{local: ?string, pares: ?array<string, string>, codigos: list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>}, fuente: array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>}}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{series: array{local: ?list<array{grupo: list<int|string|null>, valor: float, informantes: int}>, nacional: ?list<array{grupo: list<int|string|null>, valor: float, informantes: int}>, pares: ?list<array{grupo: list<int|string|null>, valor: float, informantes: int}>}, etiquetas: array{local: ?string, pares: ?array<string, string>, codigos: list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>}, fuente: array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, tipo: string, archivo: ?array{rechazo: ?string, dimensiones: list<string>, numericas: list<string>}}}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The series (null where not asked for, or no establishment is configured), their labels and their fuente
 	 * 422: Understood and refused — {message: the Spanish sentence}
@@ -414,7 +421,7 @@ class ApiController extends OCSController {
 	 * @param ?int $anio the metas' year; the newest with metas up to the current year when omitted
 	 * @param string $pares what the peers share with this establishment, comma-separated: tipo, dependencia, nivel, servicio, region or comuna; empty for no peers
 	 * @param ?string $establecimiento the six-digit DEIS code of the local series; this install's when omitted
-	 * @return DataResponse<Http::STATUS_OK, array{anios: list<int>, anio: int, nombre: string, referencia: string, nota: ?string, diccionarios: array<string, string>, version: int, establecimiento: ?string, pares: ?array<string, string>, aviso: ?string, fuentes: list<array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>}>, fecha_corte_local: ?array<string, ?string>, indicadores: list<array{codigo: string, nombre: string, indicador: string, meta_nacional: float, meta_comprometida: ?float, peso: ?float, nota: ?string, numerador: ?array<string, mixed>, denominador: ?array<string, mixed>, manual: bool, cumplimiento: ?float, denominador_comprometido: ?float, poblacion: ?array{comprometida: bool, corte: ?string, factor: ?float, falta_oficial: bool}, meses: list<array{mes: string, numerador: ?float, denominador: ?float, porcentaje: ?float, brecha_comprometida: ?float, brecha_nacional: ?float, nacional: ?float, pares: ?float}>}>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anios: list<int>, anio: int, nombre: string, referencia: string, nota: ?string, diccionarios: array<string, string>, version: int, establecimiento: ?string, pares: ?array<string, string>, aviso: ?string, fuentes: list<array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, tipo: string, archivo: ?array{rechazo: ?string, dimensiones: list<string>, numericas: list<string>}}>, fecha_corte_local: ?array<string, ?string>, indicadores: list<array{codigo: string, nombre: string, indicador: string, meta_nacional: float, meta_comprometida: ?float, peso: ?float, nota: ?string, numerador: ?array<string, mixed>, denominador: ?array<string, mixed>, manual: bool, cumplimiento: ?float, denominador_comprometido: ?float, poblacion: ?array{comprometida: bool, corte: ?string, factor: ?float, falta_oficial: bool}, meses: list<array{mes: string, numerador: ?float, denominador: ?float, porcentaje: ?float, brecha_comprometida: ?float, brecha_nacional: ?float, nacional: ?float, pares: ?float}>}>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
 	 *
 	 * 200: The year's metas, month by month
 	 * 400: The year cannot hold metas, or a peer trait or the DEIS code is not one — {message: the Spanish sentence}
