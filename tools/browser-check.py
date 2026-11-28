@@ -1034,6 +1034,8 @@ def main():
                 failures.append(f"a8: the second user's card shows {card_figures(rows)}, the API answers {expected}")
             if reader.get_by_role("button", name=f"Acciones de la tarjeta «Navegador {RUN}»").count() != 0:
                 failures.append("a8: the second user sees controls to change someone else's tablero")
+            if reader.get_by_role("button", name=f"Acciones del tablero «Tablero navegador {RUN}»").count() != 1:
+                failures.append("#128: the second user is offered no tablero actions, where «Copiar enlace» is")
             if navigation_entry(reader, SETTINGS).count() != 0:
                 failures.append(f"the second user, no admin, is offered «{SETTINGS}»")
             reader.screenshot(path=str(SHOTS / "tablero-lector.png"), full_page=True)
@@ -1128,7 +1130,7 @@ def main():
         print(f"\n{len(failures)} check(s) failed")
         return 1
     print("ok    a15: the tablero card's local and national figures are the API's")
-    print("ok    a8: a second user reads the tablero, with no control to change it")
+    print("ok    a8: a second user reads the tablero, with no control to change it but the tablero's actions")
     print("ok    the Resumen opens first, its cards show GET resumen's figures and status, which are GET indicadores' local months, a keyboard reaches each card's buttons, each tile filters and says so, and it fits a phone")
     print("ok    the Resumen's and Metas Sanitarias' status badges take the light and the dark theme's own colours, in Chromium and Firefox, and a meta's row opens its month table")
     print("ok    a meta's detail opens on Evolución from its title and on Origen from its figure, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox")
