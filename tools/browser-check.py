@@ -273,7 +273,8 @@ IGNORED = []
 
 # The refusals a step asks for on purpose, by URL: GET indicadores for a year with no Metas (#127), GET tableros/<id>
 # for a tablero the server doesn't have (#128) and PUT preguntas/<id> for a pregunta deleted meanwhile (#130), which
-# the browser logs as a failed resource. Let through as IGNORED is, and said at the end with it.
+# the browser logs as a failed resource; and, until archivo_in_consultar's end only, its GET fuentes/<id>, POST
+# consultas and POST preguntas (#138). Let through as IGNORED is, and said at the end with it.
 ASKED_REFUSALS = []
 
 
@@ -320,19 +321,15 @@ def title_clears_the_toggle(page, where):
     return [f"{where}: the title sits under the navigation toggle"] if overlaps else []
 
 
-def says(scope, where, text, what, refused=None):
-    """[] once `scope` (the page or a section of it) shows `text`, else the failure naming `what`; a `refused` URL is
-    an ASKED_REFUSALS entry while it waits."""
-    if refused is not None:
-        ASKED_REFUSALS.append(refused)
+def says(scope, where, text, what):
+    """[] once `scope` (the page or a section of it) shows `text`, else the failure naming `what`. archivo_in_consultar
+    keeps each refusal it waits on here an ASKED_REFUSALS entry until its own end, since the browser can log the
+    refusal after `text` shows."""
     try:
         scope.get_by_text(text, exact=True).wait_for(timeout=30_000)
         return []
     except PlaywrightTimeout:
         return [f"{where}: {what} does not say «{text}»"]
-    finally:
-        if refused is not None:
-            ASKED_REFUSALS.remove(refused)
 
 
 # An Archivo de la unidad as GET ingests answers it when its file is gone and its last read was refused: no step of
@@ -460,6 +457,10 @@ def archivo_in_consultar(page, where, token, fuente):
                 listed["archivo"]["numericas"].append("altas")
         route.fulfill(response=response, json=body)
 
+    # GET fuentes/<id>, POST consultas and POST preguntas, refused below: the browser can log each one after the page
+    # says so, so each stays let through until this step's end.
+    refusals = [f"/api/v1/fuentes/{fuente.get('id')}", "/api/v1/consultas]", "/api/v1/preguntas]"]
+
     def ask_norte(column):
         page.get_by_text(fuente.get("nombre"), exact=True).click()
         choose(page, "Columnas que se suman", column)
@@ -467,18 +468,18 @@ def archivo_in_consultar(page, where, token, fuente):
         choose(page, "Agrupar por (hasta 2)", "sector")
         page.get_by_role("button", name="Consultar", exact=True).click()
 
+    ASKED_REFUSALS.extend(refusals)
     try:
         page.route(fuentes, with_a_column_it_lacks)
         page.route(columns, lambda route: route.abort())
         open_address(page, "#/consultar")
         page.get_by_text(fuente.get("nombre"), exact=True).click()
-        failures += says(page, where, "No se pudieron leer las columnas del archivo. Inténtelo de nuevo.", "its columns that never arrive",
-                         f"/api/v1/fuentes/{fuente.get('id')}")
+        failures += says(page, where, "No se pudieron leer las columnas del archivo. Inténtelo de nuevo.", "its columns that never arrive")
         page.unroute(columns)
         page.get_by_text("REM Serie A", exact=True).click()
         ask_norte("altas")
         failures += says(page, where, "El archivo no tiene una columna de números «altas»: tiene controles o inasistencias.",
-                         "a number column the file lacks", "/api/v1/consultas]")
+                         "a number column the file lacks")
         page.unroute(fuentes)
 
         open_address(page, "#/consultar")
@@ -492,7 +493,7 @@ def archivo_in_consultar(page, where, token, fuente):
         page.get_by_label("Título de la pregunta").fill(titulo)
         page.route(preguntas, lambda route: route.abort())
         page.get_by_role("button", name="Guardar como pregunta").click()
-        failures += says(page, where, "No se pudo guardar la pregunta. Inténtelo de nuevo.", "a POST preguntas that never arrives", "/api/v1/preguntas]")
+        failures += says(page, where, "No se pudo guardar la pregunta. Inténtelo de nuevo.", "a POST preguntas that never arrives")
         page.unroute(preguntas)
         page.get_by_role("button", name="Guardar como pregunta").click()
         page.get_by_text(f"«{titulo}» quedó guardada en Preguntas.").wait_for(timeout=30_000)
@@ -502,6 +503,8 @@ def archivo_in_consultar(page, where, token, fuente):
             failures.append(f"{where}: the archivo's card shows {shown}, the API answers {expected}")
         page.screenshot(path=str(SHOTS / f"{where}-tablero-archivo.png"), full_page=True)
     finally:
+        for refusal in refusals:
+            ASKED_REFUSALS.remove(refusal)
         page.unroute_all()
         if tablero is not None:
             ocs("DELETE", f"tableros/{tablero['id']}", token)
