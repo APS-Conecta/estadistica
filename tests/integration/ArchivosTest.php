@@ -9,6 +9,7 @@ namespace OCA\Estadistica\Tests\Integration;
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\BackgroundJob\ArchivoJob;
 use OCA\Estadistica\BackgroundJob\RemJob;
+use OCA\Estadistica\Controller\ApiController;
 use OCA\Estadistica\Domain\Establishment;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Goals\Goals;
@@ -18,6 +19,7 @@ use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
+use OCP\AppFramework\Http;
 use OCP\BackgroundJob\IJobList;
 use OCP\Files\File;
 use OCP\Files\Folder;
@@ -80,6 +82,9 @@ final class ArchivosTest extends IntegrationTestCase {
 
 	private Folder $folder;
 
+	/** @var list<int> the preguntas a test saved, deleted after it */
+	private array $preguntas = [];
+
 	protected function setUp(): void {
 		parent::setUp();
 		$this->folder = Server::get(IRootFolder::class)->getUserFolder(self::UID)->newFolder(self::FOLDER);
@@ -88,6 +93,9 @@ final class ArchivosTest extends IntegrationTestCase {
 	protected function tearDown(): void {
 		foreach ($this->archivos()->status() as $archivo) {
 			$this->archivos()->remove($archivo['id']);
+		}
+		foreach ($this->preguntas as $pregunta) {
+			$this->savedFor(self::UID)->deleteQuestion($pregunta);
 		}
 		Server::get(IJobList::class)->remove(ArchivoJob::class);
 		$this->folder->delete();
@@ -554,6 +562,36 @@ final class ArchivosTest extends IntegrationTestCase {
 		$this->expectException(RefusedException::class);
 		$this->expectExceptionMessage('La fuente ya no existe.');
 		self::ask($id);
+	}
+
+	/** A pregunta saved as $titulo over fuente $fuente: a year of its Controles, or of a REM code. */
+	private function pregunta(string $titulo, string $fuente): int {
+		$filtros = $fuente === 'rem-a' ? ['codigos' => ['02010420'], 'columnas' => ['col01']] : ['columnas' => ['Controles']];
+		$id = $this->savedFor(self::UID)->createQuestion($titulo, ['fuente' => $fuente, 'periodo' => ['desde' => '2025-01', 'hasta' => '2025-12'], 'filtros' => $filtros], 'tabla')['id'];
+		$this->preguntas[] = $id;
+
+		return $id;
+	}
+
+	public function testTheAdminIsToldWhichPreguntasAskAnArchivoBeforeRemovingIt(): void {
+		$id = $this->programas();
+		self::assertSame([], $this->archivos()->preguntas($id), 'no pregunta asks a fuente just registered');
+
+		$first = $this->pregunta('Controles de Programas', $id);
+		$this->pregunta('Controles del REM', 'rem-a');
+		$second = $this->pregunta('Controles por sector', $id);
+
+		self::assertSame([['id' => $second, 'titulo' => 'Controles por sector'], ['id' => $first, 'titulo' => 'Controles de Programas']],
+			$this->archivos()->preguntas($id));
+	}
+
+	public function testAPreguntaOverARemovedArchivoStaysAndAnswersThatItsFuenteIsGoneWithNoFigures(): void {
+		$id = $this->programas();
+		$pregunta = $this->pregunta('Controles de Programas', $id);
+		$this->archivos()->remove($id);
+
+		$answered = Server::get(ApiController::class)->consultas($this->savedFor(self::UID)->getQuestion($pregunta)['consulta']);
+		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'La fuente ya no existe.']], [$answered->getStatus(), $answered->getData()]);
 	}
 
 	public function testAMetaRutaNamingAnArchivoIsRefused(): void {

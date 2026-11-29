@@ -84,7 +84,7 @@
 						</NcButton>
 					</form>
 
-					<QuestionCard v-if="shown.includes(pregunta.id)" :pregunta="pregunta" />
+					<QuestionCard v-if="shown.includes(pregunta.id)" :pregunta="pregunta" :fuente-ids="fuenteIds" />
 				</li>
 			</ul>
 
@@ -110,7 +110,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import QuestionCard from './QuestionCard.vue'
 import { ocsDelete, ocsGet, ocsMessageFrom, ocsPut, warnError } from '../api.js'
 import { mdiPencilOutline, mdiTrashCanOutline } from '../icons.js'
-import { CHART_TYPES, MAX_TITLE, stepsFrom, UNSHOWABLE } from '../query.js'
+import { CHART_TYPES, loadSources, MAX_TITLE, stepsFrom, UNSHOWABLE } from '../query.js'
 
 export default {
 	name: 'SavedQuestions',
@@ -132,6 +132,7 @@ export default {
 			mdiPencilOutline,
 			mdiTrashCanOutline,
 			preguntas: null,
+			fuenteIds: null,
 			loadFailed: '',
 			shown: [],
 			editing: null,
@@ -154,7 +155,15 @@ export default {
 
 	async mounted() {
 		try {
-			this.preguntas = await ocsGet('preguntas')
+			const [preguntas, fuenteIds] = await Promise.all([ocsGet('preguntas'), loadSources().then(
+				(fuentes) => fuentes.map((fuente) => fuente.id),
+				(error) => {
+					warnError('could not read the fuentes', error)
+					return null
+				},
+			)])
+			this.fuenteIds = fuenteIds
+			this.preguntas = preguntas
 		} catch (error) {
 			warnError('could not read the preguntas', error)
 			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer las preguntas. Recargue la página.')

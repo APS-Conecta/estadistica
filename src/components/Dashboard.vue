@@ -95,7 +95,7 @@
 					<div v-for="(card, index) in cards"
 						:key="card.key"
 						:class="['estadistica-dashboards__cell', `estadistica-dashboards__cell--span-${card.ancho}`]">
-						<QuestionCard :pregunta="preguntaOf(card.pregunta)">
+						<QuestionCard :pregunta="preguntaOf(card.pregunta)" :fuente-ids="fuenteIds">
 							<template v-if="tablero.editable" #actions>
 								<NcActions :aria-label="`Acciones de la tarjeta «${cardName(card)}»`">
 									<NcActionButton :disabled="index === 0 || saving" close-after-click @click="move(index, -1)">
@@ -148,7 +148,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import QuestionCard from './QuestionCard.vue'
 import { generateUrl, getBaseUrl } from '@nextcloud/router'
 import { ocsDelete, ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
-import { MAX_TITLE } from '../query.js'
+import { loadSources, MAX_TITLE } from '../query.js'
 
 /** A card spans one to three of the tablero's columns (SavedContent::WIDTHS). */
 const WIDTHS = [1, 2, 3]
@@ -174,6 +174,7 @@ export default {
 			MAX_TITLE,
 			tableros: null,
 			preguntas: [],
+			fuenteIds: null,
 			loadFailed: '',
 			openId: null,
 			cards: [],
@@ -208,8 +209,15 @@ export default {
 
 	async mounted() {
 		try {
-			const [tableros, preguntas] = await Promise.all([ocsGet('tableros'), ocsGet('preguntas')])
+			const [tableros, preguntas, fuenteIds] = await Promise.all([ocsGet('tableros'), ocsGet('preguntas'), loadSources().then(
+				(fuentes) => fuentes.map((fuente) => fuente.id),
+				(error) => {
+					warnError('could not read the fuentes', error)
+					return null
+				},
+			)])
 			this.preguntas = preguntas
+			this.fuenteIds = fuenteIds
 			this.tableros = tableros
 			await this.openLinked()
 		} catch (error) {

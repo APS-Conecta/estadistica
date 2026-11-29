@@ -102,6 +102,7 @@ abstract class IntegrationTestCase extends TestCase {
 			$this->sessionOf($uid),
 			Server::get(ITimeFactory::class),
 			Server::get(ITempManager::class),
+			Server::get(QuestionMapper::class),
 		);
 	}
 

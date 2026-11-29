@@ -7,6 +7,8 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Service;
 
 use OCA\Estadistica\Archivo\ArchivoReader;
+use OCA\Estadistica\Db\Question;
+use OCA\Estadistica\Db\QuestionMapper;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Xlsx\XlsxReader;
 use OCP\AppFramework\Db\TTransactional;
@@ -61,6 +63,7 @@ class Archivos {
 		private IUserSession $userSession,
 		private ITimeFactory $time,
 		private ITempManager $tempManager,
+		private QuestionMapper $questions,
 	) {
 	}
 
@@ -155,6 +158,17 @@ class Archivos {
 		}, $this->db);
 
 		return $this->status();
+	}
+
+	/**
+	 * The preguntas whose consulta asks fuente $id, the most recently changed
+	 * first: removing it leaves each saying «La fuente ya no existe.» (QueryExecutor::archivo).
+	 * @return list<array{id: int, titulo: string}>
+	 */
+	public function preguntas(string $id): array {
+		$asking = array_filter($this->questions->findAll(), static fn (Question $question): bool => ($question->consulta()['fuente'] ?? null) === $id);
+
+		return array_values(array_map(static fn (Question $question): array => ['id' => $question->getId(), 'titulo' => $question->getTitle()], $asking));
 	}
 
 	/**

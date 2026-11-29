@@ -22,5 +22,6 @@ return [
 		['name' => 'admin#archivoSheets', 'url' => '/admin/archivos/hojas', 'verb' => 'GET'],
 		['name' => 'admin#removeArchivo', 'url' => '/admin/archivos/{id}', 'verb' => 'DELETE'],
 		['name' => 'admin#readArchivo', 'url' => '/admin/archivos/{id}/leer', 'verb' => 'POST'],
+		['name' => 'admin#archivoPreguntas', 'url' => '/admin/archivos/{id}/preguntas', 'verb' => 'GET'],
 	],
 ];

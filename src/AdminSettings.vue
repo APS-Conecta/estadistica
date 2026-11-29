@@ -200,7 +200,7 @@
 								</NcButton>
 								<NcButton :disabled="archivoSaving"
 									:aria-label="`Quitar la fuente «${archivo.nombre}»`"
-									@click="removeArchivo(archivo)">
+									@click="confirmRemoveArchivo(archivo)">
 									Quitar
 								</NcButton>
 							</td>
@@ -208,6 +208,12 @@
 					</tbody>
 				</table>
 			</div>
+			<NcDialog v-if="archivoRemoving"
+				open
+				name="Quitar la fuente"
+				:message="removeArchivoMessage"
+				:buttons="[{ label: 'Cancelar' }, { label: 'Quitar la fuente', variant: 'error', callback: () => removeArchivo(archivoRemoving.archivo) }]"
+				@update:open="archivoRemoving = null" />
 
 			<NcTextField v-model="archivoNombre"
 				class="estadistica-admin__field"
@@ -470,6 +476,7 @@ import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
@@ -533,7 +540,7 @@ function emptyCells() {
 export default {
 	name: 'AdminSettings',
 
-	components: { NcButton, NcNoteCard, NcSelect, NcSettingsSection, NcTextField },
+	components: { NcButton, NcDialog, NcNoteCard, NcSelect, NcSettingsSection, NcTextField },
 
 	data() {
 		const yearWindow = loadState('estadistica', 'window')
@@ -564,6 +571,8 @@ export default {
 			archivoHoja: '',
 			archivoSaving: false,
 			archivoFailed: '',
+			/** The Archivo de la unidad «Quitar» asks about and the preguntas that ask it, or null when its dialog is closed. */
+			archivoRemoving: null,
 			piv: { cortes: [], local: null },
 			pivYear: String(yearWindow.currentYear - 1),
 			pivCells: emptyCells(),
@@ -584,6 +593,12 @@ export default {
 	},
 
 	computed: {
+		removeArchivoMessage() {
+			const { archivo, preguntas } = this.archivoRemoving
+			return preguntas.length === 0
+				? `¿Quitar la fuente «${archivo.nombre}» y sus cifras? Ninguna pregunta la consulta.`
+				: `¿Quitar la fuente «${archivo.nombre}» y sus cifras? Estas preguntas la consultan, y dirán «La fuente ya no existe.»: ${preguntas.map((p) => `«${p.titulo}»`).join(', ')}.`
+		},
 		/** A file of the shape ArchivoReader reads, for a unit to copy. */
 		sampleHref() {
 			return `data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE)}`
@@ -850,6 +865,18 @@ export default {
 				'could not read the archivo',
 				'No se pudo leer el archivo. Revise la conexión e inténtelo de nuevo.',
 			)
+		},
+
+		/** The preguntas asking `archivo` read afresh, so the dialog names every one that asks it now. */
+		async confirmRemoveArchivo(archivo) {
+			this.archivoFailed = ''
+			try {
+				const preguntas = (await axios.get(generateUrl('/apps/estadistica/admin/archivos/{id}/preguntas', { id: archivo.id }))).data
+				this.archivoRemoving = { archivo, preguntas }
+			} catch (error) {
+				warnError('could not read the preguntas of an archivo', error)
+				this.archivoFailed = await messageFrom(error, 'No se pudieron leer las preguntas de la fuente. Revise la conexión e inténtelo de nuevo.')
+			}
 		},
 
 		async removeArchivo(archivo) {

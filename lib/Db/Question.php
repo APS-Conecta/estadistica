@@ -40,6 +40,15 @@ class Question extends Entity {
 	}
 
 	/**
+	 * The consulta spec holds, decoded.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function consulta(): array {
+		return json_decode($this->getSpec(), true, 512, JSON_THROW_ON_ERROR);
+	}
+
+	/**
 	 * The pregunta as GET preguntas serves it. autor is the creator's user id
 	 * and autor_nombre their display name; editable says whether the person
 	 * asking may change it (SavedContent).
@@ -50,7 +59,7 @@ class Question extends Entity {
 		return [
 			'id' => $this->getId(),
 			'titulo' => $this->getTitle(),
-			'consulta' => json_decode($this->getSpec(), true, 512, JSON_THROW_ON_ERROR),
+			'consulta' => $this->consulta(),
 			'tipo' => $this->getChart(),
 			'autor' => $this->getOwner(),
 			'autor_nombre' => $ownerName,
