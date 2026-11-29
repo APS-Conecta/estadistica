@@ -6,12 +6,15 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\BackgroundJob\ArchivoJob;
+use OCA\Estadistica\BackgroundJob\RemJob;
 use OCA\Estadistica\Domain\Establishment;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Query\QuerySpec;
+use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
@@ -20,6 +23,7 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Server;
+use ReflectionMethod;
 
 /**
  * The Archivos de la unidad against the instance's real Files and PostgreSQL
@@ -408,7 +412,22 @@ final class ArchivosTest extends IntegrationTestCase {
 		$file->getStorage()->getScanner()->scanFile($file->getInternalPath());
 		self::assertSame(0, self::runReadsOf($id), 'the change came with no event');
 
-		$this->archivos()->catchUp();
+		// DEIS checked a moment ago, so the tick reads no further than the planillas and the Archivos de la unidad.
+		$config = $this->appConfig();
+		$checkedAt = $config->hasKey(Application::APP_ID, DeisRepository::KEY_CHECKED_AT)
+			? $config->getValueInt(Application::APP_ID, DeisRepository::KEY_CHECKED_AT)
+			: null;
+		$config->setValueInt(Application::APP_ID, DeisRepository::KEY_CHECKED_AT, time());
+		try {
+			$job = Server::get(RemJob::class);
+			(new ReflectionMethod($job, 'run'))->invoke($job, null);
+		} finally {
+			if ($checkedAt === null) {
+				$config->deleteKey(Application::APP_ID, DeisRepository::KEY_CHECKED_AT);
+			} else {
+				$config->setValueInt(Application::APP_ID, DeisRepository::KEY_CHECKED_AT, $checkedAt);
+			}
+		}
 
 		self::assertSame([[2096, 7, '{"Sector":"Norte"}', 'Controles', '5.000000']], $this->cifras($file));
 	}
