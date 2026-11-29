@@ -48,16 +48,26 @@ final class SchemaTest extends IntegrationTestCase {
 		)->fetchFirstColumn();
 	}
 
+	/** @return array<string, array{string, string}> a migration step, and the estadistica_archivo column it adds */
+	public static function archivoSteps(): array {
+		return [
+			'000016 gives an Archivo its sheet' => ['000016Date20261129120000', 'hoja'],
+			'000017 gives an Archivo the etag of its last read version' => ['000017Date20261129180000', 'etag'],
+		];
+	}
+
 	/**
 	 * A fresh install runs every step, as instance-up does; an install upgraded
-	 * past 000015 runs 000016, which gives estadistica_archivo its hoja.
+	 * past the step before runs $step, which gives estadistica_archivo $column.
+	 *
+	 * @dataProvider archivoSteps
 	 */
-	public function testStep000016GivesAnArchivoItsSheetOnAnInstallThatLacksIt(): void {
-		self::assertContains('hoja', $this->archivoColumns());
+	public function testAnArchivoStepAddsItsColumnOnAnInstallThatLacksIt(string $step, string $column): void {
+		self::assertContains($column, $this->archivoColumns());
 
-		$this->db()->executeStatement('ALTER TABLE *PREFIX*estadistica_archivo DROP COLUMN hoja');
-		(new MigrationService('estadistica', Server::get(Connection::class)))->executeStep('000016Date20261129120000');
+		$this->db()->executeStatement('ALTER TABLE *PREFIX*estadistica_archivo DROP COLUMN ' . $column);
+		(new MigrationService('estadistica', Server::get(Connection::class)))->executeStep($step);
 
-		self::assertContains('hoja', $this->archivoColumns());
+		self::assertContains($column, $this->archivoColumns());
 	}
 }

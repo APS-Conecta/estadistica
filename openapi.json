@@ -51,7 +51,7 @@
             "get": {
                 "operationId": "api-fuentes",
                 "summary": "Every fuente this install holds: REM Serie A and P, year by year, the establishments, and FONASA's Población Inscrita Validada (piv). Each says where it comes from (origen: datos públicos DEIS, or FONASA), up to when (fecha_corte: YYYY-MM for REM, the newest corte's YYYY-MM-DD for the PIV), how many rows it holds, and whether it is whole (estado: ok, incompleto, sin datos). A REM year also says how many of its códigos no dictionary explains (sin_descripcion) and whose dictionary labels it (etiquetas_de). These are of tipo sistema, with no archivo.",
-                "description": "Then each Archivo de la unidad, by name: id archivo-<id>, tipo archivo, origen «archivo de la unidad, guardado el DD-MM-AAAA», fecha_corte its last month with a figure (YYYY-MM), and its archivo: the reason its last read was refused (rechazo, null when it was read), its dimensions and its number columns (docs/adr/0011).",
+                "description": "Then each Archivo de la unidad, by name: id archivo-<id>, tipo archivo, origen «archivo de la unidad, guardado el DD-MM-AAAA», fecha_corte its last month with a figure (YYYY-MM), and its archivo: the reason its last read was refused (rechazo, null when it was read) and when (rechazado_el, Unix seconds), its dimensions and its number columns (docs/adr/0011).",
                 "tags": [
                     "api"
                 ],
@@ -180,12 +180,18 @@
                                                                 "nullable": true,
                                                                 "required": [
                                                                     "rechazo",
+                                                                    "rechazado_el",
                                                                     "dimensiones",
                                                                     "numericas"
                                                                 ],
                                                                 "properties": {
                                                                     "rechazo": {
                                                                         "type": "string",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "rechazado_el": {
+                                                                        "type": "integer",
+                                                                        "format": "int64",
                                                                         "nullable": true
                                                                     },
                                                                     "dimensiones": {
@@ -396,12 +402,18 @@
                                                             "nullable": true,
                                                             "required": [
                                                                 "rechazo",
+                                                                "rechazado_el",
                                                                 "dimensiones",
                                                                 "numericas"
                                                             ],
                                                             "properties": {
                                                                 "rechazo": {
                                                                     "type": "string",
+                                                                    "nullable": true
+                                                                },
+                                                                "rechazado_el": {
+                                                                    "type": "integer",
+                                                                    "format": "int64",
                                                                     "nullable": true
                                                                 },
                                                                 "dimensiones": {
@@ -877,12 +889,18 @@
                                                                     "nullable": true,
                                                                     "required": [
                                                                         "rechazo",
+                                                                        "rechazado_el",
                                                                         "dimensiones",
                                                                         "numericas"
                                                                     ],
                                                                     "properties": {
                                                                         "rechazo": {
                                                                             "type": "string",
+                                                                            "nullable": true
+                                                                        },
+                                                                        "rechazado_el": {
+                                                                            "type": "integer",
+                                                                            "format": "int64",
                                                                             "nullable": true
                                                                         },
                                                                         "dimensiones": {
@@ -3151,12 +3169,18 @@
                                                                         "nullable": true,
                                                                         "required": [
                                                                             "rechazo",
+                                                                            "rechazado_el",
                                                                             "dimensiones",
                                                                             "numericas"
                                                                         ],
                                                                         "properties": {
                                                                             "rechazo": {
                                                                                 "type": "string",
+                                                                                "nullable": true
+                                                                            },
+                                                                            "rechazado_el": {
+                                                                                "type": "integer",
+                                                                                "format": "int64",
                                                                                 "nullable": true
                                                                             },
                                                                             "dimensiones": {

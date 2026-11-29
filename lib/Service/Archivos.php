@@ -31,12 +31,16 @@ use Throwable;
  *   whole, with nothing stored.
  * - **The id is the Nextcloud file id**, so a file moved or renamed keeps its
  *   fuente, and one file is one fuente.
+ * - **Reading it again** (reread) replaces its cifras the same way. A version
+ *   that is refused, or a file that is gone, keeps the last good read, with the
+ *   reason and when. ArchivoJob reads it after a save; the hourly catchUp, a
+ *   file whose etag is not the one last read.
  * - **Removing** it deletes its cifras; the file stays in Files.
  *
  * Its cifras are kept in estadistica_archivo_cifra, one row per written number.
  *
  * @psalm-import-type Cifra from ArchivoReader
- * @psalm-type Archivo = array{id: string, nombre: string, mtime: int, fecha_corte: ?string, filas: int, rechazo: ?string, dimensiones: list<string>, numericas: list<string>}
+ * @psalm-type Archivo = array{id: string, nombre: string, mtime: int, fecha_corte: ?string, filas: int, rechazo: ?string, rechazado_el: ?int, dimensiones: list<string>, numericas: list<string>}
  */
 class Archivos {
 	use TTransactional;
@@ -47,6 +51,9 @@ class Archivos {
 	public const MAX_BYTES = 50 * 1024 * 1024;
 
 	private const NAME_LENGTH = 100;
+
+	/** The rechazo of a registered file that cannot be reached. */
+	private const GONE = 'El archivo ya no está.';
 
 	public function __construct(
 		private IDBConnection $db,
@@ -76,26 +83,7 @@ class Archivos {
 			throw new RefusedException(sprintf('Ese archivo ya es la fuente «%s».', $known));
 		}
 
-		$save = fn (?string $hoja, callable $reader) => $this->atomic(function () use ($file, $uid, $nombre, $hoja, $reader): void {
-			$read = $reader(fn (array $cifras) => $this->insert($file->getId(), $cifras));
-			$this->db->executeStatement(
-				'INSERT INTO *PREFIX*estadistica_archivo (file_id, owner, nombre, hoja, mtime, filas, fecha_corte, dimensiones, numericas, error, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)',
-				[$file->getId(), $uid, $nombre, $hoja, $file->getMTime(), $read['filas'], $read['fecha_corte'], json_encode($read['dimensiones'], JSON_THROW_ON_ERROR), json_encode($read['numericas'], JSON_THROW_ON_ERROR), $this->time->getTime()],
-			);
-		}, $this->db);
-		if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'xlsx') {
-			$this->workbook($file, function (XlsxReader $xlsx) use ($hoja, $save): void {
-				$hoja = $hoja === '' ? ($xlsx->sheets()[0] ?? '') : $hoja;
-				$save($hoja, fn (callable $store): array => ArchivoReader::xlsx($xlsx, $hoja, $store));
-			});
-		} else {
-			$stream = $this->copy($file);
-			try {
-				$save(null, fn (callable $store): array => ArchivoReader::csv($stream, $store));
-			} finally {
-				fclose($stream);
-			}
-		}
+		$this->read($file, $uid, $nombre, $hoja);
 
 		return $this->status();
 	}
@@ -109,6 +97,46 @@ class Archivos {
 	 */
 	public function sheets(string $path): array {
 		return $this->workbook($this->file((string)$this->userSession->getUser()?->getUID(), $path), static fn (XlsxReader $xlsx): array => $xlsx->sheets());
+	}
+
+	/**
+	 * Reads fuente $id's file again, found by its file id in the Files of whoever
+	 * registered it. A version that is refused, or a file that is gone, keeps the
+	 * last good read and records the reason and when (rechazo, rechazado_el).
+	 *
+	 * @throws RefusedException no fuente has that id
+	 */
+	public function reread(string $id): void {
+		$fileId = self::fileId($id);
+		$row = $this->db->executeQuery('SELECT owner, nombre, hoja FROM *PREFIX*estadistica_archivo WHERE file_id = ?', [$fileId])->fetch();
+		if ($row === false) {
+			throw new RefusedException('Esa fuente ya no existe.');
+		}
+		$file = $this->registered((string)$row['owner'], $fileId);
+		try {
+			if ($file === null) {
+				throw new RefusedException(self::GONE);
+			}
+			$this->read(self::underLimit($file), (string)$row['owner'], (string)$row['nombre'], (string)$row['hoja']);
+		} catch (RefusedException $e) {
+			$this->db->executeStatement(
+				'UPDATE *PREFIX*estadistica_archivo SET error = ?, etag = ?, checked_at = ? WHERE file_id = ?',
+				[$e->getMessage(), $file?->getEtag(), $this->time->getTime(), $fileId],
+			);
+		}
+	}
+
+	/**
+	 * The hourly catch-up (RemJob): reads again every registered file whose etag
+	 * is not the one last read, a file now gone included, since a file can change
+	 * without the write event ArchivoListener hears.
+	 */
+	public function catchUp(): void {
+		foreach ($this->rows('', []) as $row) {
+			if ($this->registered((string)$row['owner'], (int)$row['file_id'])?->getEtag() !== $row['etag']) {
+				$this->reread(self::PREFIX . $row['file_id']);
+			}
+		}
 	}
 
 	/**
@@ -207,6 +235,7 @@ class Archivos {
 			'fecha_corte' => $row['fecha_corte'],
 			'filas' => (int)$row['filas'],
 			'rechazo' => $row['error'],
+			'rechazado_el' => $row['error'] === null ? null : (int)$row['checked_at'],
 			'dimensiones' => json_decode((string)$row['dimensiones'], true, 2, JSON_THROW_ON_ERROR),
 			'numericas' => json_decode((string)$row['numericas'], true, 2, JSON_THROW_ON_ERROR),
 		];
@@ -226,11 +255,52 @@ class Archivos {
 		if (!$file instanceof File) {
 			throw new RefusedException('Eso es una carpeta: elija el archivo CSV o XLSX.');
 		}
+
+		return self::underLimit($file);
+	}
+
+	/** @throws RefusedException $file is over MAX_BYTES */
+	private static function underLimit(File $file): File {
 		if ($file->getSize() > self::MAX_BYTES) {
 			throw new RefusedException('El archivo pesa más de 50 MB: el máximo es 50 MB. Nada se guardó.');
 		}
 
 		return $file;
+	}
+
+	/**
+	 * Reads $file as fuente archivo-<its id>, registered by $owner as $nombre: a
+	 * CSV, or sheet $hoja of an XLSX (its first when $hoja is ''). Its cifras
+	 * replace the fuente's in one transaction, so a refused read stores nothing.
+	 *
+	 * @throws RefusedException
+	 */
+	private function read(File $file, string $owner, string $nombre, string $hoja): void {
+		$save = fn (?string $hoja, callable $reader) => $this->atomic(function () use ($file, $owner, $nombre, $hoja, $reader): void {
+			// A read of the same file at the same time, a save's and the hourly catchUp's, waits for this one.
+			$this->db->executeQuery('SELECT file_id FROM *PREFIX*estadistica_archivo WHERE file_id = ? FOR UPDATE', [$file->getId()]);
+			$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_archivo_cifra WHERE file_id = ?', [$file->getId()]);
+			$read = $reader(fn (array $cifras) => $this->insert($file->getId(), $cifras));
+			$this->db->executeStatement(
+				'INSERT INTO *PREFIX*estadistica_archivo (file_id, owner, nombre, hoja, mtime, etag, filas, fecha_corte, dimensiones, numericas, error, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?) '
+				. 'ON CONFLICT (file_id) DO UPDATE SET mtime = EXCLUDED.mtime, etag = EXCLUDED.etag, filas = EXCLUDED.filas, fecha_corte = EXCLUDED.fecha_corte, '
+				. 'dimensiones = EXCLUDED.dimensiones, numericas = EXCLUDED.numericas, error = NULL, checked_at = EXCLUDED.checked_at',
+				[$file->getId(), $owner, $nombre, $hoja, $file->getMTime(), $file->getEtag(), $read['filas'], $read['fecha_corte'], json_encode($read['dimensiones'], JSON_THROW_ON_ERROR), json_encode($read['numericas'], JSON_THROW_ON_ERROR), $this->time->getTime()],
+			);
+		}, $this->db);
+		if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'xlsx') {
+			$this->workbook($file, function (XlsxReader $xlsx) use ($hoja, $save): void {
+				$hoja = $hoja === '' ? ($xlsx->sheets()[0] ?? '') : $hoja;
+				$save($hoja, fn (callable $store): array => ArchivoReader::xlsx($xlsx, $hoja, $store));
+			});
+		} else {
+			$stream = $this->copy($file);
+			try {
+				$save(null, fn (callable $store): array => ArchivoReader::csv($stream, $store));
+			} finally {
+				fclose($stream);
+			}
+		}
 	}
 
 	/**
@@ -258,15 +328,21 @@ class Archivos {
 
 	/** Where file $fileId is in $owner's Files, or null when it cannot be reached. */
 	private function path(string $owner, int $fileId): ?string {
+		$file = $this->registered($owner, $fileId);
+
+		return $file === null ? null : $this->rootFolder->getUserFolder($owner)->getRelativePath($file->getPath());
+	}
+
+	/** File $fileId in $owner's Files, or null when it cannot be reached. */
+	private function registered(string $owner, int $fileId): ?File {
 		try {
-			$folder = $this->rootFolder->getUserFolder($owner);
-			$node = $folder->getFirstNodeById($fileId);
+			$node = $this->rootFolder->getUserFolder($owner)->getFirstNodeById($fileId);
 		} catch (Throwable) {
 			// The owner was deleted, or their storage cannot be set up.
 			return null;
 		}
 
-		return $node === null ? null : $folder->getRelativePath($node->getPath());
+		return $node instanceof File ? $node : null;
 	}
 
 	/**

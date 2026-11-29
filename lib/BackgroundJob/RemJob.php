@@ -12,6 +12,7 @@ use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
+use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\YearWindow;
@@ -27,7 +28,9 @@ use Throwable;
  * Each hourly tick first reads the establishment's planilla folder
  * (Planillas::scan): only its new and changed files are read, so a quiet
  * folder costs a listing and two small queries. A failure there is logged and
- * never stops the REM work. Then it does at most ONE unit of REM work, the
+ * never stops the REM work, and so does a failure of the Archivos de la
+ * unidad's catch-up that follows (Archivos::catchUp): only a file whose etag
+ * changed is read. Then it does at most ONE unit of REM work, the
  * first of these that applies:
  *
  * 1. **Forget a year the window no longer keeps**, the oldest first. Its rows,
@@ -57,6 +60,7 @@ class RemJob extends TimedJob {
 		private DeisRepository $deis,
 		private YearWindow $window,
 		private Planillas $planillas,
+		private Archivos $archivos,
 		private LoggerInterface $logger,
 	) {
 		parent::__construct($time);
@@ -80,6 +84,11 @@ class RemJob extends TimedJob {
 			$this->planillas->scan();
 		} catch (Throwable $e) {
 			$this->logger->warning('Reading the planilla folder failed', ['exception' => $e]);
+		}
+		try {
+			$this->archivos->catchUp();
+		} catch (Throwable $e) {
+			$this->logger->warning('Reading the Archivos de la unidad again failed', ['exception' => $e]);
 		}
 
 		$outside = $this->oldestOutsideTheWindow();

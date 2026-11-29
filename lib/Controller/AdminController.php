@@ -150,6 +150,18 @@ class AdminController extends Controller {
 		return $this->attempt(fn (): array => $this->archivos->sheets($path));
 	}
 
+	/**
+	 * «Leer ahora»: reads the Archivo de la unidad $id (archivo-<id>) again at
+	 * once. A refused version keeps the last good read, with its reason.
+	 */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function readArchivo(string $id): JSONResponse {
+		return $this->attempt(function () use ($id): array {
+			$this->archivos->reread($id);
+			return $this->archivos->status();
+		});
+	}
+
 	/** Removes the Archivo de la unidad $id (archivo-<id>) and its cifras; the file stays in Files. */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function removeArchivo(string $id): JSONResponse {

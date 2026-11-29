@@ -36,7 +36,7 @@ use ReflectionParameter;
 final class ApiContractTest extends TestCase {
 	private const FUENTE = ['id', 'nombre', 'origen', 'fecha_corte', 'filas', 'estado', 'anios', 'tipo', 'archivo'];
 
-	private const ARCHIVO = ['rechazo', 'dimensiones', 'numericas'];
+	private const ARCHIVO = ['rechazo', 'rechazado_el', 'dimensiones', 'numericas'];
 
 	private const ANIO = ['anio', 'fecha_corte', 'filas', 'estado', 'sin_descripcion', 'etiquetas_de'];
 
@@ -136,7 +136,7 @@ final class ApiContractTest extends TestCase {
 		$rem = Sources::rem('rem-a', [$state], [$dictionary]);
 		$register = Sources::register(['origin' => null, 'year' => null, 'loadedAt' => null, 'rows' => 0]);
 		$piv = Sources::piv([['corte' => '2098-12-31', 'rows' => 3, 'establishments' => 2, 'inscritos' => 9, 'loadedAt' => 1]]);
-		$archivo = Sources::archivo(['id' => 'archivo-7', 'nombre' => 'Controles', 'path' => null, 'mtime' => 1, 'fecha_corte' => null, 'filas' => 0, 'rechazo' => null, 'dimensiones' => [], 'numericas' => []]);
+		$archivo = Sources::archivo(['id' => 'archivo-7', 'nombre' => 'Controles', 'path' => null, 'mtime' => 1, 'fecha_corte' => null, 'filas' => 0, 'rechazo' => null, 'rechazado_el' => null, 'dimensiones' => [], 'numericas' => []]);
 
 		self::assertSame(self::FUENTE, array_keys($rem), 'the served key set moved — update the @return docblock and regenerate the spec');
 		self::assertSame(self::ANIO, array_keys($rem['anios'][0]));

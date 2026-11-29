@@ -1,7 +1,7 @@
 # ADR-0011 — An Archivo de la unidad is a long table of cifras, behind a whole-file guard
 
 - **Status:** accepted (2026-11-28, owner grill, spec #135)
-- **Affects:** `lib/Archivo/ArchivoReader.php`, `lib/Archivo/IdentifierGuard.php`, `lib/Xlsx/XlsxReader.php`, `lib/Service/Archivos.php`, `lib/Service/Sources.php`, the admin
+- **Affects:** `lib/Archivo/ArchivoReader.php`, `lib/Archivo/IdentifierGuard.php`, `lib/Xlsx/XlsxReader.php`, `lib/Service/Archivos.php`, `lib/Listener/ArchivoListener.php`, `lib/BackgroundJob/ArchivoJob.php`, `lib/BackgroundJob/RemJob.php`, `lib/Service/Sources.php`, the admin
   section, the tables `estadistica_archivo` and `estadistica_archivo_cifra`
 
 ## Context
@@ -62,7 +62,17 @@ A refusal never quotes the cell. A file holding a person's data is refused, neve
   nothing.
 - GET fuentes lists it with `tipo: "archivo"`, origen «archivo de la unidad, guardado el DD-MM-AAAA» (the day its
   read version was saved), fecha de corte its last month with a figure, the reason its last read was refused and
-  its columns (`Sources::archivo`). Removing it deletes its cifras; the file stays in Files.
+  when (`rechazado_el`), and its columns (`Sources::archivo`). Removing it deletes its cifras; the file stays in Files.
+
+**The re-read** (`Archivos::reread`): the file is read again, by its file id in the Files of whoever registered it,
+and a good read replaces the fuente's cifras in one transaction, as registering does. A save through Nextcloud's
+Files queues one read job for the file (`ArchivoListener`, `ArchivoJob`); a job already queued for it absorbs later
+saves, so a burst of saves gives one read of the latest version. The hourly job (`RemJob`, through
+`Archivos::catchUp`) reads again every registered file whose etag is not that of the version last read
+(`estadistica_archivo.etag`), for a change that reached Files without the event. «Leer ahora» in the admin section
+reads it at once (`POST /admin/archivos/{id}/leer`). A version refused by the shape, the limits or the guard leaves
+the last good read in place and records the reason and the time; a file that is deleted or can no longer be reached
+does the same, with the reason «El archivo ya no está.».
 
 **The consulta** (docs/adr/0006): a consulta over `archivo-<id>` sums the cifras of the number columns it names, kept
 to the dimension values it names, by `anio`, `mes` or the file's dimensions (`QueryCompiler::archivo`). It answers
