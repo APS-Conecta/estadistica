@@ -76,7 +76,7 @@ section or scrolls inside it, and the page does not scroll sideways.
 
 And «Archivos de la unidad» (#136), in Chromium and Firefox: the sample file the section offers, registered under a
 name, is listed with its months and columns and GET fuentes lists it; «Quitar» removes it; a file of the wrong shape
-shows the server's reason; and a POST or DELETE that never arrives, a missing picker, and GET ingests answering a
+and one holding a RUT (#137) show the server's reason; and a POST or DELETE that never arrives, a missing picker, and GET ingests answering a
 refused archivo whose file is gone each say so.
 
 And every chart the app draws for an answer (#91): Consultar's, a pregunta's
@@ -323,13 +323,16 @@ REFUSED_ARCHIVO = {"id": "archivo-999999999", "nombre": f"Refusado {RUN}", "path
 
 def unit_files(page, where, token):
     """«Archivos de la unidad» (#136): the sample the section offers registers under a name, GET fuentes lists it with
-    its columns, and «Quitar» removes it; a file of the wrong shape is refused with the server's reason. Each call
+    its columns, and «Quitar» removes it; a file of the wrong shape, and one the identifier guard refuses (#137), are
+    refused with the server's reason. Each call
     outside the controls refuses too: POST and DELETE admin/archivos aborted, the platform's picker missing (it is
     replaced to hand over a path, as a person's pick does), and GET ingests answering a refused archivo whose file is
     gone."""
     failures = []
     bad, sample, nombre = f"mal-{RUN}-{where}.csv", f"ejemplo-{RUN}-{where}.csv", f"Ejemplo {RUN} {where}"
+    person = f"persona-{RUN}-{where}.csv"
     in_files("PUT", bad, token, "mes;controles\n2026-01;4\n2026-02;diez\n2026-03;6\n")
+    in_files("PUT", person, token, "mes;sector;controles\n2026-01;12.345.678-5;4\n")
     try:
         page.goto(f"{BASE}/index.php/settings/admin/estadistica")
         section = page.locator(".settings-section", has=page.get_by_role("heading", name="Archivos de la unidad"))
@@ -355,6 +358,9 @@ def unit_files(page, where, token):
         register(f"/{bad}", f"Mal {RUN}")
         failures += says("Fila 3, columna «controles»: «diez» es texto en una columna de números, que lleva solo "
                          "números o celdas en blanco. Nada se guardó.", "a file of the wrong shape")
+        register(f"/{person}", f"Persona {RUN}")
+        failures += says("Fila 2, columna «sector»: lleva un RUT. Estadística no guarda datos de personas. Nada se "
+                         "guardó.", "a file holding a RUT")
 
         register(f"/{sample}", nombre)
         row = section.locator("tr", has_text=nombre)
@@ -402,7 +408,7 @@ def unit_files(page, where, token):
         failures += says("El archivo ya no está.", "an archivo whose file is gone")
         page.unroute("**/apps/estadistica/admin/ingests")
     finally:
-        for name in (bad, sample):
+        for name in (bad, person, sample):
             try:
                 in_files("DELETE", name, token)
             except urllib.error.HTTPError:
@@ -1586,7 +1592,7 @@ def main():
     print("ok    a pregunta the builder saved reopens at #/preguntas/<id>/editar in the four steps it was built from, every control as it was, after a reload too; «Guardar como nueva» adds a pregunta and leaves the original; a second user is offered «Editar consulta» on the admin's pregunta; and a pregunta the steps can't show has «Editar consulta» disabled with the reason, which its address shows over a fresh builder, in Chromium and Firefox")
     print("ok    «Reemplazar» says when no tablero shows the pregunta and names those made since it was reopened, then the pregunta and every card of it ask the new consulta under the new title; a pregunta deleted meanwhile says «La pregunta ya no existe.», keeps the steps, and «Guardar como nueva» saves them; a second user is offered no «Reemplazar», in Chromium and Firefox")
     print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
-    print("ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» removes it; a file of the wrong shape, a POST or DELETE that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox")
+    print("ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» removes it; a file of the wrong shape, one holding a RUT, a POST or DELETE that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox")
     print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
     print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")
     print("ok    the title sits beside the navigation toggle, which folds the navigation away on a phone; no page logged a CSP violation or console error")

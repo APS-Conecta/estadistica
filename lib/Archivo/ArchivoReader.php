@@ -30,6 +30,8 @@ use OCA\Estadistica\Exception\RefusedException;
  *   number of more than DIGITS integer digits in a number column, over COLUMNS
  *   columns or ROWS rows; and, naming the column, a number column's name over
  *   NAME_LENGTH characters.
+ * - The IdentifierGuard sees the header, each row of the first pass, then the
+ *   dimensions, so a file it refuses hands nothing over either.
  *
  * The delimiter is read off the header (Csv::delimiterOf) and a cell that is
  * not UTF-8 is read as Windows-1252 (Csv::utf8), as PivReader does. The file
@@ -75,6 +77,7 @@ final class ArchivoReader {
 			$names[0] = ltrim($names[0], Csv::BOM);
 		}
 		$month = self::header($names);
+		$guard = new IdentifierGuard($names);
 
 		// Per column: written numbers, written text, and the row and value of its first text cell and of its first
 		// number over DIGITS integer digits.
@@ -92,6 +95,7 @@ final class ArchivoReader {
 				throw self::refused(sprintf('El archivo tiene más de %1$s filas: el máximo es %1$s.', number_format(self::ROWS, 0, ',', '.')));
 			}
 			self::month($cells[$month], $number, $names[$month]);
+			$guard->row($cells, $number);
 			foreach ($cells as $i => $cell) {
 				if ($i === $month || $cell === '') {
 					continue;
@@ -133,6 +137,8 @@ final class ArchivoReader {
 			}
 			$numericas[$i] = $name;
 		}
+
+		$guard->dimensions($dimensiones);
 
 		$corte = self::cifras($stream, $delimiter, count($names), $month, $dimensiones, $numericas, $store);
 
