@@ -321,8 +321,8 @@ def title_clears_the_toggle(page, where):
 
 
 def says(scope, where, text, what, refused=None):
-    """[] once `scope` (the page or a section of it) shows `text`, else the failure naming `what`; a `refused` URL is
-    an ASKED_REFUSALS entry while it waits."""
+    """[] once `scope` (the page or a section of it) shows `text`, else the failure naming `what`; a `refused` URL
+    stays an ASKED_REFUSALS entry for the rest of the run, since the browser can log the refusal after `text` shows."""
     if refused is not None:
         ASKED_REFUSALS.append(refused)
     try:
@@ -330,9 +330,6 @@ def says(scope, where, text, what, refused=None):
         return []
     except PlaywrightTimeout:
         return [f"{where}: {what} does not say «{text}»"]
-    finally:
-        if refused is not None:
-            ASKED_REFUSALS.remove(refused)
 
 
 # An Archivo de la unidad as GET ingests answers it when its file is gone and its last read was refused: no step of
