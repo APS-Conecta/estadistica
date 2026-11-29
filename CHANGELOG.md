@@ -100,9 +100,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - **`make test` and `make deps` refuse an `APS` path without aps-common's sources** (#107): in a checkout where
   `../aps-common` does not exist, Docker created the path empty and composer wiped the committed
   `vendor/aps/common/src`. Both now stop before Docker runs and name the path, the check `make aps-sync` makes.
-- **The browser check lets through an asked-for refusal the browser logs late** (#146): a refusal a step asks
-  for while it waits for the page's message stays let through for the rest of the run, so Chromium's «Failed to
-  load resource» for it, logged after the message shows, is not a console error.
+- **The browser check lets through an asked-for refusal the browser logs late** (#146): the GET fuentes/<id>,
+  POST consultas and POST preguntas that the «Archivo de la unidad» step in Consultar refuses stay let through until
+  that step ends, so Chromium's «Failed to load resource» for one, logged after the page's message shows, is not a
+  console error, while the same failure in a later step still is.
 
 ## [0.4.0] - 2026-11-12
 
