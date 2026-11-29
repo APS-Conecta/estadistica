@@ -39,6 +39,7 @@ use Throwable;
  * comes first, as PostgreSQL requires.
  *
  * @psalm-import-type Punto from QueryCompiler
+ * @psalm-import-type Compiled from QueryCompiler
  * @psalm-import-type Label from Catalog
  * @psalm-import-type Fuente from Sources
  * @psalm-type Etiqueta = array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}
@@ -68,6 +69,9 @@ class QueryExecutor {
 	 * @throws RefusedException
 	 */
 	public function answer(QuerySpec $spec, Establishment $local): array {
+		if ($spec->isArchivo()) {
+			return $this->readOnly(fn (): array => $this->archivo($spec));
+		}
 		$estab = $local->isConfigured() ? (int)$local->deisCode : null;
 		if ($estab === null && !$spec->nacional && $spec->pares === []) {
 			throw new RefusedException('La consulta no tiene ninguna serie que calcular: no hay establecimiento configurado, y no se compara con el país ni con pares.');
@@ -92,6 +96,25 @@ class QueryExecutor {
 			return self::response($mine, $country, $peers, $estab === null ? null : $local->deisCode, $pares, $labels,
 				array_column($this->sources->all(), null, 'id')[$spec->fuente]);
 		});
+	}
+
+	/**
+	 * A consulta over an Archivo de la unidad: its one series, as the local
+	 * one, checked against the file's own columns (QueryCompiler::archivo).
+	 *
+	 * @return Respuesta
+	 * @throws RefusedException
+	 */
+	private function archivo(QuerySpec $spec): array {
+		$fuente = array_column($this->sources->all(), null, 'id')[$spec->fuente] ?? null;
+		if ($fuente === null) {
+			throw new RefusedException('La fuente ya no existe.');
+		}
+
+		return self::response(
+			$this->points($spec, QueryCompiler::archivo($spec, $fuente['archivo']['dimensiones'], $fuente['archivo']['numericas'])),
+			null, null, null, null, [], $fuente,
+		);
 	}
 
 	/**
@@ -250,8 +273,17 @@ class QueryExecutor {
 	 * @return list<Punto>
 	 */
 	public function series(QuerySpec $spec, array $codigos, array $who): array {
-		['sql' => $sql, 'params' => $params] = QueryCompiler::compile($spec, $codigos, $who);
-		$result = $this->db->executeQuery($sql, $params);
+		return $this->points($spec, QueryCompiler::compile($spec, $codigos, $who));
+	}
+
+	/**
+	 * A compiled statement's rows, as $spec's points.
+	 *
+	 * @param Compiled $compiled
+	 * @return list<Punto>
+	 */
+	private function points(QuerySpec $spec, array $compiled): array {
+		$result = $this->db->executeQuery($compiled['sql'], $compiled['params']);
 		$rows = $result->fetchAll();
 		$result->closeCursor();
 

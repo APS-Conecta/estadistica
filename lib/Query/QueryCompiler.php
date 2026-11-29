@@ -9,6 +9,7 @@ namespace OCA\Estadistica\Query;
 use LogicException;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\RemReader;
+use OCA\Estadistica\Service\Archivos;
 
 /**
  * A QuerySpec, as the SQL PostgreSQL runs (docs/adr/0006).
@@ -32,6 +33,10 @@ use OCA\Estadistica\Rem\RemReader;
  *   one reported cell among the chosen columns.
  * - **Each establishment is summed first** (#27), then its sums are summed
  *   and counted: without count(DISTINCT), PostgreSQL aggregates in parallel.
+ * - **An Archivo de la unidad is its own branch** (archivo(), docs/adr/0011):
+ *   one series over its cifras, where the file, the names of its dimensions
+ *   and number columns, and their values are all bound, once each name is
+ *   checked against the file's own columns.
  *
  * It is pure (no Nextcloud class).
  *
@@ -51,6 +56,9 @@ final class QueryCompiler {
 	 */
 	public const PLANILLAS = 'SELECT DISTINCT ON (estab, serie, anio, mes) file_id, estab, serie, anio, mes, mtime'
 		. ' FROM *PREFIX*estadistica_planilla WHERE error IS NULL AND estab IS NOT NULL ORDER BY estab, serie, anio, mes, mtime DESC, file_id DESC';
+
+	/** The dimensions every Archivo de la unidad has: its month column's. */
+	private const CALENDAR = ['anio', 'mes'];
 
 	private const METRIC = [
 		'suma' => 'sum(s.valor)',
@@ -89,8 +97,7 @@ final class QueryCompiler {
 			. ($byColumna ? ' AND c.valor IS NOT NULL' : '');
 		$params = [
 			$spec->serie, $spec->firstYear(), $spec->lastYear(), $spec->desde, $spec->hasta,
-			// A text[] literal: a constant the planner hashes and estimates (#27).
-			'{' . implode(',', array_map(static fn (string $codigo): string => '"' . addcslashes($codigo, '"\\') . '"', $codigos)) . '}',
+			self::textArray($codigos),
 		];
 
 		if (isset($who['estab'])) {
@@ -124,6 +131,61 @@ final class QueryCompiler {
 	}
 
 	/**
+	 * A consulta over an Archivo de la unidad as one statement over its
+	 * cifras: the chosen number columns' cifras of each group, summed. A
+	 * blank cell is no cifra, so a group with none is no row. Its one
+	 * «informante» is the file.
+	 *
+	 * @param list<string> $dimensiones the file's dimensions
+	 * @param list<string> $numericas the file's number columns
+	 * @return Compiled
+	 * @throws RefusedException the consulta names a column the file lacks
+	 */
+	public static function archivo(QuerySpec $spec, array $dimensiones, array $numericas): array {
+		foreach ($spec->numericas as $column) {
+			if (!in_array($column, $numericas, true)) {
+				throw new RefusedException(sprintf('El archivo no tiene una columna de números %s: tiene %s.', QuerySpec::quote($column), QuerySpec::either($numericas)));
+			}
+		}
+		foreach ([...array_keys($spec->dimensiones), ...array_diff($spec->agrupar, self::CALENDAR)] as $dimension) {
+			if (!in_array((string)$dimension, $dimensiones, true)) {
+				throw new RefusedException($dimensiones === []
+					? sprintf('El archivo no tiene una dimensión %s: no tiene ninguna.', QuerySpec::quote($dimension))
+					: sprintf('El archivo no tiene una dimensión %s: tiene %s.', QuerySpec::quote($dimension), QuerySpec::either($dimensiones)));
+			}
+		}
+
+		// A dimension's value in a cifra: the name is bound, like every value.
+		$value = 'CAST(c.dimensiones AS jsonb) ->> CAST(? AS text)';
+		$groups = [];
+		$params = [];
+		foreach ($spec->agrupar as $i => $dimension) {
+			$groups[] = match ($dimension) {
+				'anio' => 'c.anio',
+				'mes' => 'c.anio * 100 + c.mes',
+				default => $value,
+			} . " AS g$i";
+			if (!in_array($dimension, self::CALENDAR, true)) {
+				$params[] = $dimension;
+			}
+		}
+		$sql = 'SELECT ' . implode(', ', [...$groups, 'sum(c.valor) AS valor', 'count(DISTINCT c.file_id) AS informantes'])
+			. ' FROM *PREFIX*estadistica_archivo_cifra c WHERE c.file_id = ? AND c.anio BETWEEN ? AND ? AND c.anio * 100 + c.mes BETWEEN ? AND ?'
+			. ' AND c.columna = ANY(CAST(? AS text[]))';
+		array_push($params, Archivos::fileId($spec->fuente), $spec->firstYear(), $spec->lastYear(), $spec->desde, $spec->hasta, self::textArray($spec->numericas));
+		foreach ($spec->dimensiones as $dimension => $values) {
+			$sql .= " AND $value = ANY(CAST(? AS text[]))";
+			array_push($params, (string)$dimension, self::textArray($values));
+		}
+		if ($spec->agrupar !== []) {
+			$aliases = implode(', ', array_map(static fn (int $i): string => "g$i", array_keys($spec->agrupar)));
+			$sql .= " GROUP BY $aliases ORDER BY $aliases LIMIT " . (self::MAX_GROUPS + 1);
+		}
+
+		return ['sql' => $sql, 'params' => $params];
+	}
+
+	/**
 	 * Each establishment's rows as its local series reads them, in
 	 * estadistica_rem's columns: a serie and month its planilla covers from
 	 * the newest one (a blank cell is NULL, sin informar, whatever DEIS
@@ -136,6 +198,16 @@ final class QueryCompiler {
 		return "(SELECT $columns FROM *PREFIX*estadistica_rem d WHERE NOT EXISTS (SELECT 1 FROM *PREFIX*estadistica_planilla p"
 			. ' WHERE p.error IS NULL AND p.estab = d.estab AND p.serie = d.serie AND p.anio = d.anio AND p.mes = d.mes)'
 			. " UNION ALL SELECT $columns FROM *PREFIX*estadistica_planilla_rem WHERE file_id IN (SELECT file_id FROM (" . self::PLANILLAS . ') n))';
+	}
+
+	/**
+	 * $values as one text[] literal, bound: a constant the planner hashes and
+	 * estimates (#27).
+	 *
+	 * @param list<string> $values
+	 */
+	private static function textArray(array $values): string {
+		return '{' . implode(',', array_map(static fn (string $value): string => '"' . addcslashes($value, '"\\') . '"', $values)) . '}';
 	}
 
 	/**
@@ -152,7 +224,8 @@ final class QueryCompiler {
 	/**
 	 * One series' rows as points. grupo lists the group's values in agrupar's
 	 * order: mes as YYYY-MM, columna as colNN, a trait as the register writes
-	 * it (null for an establishment the register lacks).
+	 * it (null for an establishment the register lacks), an Archivo de la
+	 * unidad's dimension as its file writes it (null for a blank cell).
 	 *
 	 * @param list<array<string, mixed>> $rows
 	 * @return list<Punto>
@@ -174,7 +247,8 @@ final class QueryCompiler {
 			}
 			$grupo = [];
 			foreach ($spec->agrupar as $i => $dimension) {
-				$grupo[] = self::value($dimension, $row["g$i"]);
+				// An Archivo de la unidad's own dimension is its text, whatever its name.
+				$grupo[] = self::value($spec->isArchivo() && !in_array($dimension, self::CALENDAR, true) ? '' : $dimension, $row["g$i"]);
 			}
 			$points[] = ['grupo' => $grupo, 'valor' => (float)$row['valor'], 'informantes' => (int)$row['informantes']];
 		}

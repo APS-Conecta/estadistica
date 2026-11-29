@@ -12,7 +12,7 @@ Tiene cinco vistas, más una sección de administración:
 
 - **Resumen**: la vista que abre primero, con las metas de la resolución de metas más reciente para el establecimiento.
 - **Metas Sanitarias**: las Metas I a VIII del año, una tarjeta por meta, mes a mes.
-- **Consultar**: una consulta armada en cuatro pasos (Datos, Filtrar, Resumir, Visualizar) sobre las series REM A y P de todos los establecimientos y meses de la ventana de años, con el centro junto al país y a un grupo de pares.
+- **Consultar**: una consulta armada en cuatro pasos (Datos, Filtrar, Resumir, Visualizar) sobre las series REM A y P de todos los establecimientos y meses de la ventana de años, con el centro junto al país y a un grupo de pares, o sobre un Archivo de la unidad, cuyas columnas de números se suman por mes, año o sus dimensiones, sin comparar (`QueryCompiler::archivo`).
 - **Preguntas**: consultas guardadas, visibles para todo el personal.
 - **Tableros**: preguntas guardadas dispuestas como tarjetas; cada tarjeta hace su propia consulta.
 - **Administración → Estadística**: la ventana de años, el estado de cada carga, la carpeta de planillas del establecimiento y el estado de cada una, los Archivos de la unidad, la población de FONASA, los compromisos de las metas de cada año y una puerta para los archivos que la aplicación no puede descargar. Un administrador puede delegarla a cualquier grupo.

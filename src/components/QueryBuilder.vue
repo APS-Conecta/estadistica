@@ -16,6 +16,9 @@
 	(stepsFrom), asked again, and saved with «Guardar como nueva» as another.
 	Its creator, or whoever administers Estadística, may «Reemplazar» it: every
 	tablero that shows it asks the new consulta, once the dialog names them.
+
+	An Archivo de la unidad is asked in the same steps: its number columns are
+	summed, its dimensions filter and group, and it is never compared.
 -->
 <template>
 	<div class="estadistica-builder">
@@ -63,8 +66,23 @@
 						{{ catalogFailed }}
 					</NcNoteCard>
 					<p v-else-if="catalogo === null" class="estadistica-builder__hint">
-						Cargando las hojas del REM…
+						{{ archivo ? 'Cargando las columnas del archivo…' : 'Cargando las hojas del REM…' }}
 					</p>
+					<template v-else-if="archivo">
+						<NcSelect v-model="state.filtrar.columnas"
+							input-label="Columnas que se suman"
+							:options="fuente.archivo.numericas.map((c) => ({ id: c, label: c }))"
+							:reduce="id"
+							multiple />
+						<NcSelect v-for="(values, dimension) in catalogo.dimensiones"
+							:key="dimension"
+							:model-value="state.filtrar.dimensiones[dimension] ?? []"
+							:input-label="`${dimension} (vacío: todos)`"
+							:options="values.map((v) => ({ id: v, label: v }))"
+							:reduce="id"
+							multiple
+							@update:model-value="state.filtrar.dimensiones[dimension] = $event" />
+					</template>
 					<p v-else-if="catalogo.hojas.length === 0" class="estadistica-builder__hint">
 						No hay diccionario de {{ catalogo.anio }} ni de un año posterior: sus hojas no se pueden elegir.
 					</p>
@@ -117,7 +135,10 @@
 						:selectable="() => state.resumir.agrupar.length < MAX_DIMENSIONS"
 						multiple />
 
-					<fieldset class="estadistica-builder__group">
+					<p v-if="archivo" class="estadistica-builder__hint">
+						Las cifras de un Archivo de la unidad se suman, y no se comparan con el país ni con pares.
+					</p>
+					<fieldset v-else class="estadistica-builder__group">
 						<legend>Métrica</legend>
 						<NcCheckboxRadioSwitch :model-value="metrica"
 							value="suma"
@@ -140,7 +161,7 @@
 						</p>
 					</fieldset>
 
-					<fieldset class="estadistica-builder__group">
+					<fieldset v-if="!archivo" class="estadistica-builder__group">
 						<legend>Comparar con</legend>
 						<NcCheckboxRadioSwitch :model-value="state.resumir.nacional"
 							@update:model-value="state.resumir.nacional = $event">
@@ -241,7 +262,7 @@ import { textMatches } from '../aps/filters.js'
 import { formatValue } from '../charts.js'
 import { ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
 import {
-	CHART_TYPES, consult, DIMENSIONS, dimensionName, freshFilters, hojaOf, initialState, loadSource, loadSources,
+	CHART_TYPES, consult, dimensionName, dimensionsOf, freshFilters, hojaOf, initialState, loadSource, loadSources,
 	MAX_DIMENSIONS, MAX_TITLE, metricFor, missing, monthsOf, sameConsulta, seccionOf, seriesCount, specFrom, stepsFrom,
 	TRAITS, UNSHOWABLE,
 } from '../query.js'
@@ -298,6 +319,9 @@ export default {
 		fuente() {
 			return this.fuentes.find((fuente) => fuente.id === this.state?.datos.fuente) ?? null
 		},
+		archivo() {
+			return this.fuente?.tipo === 'archivo'
+		},
 		months() {
 			return monthsOf(this.fuente)
 		},
@@ -324,7 +348,7 @@ export default {
 			return (this.seccion?.columnas ?? []).map((c) => ({ id: c.col, label: `${c.etiqueta} (${c.col})` }))
 		},
 		dimensionOptions() {
-			return DIMENSIONS.map((d) => ({ id: d.id, label: d.nombre }))
+			return dimensionsOf(this.fuente).map((d) => ({ id: d.id, label: d.nombre }))
 		},
 		traits() {
 			return TRAITS.map((trait) => ({
@@ -400,7 +424,9 @@ export default {
 					return
 				}
 				warnError('could not read the catálogo', error)
-				this.catalogFailed = await ocsMessageFrom(error, 'No se pudieron leer las hojas del REM. Inténtelo de nuevo.')
+				this.catalogFailed = await ocsMessageFrom(error, this.archivo
+					? 'No se pudieron leer las columnas del archivo. Inténtelo de nuevo.'
+					: 'No se pudieron leer las hojas del REM. Inténtelo de nuevo.')
 			}
 		},
 
@@ -419,6 +445,7 @@ export default {
 		chooseFuente(fuente) {
 			this.state.datos.fuente = fuente
 			this.state.filtrar = freshFilters(this.fuente)
+			this.state.resumir.agrupar = this.state.resumir.agrupar.filter((d) => this.dimensionOptions.some((option) => option.id === d))
 			this.catalogo = null
 			this.loadCatalog()
 		},
@@ -426,7 +453,7 @@ export default {
 		choosePeriod(end, month) {
 			const year = this.state.filtrar.hasta?.slice(0, 4)
 			this.state.filtrar[end] = month
-			if (end === 'hasta' && month.slice(0, 4) !== year) {
+			if (end === 'hasta' && month.slice(0, 4) !== year && !this.archivo) {
 				this.loadCatalog()
 			}
 		},
@@ -459,8 +486,12 @@ export default {
 		/**
 		 * Another year's dictionary may not have the chosen hoja, sección,
 		 * prestaciones or columns: what it lacks is let go, and the rest kept.
+		 * An Archivo de la unidad's catálogo is the same for every year.
 		 */
 		keepWhatStillExists() {
+			if (this.archivo) {
+				return
+			}
 			const filtrar = this.state.filtrar
 			if (filtrar.hoja !== null && hojaOf(this.catalogo, filtrar.hoja) === null) {
 				filtrar.hoja = null

@@ -191,6 +191,33 @@ final class QueryCompilerTest extends TestCase {
 		}
 	}
 
+	/**
+	 * docs/adr/0011: over an Archivo de la unidad, the file, its dimensions'
+	 * names, their values and its number columns are all bound, so two
+	 * consultas that differ only in those compile to the same SQL.
+	 */
+	public function testAnArchivosSqlCarriesNoValueFromTheSpec(): void {
+		$one = QuerySpec::from([
+			'fuente' => 'archivo-41',
+			'periodo' => ['desde' => '2025-10', 'hasta' => '2026-09'],
+			'filtros' => ['dimensiones' => ['Sector' => ['Norte', 'Sur']], 'columnas' => ['Controles']],
+			'agrupar' => ['mes', 'Programa'],
+		], self::YEAR);
+		$other = QuerySpec::from([
+			'fuente' => 'archivo-97',
+			'periodo' => ['desde' => '2012-02', 'hasta' => '2013-07'],
+			'filtros' => ['dimensiones' => ['Box' => ["x'); DROP TABLE oc_users; --"]], 'columnas' => ['Altas', 'Ingresos']],
+			'agrupar' => ['mes', 'Turno'],
+		], self::YEAR);
+
+		$sql = QueryCompiler::archivo($one, ['Sector', 'Programa'], ['Controles'])['sql'];
+		self::assertSame($sql, QueryCompiler::archivo($other, ['Box', 'Turno'], ['Altas', 'Ingresos'])['sql']);
+		self::assertStringNotContainsString("'", $sql, 'no string literal at all');
+		foreach (['41', '2025', '2026', '202510', 'Sector', 'Norte', 'Controles', 'Programa'] as $value) {
+			self::assertStringNotContainsString($value, $sql);
+		}
+	}
+
 	public function testATraitOutsideTheClosedSetIsAProgrammingError(): void {
 		$this->expectException(LogicException::class);
 

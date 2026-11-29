@@ -44,6 +44,13 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   that is a person field (RUT, nombre, apellido, ficha, fecha de nacimiento, dirección, teléfono, correo, in any case
   and with or without accents) or a dimension distinct on every row of a file of 10 rows or more is refused whole,
   naming the column, with a Spanish reason that quotes no cell.
+- **An «Archivo de la unidad» is asked in Consultar, saved as a pregunta and shown on a tablero** (#138): a consulta's
+  `fuente` takes `archivo-<id>`, its filtros name the file's number columns (`columnas`) and the values kept of any of
+  its dimensions (`dimensiones`), and `agrupar` takes `anio`, `mes` and its dimensions, at most two. Its number
+  columns are summed; `comparar`, `promedio_establecimiento`, a column or dimension the file lacks and a third
+  grouping are refused with a Spanish reason. Consultar's Datos lists each Archivo de la unidad under its name, and
+  Filtrar and Resumir offer its number columns, dimension values and dimensions. A meta's ruta naming an Archivo de
+  la unidad is refused (docs/adr/0006, docs/adr/0011).
 
 ### Changed
 

@@ -57,6 +57,11 @@ A refusal never quotes the cell. A file holding a person's data is refused, neve
   read version was saved), fecha de corte its last month with a figure, the reason its last read was refused and
   its columns (`Sources::archivo`). Removing it deletes its cifras; the file stays in Files.
 
+**The consulta** (docs/adr/0006): a consulta over `archivo-<id>` sums the cifras of the number columns it names, kept
+to the dimension values it names, by `anio`, `mes` or the file's dimensions (`QueryCompiler::archivo`). It answers
+one series, the local one, and refuses `comparar` and `promedio_establecimiento` (`QuerySpec::from`). A meta's ruta
+must name a REM fuente (`GoalSeed::parse`), so an Archivo de la unidad never feeds a meta.
+
 ## Consequences
 
 - A unit keeps one table per file, with its header in row 1. Several tables in one file, or a header lower down,

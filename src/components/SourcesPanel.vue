@@ -2,7 +2,9 @@
 	The builder's first step, Datos: which fuente is asked, and beside each one
 	where it comes from and up to when (a22: «each fuente shows its fecha de
 	corte and origen»). The establishments are a fuente too; they are listed,
-	not chosen, because a consulta counts REM figures (QuerySpec's fuente).
+	not chosen, because a consulta counts REM figures or an Archivo de la
+	unidad's (QuerySpec's fuente). Each Archivo de la unidad is listed under
+	its name, after the REM.
 -->
 <template>
 	<fieldset class="estadistica-sources">
@@ -19,6 +21,20 @@
 			</NcCheckboxRadioSwitch>
 			<p class="estadistica-sources__about">
 				{{ about(fuente) }}
+			</p>
+		</template>
+
+		<template v-for="fuente in archivos" :key="fuente.id">
+			<NcCheckboxRadioSwitch :model-value="modelValue"
+				:value="fuente.id"
+				:disabled="fuente.fecha_corte === null"
+				name="estadistica-fuente"
+				type="radio"
+				@update:model-value="$emit('update:modelValue', $event)">
+				{{ fuente.nombre }}
+			</NcCheckboxRadioSwitch>
+			<p class="estadistica-sources__about">
+				{{ fuente.fecha_corte === null ? `${fuente.origen}: todavía no tiene cifras.` : `${fuente.origen}, con cifras hasta ${monthName(fuente.fecha_corte)}.` }}
 			</p>
 		</template>
 
@@ -51,6 +67,9 @@ export default {
 		rem() {
 			return this.fuentes.filter((fuente) => fuente.id.startsWith('rem-'))
 		},
+		archivos() {
+			return this.fuentes.filter((fuente) => fuente.tipo === 'archivo')
+		},
 		register() {
 			return this.fuentes.find((fuente) => fuente.id === 'establecimientos') ?? null
 		},
@@ -63,6 +82,7 @@ export default {
 	},
 
 	methods: {
+		monthName,
 		about(fuente) {
 			if (fuente.filas === 0) {
 				return `${fuente.origen}: todavía no hay cifras cargadas.`
