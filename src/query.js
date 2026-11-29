@@ -66,6 +66,11 @@ export function monthName(yearMonth) {
 	return `${MONTHS[Number(month) - 1] ?? month} de ${year}`
 }
 
+/** An Archivo de la unidad's refused read (GET fuentes' archivo), with when it was refused. */
+export function refusalText(archivo) {
+	return `Lectura del ${new Date(archivo.rechazado_el * 1000).toLocaleString('es-CL')} rechazada: ${archivo.rechazo}`
+}
+
 /**
  * Where a month's figures come from, as GET resumen says it (docs/adr/0010):
  * the planilla with the day its file was saved (AAAA-MM-DD), or DEIS with

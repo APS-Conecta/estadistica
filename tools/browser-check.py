@@ -100,7 +100,8 @@ It makes everything it needs and removes it all however it ends:
   state these rows have none of);
 - for Consultar, that código's catálogo: a 2009 diccionario and ingest row,
   which GET fuentes reads. The REM job would forget that year on its next
-  tick, which a run is too short to reach among Nextcloud's own jobs;
+  tick, so the run sets Nextcloud's background jobs to cron mode, where no
+  page load runs a job, and puts back the mode it found;
 - for the metas, four rows in 2026 under the 2026 seed's Meta VI códigos,
   for the fabricated establishment only;
 - the establishment code, set to a fabricated one and put back after;
@@ -325,12 +326,12 @@ def title_clears_the_toggle(page, where):
     return [f"{where}: the title sits under the navigation toggle"] if overlaps else []
 
 
-def says(scope, where, text, what):
-    """[] once `scope` (the page or a section of it) shows `text`, else the failure naming `what`. archivo_in_consultar
-    keeps each refusal it waits on here an ASKED_REFUSALS entry until its own end, since the browser can log the
-    refusal after `text` shows."""
+def says(scope, where, text, what, exact=True):
+    """[] once `scope` (the page or a section of it) shows `text` (within a longer text, unless `exact`), else the
+    failure naming `what`. archivo_in_consultar keeps each refusal it waits on here an ASKED_REFUSALS entry until its
+    own end, since the browser can log the refusal after `text` shows."""
     try:
-        scope.get_by_text(text, exact=True).wait_for(timeout=30_000)
+        scope.get_by_text(text, exact=exact).wait_for(timeout=30_000)
         return []
     except PlaywrightTimeout:
         return [f"{where}: {what} does not say «{text}»"]
@@ -340,6 +341,7 @@ def says(scope, where, text, what):
 # the section's own reaches that state, so a page.route adds it to the answer.
 REFUSED_ARCHIVO = {"id": "archivo-999999999", "nombre": f"Refusado {RUN}", "path": None, "mtime": 1790000000,
                    "fecha_corte": "2026-02", "filas": 4, "rechazo": "Fila 3, columna «controles»: «diez» es texto.",
+                   "rechazado_el": 1790000000,
                    "dimensiones": ["sector"], "numericas": ["controles"]}
 
 
@@ -370,7 +372,8 @@ def unit_files(page, where, token):
         section = archivos_section(page)
         with page.expect_download() as download:
             section.get_by_role("link", name="Descargar un archivo de ejemplo").click()
-        in_files("PUT", sample, token, Path(download.value.path()).read_text())
+        sample_text = Path(download.value.path()).read_text()
+        in_files("PUT", sample, token, sample_text)
         nombre_field = section.get_by_label("Nombre de la fuente")
         choose = section.get_by_role("button", name="Elegir el CSV o XLSX en Archivos…")
 
@@ -395,11 +398,12 @@ def unit_files(page, where, token):
             failures.append(f"{where}: the registered sample shows {cells}")
         fuente = next((f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {})
         if (fuente.get("tipo"), fuente.get("fecha_corte"), fuente.get("archivo")) != (
-                "archivo", "2026-02", {"rechazo": None, "dimensiones": ["sector"], "numericas": ["controles", "inasistencias"]}):
+                "archivo", "2026-02", {"rechazo": None, "rechazado_el": None, "dimensiones": ["sector"], "numericas": ["controles", "inasistencias"]}):
             failures.append(f"{where}: GET fuentes lists the sample as {fuente}")
         page.screenshot(path=str(SHOTS / f"archivos-{where}.png"), full_page=True)
         failures += archivo_in_consultar(page, where, token, fuente)
         page.goto(f"{BASE}/index.php/settings/admin/estadistica")
+        failures += read_now(page, where, token, sample, sample_text, fuente)
 
         page.route("**/apps/estadistica/admin/archivos", lambda route: route.abort())
         register(f"/{sample}", f"Otra {RUN}")
@@ -433,7 +437,7 @@ def unit_files(page, where, token):
 
         page.route("**/apps/estadistica/admin/ingests", with_a_refused_archivo)
         page.reload()
-        failures += says(section, where, REFUSED_ARCHIVO["rechazo"], "an archivo whose last read was refused")
+        failures += says(section, where, REFUSED_ARCHIVO["rechazo"], "an archivo whose last read was refused", exact=False)
         failures += says(section, where, "El archivo ya no está.", "an archivo whose file is gone")
         page.unroute("**/apps/estadistica/admin/ingests")
     finally:
@@ -444,6 +448,52 @@ def unit_files(page, where, token):
                 pass
         psql(f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%');"
              f"DELETE FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%';")
+    return failures
+
+
+def read_now(page, where, token, sample, sample_text, fuente):
+    """«Leer ahora» (#140) on the registered sample's fuente, its page open: a version saved over the sample with text
+    in a number column is read at once and refused, its reason and time shown in the section, in GET fuentes and in
+    Consultar, while the last good read's cifras stay; a good version read then replaces them. A call outside the
+    controls refuses too: POST admin/archivos/<id>/leer aborted."""
+    failures = []
+    section = archivos_section(page)
+    row = section.locator("tr", has_text=fuente.get("nombre"))
+    read = section.get_by_role("button", name=f"Leer ahora la fuente «{fuente.get('nombre')}»")
+    reason = ("Fila 3, columna «controles»: «diez» es texto en una columna de números, que lleva solo números o celdas "
+              "en blanco. Nada se guardó.")
+    leer = f"**/apps/estadistica/admin/archivos/{fuente.get('id')}/leer"
+
+    ASKED_REFUSALS.append(f"/apps/estadistica/admin/archivos/{fuente.get('id')}/leer]")
+    page.route(leer, lambda route: route.abort())
+    read.click()
+    failures += says(section, where, "No se pudo leer el archivo. Revise la conexión e inténtelo de nuevo.",
+                     "a POST leer that never arrives")
+    page.unroute(leer)
+
+    in_files("PUT", sample, token, "mes;sector;controles;inasistencias\n2026-01;Norte;120;8\n2026-02;Norte;diez;5\n"
+             "2026-03;Sur;102;4\n")
+    read.click()
+    failures += says(row, where, reason, "a refused version read now", exact=False)
+    if not row.locator("td").nth(4).inner_text().startswith("Lectura del "):
+        failures.append(f"{where}: the refused version shows no time: {row.locator('td').nth(4).inner_text()}")
+    if row.locator("td").nth(3).inner_text() != "febrero de 2026":
+        failures.append(f"{where}: a refused version left the cifras up to {row.locator('td').nth(3).inner_text()}")
+    listed = next((f for f in ocs("GET", "fuentes", token) if f["id"] == fuente.get("id")), {})
+    archivo = listed.get("archivo") or {}
+    if (listed.get("fecha_corte"), archivo.get("rechazo"), type(archivo.get("rechazado_el"))) != ("2026-02", reason, int):
+        failures.append(f"{where}: GET fuentes lists the refused version as {listed}")
+    page.screenshot(path=str(SHOTS / f"archivos-rechazo-{where}.png"), full_page=True)
+    open_address(page, "#/consultar")
+    failures += says(page.locator(".estadistica-sources"), where, reason, "Consultar's Datos, of a refused version",
+                     exact=False)
+
+    page.goto(f"{BASE}/index.php/settings/admin/estadistica")
+    in_files("PUT", sample, token, sample_text + "2026-03;Norte;140;6\r\n")
+    read.click()
+    failures += says(row, where, "marzo de 2026", "a good version read now")
+    if row.locator("td").nth(4).inner_text() != "suma controles, inasistencias; por sector.":
+        failures.append(f"{where}: the good version read now shows {row.locator('td').nth(4).inner_text()}")
     return failures
 
 
@@ -517,7 +567,7 @@ def unit_workbook(page, where, token):
         if [cells[1], cells[3], cells[4]] != [f"/{libro}", "febrero de 2026", "suma controles; por sector."]:
             failures.append(f"{where}: the registered sheet shows {cells}")
         fuente = next((f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {})
-        if fuente.get("archivo") != {"rechazo": None, "dimensiones": ["sector"], "numericas": ["controles"]}:
+        if fuente.get("archivo") != {"rechazo": None, "rechazado_el": None, "dimensiones": ["sector"], "numericas": ["controles"]}:
             failures.append(f"{where}: GET fuentes lists the sheet as {fuente}")
         if register.count() != 0:
             failures.append(f"{where}: «Registrar la hoja» stays after the sheet registered")
@@ -1551,8 +1601,10 @@ def main():
     failures = []
     made = {}
     previous_code = occ("config:app:get", "estadistica", "deis_code", check=False)
+    previous_mode = occ("config:app:get", "core", "backgroundjobs_mode", check=False)
 
     try:
+        occ("background:cron")
         dismiss_first_run_wizard()
         psql("INSERT INTO oc_estadistica_rem (serie, anio, mes, estab, codigo, col01) VALUES "
              + ", ".join(f"('A', {YEAR}, {mes}, {estab}, '{CODE}', {valor})" for estab, mes, valor in ROWS) + ";")
@@ -1767,6 +1819,10 @@ def main():
             occ("config:app:set", "estadistica", "deis_code", f"--value={previous_code.stdout.strip()}", check=False)
         else:
             occ("config:app:delete", "estadistica", "deis_code", check=False)
+        if previous_mode.returncode == 0:
+            occ(f"background:{previous_mode.stdout.strip()}", check=False)
+        else:
+            occ("config:app:delete", "core", "backgroundjobs_mode", check=False)
 
     if IGNORED:
         print(f"note  ignored {len(IGNORED)} console error(s) of Nextcloud's own user status or a refusal asked for on purpose: {IGNORED}")

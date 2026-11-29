@@ -28,7 +28,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
  *
  * Each Archivo de la unidad is a fuente too, `archivo-<id>`, of tipo
  * «archivo» (docs/adr/0011): its archivo says the reason its last read was
- * refused, and its dimensions and number columns.
+ * refused and when, and its dimensions and number columns.
  *
  * The payload is the public contract, so its keys are Spanish (the Naming
  * decision); the shapers are pure, so ApiContractTest reads the served keys
@@ -38,7 +38,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
  * @psalm-import-type Corte from PivImporter
  * @psalm-import-type Archivo from Archivos
  * @psalm-type Anio = array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}
- * @psalm-type Fuente = array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<Anio>, tipo: string, archivo: ?array{rechazo: ?string, dimensiones: list<string>, numericas: list<string>}}
+ * @psalm-type Fuente = array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<Anio>, tipo: string, archivo: ?array{rechazo: ?string, rechazado_el: ?int, dimensiones: list<string>, numericas: list<string>}}
  */
 class Sources {
 	public const ORIGIN_DEIS = 'datos públicos DEIS';
@@ -255,7 +255,7 @@ class Sources {
 			'estado' => $archivo['fecha_corte'] === null ? self::EMPTY : self::OK,
 			'anios' => [],
 			'tipo' => self::ARCHIVO,
-			'archivo' => ['rechazo' => $archivo['rechazo'], 'dimensiones' => $archivo['dimensiones'], 'numericas' => $archivo['numericas']],
+			'archivo' => ['rechazo' => $archivo['rechazo'], 'rechazado_el' => $archivo['rechazado_el'], 'dimensiones' => $archivo['dimensiones'], 'numericas' => $archivo['numericas']],
 		];
 	}
 }

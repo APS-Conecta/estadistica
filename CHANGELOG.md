@@ -56,6 +56,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   «Registrar la hoja» registers the one picked. The sheet is read by its saved cell values, so a formula cell is the
   value Excel saved and a date its day count, with the CSV's shape checks, limits and identifier guard. A sheet the
   workbook lacks is refused with its name (docs/adr/0011).
+- **An «Archivo de la unidad» is read again when it is saved** (#140): a save through Nextcloud's Files queues one
+  read of the file, and a burst of saves gives one read of the latest version; the hourly job reads again a file
+  whose etag changed without the event, and «Leer ahora» in «Archivos de la unidad» reads it at once. A version that
+  is refused, or a file that is gone («El archivo ya no está.»), keeps the last good read's cifras, and GET fuentes'
+  `archivo.rechazado_el`, the admin section and Consultar's Datos show the reason and when (docs/adr/0011).
 
 ### Changed
 

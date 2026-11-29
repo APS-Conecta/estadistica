@@ -190,9 +190,14 @@
 							<td>{{ when(archivo.mtime) }}</td>
 							<td>{{ archivo.fecha_corte ? monthName(archivo.fecha_corte) : 'Sin cifras' }}</td>
 							<td :class="{ 'estadistica-admin__error': archivo.rechazo }">
-								{{ archivo.rechazo ?? columnsText(archivo) }}
+								{{ archivo.rechazo ? refusalText(archivo) : columnsText(archivo) }}
 							</td>
 							<td>
+								<NcButton :disabled="archivoSaving"
+									:aria-label="`Leer ahora la fuente «${archivo.nombre}»`"
+									@click="readArchivo(archivo)">
+									Leer ahora
+								</NcButton>
 								<NcButton :disabled="archivoSaving"
 									:aria-label="`Quitar la fuente «${archivo.nombre}»`"
 									@click="removeArchivo(archivo)">
@@ -470,7 +475,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { messageFrom, warnError } from './api.js'
-import { monthName } from './query.js'
+import { monthName, refusalText } from './query.js'
 
 /**
  * Upper bound per year of national Serie A + P in the lean typed table
@@ -839,6 +844,14 @@ export default {
 			}
 		},
 
+		async readArchivo(archivo) {
+			await this.changeArchivos(
+				() => axios.post(generateUrl('/apps/estadistica/admin/archivos/{id}/leer', { id: archivo.id })),
+				'could not read the archivo',
+				'No se pudo leer el archivo. Revise la conexión e inténtelo de nuevo.',
+			)
+		},
+
 		async removeArchivo(archivo) {
 			await this.changeArchivos(
 				() => axios.delete(generateUrl('/apps/estadistica/admin/archivos/{id}', { id: archivo.id })),
@@ -862,6 +875,7 @@ export default {
 		},
 
 		monthName,
+		refusalText,
 
 		columnsText(archivo) {
 			const sums = archivo.numericas.length === 0 ? 'ninguna columna de números' : `suma ${archivo.numericas.join(', ')}`

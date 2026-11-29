@@ -6,18 +6,24 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OCA\Estadistica\AppInfo\Application;
+use OCA\Estadistica\BackgroundJob\ArchivoJob;
+use OCA\Estadistica\BackgroundJob\RemJob;
 use OCA\Estadistica\Domain\Establishment;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Query\QuerySpec;
+use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
+use OCP\BackgroundJob\IJobList;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Server;
+use ReflectionMethod;
 
 /**
  * The Archivos de la unidad against the instance's real Files and PostgreSQL
@@ -83,6 +89,7 @@ final class ArchivosTest extends IntegrationTestCase {
 		foreach ($this->archivos()->status() as $archivo) {
 			$this->archivos()->remove($archivo['id']);
 		}
+		Server::get(IJobList::class)->remove(ArchivoJob::class);
 		$this->folder->delete();
 		XlsxFixture::cleanup();
 		parent::tearDown();
@@ -111,6 +118,28 @@ final class ArchivosTest extends IntegrationTestCase {
 		);
 	}
 
+	/** CONTROLES saved and registered as «Controles por sector»; its fuente id. */
+	private function controles(): string {
+		$id = 'archivo-' . $this->save('controles.csv', self::CONTROLES)->getId();
+		$this->archivos()->register('/' . self::FOLDER . '/controles.csv', 'Controles por sector');
+
+		return $id;
+	}
+
+	/** Runs the read jobs queued for fuente $id, as Nextcloud's cron does; how many there were. */
+	private static function runReadsOf(string $id): int {
+		$jobs = Server::get(IJobList::class);
+		$ran = 0;
+		foreach ($jobs->getJobsIterator(ArchivoJob::class, null, 0) as $job) {
+			if ($job->getArgument() === $id) {
+				$job->start($jobs);
+				$ran++;
+			}
+		}
+
+		return $ran;
+	}
+
 	/** @return array<string, array<string, mixed>> GET fuentes, by id */
 	private static function fuentes(): array {
 		return array_column(Server::get(Sources::class)->all(), null, 'id');
@@ -131,7 +160,7 @@ final class ArchivosTest extends IntegrationTestCase {
 			'estado' => 'ok',
 			'anios' => [],
 			'tipo' => 'archivo',
-			'archivo' => ['rechazo' => null, 'dimensiones' => ['Sector'], 'numericas' => ['Controles', 'Inasistencias']],
+			'archivo' => ['rechazo' => null, 'rechazado_el' => null, 'dimensiones' => ['Sector'], 'numericas' => ['Controles', 'Inasistencias']],
 		], self::fuentes()[$id] ?? null);
 		self::assertSame('sistema', self::fuentes()['rem-a']['tipo']);
 		self::assertSame(
@@ -359,6 +388,76 @@ final class ArchivosTest extends IntegrationTestCase {
 		self::assertArrayNotHasKey('archivo-' . $file->getId(), self::fuentes());
 		self::assertSame([], $this->cifras($file));
 		self::assertTrue($file->getStorage()->file_exists($file->getInternalPath()), 'the file itself stays in Files');
+	}
+
+	public function testASavedFileIsReadAgainAndABurstOfSavesGivesOneReadOfTheLast(): void {
+		$id = $this->controles();
+		$file = $this->folder->get('controles.csv');
+
+		foreach (['2096-04', '2096-05', '2096-06'] as $mes) {
+			$file->putContent("Mes;Sector;Controles\n{$mes};Norte;5\n");
+		}
+
+		self::assertSame(1, self::runReadsOf($id));
+		self::assertSame([[2096, 6, '{"Sector":"Norte"}', 'Controles', '5.000000']], $this->cifras($file));
+		self::assertSame(['2096-06', 1], [self::fuentes()[$id]['fecha_corte'], self::fuentes()[$id]['filas']]);
+	}
+
+	public function testAFileChangedWithoutAnEventIsReadOnTheHourlyTickByItsEtag(): void {
+		$id = $this->controles();
+		$file = $this->folder->get('controles.csv');
+
+		// Written past Nextcloud's Files, then found by a scan, as `occ files:scan` finds it.
+		$file->getStorage()->file_put_contents($file->getInternalPath(), "Mes;Sector;Controles\n2096-07;Norte;5\n");
+		$file->getStorage()->getScanner()->scanFile($file->getInternalPath());
+		self::assertSame(0, self::runReadsOf($id), 'the change came with no event');
+
+		// DEIS checked a moment ago, so the tick reads no further than the planillas and the Archivos de la unidad.
+		$config = $this->appConfig();
+		$checkedAt = $config->hasKey(Application::APP_ID, DeisRepository::KEY_CHECKED_AT)
+			? $config->getValueInt(Application::APP_ID, DeisRepository::KEY_CHECKED_AT)
+			: null;
+		$config->setValueInt(Application::APP_ID, DeisRepository::KEY_CHECKED_AT, time());
+		try {
+			$job = Server::get(RemJob::class);
+			(new ReflectionMethod($job, 'run'))->invoke($job, null);
+		} finally {
+			if ($checkedAt === null) {
+				$config->deleteKey(Application::APP_ID, DeisRepository::KEY_CHECKED_AT);
+			} else {
+				$config->setValueInt(Application::APP_ID, DeisRepository::KEY_CHECKED_AT, $checkedAt);
+			}
+		}
+
+		self::assertSame([[2096, 7, '{"Sector":"Norte"}', 'Controles', '5.000000']], $this->cifras($file));
+	}
+
+	public function testAFailingNewVersionKeepsTheLastGoodCifrasAndRecordsItsReasonAndTime(): void {
+		$id = $this->controles();
+		$file = $this->folder->get('controles.csv');
+		$read = $this->cifras($file);
+
+		$before = time();
+		$file->putContent("Mes;Controles\n2096-01;4\n2096-02;diez\n2096-03;6\n");
+		self::runReadsOf($id);
+
+		self::assertSame($read, $this->cifras($file));
+		$fuente = self::fuentes()[$id];
+		self::assertSame(['archivo de la unidad, guardado el 21-09-2026', '2096-02'], [$fuente['origen'], $fuente['fecha_corte']]);
+		self::assertSame('Fila 3, columna «Controles»: «diez» es texto en una columna de números, que lleva solo números o celdas en blanco. Nada se guardó.', $fuente['archivo']['rechazo']);
+		self::assertThat($fuente['archivo']['rechazado_el'], self::logicalAnd(self::greaterThanOrEqual($before), self::lessThanOrEqual(time())));
+	}
+
+	public function testADeletedFileKeepsItsCifrasMarkedElArchivoYaNoEsta(): void {
+		$id = $this->controles();
+		$file = $this->folder->get('controles.csv');
+		$read = $this->cifras($file);
+
+		$this->folder->get('controles.csv')->delete();
+		$this->archivos()->catchUp();
+
+		self::assertSame($read, $this->cifras($file));
+		self::assertSame(['2096-02', 'El archivo ya no está.'], [self::fuentes()[$id]['fecha_corte'], self::fuentes()[$id]['archivo']['rechazo']]);
 	}
 
 	/** @return array<string, array{string, string, string}> a path, a name, and why registering them is refused */

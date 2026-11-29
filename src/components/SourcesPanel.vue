@@ -36,6 +36,9 @@
 			<p class="estadistica-sources__about">
 				{{ fuente.fecha_corte === null ? `${fuente.origen}: todavía no tiene cifras.` : `${fuente.origen}, con cifras hasta ${monthName(fuente.fecha_corte)}.` }}
 			</p>
+			<p v-if="fuente.archivo.rechazo" class="estadistica-sources__about">
+				{{ refusalText(fuente.archivo) }} Se consultan las cifras de la lectura anterior.
+			</p>
 		</template>
 
 		<p v-if="register" class="estadistica-sources__about">
@@ -47,7 +50,7 @@
 <script>
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import { formatValue } from '../charts.js'
-import { monthName } from '../query.js'
+import { monthName, refusalText } from '../query.js'
 
 export default {
 	name: 'SourcesPanel',
@@ -83,6 +86,7 @@ export default {
 
 	methods: {
 		monthName,
+		refusalText,
 		about(fuente) {
 			if (fuente.filas === 0) {
 				return `${fuente.origen}: todavía no hay cifras cargadas.`
