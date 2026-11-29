@@ -18,5 +18,7 @@ return [
 		['name' => 'admin#piv', 'url' => '/admin/piv', 'verb' => 'PUT'],
 		['name' => 'admin#goals', 'url' => '/admin/goals', 'verb' => 'PUT'],
 		['name' => 'admin#planillas', 'url' => '/admin/planillas', 'verb' => 'PUT'],
+		['name' => 'admin#archivo', 'url' => '/admin/archivos', 'verb' => 'POST'],
+		['name' => 'admin#removeArchivo', 'url' => '/admin/archivos/{id}', 'verb' => 'DELETE'],
 	],
 ];

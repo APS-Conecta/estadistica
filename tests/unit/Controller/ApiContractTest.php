@@ -34,7 +34,9 @@ use ReflectionParameter;
  * without either copying the other.
  */
 final class ApiContractTest extends TestCase {
-	private const FUENTE = ['id', 'nombre', 'origen', 'fecha_corte', 'filas', 'estado', 'anios'];
+	private const FUENTE = ['id', 'nombre', 'origen', 'fecha_corte', 'filas', 'estado', 'anios', 'tipo', 'archivo'];
+
+	private const ARCHIVO = ['rechazo', 'dimensiones', 'numericas'];
 
 	private const ANIO = ['anio', 'fecha_corte', 'filas', 'estado', 'sin_descripcion', 'etiquetas_de'];
 
@@ -134,11 +136,14 @@ final class ApiContractTest extends TestCase {
 		$rem = Sources::rem('rem-a', [$state], [$dictionary]);
 		$register = Sources::register(['origin' => null, 'year' => null, 'loadedAt' => null, 'rows' => 0]);
 		$piv = Sources::piv([['corte' => '2098-12-31', 'rows' => 3, 'establishments' => 2, 'inscritos' => 9, 'loadedAt' => 1]]);
+		$archivo = Sources::archivo(['id' => 'archivo-7', 'nombre' => 'Controles', 'path' => null, 'mtime' => 1, 'fecha_corte' => null, 'filas' => 0, 'rechazo' => null, 'dimensiones' => [], 'numericas' => []]);
 
 		self::assertSame(self::FUENTE, array_keys($rem), 'the served key set moved — update the @return docblock and regenerate the spec');
 		self::assertSame(self::ANIO, array_keys($rem['anios'][0]));
 		self::assertSame(self::FUENTE, array_keys($register), 'every fuente has one shape');
 		self::assertSame(self::FUENTE, array_keys($piv), 'every fuente has one shape');
+		self::assertSame(self::FUENTE, array_keys($archivo), 'every fuente has one shape');
+		self::assertSame(self::ARCHIVO, array_keys((array)$archivo['archivo']));
 	}
 
 	/** a14: each fuente names its publisher, and says up to when. */
@@ -157,6 +162,7 @@ final class ApiContractTest extends TestCase {
 	public function testTheSpecNamesExactlyTheServedKeys(): void {
 		$list = self::data(self::PATH);
 		self::assertSame(self::FUENTE, array_keys($list['items']['properties']));
+		self::assertSame(self::ARCHIVO, array_keys($list['items']['properties']['archivo']['properties']));
 		self::assertSame(self::ANIO, array_keys($list['items']['properties']['anios']['items']['properties']));
 
 		$one = self::data(self::PATH . '/{id}');

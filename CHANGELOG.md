@@ -30,6 +30,15 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   shows it. `GET preguntas/{id}` serves `tableros: [{id, titulo}]`, every tablero with a card for the pregunta. A
   pregunta deleted meanwhile shows «La pregunta ya no existe.», and the four steps keep the work for «Guardar como
   nueva».
+- **An admin registers a unit's CSV as an «Archivo de la unidad»** (#136): Administración → Estadística gains
+  «Archivos de la unidad», which takes a CSV picked in Files and a name, lists each with its file, months and
+  columns, removes one with its cifras, and offers a sample file. The file becomes the fuente `archivo-<id>`, keyed on
+  its Nextcloud file id, and its cifras a long table. `GET fuentes` and `GET fuentes/{id}` serve every fuente's `tipo`
+  (`sistema` or `archivo`) and `archivo` (the last refusal, the dimensions and the number columns; null for the
+  others), and `GET fuentes/{id}` serves an archivo's dimension values as its catálogo. A file with no month column,
+  a row with no readable month, text in a number column or a number there of more than 14 integer digits, a number
+  column's name over 255 characters, or over 50 MB, 1,000,000 rows or 50 columns is refused whole with its Spanish
+  reason (docs/adr/0011).
 
 ### Changed
 

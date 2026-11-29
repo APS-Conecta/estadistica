@@ -160,6 +160,65 @@
 			</NcButton>
 		</NcSettingsSection>
 
+		<NcSettingsSection name="Archivos de la unidad"
+			description="Una tabla que una unidad lleva en Archivos (CSV), con nombre propio, se vuelve una fuente que
+				el equipo consulta. La primera fila es el encabezado, con una columna «mes», «periodo» o «fecha»; una
+				columna con solo números o celdas en blanco se suma, y una celda en blanco queda sin informar. Un archivo
+				que no tiene esa forma, o pasa de 50 MB, 1.000.000 filas o 50 columnas, se rechaza entero.">
+			<NcNoteCard v-if="archivoFailed" type="error">
+				{{ archivoFailed }}
+			</NcNoteCard>
+
+			<div v-if="archivos.length > 0" class="estadistica-admin__scroll">
+				<table class="estadistica-admin__table estadistica-admin__archivos">
+					<thead>
+						<tr>
+							<th>Fuente</th>
+							<th>Archivo</th>
+							<th>Guardado</th>
+							<th>Cifras hasta</th>
+							<th>Columnas</th>
+							<th><span class="hidden-visually">Acciones</span></th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr v-for="archivo in archivos" :key="archivo.id">
+							<td class="estadistica-admin__label">
+								{{ archivo.nombre }}
+							</td>
+							<td>{{ archivo.path ?? 'El archivo ya no está.' }}</td>
+							<td>{{ when(archivo.mtime) }}</td>
+							<td>{{ archivo.fecha_corte ? monthName(archivo.fecha_corte) : 'Sin cifras' }}</td>
+							<td :class="{ 'estadistica-admin__error': archivo.rechazo }">
+								{{ archivo.rechazo ?? columnsText(archivo) }}
+							</td>
+							<td>
+								<NcButton :disabled="archivoSaving"
+									:aria-label="`Quitar la fuente «${archivo.nombre}»`"
+									@click="removeArchivo(archivo)">
+									Quitar
+								</NcButton>
+							</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+
+			<NcTextField v-model="archivoNombre"
+				class="estadistica-admin__field"
+				label="Nombre de la fuente"
+				:maxlength="100"
+				:disabled="archivoSaving" />
+			<NcButton :disabled="archivoSaving || archivoNombre.trim() === ''"
+				class="estadistica-admin__field"
+				@click="pickArchivo">
+				Elegir el CSV en Archivos…
+			</NcButton>
+			<p class="estadistica-admin__hint">
+				<a :href="sampleHref" download="ejemplo-archivo-de-la-unidad.csv">Descargar un archivo de ejemplo</a>
+			</p>
+		</NcSettingsSection>
+
 		<NcSettingsSection name="Población inscrita validada (FONASA)"
 			description="La población que FONASA valida cada año por establecimiento, edad y sexo: el
 				denominador de varias Metas Sanitarias. FONASA no la publica en un archivo que se pueda
@@ -427,6 +486,15 @@ const SEXES = [
 
 const cellKey = (edad, sexo) => `${edad}-${sexo}`
 
+/** An Archivo de la unidad as Excel in es-CL saves it: a month column, a dimension, two columns of números. */
+const SAMPLE = [
+	'mes;sector;controles;inasistencias',
+	'2026-01;Norte;120;8',
+	'2026-01;Sur;95;',
+	'2026-02;Norte;131;5',
+	'2026-02;Sur;102;4',
+].join('\r\n') + '\r\n'
+
 /**
  * What a commitment holds (Goals::commit): a percent for every meta, people for
  * a meta counted over people or only against a commitment, a percent typed for
@@ -469,6 +537,10 @@ export default {
 			planillaChoosing: false,
 			planillaChosen: false,
 			planillaFailed: '',
+			archivos: [],
+			archivoNombre: '',
+			archivoSaving: false,
+			archivoFailed: '',
 			piv: { cortes: [], local: null },
 			pivYear: String(yearWindow.currentYear - 1),
 			pivCells: emptyCells(),
@@ -489,6 +561,10 @@ export default {
 	},
 
 	computed: {
+		/** A file of the shape ArchivoReader reads, for a unit to copy. */
+		sampleHref() {
+			return `data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE)}`
+		},
 		years() {
 			const first = Number.parseInt(this.firstYear, 10)
 			return Number.isNaN(first) ? 0 : Math.max(0, this.yearWindow.currentYear - first + 1)
@@ -610,6 +686,7 @@ export default {
 				this.register = data.register
 				this.deis = data.deis
 				this.planillas = data.planillas
+				this.archivos = data.archivos
 				this.piv = data.piv
 				this.fillPivCells()
 				this.metas = data.metas
@@ -699,6 +776,62 @@ export default {
 			} finally {
 				this.planillaChoosing = false
 			}
+		},
+
+		/** The platform's picker, files only: like pickZip, it hands back a path. */
+		pickArchivo() {
+			if (!window.OC?.dialogs?.filepicker) {
+				this.archivoFailed = 'Esta versión de Nextcloud no ofrece el selector de archivos.'
+				return
+			}
+
+			window.OC.dialogs.filepicker(
+				'Elegir el CSV de la unidad',
+				(path) => this.registerArchivo(path),
+				false,
+				[],
+				true,
+			)
+		},
+
+		async registerArchivo(path) {
+			await this.changeArchivos(
+				() => axios.post(generateUrl('/apps/estadistica/admin/archivos'), { path, nombre: this.archivoNombre }),
+				'could not register the archivo',
+				'No se pudo registrar el archivo. Revise la conexión e inténtelo de nuevo.',
+			)
+			if (!this.archivoFailed) {
+				this.archivoNombre = ''
+			}
+		},
+
+		async removeArchivo(archivo) {
+			await this.changeArchivos(
+				() => axios.delete(generateUrl('/apps/estadistica/admin/archivos/{id}', { id: archivo.id })),
+				'could not remove the archivo',
+				'No se pudo quitar la fuente. Revise la conexión e inténtelo de nuevo.',
+			)
+		},
+
+		/** One write to the Archivos de la unidad, which answers their list (Archivos::status). */
+		async changeArchivos(request, what, fallback) {
+			this.archivoSaving = true
+			this.archivoFailed = ''
+			try {
+				this.archivos = (await request()).data
+			} catch (error) {
+				warnError(what, error)
+				this.archivoFailed = await messageFrom(error, fallback)
+			} finally {
+				this.archivoSaving = false
+			}
+		},
+
+		monthName,
+
+		columnsText(archivo) {
+			const sums = archivo.numericas.length === 0 ? 'ninguna columna de números' : `suma ${archivo.numericas.join(', ')}`
+			return archivo.dimensiones.length === 0 ? `${sums}.` : `${sums}; por ${archivo.dimensiones.join(', ')}.`
 		},
 
 		planillaState(file) {

@@ -22,6 +22,7 @@ final class SchemaTest extends IntegrationTestCase {
 			'a hoja\'s códigos (Catalog::scope)' => ['estadistica_code', 'estad_code_hoja_idx', '(serie, hoja, anio)'],
 			'the preguntas, newest first' => ['estadistica_question', 'estad_question_upd_idx', '(updated_at, id)'],
 			'the tableros, newest first' => ['estadistica_dashboard', 'estad_dashboard_upd_idx', '(updated_at, id)'],
+			'an Archivo de la unidad\'s cifras by mes (docs/adr/0011)' => ['estadistica_archivo_cifra', 'estad_archivo_cifra_mes_idx', '(file_id, anio, mes)'],
 		];
 	}
 

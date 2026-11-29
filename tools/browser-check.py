@@ -74,6 +74,11 @@ pregunta.
 And Administración → Estadística on a phone (#22): every table fits its
 section or scrolls inside it, and the page does not scroll sideways.
 
+And «Archivos de la unidad» (#136), in Chromium and Firefox: the sample file the section offers, registered under a
+name, is listed with its months and columns and GET fuentes lists it; «Quitar» removes it; a file of the wrong shape
+shows the server's reason; and a POST or DELETE that never arrives, a missing picker, and GET ingests answering a
+refused archivo whose file is gone each say so.
+
 And every chart the app draws for an answer (#91): Consultar's, a pregunta's
 and a tablero card's, in the light and the dark theme, and in Firefox. Each
 draws as SVG at its container's width, our establishment in the theme's
@@ -95,7 +100,8 @@ It makes everything it needs and removes it all however it ends:
 - a pregunta, a tablero, an app password and a throwaway user, the preguntas reopening saves, and the preguntas
   and tableros «Reemplazar» is checked on;
 - the admin's dark theme, for one Consultar run and for each browser's walk
-  through the views.
+  through the views;
+- two CSV files in the admin's Files for each browser, and the Archivos de la unidad registered from them.
 
 Screenshots land in tools/.browser-check/ for a person to look at afterwards.
 
@@ -111,6 +117,7 @@ import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from contextlib import contextmanager
@@ -205,6 +212,18 @@ def ocs(method, path, token, body=None):
         return json.load(response)["ocs"]["data"]
 
 
+def in_files(method, name, token, content=None):
+    """One WebDAV call on a file at the root of ADMIN's Files, with an app password."""
+    request = urllib.request.Request(
+        f"{BASE}/remote.php/dav/files/{ADMIN}/{urllib.parse.quote(name)}",
+        method=method,
+        data=None if content is None else content.encode(),
+        headers={"Authorization": "Basic " + base64.b64encode(f"{ADMIN}:{token}".encode()).decode()},
+    )
+    with urllib.request.urlopen(request, timeout=30):
+        pass
+
+
 def es_cl(value):
     """formatValue (src/charts.js): es-CL, at most one decimal. The figures here stay under 1000."""
     text = f"{round(float(value), 1):.1f}"
@@ -295,21 +314,120 @@ def title_clears_the_toggle(page, where):
     return [f"{where}: the title sits under the navigation toggle"] if overlaps else []
 
 
+# An Archivo de la unidad as GET ingests answers it when its file is gone and its last read was refused: no step of
+# the section's own reaches that state, so a page.route adds it to the answer.
+REFUSED_ARCHIVO = {"id": "archivo-999999999", "nombre": f"Refusado {RUN}", "path": None, "mtime": 1790000000,
+                   "fecha_corte": "2026-02", "filas": 4, "rechazo": "Fila 3, columna «controles»: «diez» es texto.",
+                   "dimensiones": ["sector"], "numericas": ["controles"]}
+
+
+def unit_files(page, where, token):
+    """«Archivos de la unidad» (#136): the sample the section offers registers under a name, GET fuentes lists it with
+    its columns, and «Quitar» removes it; a file of the wrong shape is refused with the server's reason. Each call
+    outside the controls refuses too: POST and DELETE admin/archivos aborted, the platform's picker missing (it is
+    replaced to hand over a path, as a person's pick does), and GET ingests answering a refused archivo whose file is
+    gone."""
+    failures = []
+    bad, sample, nombre = f"mal-{RUN}-{where}.csv", f"ejemplo-{RUN}-{where}.csv", f"Ejemplo {RUN} {where}"
+    in_files("PUT", bad, token, "mes;controles\n2026-01;4\n2026-02;diez\n2026-03;6\n")
+    try:
+        page.goto(f"{BASE}/index.php/settings/admin/estadistica")
+        section = page.locator(".settings-section", has=page.get_by_role("heading", name="Archivos de la unidad"))
+        with page.expect_download() as download:
+            section.get_by_role("link", name="Descargar un archivo de ejemplo").click()
+        in_files("PUT", sample, token, Path(download.value.path()).read_text())
+        nombre_field = section.get_by_label("Nombre de la fuente")
+        choose = section.get_by_role("button", name="Elegir el CSV en Archivos…")
+
+        def register(path, name):
+            page.evaluate("(path) => { window.OC.dialogs.filepicker = (title, callback) => callback(path) }", path)
+            nombre_field.fill(name)
+            choose.click()
+
+        def says(text, what):
+            try:
+                section.get_by_text(text, exact=True).wait_for(timeout=30_000)
+                return []
+            except PlaywrightTimeout:
+                return [f"{where}: {what} does not say «{text}»"]
+
+        ASKED_REFUSALS.append("/apps/estadistica/admin/archivos]")
+        register(f"/{bad}", f"Mal {RUN}")
+        failures += says("Fila 3, columna «controles»: «diez» es texto en una columna de números, que lleva solo "
+                         "números o celdas en blanco. Nada se guardó.", "a file of the wrong shape")
+
+        register(f"/{sample}", nombre)
+        row = section.locator("tr", has_text=nombre)
+        row.wait_for(timeout=30_000)
+        cells = row.locator("td").all_inner_texts()
+        if [cells[0], cells[1], cells[3], cells[4]] != [nombre, f"/{sample}", "febrero de 2026", "suma controles, inasistencias; por sector."]:
+            failures.append(f"{where}: the registered sample shows {cells}")
+        fuente = next((f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {})
+        if (fuente.get("tipo"), fuente.get("fecha_corte"), fuente.get("archivo")) != (
+                "archivo", "2026-02", {"rechazo": None, "dimensiones": ["sector"], "numericas": ["controles", "inasistencias"]}):
+            failures.append(f"{where}: GET fuentes lists the sample as {fuente}")
+        page.screenshot(path=str(SHOTS / f"archivos-{where}.png"), full_page=True)
+
+        page.route("**/apps/estadistica/admin/archivos", lambda route: route.abort())
+        register(f"/{sample}", f"Otra {RUN}")
+        failures += says("No se pudo registrar el archivo. Revise la conexión e inténtelo de nuevo.", "a POST that never arrives")
+        page.unroute("**/apps/estadistica/admin/archivos")
+        removal = f"**/apps/estadistica/admin/archivos/{fuente.get('id')}"
+        ASKED_REFUSALS.append(f"/apps/estadistica/admin/archivos/{fuente.get('id')}]")
+        page.route(removal, lambda route: route.abort())
+        section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
+        failures += says("No se pudo quitar la fuente. Revise la conexión e inténtelo de nuevo.", "a DELETE that never arrives")
+        page.unroute(removal)
+        page.evaluate("() => { delete window.OC.dialogs.filepicker }")
+        nombre_field.fill(f"Otra {RUN}")
+        choose.click()
+        failures += says("Esta versión de Nextcloud no ofrece el selector de archivos.", "a missing picker")
+
+        page.reload()
+        section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
+        try:
+            row.wait_for(state="detached", timeout=30_000)
+        except PlaywrightTimeout:
+            failures.append(f"{where}: «Quitar» left the sample listed")
+        if any(f["nombre"] == nombre for f in ocs("GET", "fuentes", token)):
+            failures.append(f"{where}: GET fuentes still lists the removed sample")
+
+        def with_a_refused_archivo(route):
+            response = route.fetch()
+            route.fulfill(response=response, json={**response.json(), "archivos": [REFUSED_ARCHIVO]})
+
+        page.route("**/apps/estadistica/admin/ingests", with_a_refused_archivo)
+        page.reload()
+        failures += says(REFUSED_ARCHIVO["rechazo"], "an archivo whose last read was refused")
+        failures += says("El archivo ya no está.", "an archivo whose file is gone")
+        page.unroute("**/apps/estadistica/admin/ingests")
+    finally:
+        for name in (bad, sample):
+            try:
+                in_files("DELETE", name, token)
+            except urllib.error.HTTPError:
+                pass
+        psql(f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%');"
+             f"DELETE FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%';")
+    return failures
+
+
 def admin_fits_a_phone(page):
     """Administración → Estadística on a phone (#22): every table fits its section or scrolls inside it, and the
     page, which Nextcloud scrolls in its .app-content, never scrolls sideways. The planilla table shows only with a
-    file, so GET ingests answers one more."""
+    file and the archivos table only with an archivo, so GET ingests answers one more of each."""
     def with_a_planilla(route):
         response = route.fetch()
         body = response.json()
         body["planillas"]["files"].append({"name": "REM serie A marzo corregida.xlsm", "mtime": int(time.time()),
                                            "state": "rechazado", "serie": None, "anio": None, "mes": None,
                                            "error": "La planilla es del establecimiento 900002, no del configurado."})
+        body["archivos"].append(REFUSED_ARCHIVO)
         route.fulfill(response=response, json=body)
 
     page.route("**/apps/estadistica/admin/ingests", with_a_planilla)
     page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-    for shown in (".estadistica-admin__planillas", "input[aria-label='Mujeres de 0 a 9 años']", ".estadistica-admin__goal"):
+    for shown in (".estadistica-admin__planillas", ".estadistica-admin__archivos", "input[aria-label='Mujeres de 0 a 9 años']", ".estadistica-admin__goal"):
         page.locator(shown).first.wait_for(timeout=30_000)
     # Nextcloud scrolls the page in its .app-content, which a full-page screenshot does not reach.
     page.locator(".estadistica-admin__planillas").scroll_into_view_if_needed()
@@ -1324,6 +1442,7 @@ def main():
             failures += tablero_links(page, "chromium", tablero, token)
             failures += reopen(page, "chromium", token, pregunta)
             failures += replace(page, "chromium", token)
+            failures += unit_files(page, "chromium", token)
 
             # #88: a consulta from the search to the answer, then the layout at the narrowest desktop.
             log_in(page, ADMIN, ADMIN_PASSWORD)
@@ -1409,6 +1528,7 @@ def main():
             failures += tablero_links(page, "firefox", tablero, token)
             failures += reopen(page, "firefox", token, pregunta)
             failures += replace(page, "firefox", token)
+            failures += unit_files(page, "firefox", token)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             if (asked := ask_in_consultar(page, "firefox")) != expected:
                 failures.append(f"Consultar in Firefox shows {asked}, the API answers {expected}")
@@ -1466,6 +1586,7 @@ def main():
     print("ok    a pregunta the builder saved reopens at #/preguntas/<id>/editar in the four steps it was built from, every control as it was, after a reload too; «Guardar como nueva» adds a pregunta and leaves the original; a second user is offered «Editar consulta» on the admin's pregunta; and a pregunta the steps can't show has «Editar consulta» disabled with the reason, which its address shows over a fresh builder, in Chromium and Firefox")
     print("ok    «Reemplazar» says when no tablero shows the pregunta and names those made since it was reopened, then the pregunta and every card of it ask the new consulta under the new title; a pregunta deleted meanwhile says «La pregunta ya no existe.», keeps the steps, and «Guardar como nueva» saves them; a second user is offered no «Reemplazar», in Chromium and Firefox")
     print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
+    print("ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» removes it; a file of the wrong shape, a POST or DELETE that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox")
     print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
     print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")
     print("ok    the title sits beside the navigation toggle, which folds the navigation away on a phone; no page logged a CSP violation or console error")

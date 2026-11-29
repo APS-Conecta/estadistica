@@ -1,10 +1,10 @@
 # Estadística
 
-The context of reading a center's REM figures beside the country's, and following its Metas Sanitarias. Everything
-here is an aggregate count that DEIS, FONASA or MINSAL publishes, or that the establishment's own planilla holds; no
-patient data enters this context. Every figure shown is official, and nothing is estimated. The terms are Spanish
-because staff, the publishers and the public API say them in Spanish. The code around them is English, and its ADRs
-cite them as written here.
+The context of reading a center's REM figures beside the country's, and following its Metas Sanitarias. Everything here
+is an aggregate count that DEIS, FONASA or MINSAL publishes, or that the establishment's own planilla or an
+Archivo de la unidad holds; no patient data enters this context. Every figure shown is a publisher's or the
+establishment's own as written, and nothing is estimated. The terms are Spanish because staff, the publishers and the
+public API say them in Spanish. The code around them is English, and its ADRs cite them as written here.
 
 ## What is published
 
@@ -34,13 +34,20 @@ and month it covers, the newest saved planilla is the local series, and DEIS's f
 nacional and the pares are DEIS's alone. Its origen is «planilla del establecimiento».
 
 **Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-p`, `establecimientos` (the Base
-de Establecimientos) and `piv`. Each names its **origen** (the publisher, «datos públicos DEIS» or «FONASA»; «planilla
-del establecimiento» for the months a planilla covers) and its **fecha de corte**, the date its data was cut. A
+de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the publisher, «datos públicos
+DEIS» or «FONASA»; «planilla del establecimiento» for the months a planilla covers) and its **fecha de corte**, the
+date its data was cut. A
 REM year's is its last month whose rows reach three quarters of the month before's, so a month a few establishments
 reported ahead of the rest is past it. A Serie A meta's local series ends at the establishment's own fecha de corte instead: its last month with a written
 number in that serie (`fecha_corte_local` in the API). The nacional and the pares end at the fuente's. No consulta
 asks the register: it is read beside the REM.
 _Avoid_: dataset, and the publisher as a synonym: one publisher has three fuentes here.
+
+**Archivo de la unidad** — a table a unit keeps in Files, registered by whoever administers Estadística as a fuente
+under a name (`archivo-<id>`): a month column, its dimensions and its columns of números (docs/adr/0011). Its origen is
+«archivo de la unidad, guardado el <fecha>», and its fecha de corte its last month with a figure. A file of another
+shape is refused whole.
+_Avoid_: planilla, which is DEIS's REM form; archivo alone, which is any file.
 
 **Incompleto** — a year and serie that loaded, but whose member failed a completeness or plausibility check. It is
 kept and shown with its reason. It never replaces a complete load of the same year and serie.
