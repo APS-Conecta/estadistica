@@ -1,7 +1,7 @@
 # ADR-0011 — An Archivo de la unidad is a long table of cifras, behind a whole-file guard
 
 - **Status:** accepted (2026-11-28, owner grill, spec #135)
-- **Affects:** `lib/Archivo/ArchivoReader.php`, `lib/Archivo/IdentifierGuard.php`, `lib/Service/Archivos.php`, `lib/Service/Sources.php`, the admin
+- **Affects:** `lib/Archivo/ArchivoReader.php`, `lib/Archivo/IdentifierGuard.php`, `lib/Xlsx/XlsxReader.php`, `lib/Service/Archivos.php`, `lib/Service/Sources.php`, the admin
   section, the tables `estadistica_archivo` and `estadistica_archivo_cifra`
 
 ## Context
@@ -14,11 +14,13 @@
 
 ## Decision
 
-**The shape** (`ArchivoReader::read`):
+**The shape** (`ArchivoReader::read`, which `ArchivoReader::csv` and `ArchivoReader::xlsx` feed):
 
+- A file is a CSV, or one sheet of an XLSX: the sheet the admin picks, its first when none is named
+  (`Archivos::register`). A sheet the workbook lacks refuses the file, naming the sheet (`ArchivoReader::xlsx`).
 - Row 1 is the header. Exactly one column is headed «mes», «periodo» or «fecha», compared without accents or case.
-  Its cell is a month as `AAAA-MM`, a date as `DD-MM-AAAA` (or with `/`), or an Excel date (a whole number of days,
-  five digits), of a year from 1900 to 2099. A date counts in its month.
+  Its cell is a month as `AAAA-MM`, a date as `DD-MM-AAAA` (or with `/`), or an Excel date (a number of days, five
+  whole digits and any fraction, the time of day), of a year from 1900 to 2099. A date counts in its month.
 - Every other column is typed by its cells. A column with only numbers and blanks is a number column, and is
   summed. Any other column is a dimension.
 - The rule for text in a number column: a column with text in some cells and numbers in more than half of its
@@ -28,6 +30,9 @@
   cell is sin informar and stores nothing.
 - A CSV's delimiter is read off its header, and a cell that is not UTF-8 is read as Windows-1252 (aps-common's
   `Csv`).
+- An XLSX sheet is read by its saved cell values (`XlsxReader`): a formula cell is the value Excel saved, a date is
+  its day count, and a saved number's point is a decimal point (`1.234` is one point two three four). No macro or
+  formula runs. A row's number is its row in the sheet, and the cells a sheet leaves out are blank.
 - The whole file is refused, with a Spanish reason naming the column and the row, when it has no month column or
   two, a row with no readable month, text in a number column, a number of more than 14 integer digits in a number
   column, a column with no name or a name another column has, or a row of another width than the header; when a
@@ -48,7 +53,8 @@ A refusal never quotes the cell. A file holding a person's data is refused, neve
 **The storage** (`Archivos::register`):
 
 - The fuente is `archivo-<id>`, where the id is the file's Nextcloud file id: a file moved or renamed keeps its
-  fuente, and one file is one fuente. The file is read in the Files of whoever registers it.
+  fuente, and one file is one fuente. The file is read in the Files of whoever registers it, and an XLSX's sheet
+  is kept with it (`estadistica_archivo.hoja`).
 - Its cifras are a long table: one row per written number, with its año and mes, its row's dimension values as a
   JSON object, its column and its value, indexed by fuente and mes. The file is read twice, row by row: once to
   check every row and type the columns, then to store the cifras, all in one transaction. A refused file stores

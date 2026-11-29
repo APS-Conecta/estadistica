@@ -8,16 +8,19 @@ namespace OCA\Estadistica\Archivo;
 
 use APS\Common\Csv;
 use APS\Common\Text;
+use Generator;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Xlsx\XlsxReader;
 
 /**
- * An Archivo de la unidad's CSV, read into its long table of cifras
- * (docs/adr/0011, its Shape section).
+ * An Archivo de la unidad's CSV, or one sheet of its XLSX, read into its long
+ * table of cifras (docs/adr/0011, its Shape section).
  *
  * - Row 1 is the header. Exactly one column is headed «mes», «periodo» or
  *   «fecha» (folded: Text::fold), and each row's cell there is a month:
- *   AAAA-MM, DD-MM-AAAA (or with /) or an Excel date (a whole number of days,
- *   five digits), of a year from 1900 to 2099. A date counts in its month.
+ *   AAAA-MM, DD-MM-AAAA (or with /) or an Excel date (a number of days, five
+ *   whole digits and any fraction), of a year from 1900 to 2099. A date
+ *   counts in its month.
  * - Every other column is typed by its cells: one with only numbers and blanks
  *   is a number column, any other a dimension. A column with text in some
  *   cells and numbers in more than half of its written ones is refused, naming
@@ -33,11 +36,16 @@ use OCA\Estadistica\Exception\RefusedException;
  * - The IdentifierGuard sees the header, each row of the first pass, then the
  *   dimensions, so a file it refuses hands nothing over either.
  *
- * The delimiter is read off the header (Csv::delimiterOf) and a cell that is
- * not UTF-8 is read as Windows-1252 (Csv::utf8), as PivReader does. The file
- * is read twice, row by row, never whole: once to type its columns and check
- * every row, then to hand its cifras over in batches, so nothing is handed
- * over from a file that is refused.
+ * A CSV's delimiter is read off the header (Csv::delimiterOf) and a cell that
+ * is not UTF-8 is read as Windows-1252 (Csv::utf8), as PivReader does. An
+ * XLSX sheet is read by its saved cell values (XlsxReader): a formula cell is
+ * the value Excel saved, a date its day count, and a saved number's point is a
+ * decimal point. A row's number is its row in the sheet, and the cells a
+ * sheet leaves out are blank.
+ *
+ * The file is read twice, row by row, never whole: once to type its columns and
+ * check every row, then to hand its cifras over in batches, so nothing is
+ * handed over from a file that is refused.
  *
  * Depends on no OCP class: bare PHP, so it tests without Nextcloud.
  *
@@ -62,20 +70,65 @@ final class ArchivoReader {
 	private const BATCH = 5000;
 
 	/**
-	 * @param resource $stream the file, seekable, from its first byte
+	 * @param resource $stream the CSV, seekable, from its first byte
 	 * @param callable(list<Cifra>): void $store takes each batch of cifras, after every row passed
 	 * @return Read
 	 * @throws RefusedException
 	 */
-	public static function read($stream, callable $store): array {
+	public static function csv($stream, callable $store): array {
 		$first = fgets($stream);
 		$delimiter = Csv::delimiterOf(Csv::utf8($first === false ? '' : $first));
-		rewind($stream);
-		$header = fgetcsv($stream, 0, $delimiter, '"', '');
-		$names = $header === false || $header === [null] ? [] : array_map(static fn (?string $name): string => trim(Csv::utf8((string)$name)), $header);
-		if ($names !== []) {
-			$names[0] = ltrim($names[0], Csv::BOM);
+
+		return self::read(static function () use ($stream, $delimiter): Generator {
+			rewind($stream);
+			$number = 0;
+			while (($cells = fgetcsv($stream, 0, $delimiter, '"', '')) !== false) {
+				$cells = array_map(static fn (?string $cell): string => trim(Csv::utf8((string)$cell)), $cells);
+				if (++$number === 1) {
+					$cells[0] = ltrim($cells[0], Csv::BOM);
+				}
+				yield $number => $cells;
+			}
+		}, $store);
+	}
+
+	/**
+	 * @param callable(list<Cifra>): void $store takes each batch of cifras, after every row passed
+	 * @return Read
+	 * @throws RefusedException the workbook has no sheet $sheet, or the sheet is refused
+	 */
+	public static function xlsx(XlsxReader $xlsx, string $sheet, callable $store): array {
+		if (!in_array($sheet, $xlsx->sheets(), true)) {
+			throw self::refused(sprintf('El archivo no tiene una hoja «%s».', self::quote($sheet)));
 		}
+
+		return self::read(static function () use ($xlsx, $sheet): Generator {
+			$width = 0;
+			foreach ($xlsx->rows($sheet) as $number => $cells) {
+				$cells = array_filter(array_map(trim(...), $cells), static fn (string $cell): bool => $cell !== '');
+				$last = $cells === [] ? 0 : max(array_keys($cells));
+				// A sheet leaves out a row's blank cells: each row has the header's columns, or up to its last written one.
+				$width = $number === 1 ? $last : $width;
+				$row = array_fill(1, max($width, $last), '');
+				foreach ($cells as $column => $cell) {
+					// A saved number's point is a decimal point: as a decimal comma, number() reads it so.
+					$row[$column] = preg_replace('/^(-?\d+)\.(\d+)$/', '$1,$2', $cell);
+				}
+				yield $number => array_values($row);
+			}
+		}, $store);
+	}
+
+	/**
+	 * @param callable(): Generator<int, list<string>> $rows the file's trimmed rows by row number, from the first, at each call
+	 * @param callable(list<Cifra>): void $store
+	 * @return Read
+	 * @throws RefusedException
+	 */
+	private static function read(callable $rows, callable $store): array {
+		$first = $rows();
+		$names = $first->valid() && $first->key() === 1 && implode('', $first->current()) !== '' ? $first->current() : [];
+		unset($first);
 		$month = self::header($names);
 		$guard = new IdentifierGuard($names);
 
@@ -86,11 +139,7 @@ final class ArchivoReader {
 		$firstText = [];
 		$firstLong = [];
 		$filas = 0;
-		$number = 1;
-		while (($cells = self::row($stream, $delimiter, count($names), $number)) !== null) {
-			if ($cells === []) {
-				continue;
-			}
+		foreach (self::data($rows(), count($names)) as $number => $cells) {
 			if (++$filas > self::ROWS) {
 				throw self::refused(sprintf('El archivo tiene más de %1$s filas: el máximo es %1$s.', number_format(self::ROWS, 0, ',', '.')));
 			}
@@ -140,7 +189,7 @@ final class ArchivoReader {
 
 		$guard->dimensions($dimensiones);
 
-		$corte = self::cifras($stream, $delimiter, count($names), $month, $dimensiones, $numericas, $store);
+		$corte = self::cifras(self::data($rows(), count($names)), $month, $dimensiones, $numericas, $store);
 
 		return [
 			'dimensiones' => array_values($dimensiones),
@@ -154,23 +203,16 @@ final class ArchivoReader {
 	 * The second pass: every written number of a number column, with its month
 	 * and its row's dimension values, handed to $store in batches.
 	 *
-	 * @param resource $stream
-	 * @param int $width the header's columns
+	 * @param Generator<int, list<string>> $data the data rows (self::data)
 	 * @param array<int, string> $dimensiones
 	 * @param array<int, string> $numericas
 	 * @param callable(list<Cifra>): void $store
 	 * @return ?string the last month with a figure, YYYY-MM
 	 */
-	private static function cifras($stream, string $delimiter, int $width, int $month, array $dimensiones, array $numericas, callable $store): ?string {
-		rewind($stream);
-		fgetcsv($stream, 0, $delimiter, '"', '');
+	private static function cifras(Generator $data, int $month, array $dimensiones, array $numericas, callable $store): ?string {
 		$batch = [];
 		$corte = null;
-		$number = 1;
-		while (($cells = self::row($stream, $delimiter, $width, $number)) !== null) {
-			if ($cells === []) {
-				continue;
-			}
+		foreach ($data as $number => $cells) {
 			[$anio, $mes] = self::month($cells[$month], $number, '');
 			$values = [];
 			foreach ($dimensiones as $i => $name) {
@@ -198,27 +240,23 @@ final class ArchivoReader {
 	}
 
 	/**
-	 * The next data row's trimmed cells; [] for a blank line, null at the end.
+	 * The data rows: every row past the header with a written cell.
 	 *
-	 * @param resource $stream
-	 * @return ?list<string>
+	 * @param Generator<int, list<string>> $rows
+	 * @param int $width the header's columns
+	 * @return Generator<int, list<string>>
 	 * @throws RefusedException a row of another width than the header
 	 */
-	private static function row($stream, string $delimiter, int $width, int &$number): ?array {
-		$cells = fgetcsv($stream, 0, $delimiter, '"', '');
-		if ($cells === false) {
-			return null;
+	private static function data(Generator $rows, int $width): Generator {
+		foreach ($rows as $number => $cells) {
+			if ($number === 1 || implode('', $cells) === '') {
+				continue;
+			}
+			if (count($cells) !== $width) {
+				throw self::refused(sprintf('Fila %d: trae %d columnas, y la primera fila %d.', $number, count($cells), $width));
+			}
+			yield $number => $cells;
 		}
-		$number++;
-		$cells = array_map(static fn (?string $cell): string => trim(Csv::utf8((string)$cell)), $cells);
-		if (implode('', $cells) === '') {
-			return [];
-		}
-		if (count($cells) !== $width) {
-			throw self::refused(sprintf('Fila %d: trae %d columnas, y la primera fila %d.', $number, count($cells), $width));
-		}
-
-		return $cells;
 	}
 
 	/**
@@ -268,9 +306,9 @@ final class ArchivoReader {
 			[$year, $month, $day] = [(int)$m[1], (int)$m[2], 1];
 		} elseif (preg_match('#^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$#', $cell, $m) === 1) {
 			[$year, $month, $day] = [(int)$m[3], (int)$m[2], (int)$m[1]];
-		} elseif (ctype_digit($cell) && strlen($cell) === 5) {
-			// Excel's day 0 is 1899-12-30, past its false 29 February 1900.
-			[$year, $month, $day] = array_map('intval', explode('-', gmdate('Y-m-d', ((int)$cell - 25569) * 86400)));
+		} elseif (preg_match('/^(\d{5})(,\d+)?$/', $cell, $m) === 1) {
+			// Excel's day 0 is 1899-12-30, past its false 29 February 1900; a fraction is the time of day.
+			[$year, $month, $day] = array_map('intval', explode('-', gmdate('Y-m-d', ((int)$m[1] - 25569) * 86400)));
 		} else {
 			$year = 0;
 			[$month, $day] = [1, 1];

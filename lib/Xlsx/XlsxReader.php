@@ -13,9 +13,10 @@ use ZipArchive;
 
 /**
  * The cell values of an Excel workbook (.xlsx or .xlsm), read with PHP's own
- * ZipArchive and XMLReader. The two workbooks this app reads are DEIS's: each
- * year's DICCIONARIO CODIGOS (DictionaryParser) and the Base de
- * Establecimientos (RegisterParser).
+ * ZipArchive and XMLReader. The workbooks this app reads: DEIS's, each year's
+ * DICCIONARIO CODIGOS (DictionaryParser) and the Base de Establecimientos
+ * (RegisterParser); the establishment's planilla (PlanillaReader); and an
+ * Archivo de la unidad's sheet (ArchivoReader::xlsx).
  *
  * A sheet is streamed row by row, never parsed whole. Shared strings are held,
  * because any cell may point at any of them (the 2025 register: 543 KB of
@@ -24,8 +25,8 @@ use ZipArchive;
  * ponytail: values only. A number is its stored text ('200658',
  * '-20.21915098'), a date is Excel's day count, and styles, formulas and number
  * formats are not read. Merged ranges are, because the dictionaries' headers
- * are merged blocks. The upgrade, when M2's staff files need dates and styles,
- * is OpenSpout (docs/adr, M2 contract notes).
+ * are merged blocks. The upgrade, when a workbook needs styles or number
+ * formats, is OpenSpout.
  */
 final class XlsxReader {
 	private const NOT_A_WORKBOOK = 'El archivo no es una planilla Excel (.xlsx).';

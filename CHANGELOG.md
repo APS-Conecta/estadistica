@@ -51,6 +51,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   grouping are refused with a Spanish reason. Consultar's Datos lists each Archivo de la unidad under its name, and
   Filtrar and Resumir offer its number columns, dimension values and dimensions. A meta's ruta naming an Archivo de
   la unidad is refused (docs/adr/0006, docs/adr/0011).
+- **An «Archivo de la unidad» can be an XLSX, and the admin picks its sheet** (#139): «Archivos de la unidad» takes a
+  CSV or an XLSX; for an XLSX it lists the workbook's sheets (`GET /admin/archivos/hojas`) with the first chosen, and
+  «Registrar la hoja» registers the one picked. The sheet is read by its saved cell values, so a formula cell is the
+  value Excel saved and a date its day count, with the CSV's shape checks, limits and identifier guard. A sheet the
+  workbook lacks is refused with its name (docs/adr/0011).
 
 ### Changed
 

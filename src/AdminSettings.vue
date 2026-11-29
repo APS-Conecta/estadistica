@@ -161,8 +161,8 @@
 		</NcSettingsSection>
 
 		<NcSettingsSection name="Archivos de la unidad"
-			description="Una tabla que una unidad lleva en Archivos (CSV), con nombre propio, se vuelve una fuente que
-				el equipo consulta. La primera fila es el encabezado, con una columna «mes», «periodo» o «fecha»; una
+			description="Una tabla que una unidad lleva en Archivos (CSV, o una hoja de un XLSX), con nombre propio, se
+				vuelve una fuente que el equipo consulta. La primera fila es el encabezado, con una columna «mes», «periodo» o «fecha»; una
 				columna con solo números o celdas en blanco se suma, y una celda en blanco queda sin informar. Un archivo
 				que no tiene esa forma, o pasa de 50 MB, 1.000.000 filas o 50 columnas, se rechaza entero.">
 			<NcNoteCard v-if="archivoFailed" type="error">
@@ -212,8 +212,21 @@
 			<NcButton :disabled="archivoSaving || archivoNombre.trim() === ''"
 				class="estadistica-admin__field"
 				@click="pickArchivo">
-				Elegir el CSV en Archivos…
+				Elegir el CSV o XLSX en Archivos…
 			</NcButton>
+			<template v-if="archivoHojas.length > 0">
+				<NcSelect v-model="archivoHoja"
+					class="estadistica-admin__field"
+					input-label="Hoja"
+					:options="archivoHojas"
+					:clearable="false"
+					:disabled="archivoSaving" />
+				<NcButton :disabled="archivoSaving || archivoNombre.trim() === ''"
+					class="estadistica-admin__field"
+					@click="registerArchivo(archivoPath)">
+					Registrar la hoja
+				</NcButton>
+			</template>
 			<p class="estadistica-admin__hint">
 				<a :href="sampleHref" download="ejemplo-archivo-de-la-unidad.csv">Descargar un archivo de ejemplo</a>
 			</p>
@@ -453,6 +466,7 @@ import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { messageFrom, warnError } from './api.js'
@@ -514,7 +528,7 @@ function emptyCells() {
 export default {
 	name: 'AdminSettings',
 
-	components: { NcButton, NcNoteCard, NcSettingsSection, NcTextField },
+	components: { NcButton, NcNoteCard, NcSelect, NcSettingsSection, NcTextField },
 
 	data() {
 		const yearWindow = loadState('estadistica', 'window')
@@ -539,6 +553,10 @@ export default {
 			planillaFailed: '',
 			archivos: [],
 			archivoNombre: '',
+			// The XLSX picked and its sheets, until one is registered; empty for a CSV.
+			archivoPath: '',
+			archivoHojas: [],
+			archivoHoja: '',
 			archivoSaving: false,
 			archivoFailed: '',
 			piv: { cortes: [], local: null },
@@ -786,22 +804,38 @@ export default {
 			}
 
 			window.OC.dialogs.filepicker(
-				'Elegir el CSV de la unidad',
-				(path) => this.registerArchivo(path),
+				'Elegir el CSV o XLSX de la unidad',
+				(path) => (path.toLowerCase().endsWith('.xlsx') ? this.listHojas(path) : this.registerArchivo(path)),
 				false,
 				[],
 				true,
 			)
 		},
 
+		/** The picked XLSX's sheets (Archivos::sheets), its first chosen. */
+		async listHojas(path) {
+			this.archivoFailed = ''
+			this.archivoHojas = []
+			try {
+				const { data } = await axios.get(generateUrl('/apps/estadistica/admin/archivos/hojas'), { params: { path } })
+				this.archivoPath = path
+				this.archivoHojas = data
+				this.archivoHoja = data[0] ?? ''
+			} catch (error) {
+				warnError('could not list the sheets', error)
+				this.archivoFailed = await messageFrom(error, 'No se pudieron leer las hojas del archivo. Revise la conexión e inténtelo de nuevo.')
+			}
+		},
+
 		async registerArchivo(path) {
 			await this.changeArchivos(
-				() => axios.post(generateUrl('/apps/estadistica/admin/archivos'), { path, nombre: this.archivoNombre }),
+				() => axios.post(generateUrl('/apps/estadistica/admin/archivos'), { path, nombre: this.archivoNombre, hoja: this.archivoHoja }),
 				'could not register the archivo',
 				'No se pudo registrar el archivo. Revise la conexión e inténtelo de nuevo.',
 			)
 			if (!this.archivoFailed) {
 				this.archivoNombre = ''
+				this.archivoHojas = []
 			}
 		},
 

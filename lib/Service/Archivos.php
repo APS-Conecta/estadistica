@@ -8,6 +8,7 @@ namespace OCA\Estadistica\Service;
 
 use OCA\Estadistica\Archivo\ArchivoReader;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Xlsx\XlsxReader;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\File;
@@ -15,17 +16,19 @@ use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
 use OCP\IDBConnection;
+use OCP\ITempManager;
 use OCP\IUserSession;
 use Throwable;
 
 /**
- * The Archivos de la unidad (docs/adr/0011): a unit's CSV in Files,
+ * The Archivos de la unidad (docs/adr/0011): a unit's CSV or XLSX in Files,
  * registered by whoever administers Estadística as a fuente, `archivo-<id>`.
  *
  * - **Registering** is a delegated admin write (docs/adr/0003): a file in the
- *   caller's OWN Files, the same access rule as Planillas::choose, and a name.
- *   It is read now (ArchivoReader), and a file of the wrong shape or over a
- *   limit is refused whole, with nothing stored.
+ *   caller's OWN Files, the same access rule as Planillas::choose, a name and,
+ *   for an XLSX, its sheet (its first when none is named). It is read now
+ *   (ArchivoReader), and a file of the wrong shape or over a limit is refused
+ *   whole, with nothing stored.
  * - **The id is the Nextcloud file id**, so a file moved or renamed keeps its
  *   fuente, and one file is one fuente.
  * - **Removing** it deletes its cifras; the file stays in Files.
@@ -50,29 +53,24 @@ class Archivos {
 		private IRootFolder $rootFolder,
 		private IUserSession $userSession,
 		private ITimeFactory $time,
+		private ITempManager $tempManager,
 	) {
 	}
 
 	/**
-	 * The CSV at $path in the caller's own Files becomes the fuente $nombre.
+	 * The file at $path in the caller's own Files becomes the fuente $nombre:
+	 * a CSV, or sheet $hoja of an XLSX (its first when $hoja is '').
 	 *
 	 * @return list<Archivo>
 	 * @throws RefusedException
 	 */
-	public function register(string $path, string $nombre): array {
+	public function register(string $path, string $nombre, string $hoja = ''): array {
 		$nombre = trim($nombre);
 		if ($nombre === '' || mb_strlen($nombre) > self::NAME_LENGTH) {
 			throw new RefusedException(sprintf('Dele a la fuente un nombre de hasta %d caracteres.', self::NAME_LENGTH));
 		}
 		$uid = (string)$this->userSession->getUser()?->getUID();
-		try {
-			$file = $this->rootFolder->getUserFolder($uid)->get($path);
-		} catch (NotFoundException|NotPermittedException) {
-			throw new RefusedException('No se encontró ese archivo en sus archivos de Nextcloud.');
-		}
-		if (!$file instanceof File) {
-			throw new RefusedException('Eso es una carpeta: elija el archivo CSV.');
-		}
+		$file = $this->file($uid, $path);
 		$known = $this->db->executeQuery('SELECT nombre FROM *PREFIX*estadistica_archivo WHERE file_id = ?', [$file->getId()])->fetchOne();
 		if ($known !== false) {
 			throw new RefusedException(sprintf('Ese archivo ya es la fuente «%s».', $known));
@@ -81,20 +79,36 @@ class Archivos {
 			throw new RefusedException('El archivo pesa más de 50 MB: el máximo es 50 MB. Nada se guardó.');
 		}
 
-		$stream = $this->copy($file);
+		$xlsx = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'xlsx' ? $this->workbook($file) : null;
+		$hoja = $xlsx === null ? null : ($hoja === '' ? ($xlsx->sheets()[0] ?? '') : $hoja);
+		$stream = $xlsx === null ? $this->copy($file) : null;
 		try {
-			$this->atomic(function () use ($file, $uid, $nombre, $stream): void {
-				$read = ArchivoReader::read($stream, fn (array $cifras) => $this->insert($file->getId(), $cifras));
+			$this->atomic(function () use ($file, $uid, $nombre, $xlsx, $hoja, $stream): void {
+				$store = fn (array $cifras) => $this->insert($file->getId(), $cifras);
+				$read = $xlsx === null ? ArchivoReader::csv($stream, $store) : ArchivoReader::xlsx($xlsx, (string)$hoja, $store);
 				$this->db->executeStatement(
-					'INSERT INTO *PREFIX*estadistica_archivo (file_id, owner, nombre, mtime, filas, fecha_corte, dimensiones, numericas, error, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)',
-					[$file->getId(), $uid, $nombre, $file->getMTime(), $read['filas'], $read['fecha_corte'], json_encode($read['dimensiones'], JSON_THROW_ON_ERROR), json_encode($read['numericas'], JSON_THROW_ON_ERROR), $this->time->getTime()],
+					'INSERT INTO *PREFIX*estadistica_archivo (file_id, owner, nombre, hoja, mtime, filas, fecha_corte, dimensiones, numericas, error, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)',
+					[$file->getId(), $uid, $nombre, $hoja, $file->getMTime(), $read['filas'], $read['fecha_corte'], json_encode($read['dimensiones'], JSON_THROW_ON_ERROR), json_encode($read['numericas'], JSON_THROW_ON_ERROR), $this->time->getTime()],
 				);
 			}, $this->db);
 		} finally {
-			fclose($stream);
+			if ($stream !== null) {
+				fclose($stream);
+			}
 		}
 
 		return $this->status();
+	}
+
+	/**
+	 * The sheets of the XLSX at $path in the caller's own Files, in workbook
+	 * order, for the admin to pick one.
+	 *
+	 * @return list<string>
+	 * @throws RefusedException it is no workbook
+	 */
+	public function sheets(string $path): array {
+		return $this->workbook($this->file((string)$this->userSession->getUser()?->getUID(), $path))->sheets();
 	}
 
 	/**
@@ -196,6 +210,44 @@ class Archivos {
 			'dimensiones' => json_decode((string)$row['dimensiones'], true, 2, JSON_THROW_ON_ERROR),
 			'numericas' => json_decode((string)$row['numericas'], true, 2, JSON_THROW_ON_ERROR),
 		];
+	}
+
+	/**
+	 * The file at $path in $uid's own Files.
+	 *
+	 * @throws RefusedException there is none, or it is a folder
+	 */
+	private function file(string $uid, string $path): File {
+		try {
+			$file = $this->rootFolder->getUserFolder($uid)->get($path);
+		} catch (NotFoundException|NotPermittedException) {
+			throw new RefusedException('No se encontró ese archivo en sus archivos de Nextcloud.');
+		}
+		if (!$file instanceof File) {
+			throw new RefusedException('Eso es una carpeta: elija el archivo CSV o XLSX.');
+		}
+
+		return $file;
+	}
+
+	/**
+	 * A copy of $file in a temporary file, opened as a workbook: its saved
+	 * cell values are read, and no macro or formula runs.
+	 *
+	 * @throws RefusedException Nextcloud would not hand the file over, or it is no workbook
+	 */
+	private function workbook(File $file): XlsxReader {
+		$path = $this->tempManager->getTemporaryFile('.xlsx');
+		try {
+			$source = $file->fopen('r');
+		} catch (Throwable) {
+			$source = false;
+		}
+		if ($path === false || $source === false || file_put_contents($path, $source) === false) {
+			throw new RefusedException('No se pudo leer el archivo de Nextcloud. Inténtelo de nuevo.');
+		}
+
+		return XlsxReader::open($path);
 	}
 
 	/** Where file $fileId is in $owner's Files, or null when it cannot be reached. */

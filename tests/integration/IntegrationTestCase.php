@@ -101,6 +101,7 @@ abstract class IntegrationTestCase extends TestCase {
 			Server::get(IRootFolder::class),
 			$this->sessionOf($uid),
 			Server::get(ITimeFactory::class),
+			Server::get(ITempManager::class),
 		);
 	}
 

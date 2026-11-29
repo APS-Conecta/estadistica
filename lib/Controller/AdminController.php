@@ -133,14 +133,21 @@ class AdminController extends Controller {
 	}
 
 	/**
-	 * A CSV in the caller's own Files, picked with the platform's picker,
-	 * which hands over a path, becomes the Archivo de la unidad $nombre. It is
-	 * read now: a file of the wrong shape or over a limit is refused whole, in
-	 * Spanish, with nothing stored (docs/adr/0011).
+	 * A CSV, or sheet $hoja of an XLSX (its first when $hoja is ''), in the
+	 * caller's own Files, picked with the platform's picker, which hands over
+	 * a path, becomes the Archivo de la unidad $nombre. It is read now: a file
+	 * of the wrong shape or over a limit is refused whole, in Spanish, with
+	 * nothing stored (docs/adr/0011).
 	 */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
-	public function archivo(string $path = '', string $nombre = ''): JSONResponse {
-		return $this->attempt(fn (): array => $this->archivos->register($path, $nombre));
+	public function archivo(string $path = '', string $nombre = '', string $hoja = ''): JSONResponse {
+		return $this->attempt(fn (): array => $this->archivos->register($path, $nombre, $hoja));
+	}
+
+	/** The sheets of the XLSX at $path in the caller's own Files, in workbook order, for the admin to pick one. */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function archivoSheets(string $path = ''): JSONResponse {
+		return $this->attempt(fn (): array => $this->archivos->sheets($path));
 	}
 
 	/** Removes the Archivo de la unidad $id (archivo-<id>) and its cifras; the file stays in Files. */
