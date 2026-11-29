@@ -44,9 +44,10 @@ final class XlsxFixture {
 
 	/**
 	 * A workbook. Each sheet is row number → column letter → value: a string
-	 * is written as a shared string, an int as a number.
+	 * is written as a shared string, an int or a float as a number, and a
+	 * [formula, value] pair as a formula cell with its saved value.
 	 *
-	 * @param array<string, array<int, array<string, string|int>>> $sheets name → rows
+	 * @param array<string, array<int, array<string, string|int|float|array{string, int|float}>>> $sheets name → rows
 	 * @param array<string, list<string>> $merges name → ranges («B9:C10»)
 	 * @param array<string, string> $extra more parts, as they go inside the zip (xl/vbaProject.bin)
 	 */
@@ -64,8 +65,10 @@ final class XlsxFixture {
 			foreach ($rows as $row => $cells) {
 				$data .= sprintf('<row r="%d">', $row);
 				foreach ($cells as $column => $value) {
-					if (is_int($value)) {
-						$data .= sprintf('<c r="%s%d"><v>%d</v></c>', $column, $row, $value);
+					if (is_array($value)) {
+						$data .= sprintf('<c r="%s%d"><f>%s</f><v>%s</v></c>', $column, $row, self::escape($value[0]), $value[1]);
+					} elseif (is_int($value) || is_float($value)) {
+						$data .= sprintf('<c r="%s%d"><v>%s</v></c>', $column, $row, $value);
 					} else {
 						$strings[$value] ??= count($strings);
 						$data .= sprintf('<c r="%s%d" t="s"><v>%d</v></c>', $column, $row, $strings[$value]);

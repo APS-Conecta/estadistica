@@ -13,6 +13,7 @@ use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\Sources;
+use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
@@ -43,6 +44,22 @@ final class ArchivosTest extends IntegrationTestCase {
 		. "2096-03;Norte;;\r\n";
 
 	/**
+	 * CONTROLES as a workbook's second sheet: its dates as Excel's day counts (71604 is 15-01-2096, 71630.75 an
+	 * evening of 10-02-2096), its numbers as Excel saves them, two of them formula cells, and its blank row left out.
+	 * The first sheet is another table: 1.234 is one point two three four, as Excel saves it.
+	 */
+	private const WORKBOOK = [
+		'Portada' => [1 => ['A' => 'Mes', 'B' => 'Altas'], 2 => ['A' => '2096-05', 'B' => 1.234]],
+		'Controles' => [
+			1 => ['A' => 'Mes', 'B' => 'Sector', 'C' => 'Controles', 'D' => 'Inasistencias'],
+			2 => ['A' => 71604, 'B' => 'Norte', 'C' => 1234.5],
+			3 => ['A' => '2096-01', 'B' => 'Sur; costa', 'C' => ['C2', 1234.5], 'D' => 3],
+			5 => ['A' => 71630.75, 'B' => 'Norte', 'C' => 7, 'D' => ['D3-1', 2]],
+			6 => ['A' => '2096-03', 'B' => 'Norte'],
+		],
+	];
+
+	/**
 	 * The file a consulta asks (2025; a blank cell is no cifra), and what it
 	 * holds for Programa «Cardio», Controles + Inasistencias, summed by hand:
 	 * 2025-01 Norte 10 + 1 = 11, Sur 7 + 2 = 9; 2025-02 Norte 3, Sur 4.
@@ -67,6 +84,7 @@ final class ArchivosTest extends IntegrationTestCase {
 			$this->archivos()->remove($archivo['id']);
 		}
 		$this->folder->delete();
+		XlsxFixture::cleanup();
 		parent::tearDown();
 	}
 
@@ -136,6 +154,94 @@ final class ArchivosTest extends IntegrationTestCase {
 		], $this->cifras($file));
 	}
 
+	/** Registering $file (sheet $hoja of an XLSX) is refused with $reason, and nothing is stored. */
+	private function assertRefusedWhole(File $file, string $hoja, string $reason): void {
+		try {
+			$this->archivos()->register('/' . self::FOLDER . '/' . $file->getName(), 'Mal', $hoja);
+			self::fail('the file was registered');
+		} catch (RefusedException $e) {
+			self::assertSame($reason, $e->getMessage());
+		}
+
+		self::assertSame([], $this->archivos()->status());
+		self::assertSame([], $this->cifras($file));
+	}
+
+	/** $sheets saved in the test folder as the workbook $name. */
+	private function saveWorkbook(string $name, array $sheets): File {
+		return $this->save($name, (string)file_get_contents(XlsxFixture::workbook($sheets)));
+	}
+
+	/** @return list<?string> the sheet each registered file was read from */
+	private function hojas(): array {
+		return $this->db()->executeQuery('SELECT hoja FROM *PREFIX*estadistica_archivo ORDER BY file_id')->fetchFirstColumn();
+	}
+
+	public function testAnXlsxRegistersByItsChosenSheetAndReadsTheCifrasOfTheEquivalentCsv(): void {
+		$csv = $this->save('controles.csv', self::CONTROLES);
+		$this->archivos()->register('/' . self::FOLDER . '/controles.csv', 'Controles en CSV');
+		$xlsx = $this->saveWorkbook('controles.xlsx', self::WORKBOOK);
+
+		self::assertSame(['Portada', 'Controles'], $this->archivos()->sheets('/' . self::FOLDER . '/controles.xlsx'));
+		$this->archivos()->register('/' . self::FOLDER . '/controles.xlsx', 'Controles en Excel', 'Controles');
+
+		self::assertNotSame([], $this->cifras($csv));
+		self::assertSame($this->cifras($csv), $this->cifras($xlsx));
+		self::assertSame([null, 'Controles'], $this->hojas());
+		$fuente = self::fuentes()['archivo-' . $xlsx->getId()] ?? [];
+		self::assertSame(['2096-02', 4], [$fuente['fecha_corte'] ?? null, $fuente['filas'] ?? null]);
+	}
+
+	public function testAnXlsxTextCellIsReadAsTheEquivalentCsvCell(): void {
+		$file = $this->saveWorkbook('sectores.xlsx', ['Hoja1' => [
+			1 => ['A' => 'Mes', 'B' => 'Sector', 'C' => 'Controles'],
+			2 => ['A' => '2096-01', 'B' => 'Norte', 'C' => '1.234'],
+			3 => ['A' => '2096-01', 'B' => '1.5', 'C' => '1.234'],
+		]]);
+
+		$this->archivos()->register('/' . self::FOLDER . '/sectores.xlsx', 'Sectores', 'Hoja1');
+
+		self::assertSame([
+			[2096, 1, '{"Sector":"1.5"}', 'Controles', '1234.000000'],
+			[2096, 1, '{"Sector":"Norte"}', 'Controles', '1234.000000'],
+		], $this->cifras($file));
+	}
+
+	public function testTheSheetsOfAFileOver50MbAreRefused(): void {
+		$this->save('grande.xlsx', str_repeat('x', 50 * 1024 * 1024 + 1));
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('El archivo pesa más de 50 MB: el máximo es 50 MB. Nada se guardó.');
+
+		$this->archivos()->sheets('/' . self::FOLDER . '/grande.xlsx');
+	}
+
+	public function testAnXlsxRegisteredWithNoSheetChosenReadsItsFirst(): void {
+		$file = $this->saveWorkbook('controles.xlsx', self::WORKBOOK);
+
+		$this->archivos()->register('/' . self::FOLDER . '/controles.xlsx', 'Altas', '');
+
+		self::assertSame([[2096, 5, '{}', 'Altas', '1.234000']], $this->cifras($file));
+		self::assertSame(['Portada'], $this->hojas());
+	}
+
+	/** @return array<string, array{string, array<string, array<int, array<string, string|int>>>, string}> a sheet, a workbook, and why registering that sheet is refused */
+	public static function refusedSheets(): array {
+		return [
+			'a sheet the workbook lacks' => ['Datos', self::WORKBOOK, 'El archivo no tiene una hoja «Datos». Nada se guardó.'],
+			'text in a number column, counted by the sheet\'s rows' => ['Hoja1', ['Hoja1' => [1 => ['A' => 'Mes', 'B' => 'Controles'], 2 => ['A' => '2096-01', 'B' => 4], 4 => ['A' => '2096-02', 'B' => 'diez'], 5 => ['A' => '2096-03', 'B' => 6]]], 'Fila 4, columna «Controles»: «diez» es texto en una columna de números, que lleva solo números o celdas en blanco. Nada se guardó.'],
+			'a RUT' => ['Hoja1', ['Hoja1' => [1 => ['A' => 'Mes', 'B' => 'Sector', 'C' => 'Controles'], 2 => ['A' => '2096-01', 'B' => '12.345.678-5', 'C' => 4]]], 'Fila 2, columna «Sector»: lleva un RUT. Estadística no guarda datos de personas. Nada se guardó.'],
+		];
+	}
+
+	/**
+	 * @dataProvider refusedSheets
+	 * @param array<string, array<int, array<string, string|int>>> $sheets
+	 */
+	public function testAnXlsxSheetIsRefusedWholeWithItsReason(string $hoja, array $sheets, string $reason): void {
+		$this->assertRefusedWhole($this->saveWorkbook('mal.xlsx', $sheets), $hoja, $reason);
+	}
+
 	/** @return array<string, array{string, string}> a file's content, and the reason it is refused whole */
 	public static function refusals(): array {
 		$wide = implode(';', ['mes', ...array_map(static fn (int $i): string => "c$i", range(1, 50))]);
@@ -145,6 +251,7 @@ final class ArchivosTest extends IntegrationTestCase {
 			'no month column' => ["Sector;Controles\nNorte;4\n", 'El archivo no tiene una columna «mes», «periodo» ni «fecha» en su primera fila. Nada se guardó.'],
 			'two month columns' => ["Mes;Fecha;Controles\n2096-01;2096-01;4\n", 'El archivo tiene más de una columna de mes: «Mes» y «Fecha». Deje una sola. Nada se guardó.'],
 			'a row with no readable month' => ["Mes;Controles\n2096-01;4\nmarzo;5\n", 'Fila 3, columna «Mes»: «marzo» no es un mes como 2096-03, una fecha como 15-03-2096 ni una fecha de Excel. Nada se guardó.'],
+			'an Excel date with a decimal comma' => ["Mes;Controles\n2096-01;4\n71630,75;5\n", 'Fila 3, columna «Mes»: «71630,75» no es un mes como 2096-03, una fecha como 15-03-2096 ni una fecha de Excel. Nada se guardó.'],
 			'a month past 2099' => ["Mes;Controles\n2096-01;4\n202601;5\n", 'Fila 3, columna «Mes»: «202601» no es un mes como 2096-03, una fecha como 15-03-2096 ni una fecha de Excel. Nada se guardó.'],
 			'text in a number column' => ["Mes;Controles\n2096-01;4\n2096-02;diez\n2096-03;6\n", 'Fila 3, columna «Controles»: «diez» es texto en una columna de números, que lleva solo números o celdas en blanco. Nada se guardó.'],
 			'a column with no name' => ["Mes;;Controles\n2096-01;a;4\n", 'La columna 2 de la primera fila no tiene nombre. Nada se guardó.'],
@@ -190,17 +297,7 @@ final class ArchivosTest extends IntegrationTestCase {
 	 * @dataProvider personData
 	 */
 	public function testARefusedFileIsRefusedWholeAndNothingIsStored(string $content, string $reason): void {
-		$file = $this->save('mal.csv', $content);
-
-		try {
-			$this->archivos()->register('/' . self::FOLDER . '/mal.csv', 'Mal');
-			self::fail('the file was registered');
-		} catch (RefusedException $e) {
-			self::assertSame($reason, $e->getMessage());
-		}
-
-		self::assertSame([], $this->archivos()->status());
-		self::assertSame([], $this->cifras($file));
+		$this->assertRefusedWhole($this->save('mal.csv', $content), '', $reason);
 	}
 
 	/** @return array<string, array{string}> a file the identifier guard lets through: no RUT, no person field, no identifier */
@@ -268,7 +365,7 @@ final class ArchivosTest extends IntegrationTestCase {
 	public static function badRequests(): array {
 		return [
 			'no such file' => ['/' . self::FOLDER . '/no existe.csv', 'Controles', 'No se encontró ese archivo en sus archivos de Nextcloud.'],
-			'a folder' => ['/' . self::FOLDER, 'Controles', 'Eso es una carpeta: elija el archivo CSV.'],
+			'a folder' => ['/' . self::FOLDER, 'Controles', 'Eso es una carpeta: elija el archivo CSV o XLSX.'],
 			'no name' => ['/' . self::FOLDER . '/controles.csv', '  ', 'Dele a la fuente un nombre de hasta 100 caracteres.'],
 		];
 	}

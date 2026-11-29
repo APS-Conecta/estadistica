@@ -6,13 +6,16 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OC\DB\Connection;
+use OC\DB\MigrationService;
 use OCP\IConfig;
 use OCP\Server;
 
 /**
  * The lookups that read a table that grows have an index behind them
  * (Version000010). What only the migrated database can show: the index
- * exists, on the columns the lookup leads with.
+ * exists, on the columns the lookup leads with; and a column a later step
+ * adds is there on an install upgraded to it.
  */
 final class SchemaTest extends IntegrationTestCase {
 	/** @return array<string, array{string, string, string}> table, index, its columns as pg_indexes prints them */
@@ -35,5 +38,26 @@ final class SchemaTest extends IntegrationTestCase {
 
 		self::assertIsString($definition, "$table has no $index");
 		self::assertStringEndsWith($columns, $definition);
+	}
+
+	/** @return list<string> estadistica_archivo's columns */
+	private function archivoColumns(): array {
+		return $this->db()->executeQuery(
+			'SELECT column_name FROM information_schema.columns WHERE table_name = ?',
+			[Server::get(IConfig::class)->getSystemValueString('dbtableprefix', 'oc_') . 'estadistica_archivo'],
+		)->fetchFirstColumn();
+	}
+
+	/**
+	 * A fresh install runs every step, as instance-up does; an install upgraded
+	 * past 000015 runs 000016, which gives estadistica_archivo its hoja.
+	 */
+	public function testStep000016GivesAnArchivoItsSheetOnAnInstallThatLacksIt(): void {
+		self::assertContains('hoja', $this->archivoColumns());
+
+		$this->db()->executeStatement('ALTER TABLE *PREFIX*estadistica_archivo DROP COLUMN hoja');
+		(new MigrationService('estadistica', Server::get(Connection::class)))->executeStep('000016Date20261129120000');
+
+		self::assertContains('hoja', $this->archivoColumns());
 	}
 }

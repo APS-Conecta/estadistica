@@ -77,7 +77,9 @@ section or scrolls inside it, and the page does not scroll sideways.
 And «Archivos de la unidad» (#136), in Chromium and Firefox: the sample file the section offers, registered under a
 name, is listed with its months and columns and GET fuentes lists it; «Quitar» removes it; a file of the wrong shape
 and one holding a RUT (#137) show the server's reason; and a POST or DELETE that never arrives, a missing picker, and GET ingests answering a
-refused archivo whose file is gone each say so.
+refused archivo whose file is gone each say so. An XLSX (#139) lists its sheets with the first chosen, and the sheet
+picked instead is registered and GET fuentes lists it; sheets that never arrive and a sheet the workbook lacks each
+say so.
 
 And an Archivo de la unidad in Consultar (#138), in Chromium and Firefox: the registered sample is offered in Datos
 under its name, and a consulta over it, one number column summed for one sector by month, shows the API's figures;
@@ -106,8 +108,8 @@ It makes everything it needs and removes it all however it ends:
   and tableros «Reemplazar» is checked on;
 - the admin's dark theme, for one Consultar run and for each browser's walk
   through the views;
-- two CSV files in the admin's Files for each browser, and the Archivos de la unidad registered from them, with a
-  pregunta and a tablero over the sample.
+- two CSV files and an XLSX in the admin's Files for each browser, and the Archivos de la unidad registered from
+  them, with a pregunta and a tablero over the sample.
 
 Screenshots land in tools/.browser-check/ for a person to look at afterwards.
 
@@ -116,6 +118,7 @@ slice that has a screen; when that stops fitting, it wants a real suite.
 """
 
 import base64
+import io
 import json
 import os
 import secrets
@@ -126,6 +129,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -223,7 +227,7 @@ def in_files(method, name, token, content=None):
     request = urllib.request.Request(
         f"{BASE}/remote.php/dav/files/{ADMIN}/{urllib.parse.quote(name)}",
         method=method,
-        data=None if content is None else content.encode(),
+        data=None if content is None else content if isinstance(content, bytes) else content.encode(),
         headers={"Authorization": "Basic " + base64.b64encode(f"{ADMIN}:{token}".encode()).decode()},
     )
     with urllib.request.urlopen(request, timeout=30):
@@ -339,6 +343,16 @@ REFUSED_ARCHIVO = {"id": "archivo-999999999", "nombre": f"Refusado {RUN}", "path
                    "dimensiones": ["sector"], "numericas": ["controles"]}
 
 
+def archivos_section(page):
+    """The admin page's «Archivos de la unidad» section."""
+    return page.locator(".settings-section", has=page.get_by_role("heading", name="Archivos de la unidad"))
+
+
+def pick_in_files(page, path):
+    """The platform's file picker replaced to hand over `path`, as a person's pick in Files does."""
+    page.evaluate("(path) => { window.OC.dialogs.filepicker = (title, callback) => callback(path) }", path)
+
+
 def unit_files(page, where, token):
     """«Archivos de la unidad» (#136): the sample the section offers registers under a name, GET fuentes lists it with
     its columns, and «Quitar» removes it; a file of the wrong shape, and one the identifier guard refuses (#137), are
@@ -353,15 +367,15 @@ def unit_files(page, where, token):
     in_files("PUT", person, token, "mes;sector;controles\n2026-01;12.345.678-5;4\n")
     try:
         page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-        section = page.locator(".settings-section", has=page.get_by_role("heading", name="Archivos de la unidad"))
+        section = archivos_section(page)
         with page.expect_download() as download:
             section.get_by_role("link", name="Descargar un archivo de ejemplo").click()
         in_files("PUT", sample, token, Path(download.value.path()).read_text())
         nombre_field = section.get_by_label("Nombre de la fuente")
-        choose = section.get_by_role("button", name="Elegir el CSV en Archivos…")
+        choose = section.get_by_role("button", name="Elegir el CSV o XLSX en Archivos…")
 
         def register(path, name):
-            page.evaluate("(path) => { window.OC.dialogs.filepicker = (title, callback) => callback(path) }", path)
+            pick_in_files(page, path)
             nombre_field.fill(name)
             choose.click()
 
@@ -430,6 +444,88 @@ def unit_files(page, where, token):
                 pass
         psql(f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%');"
              f"DELETE FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%';")
+    return failures
+
+
+def workbook(sheets):
+    """An XLSX of `sheets` (name → rows of cells, row 1 first): a str is an inline string, a number a number."""
+    def cell(value):
+        if isinstance(value, str):
+            return f'<c t="inlineStr"><is><t>{value}</t></is></c>'
+        return f"<c><v>{value}</v></c>"
+
+    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    body = io.BytesIO()
+    with zipfile.ZipFile(body, "w") as xlsx:
+        entries, targets = "", ""
+        for n, (name, rows) in enumerate(sheets.items(), start=1):
+            data = "".join(f'<row r="{r}">{"".join(cell(v) for v in row)}</row>' for r, row in enumerate(rows, start=1))
+            xlsx.writestr(f"xl/worksheets/sheet{n}.xml", f'<worksheet xmlns="{main}"><sheetData>{data}</sheetData></worksheet>')
+            entries += f'<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>'
+            targets += f'<Relationship Id="rId{n}" Type="{relationships}/worksheet" Target="worksheets/sheet{n}.xml"/>'
+        xlsx.writestr("xl/workbook.xml", f'<workbook xmlns="{main}" xmlns:r="{relationships}"><sheets>{entries}</sheets></workbook>')
+        xlsx.writestr("xl/_rels/workbook.xml.rels",
+                      f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{targets}</Relationships>')
+    return body.getvalue()
+
+
+def unit_workbook(page, where, token):
+    """An XLSX Archivo de la unidad (#139): picking it lists the workbook's sheets with the first chosen, and the sheet
+    the admin picks instead is the one registered and GET fuentes lists. Each call outside the controls refuses too:
+    GET admin/archivos/hojas aborted, and answering a sheet the workbook lacks, whose POST the server refuses with its
+    reason."""
+    failures = []
+    libro, nombre = f"libro-{RUN}-{where}.xlsx", f"Libro {RUN} {where}"
+    in_files("PUT", libro, token, workbook({
+        "Portada": [["mes", "altas"], ["2026-05", 4]],
+        "Controles": [["mes", "sector", "controles"], ["2026-01", "Norte", 3], ["2026-02", "Sur", 5.5]],
+    }))
+    hojas = "**/apps/estadistica/admin/archivos/hojas?*"
+    try:
+        page.goto(f"{BASE}/index.php/settings/admin/estadistica")
+        section = archivos_section(page)
+        pick_in_files(page, f"/{libro}")
+        section.get_by_label("Nombre de la fuente").fill(nombre)
+        pick = section.get_by_role("button", name="Elegir el CSV o XLSX en Archivos…")
+        register = section.get_by_role("button", name="Registrar la hoja")
+
+        # GET admin/archivos/hojas and POST admin/archivos, refused below: let through, as unit_files's refusals are.
+        ASKED_REFUSALS.extend(["/apps/estadistica/admin/archivos/hojas?path=", "/apps/estadistica/admin/archivos]"])
+        page.route(hojas, lambda route: route.abort())
+        pick.click()
+        failures += says(section, where, "No se pudieron leer las hojas del archivo. Revise la conexión e inténtelo de "
+                         "nuevo.", "sheets that never arrive")
+        page.unroute(hojas)
+        page.route(hojas, lambda route: route.fulfill(json=["Borrada"]))
+        pick.click()
+        register.click()
+        failures += says(section, where, "El archivo no tiene una hoja «Borrada». Nada se guardó.",
+                         "a sheet the workbook lacks")
+        page.unroute(hojas)
+
+        pick.click()
+        shown = section.locator(".vs__selected").first
+        shown.wait_for(timeout=30_000)
+        if shown.inner_text().strip() != "Portada":
+            failures.append(f"{where}: the sheet chosen first is «{shown.inner_text().strip()}», not the workbook's first")
+        choose(page, "Hoja", "Controles")
+        register.click()
+        row = section.locator("tr", has_text=nombre)
+        row.wait_for(timeout=30_000)
+        cells = row.locator("td").all_inner_texts()
+        if [cells[1], cells[3], cells[4]] != [f"/{libro}", "febrero de 2026", "suma controles; por sector."]:
+            failures.append(f"{where}: the registered sheet shows {cells}")
+        fuente = next((f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {})
+        if fuente.get("archivo") != {"rechazo": None, "dimensiones": ["sector"], "numericas": ["controles"]}:
+            failures.append(f"{where}: GET fuentes lists the sheet as {fuente}")
+        if register.count() != 0:
+            failures.append(f"{where}: «Registrar la hoja» stays after the sheet registered")
+        page.screenshot(path=str(SHOTS / f"archivos-xlsx-{where}.png"), full_page=True)
+    finally:
+        in_files("DELETE", libro, token)
+        psql(f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre = '{nombre}');"
+             f"DELETE FROM oc_estadistica_archivo WHERE nombre = '{nombre}';")
     return failures
 
 
@@ -1545,6 +1641,7 @@ def main():
             failures += reopen(page, "chromium", token, pregunta)
             failures += replace(page, "chromium", token)
             failures += unit_files(page, "chromium", token)
+            failures += unit_workbook(page, "chromium", token)
 
             # #88: a consulta from the search to the answer, then the layout at the narrowest desktop.
             log_in(page, ADMIN, ADMIN_PASSWORD)
@@ -1631,6 +1728,7 @@ def main():
             failures += reopen(page, "firefox", token, pregunta)
             failures += replace(page, "firefox", token)
             failures += unit_files(page, "firefox", token)
+            failures += unit_workbook(page, "firefox", token)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             if (asked := ask_in_consultar(page, "firefox")) != expected:
                 failures.append(f"Consultar in Firefox shows {asked}, the API answers {expected}")
