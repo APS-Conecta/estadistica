@@ -346,6 +346,16 @@ REFUSED_ARCHIVO = {"id": "archivo-999999999", "nombre": f"Refusado {RUN}", "path
                    "dimensiones": ["sector"], "numericas": ["controles"]}
 
 
+def archivos_section(page):
+    """The admin page's «Archivos de la unidad» section."""
+    return page.locator(".settings-section", has=page.get_by_role("heading", name="Archivos de la unidad"))
+
+
+def pick_in_files(page, path):
+    """The platform's file picker replaced to hand over `path`, as a person's pick in Files does."""
+    page.evaluate("(path) => { window.OC.dialogs.filepicker = (title, callback) => callback(path) }", path)
+
+
 def unit_files(page, where, token):
     """«Archivos de la unidad» (#136): the sample the section offers registers under a name, GET fuentes lists it with
     its columns, and «Quitar» removes it; a file of the wrong shape, and one the identifier guard refuses (#137), are
@@ -360,7 +370,7 @@ def unit_files(page, where, token):
     in_files("PUT", person, token, "mes;sector;controles\n2026-01;12.345.678-5;4\n")
     try:
         page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-        section = page.locator(".settings-section", has=page.get_by_role("heading", name="Archivos de la unidad"))
+        section = archivos_section(page)
         with page.expect_download() as download:
             section.get_by_role("link", name="Descargar un archivo de ejemplo").click()
         in_files("PUT", sample, token, Path(download.value.path()).read_text())
@@ -368,7 +378,7 @@ def unit_files(page, where, token):
         choose = section.get_by_role("button", name="Elegir el CSV o XLSX en Archivos…")
 
         def register(path, name):
-            page.evaluate("(path) => { window.OC.dialogs.filepicker = (title, callback) => callback(path) }", path)
+            pick_in_files(page, path)
             nombre_field.fill(name)
             choose.click()
 
@@ -477,8 +487,8 @@ def unit_workbook(page, where, token):
     hojas = "**/apps/estadistica/admin/archivos/hojas?*"
     try:
         page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-        section = page.locator(".settings-section", has=page.get_by_role("heading", name="Archivos de la unidad"))
-        page.evaluate("(path) => { window.OC.dialogs.filepicker = (title, callback) => callback(path) }", f"/{libro}")
+        section = archivos_section(page)
+        pick_in_files(page, f"/{libro}")
         section.get_by_label("Nombre de la fuente").fill(nombre)
         pick = section.get_by_role("button", name="Elegir el CSV o XLSX en Archivos…")
         register = section.get_by_role("button", name="Registrar la hoja")

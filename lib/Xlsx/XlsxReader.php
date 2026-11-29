@@ -97,6 +97,19 @@ final class XlsxReader {
 	 * @throws RefusedException
 	 */
 	public function rows(string $sheet): Generator {
+		foreach ($this->cells($sheet) as $row => $cells) {
+			yield $row => array_map(static fn (array $cell): string => $cell[0], $cells);
+		}
+	}
+
+	/**
+	 * The sheet's rows() cells, each as [value, whether it is a saved number]:
+	 * a cell with no type or type n, not a shared, inline or formula string.
+	 *
+	 * @return Generator<int, array<int, array{string, bool}>>
+	 * @throws RefusedException
+	 */
+	public function cells(string $sheet): Generator {
 		$reader = $this->part($sheet);
 		try {
 			$row = 0;
@@ -127,7 +140,7 @@ final class XlsxReader {
 					}
 				} elseif ($reader->nodeType === XMLReader::END_ELEMENT) {
 					if ($reader->localName === 'c' && $value !== null && $type !== 'e') {
-						$cells[$column] = $type === 's' ? ($this->strings[(int)$value] ?? '') : $value;
+						$cells[$column] = [$type === 's' ? ($this->strings[(int)$value] ?? '') : $value, $type === 'n'];
 					} elseif ($reader->localName === 'row' && $cells !== []) {
 						yield $row => $cells;
 					} elseif ($reader->localName === 'sheetData') {

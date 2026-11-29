@@ -192,6 +192,30 @@ final class ArchivosTest extends IntegrationTestCase {
 		self::assertSame(['2096-02', 4], [$fuente['fecha_corte'] ?? null, $fuente['filas'] ?? null]);
 	}
 
+	public function testAnXlsxTextCellIsReadAsTheEquivalentCsvCell(): void {
+		$file = $this->saveWorkbook('sectores.xlsx', ['Hoja1' => [
+			1 => ['A' => 'Mes', 'B' => 'Sector', 'C' => 'Controles'],
+			2 => ['A' => '2096-01', 'B' => 'Norte', 'C' => '1.234'],
+			3 => ['A' => '2096-01', 'B' => '1.5', 'C' => '1.234'],
+		]]);
+
+		$this->archivos()->register('/' . self::FOLDER . '/sectores.xlsx', 'Sectores', 'Hoja1');
+
+		self::assertSame([
+			[2096, 1, '{"Sector":"1.5"}', 'Controles', '1234.000000'],
+			[2096, 1, '{"Sector":"Norte"}', 'Controles', '1234.000000'],
+		], $this->cifras($file));
+	}
+
+	public function testTheSheetsOfAFileOver50MbAreRefused(): void {
+		$this->save('grande.xlsx', str_repeat('x', 50 * 1024 * 1024 + 1));
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('El archivo pesa más de 50 MB: el máximo es 50 MB. Nada se guardó.');
+
+		$this->archivos()->sheets('/' . self::FOLDER . '/grande.xlsx');
+	}
+
 	public function testAnXlsxRegisteredWithNoSheetChosenReadsItsFirst(): void {
 		$file = $this->saveWorkbook('controles.xlsx', self::WORKBOOK);
 
@@ -227,6 +251,7 @@ final class ArchivosTest extends IntegrationTestCase {
 			'no month column' => ["Sector;Controles\nNorte;4\n", 'El archivo no tiene una columna «mes», «periodo» ni «fecha» en su primera fila. Nada se guardó.'],
 			'two month columns' => ["Mes;Fecha;Controles\n2096-01;2096-01;4\n", 'El archivo tiene más de una columna de mes: «Mes» y «Fecha». Deje una sola. Nada se guardó.'],
 			'a row with no readable month' => ["Mes;Controles\n2096-01;4\nmarzo;5\n", 'Fila 3, columna «Mes»: «marzo» no es un mes como 2096-03, una fecha como 15-03-2096 ni una fecha de Excel. Nada se guardó.'],
+			'an Excel date with a decimal comma' => ["Mes;Controles\n2096-01;4\n71630,75;5\n", 'Fila 3, columna «Mes»: «71630,75» no es un mes como 2096-03, una fecha como 15-03-2096 ni una fecha de Excel. Nada se guardó.'],
 			'a month past 2099' => ["Mes;Controles\n2096-01;4\n202601;5\n", 'Fila 3, columna «Mes»: «202601» no es un mes como 2096-03, una fecha como 15-03-2096 ni una fecha de Excel. Nada se guardó.'],
 			'text in a number column' => ["Mes;Controles\n2096-01;4\n2096-02;diez\n2096-03;6\n", 'Fila 3, columna «Controles»: «diez» es texto en una columna de números, que lleva solo números o celdas en blanco. Nada se guardó.'],
 			'a column with no name' => ["Mes;;Controles\n2096-01;a;4\n", 'La columna 2 de la primera fila no tiene nombre. Nada se guardó.'],

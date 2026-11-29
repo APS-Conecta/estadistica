@@ -19,8 +19,8 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * - Row 1 is the header. Exactly one column is headed «mes», «periodo» or
  *   «fecha» (folded: Text::fold), and each row's cell there is a month:
  *   AAAA-MM, DD-MM-AAAA (or with /) or an Excel date (a number of days, five
- *   whole digits and any fraction), of a year from 1900 to 2099. A date
- *   counts in its month.
+ *   whole digits and any fraction after a point), of a year from 1900 to
+ *   2099. A date counts in its month.
  * - Every other column is typed by its cells: one with only numbers and blanks
  *   is a number column, any other a dimension. A column with text in some
  *   cells and numbers in more than half of its written ones is refused, naming
@@ -40,8 +40,9 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * is not UTF-8 is read as Windows-1252 (Csv::utf8), as PivReader does. An
  * XLSX sheet is read by its saved cell values (XlsxReader): a formula cell is
  * the value Excel saved, a date its day count, and a saved number's point is a
- * decimal point. A row's number is its row in the sheet, and the cells a
- * sheet leaves out are blank.
+ * decimal point; a shared or inline string is read as the same CSV cell. A
+ * row's number is its row in the sheet, and the cells a sheet leaves out are
+ * blank.
  *
  * The file is read twice, row by row, never whole: once to type its columns and
  * check every row, then to hand its cifras over in batches, so nothing is
@@ -104,15 +105,15 @@ final class ArchivoReader {
 
 		return self::read(static function () use ($xlsx, $sheet): Generator {
 			$width = 0;
-			foreach ($xlsx->rows($sheet) as $number => $cells) {
-				$cells = array_filter(array_map(trim(...), $cells), static fn (string $cell): bool => $cell !== '');
+			foreach ($xlsx->cells($sheet) as $number => $cells) {
+				$cells = array_filter($cells, static fn (array $cell): bool => trim($cell[0]) !== '');
 				$last = $cells === [] ? 0 : max(array_keys($cells));
 				// A sheet leaves out a row's blank cells: each row has the header's columns, or up to its last written one.
 				$width = $number === 1 ? $last : $width;
 				$row = array_fill(1, max($width, $last), '');
-				foreach ($cells as $column => $cell) {
-					// A saved number's point is a decimal point: as a decimal comma, number() reads it so.
-					$row[$column] = preg_replace('/^(-?\d+)\.(\d+)$/', '$1,$2', $cell);
+				foreach ($cells as $column => [$cell, $saved]) {
+					// number() reads 1.234 as thousands, but a saved number's point is a decimal point: written so, with a comma.
+					$row[$column] = $saved ? preg_replace('/^(-?\d{1,3})\.(\d{3})$/', '$1,$2', $cell) : trim($cell);
 				}
 				yield $number => array_values($row);
 			}
@@ -306,7 +307,7 @@ final class ArchivoReader {
 			[$year, $month, $day] = [(int)$m[1], (int)$m[2], 1];
 		} elseif (preg_match('#^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$#', $cell, $m) === 1) {
 			[$year, $month, $day] = [(int)$m[3], (int)$m[2], (int)$m[1]];
-		} elseif (preg_match('/^(\d{5})(,\d+)?$/', $cell, $m) === 1) {
+		} elseif (preg_match('/^(\d{5})(\.\d+)?$/', $cell, $m) === 1) {
 			// Excel's day 0 is 1899-12-30, past its false 29 February 1900; a fraction is the time of day.
 			[$year, $month, $day] = array_map('intval', explode('-', gmdate('Y-m-d', ((int)$m[1] - 25569) * 86400)));
 		} else {

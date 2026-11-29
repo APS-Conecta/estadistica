@@ -20,7 +20,7 @@
   (`Archivos::register`). A sheet the workbook lacks refuses the file, naming the sheet (`ArchivoReader::xlsx`).
 - Row 1 is the header. Exactly one column is headed «mes», «periodo» or «fecha», compared without accents or case.
   Its cell is a month as `AAAA-MM`, a date as `DD-MM-AAAA` (or with `/`), or an Excel date (a number of days, five
-  whole digits and any fraction, the time of day), of a year from 1900 to 2099. A date counts in its month.
+  whole digits and any fraction after a point, the time of day), of a year from 1900 to 2099. A date counts in its month.
 - Every other column is typed by its cells. A column with only numbers and blanks is a number column, and is
   summed. Any other column is a dimension.
 - The rule for text in a number column: a column with text in some cells and numbers in more than half of its
@@ -31,13 +31,14 @@
 - A CSV's delimiter is read off its header, and a cell that is not UTF-8 is read as Windows-1252 (aps-common's
   `Csv`).
 - An XLSX sheet is read by its saved cell values (`XlsxReader`): a formula cell is the value Excel saved, a date is
-  its day count, and a saved number's point is a decimal point (`1.234` is one point two three four). No macro or
-  formula runs. A row's number is its row in the sheet, and the cells a sheet leaves out are blank.
+  its day count, and a saved number's point is a decimal point (`1.234` is one point two three four); a shared or
+  inline string cell is read as the same CSV cell (`ArchivoReader::xlsx`). No macro or formula runs. A row's number is its row in the sheet, and the cells a sheet leaves out are blank.
 - The whole file is refused, with a Spanish reason naming the column and the row, when it has no month column or
   two, a row with no readable month, text in a number column, a number of more than 14 integer digits in a number
   column, a column with no name or a name another column has, or a row of another width than the header; when a
   number column's name is over 255 characters (`ArchivoReader::read`); and when it is over 50 MB
-  (`Archivos::register`), 1,000,000 rows or 50 columns.
+  (`Archivos::file`, before `Archivos::register` reads it or `Archivos::sheets` lists its sheets), 1,000,000 rows or
+  50 columns.
 
 **The guard** (`IdentifierGuard`): every reader must hand it the header, each row of its first pass, then the
 dimensions, before it stores anything (`ArchivoReader::read` does). It refuses the whole file, naming the column, when:

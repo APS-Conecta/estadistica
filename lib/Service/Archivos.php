@@ -75,24 +75,24 @@ class Archivos {
 		if ($known !== false) {
 			throw new RefusedException(sprintf('Ese archivo ya es la fuente «%s».', $known));
 		}
-		if ($file->getSize() > self::MAX_BYTES) {
-			throw new RefusedException('El archivo pesa más de 50 MB: el máximo es 50 MB. Nada se guardó.');
-		}
 
-		$xlsx = strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'xlsx' ? $this->workbook($file) : null;
-		$hoja = $xlsx === null ? null : ($hoja === '' ? ($xlsx->sheets()[0] ?? '') : $hoja);
-		$stream = $xlsx === null ? $this->copy($file) : null;
-		try {
-			$this->atomic(function () use ($file, $uid, $nombre, $xlsx, $hoja, $stream): void {
-				$store = fn (array $cifras) => $this->insert($file->getId(), $cifras);
-				$read = $xlsx === null ? ArchivoReader::csv($stream, $store) : ArchivoReader::xlsx($xlsx, (string)$hoja, $store);
-				$this->db->executeStatement(
-					'INSERT INTO *PREFIX*estadistica_archivo (file_id, owner, nombre, hoja, mtime, filas, fecha_corte, dimensiones, numericas, error, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)',
-					[$file->getId(), $uid, $nombre, $hoja, $file->getMTime(), $read['filas'], $read['fecha_corte'], json_encode($read['dimensiones'], JSON_THROW_ON_ERROR), json_encode($read['numericas'], JSON_THROW_ON_ERROR), $this->time->getTime()],
-				);
-			}, $this->db);
-		} finally {
-			if ($stream !== null) {
+		$save = fn (?string $hoja, callable $reader) => $this->atomic(function () use ($file, $uid, $nombre, $hoja, $reader): void {
+			$read = $reader(fn (array $cifras) => $this->insert($file->getId(), $cifras));
+			$this->db->executeStatement(
+				'INSERT INTO *PREFIX*estadistica_archivo (file_id, owner, nombre, hoja, mtime, filas, fecha_corte, dimensiones, numericas, error, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)',
+				[$file->getId(), $uid, $nombre, $hoja, $file->getMTime(), $read['filas'], $read['fecha_corte'], json_encode($read['dimensiones'], JSON_THROW_ON_ERROR), json_encode($read['numericas'], JSON_THROW_ON_ERROR), $this->time->getTime()],
+			);
+		}, $this->db);
+		if (strtolower(pathinfo($file->getName(), PATHINFO_EXTENSION)) === 'xlsx') {
+			$this->workbook($file, function (XlsxReader $xlsx) use ($hoja, $save): void {
+				$hoja = $hoja === '' ? ($xlsx->sheets()[0] ?? '') : $hoja;
+				$save($hoja, fn (callable $store): array => ArchivoReader::xlsx($xlsx, $hoja, $store));
+			});
+		} else {
+			$stream = $this->copy($file);
+			try {
+				$save(null, fn (callable $store): array => ArchivoReader::csv($stream, $store));
+			} finally {
 				fclose($stream);
 			}
 		}
@@ -105,10 +105,10 @@ class Archivos {
 	 * order, for the admin to pick one.
 	 *
 	 * @return list<string>
-	 * @throws RefusedException it is no workbook
+	 * @throws RefusedException it is over MAX_BYTES, or no workbook
 	 */
 	public function sheets(string $path): array {
-		return $this->workbook($this->file((string)$this->userSession->getUser()?->getUID(), $path))->sheets();
+		return $this->workbook($this->file((string)$this->userSession->getUser()?->getUID(), $path), static fn (XlsxReader $xlsx): array => $xlsx->sheets());
 	}
 
 	/**
@@ -215,7 +215,7 @@ class Archivos {
 	/**
 	 * The file at $path in $uid's own Files.
 	 *
-	 * @throws RefusedException there is none, or it is a folder
+	 * @throws RefusedException there is none, it is a folder, or it is over MAX_BYTES
 	 */
 	private function file(string $uid, string $path): File {
 		try {
@@ -226,28 +226,34 @@ class Archivos {
 		if (!$file instanceof File) {
 			throw new RefusedException('Eso es una carpeta: elija el archivo CSV o XLSX.');
 		}
+		if ($file->getSize() > self::MAX_BYTES) {
+			throw new RefusedException('El archivo pesa más de 50 MB: el máximo es 50 MB. Nada se guardó.');
+		}
 
 		return $file;
 	}
 
 	/**
-	 * A copy of $file in a temporary file, opened as a workbook: its saved
-	 * cell values are read, and no macro or formula runs.
+	 * What $read reads off $file opened as a workbook: its saved cell values,
+	 * and no macro or formula runs. The workbook is a temporary copy, removed
+	 * once $read returns.
 	 *
+	 * @template T
+	 * @param callable(XlsxReader): T $read
+	 * @return T
 	 * @throws RefusedException Nextcloud would not hand the file over, or it is no workbook
 	 */
-	private function workbook(File $file): XlsxReader {
-		$path = $this->tempManager->getTemporaryFile('.xlsx');
+	private function workbook(File $file, callable $read): mixed {
+		$path = (string)$this->tempManager->getTemporaryFile('.xlsx');
 		try {
-			$source = $file->fopen('r');
-		} catch (Throwable) {
-			$source = false;
-		}
-		if ($path === false || $source === false || file_put_contents($path, $source) === false) {
-			throw new RefusedException('No se pudo leer el archivo de Nextcloud. Inténtelo de nuevo.');
-		}
+			fclose($this->copy($file, $path));
 
-		return XlsxReader::open($path);
+			return $read(XlsxReader::open($path));
+		} finally {
+			if (is_file($path)) {
+				unlink($path);
+			}
+		}
 	}
 
 	/** Where file $fileId is in $owner's Files, or null when it cannot be reached. */
@@ -264,23 +270,26 @@ class Archivos {
 	}
 
 	/**
-	 * A seekable copy of $file, which ArchivoReader reads twice: in memory up
-	 * to 2 MB, past that in a temporary file.
+	 * A seekable copy of $file at $to, which ArchivoReader reads twice: by
+	 * default in memory up to 2 MB, past that in a temporary file.
 	 *
 	 * @return resource
 	 * @throws RefusedException Nextcloud would not hand the file over
 	 */
-	private function copy(File $file) {
+	private function copy(File $file, string $to = 'php://temp') {
 		try {
 			$source = $file->fopen('r');
 		} catch (Throwable) {
 			$source = false;
 		}
-		$copy = fopen('php://temp', 'w+b');
-		if ($source === false || $copy === false || stream_copy_to_stream($source, $copy) === false) {
+		$copy = $to === '' ? false : fopen($to, 'w+b');
+		$copied = $source !== false && $copy !== false && stream_copy_to_stream($source, $copy) !== false;
+		if (is_resource($source)) {
+			fclose($source);
+		}
+		if (!$copied) {
 			throw new RefusedException('No se pudo leer el archivo de Nextcloud. Inténtelo de nuevo.');
 		}
-		fclose($source);
 		rewind($copy);
 
 		return $copy;
