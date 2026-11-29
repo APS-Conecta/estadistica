@@ -79,6 +79,11 @@ name, is listed with its months and columns and GET fuentes lists it; «Quitar»
 and one holding a RUT (#137) show the server's reason; and a POST or DELETE that never arrives, a missing picker, and GET ingests answering a
 refused archivo whose file is gone each say so.
 
+And an Archivo de la unidad in Consultar (#138), in Chromium and Firefox: the registered sample is offered in Datos
+under its name, and a consulta over it, one number column summed for one sector by month, shows the API's figures;
+saved as a pregunta, its card on a tablero shows them too; its columns that never arrive, a number column the file
+lacks and a pregunta that never saves each say so.
+
 And every chart the app draws for an answer (#91): Consultar's, a pregunta's
 and a tablero card's, in the light and the dark theme, and in Firefox. Each
 draws as SVG at its container's width, our establishment in the theme's
@@ -101,7 +106,8 @@ It makes everything it needs and removes it all however it ends:
   and tableros «Reemplazar» is checked on;
 - the admin's dark theme, for one Consultar run and for each browser's walk
   through the views;
-- two CSV files in the admin's Files for each browser, and the Archivos de la unidad registered from them.
+- two CSV files in the admin's Files for each browser, and the Archivos de la unidad registered from them, with a
+  pregunta and a tablero over the sample.
 
 Screenshots land in tools/.browser-check/ for a person to look at afterwards.
 
@@ -373,6 +379,8 @@ def unit_files(page, where, token):
                 "archivo", "2026-02", {"rechazo": None, "dimensiones": ["sector"], "numericas": ["controles", "inasistencias"]}):
             failures.append(f"{where}: GET fuentes lists the sample as {fuente}")
         page.screenshot(path=str(SHOTS / f"archivos-{where}.png"), full_page=True)
+        failures += archivo_in_consultar(page, where, token, fuente)
+        page.goto(f"{BASE}/index.php/settings/admin/estadistica")
 
         page.route("**/apps/estadistica/admin/archivos", lambda route: route.abort())
         register(f"/{sample}", f"Otra {RUN}")
@@ -415,6 +423,89 @@ def unit_files(page, where, token):
                 pass
         psql(f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%');"
              f"DELETE FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%';")
+    return failures
+
+
+def archivo_in_consultar(page, where, token, fuente):
+    """An Archivo de la unidad in Consultar (#138), given the registered sample's fuente: offered in Datos under its
+    name, its «controles» summed for sector «Norte» by month show POST consultas' figures, and saved as a pregunta, its
+    card on a tablero shows them too. Each call outside the controls says so: GET fuentes/<id> aborted, GET fuentes
+    offering a number column the file lacks (which POST consultas refuses), and POST preguntas aborted."""
+    failures = []
+    spec = {"fuente": fuente.get("id"), "periodo": {"desde": "2026-01", "hasta": "2026-02"},
+            "filtros": {"dimensiones": {"sector": ["Norte"]}, "columnas": ["controles"]}, "agrupar": ["mes"], "metrica": "suma"}
+    expected = {month_name(point["grupo"][0]): (es_cl(point["valor"]),)
+                for point in ocs("POST", "consultas", token, {"consulta": spec})["series"]["local"]}
+    if expected != {"enero de 2026": ("120",), "febrero de 2026": ("131",)}:
+        failures.append(f"{where}: POST consultas answers the sample's Norte controles as {expected}")
+    titulo = f"Archivo {RUN} {where}"
+    tablero = None
+    fuentes, columns, consultas, preguntas = "**/api/v1/fuentes*", f"**/api/v1/fuentes/{fuente.get('id')}*", "**/api/v1/consultas*", "**/api/v1/preguntas*"
+
+    def with_a_column_it_lacks(route):
+        response = route.fetch()
+        body = response.json()
+        for listed in body["ocs"]["data"]:
+            if listed["id"] == fuente.get("id"):
+                listed["archivo"]["numericas"].append("altas")
+        route.fulfill(response=response, json=body)
+
+    def says(text, what, refused):
+        ASKED_REFUSALS.append(refused)
+        try:
+            page.get_by_text(text, exact=True).wait_for(timeout=30_000)
+            return []
+        except PlaywrightTimeout:
+            return [f"{where}: {what} does not say «{text}»"]
+        finally:
+            ASKED_REFUSALS.remove(refused)
+
+    def ask_norte(column):
+        page.get_by_text(fuente.get("nombre"), exact=True).click()
+        choose(page, "Columnas que se suman", column)
+        choose(page, "sector (vacío: todos)", "Norte")
+        page.get_by_role("button", name="Consultar", exact=True).click()
+
+    try:
+        page.route(fuentes, with_a_column_it_lacks)
+        page.route(columns, lambda route: route.abort())
+        open_address(page, "#/consultar")
+        page.get_by_text(fuente.get("nombre"), exact=True).click()
+        failures += says("No se pudieron leer las columnas del archivo. Inténtelo de nuevo.", "its columns that never arrive",
+                         f"/api/v1/fuentes/{fuente.get('id')}")
+        page.unroute(columns)
+        page.get_by_text("REM Serie A", exact=True).click()
+        ask_norte("altas")
+        failures += says("El archivo no tiene una columna de números «altas»: tiene controles o inasistencias.",
+                         "a number column the file lacks", "/api/v1/consultas]")
+        page.unroute(fuentes)
+
+        open_address(page, "#/consultar")
+        ask_norte("controles")
+        rows = page.locator(".estadistica-builder__answer .estadistica-answer__table tbody tr")
+        rows.first.wait_for(timeout=30_000)
+        if (shown := card_figures(rows)) != expected:
+            failures.append(f"{where}: Consultar shows the archivo's {shown}, the API answers {expected}")
+        page.screenshot(path=str(SHOTS / f"{where}-consultar-archivo.png"), full_page=True)
+
+        page.get_by_label("Título de la pregunta").fill(titulo)
+        page.route(preguntas, lambda route: route.abort())
+        page.get_by_role("button", name="Guardar como pregunta").click()
+        failures += says("No se pudo guardar la pregunta. Inténtelo de nuevo.", "a POST preguntas that never arrives", "/api/v1/preguntas]")
+        page.unroute(preguntas)
+        page.get_by_role("button", name="Guardar como pregunta").click()
+        page.get_by_text(f"«{titulo}» quedó guardada en Preguntas.").wait_for(timeout=30_000)
+        pregunta = next(p for p in ocs("GET", "preguntas", token) if p["titulo"] == titulo)
+        tablero = ocs("POST", "tableros", token, {"titulo": f"Tablero {titulo}", "tarjetas": [{"pregunta": pregunta["id"], "ancho": 3}]})
+        if (shown := card_figures(open_the_tablero(page, f"Tablero {titulo}"))) != expected:
+            failures.append(f"{where}: the archivo's card shows {shown}, the API answers {expected}")
+        page.screenshot(path=str(SHOTS / f"{where}-tablero-archivo.png"), full_page=True)
+    finally:
+        page.unroute_all()
+        if tablero is not None:
+            ocs("DELETE", f"tableros/{tablero['id']}", token)
+        # Through the database: DELETE preguntas' write limit is main()'s, whose clean-up spends it in one burst.
+        psql(f"DELETE FROM oc_estadistica_question WHERE title = '{titulo}';")
     return failures
 
 
@@ -1593,6 +1684,7 @@ def main():
     print("ok    «Reemplazar» says when no tablero shows the pregunta and names those made since it was reopened, then the pregunta and every card of it ask the new consulta under the new title; a pregunta deleted meanwhile says «La pregunta ya no existe.», keeps the steps, and «Guardar como nueva» saves them; a second user is offered no «Reemplazar», in Chromium and Firefox")
     print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
     print("ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» removes it; a file of the wrong shape, one holding a RUT, a POST or DELETE that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox")
+    print("ok    Consultar offers an Archivo de la unidad under its name and shows the API's figures for a number column summed by month for one sector, and saved as a pregunta its tablero card shows them too; its columns that never arrive, a number column the file lacks and a pregunta that never saves each say so, in Chromium and Firefox")
     print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
     print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")
     print("ok    the title sits beside the navigation toggle, which folds the navigation away on a phone; no page logged a CSP violation or console error")

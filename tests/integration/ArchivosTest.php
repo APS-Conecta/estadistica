@@ -6,7 +6,11 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OCA\Estadistica\Domain\Establishment;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Goals\Goals;
+use OCA\Estadistica\Query\QueryExecutor;
+use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\Sources;
 use OCP\Files\File;
@@ -19,7 +23,9 @@ use OCP\Server;
  * (docs/adr/0011): a CSV registered by path becomes a fuente that GET fuentes
  * lists (Sources), its cifras are stored in the long table, and a file of the
  * wrong shape or over a limit is refused whole with nothing stored. The
- * figures sit in 2096: that year belongs to this test.
+ * figures sit in 2096: that year belongs to this test. A consulta's periodo
+ * ends by the current year, so the file it asks sits in 2025: its cifras are
+ * its own file's, whatever year they hold.
  *
  * The user is `admin`, the only account compose.dev.yaml creates.
  */
@@ -35,6 +41,19 @@ final class ArchivosTest extends IntegrationTestCase {
 		. "\r\n"
 		. "71630;Norte;7;2\r\n"
 		. "2096-03;Norte;;\r\n";
+
+	/**
+	 * The file a consulta asks (2025; a blank cell is no cifra), and what it
+	 * holds for Programa «Cardio», Controles + Inasistencias, summed by hand:
+	 * 2025-01 Norte 10 + 1 = 11, Sur 7 + 2 = 9; 2025-02 Norte 3, Sur 4.
+	 */
+	private const PROGRAMAS = "Mes;Sector;Programa;Controles;Inasistencias\n"
+		. "2025-01;Norte;Cardio;10;1\n"
+		. "2025-01;Norte;Resp;5;\n"
+		. "2025-01;Sur;Cardio;7;2\n"
+		. "15-02-2025;Norte;Cardio;3;\n"
+		. "2025-02;Sur;Cardio;;4\n"
+		. "2025-02;Sur;Resp;20;1\n";
 
 	private Folder $folder;
 
@@ -262,5 +281,92 @@ final class ArchivosTest extends IntegrationTestCase {
 		$this->expectExceptionMessage($reason);
 
 		$this->archivos()->register($path, $nombre);
+	}
+
+	/** PROGRAMAS registered, as fuente id. */
+	private function programas(): string {
+		$file = $this->save('programas.csv', self::PROGRAMAS);
+		$this->archivos()->register('/' . self::FOLDER . '/programas.csv', 'Programas');
+
+		return 'archivo-' . $file->getId();
+	}
+
+	/**
+	 * POST consultas' answer to a consulta over fuente $id, $changes over a
+	 * whole year of Controles, for an install with no establishment.
+	 *
+	 * @param array<string, mixed> $changes
+	 * @return array<string, mixed>
+	 */
+	private static function ask(string $id, array $changes = []): array {
+		return Server::get(QueryExecutor::class)->answer(QuerySpec::from($changes + [
+			'fuente' => $id,
+			'periodo' => ['desde' => '2025-01', 'hasta' => '2025-12'],
+			'filtros' => ['columnas' => ['Controles']],
+		], 2026), Establishment::none());
+	}
+
+	public function testAConsultaOverAnArchivoFiltersGroupsAndSumsAsAsked(): void {
+		$id = $this->programas();
+
+		$answer = self::ask($id, [
+			'filtros' => ['dimensiones' => ['Programa' => ['Cardio']], 'columnas' => ['Controles', 'Inasistencias']],
+			'agrupar' => ['mes', 'Sector'],
+		]);
+
+		self::assertSame([
+			['grupo' => ['2025-01', 'Norte'], 'valor' => 11.0, 'informantes' => 1],
+			['grupo' => ['2025-01', 'Sur'], 'valor' => 9.0, 'informantes' => 1],
+			['grupo' => ['2025-02', 'Norte'], 'valor' => 3.0, 'informantes' => 1],
+			['grupo' => ['2025-02', 'Sur'], 'valor' => 4.0, 'informantes' => 1],
+		], $answer['series']['local']);
+		self::assertSame(['nacional' => null, 'pares' => null], array_diff_key($answer['series'], ['local' => true]));
+		self::assertSame([$id, 'archivo'], [$answer['fuente']['id'], $answer['fuente']['tipo']]);
+		// Every Controles, by year: 10 + 5 + 7 + 3 + 20.
+		self::assertSame([['grupo' => [2025], 'valor' => 45.0, 'informantes' => 1]], self::ask($id, ['agrupar' => ['anio']])['series']['local']);
+	}
+
+	/** @return array<string, array{array<string, mixed>, string}> a consulta's change, and why it is refused over an Archivo de la unidad */
+	public static function archivoRefusals(): array {
+		return [
+			'comparar' => [['comparar' => ['nacional' => true]], 'Un Archivo de la unidad no se compara con el país ni con pares: sus cifras son solo de la unidad.'],
+			'promedio_establecimiento' => [['metrica' => 'promedio_establecimiento'], 'Un Archivo de la unidad se resume solo con suma: el promedio por establecimiento divide por establecimientos, y el archivo es de una unidad.'],
+			'an unknown number column' => [['filtros' => ['columnas' => ['Altas']]], 'El archivo no tiene una columna de números «Altas»: tiene Controles o Inasistencias.'],
+			'a dimension as a number column' => [['filtros' => ['columnas' => ['Sector']]], 'El archivo no tiene una columna de números «Sector»: tiene Controles o Inasistencias.'],
+			'an unknown dimension filtered' => [['filtros' => ['dimensiones' => ['Box' => ['1']], 'columnas' => ['Controles']]], 'El archivo no tiene una dimensión «Box»: tiene Sector o Programa.'],
+			'an unknown dimension grouped' => [['agrupar' => ['Box']], 'El archivo no tiene una dimensión «Box»: tiene Sector o Programa.'],
+			'a third grouping' => [['agrupar' => ['mes', 'Sector', 'Programa']], 'Se agrupa por 2 dimensiones como máximo.'],
+		];
+	}
+
+	/**
+	 * @dataProvider archivoRefusals
+	 * @param array<string, mixed> $changes
+	 */
+	public function testAConsultaOverAnArchivoIsRefusedInSpanishWhatItsFileCannotAnswer(array $changes, string $reason): void {
+		$id = $this->programas();
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage($reason);
+		self::ask($id, $changes);
+	}
+
+	public function testAConsultaOverARemovedArchivoIsRefused(): void {
+		$id = $this->programas();
+		$this->archivos()->remove($id);
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('La fuente ya no existe.');
+		self::ask($id);
+	}
+
+	public function testAMetaRutaNamingAnArchivoIsRefused(): void {
+		$id = $this->programas();
+		$seed = json_decode((string)file_get_contents(dirname(__DIR__, 2) . '/seeds/metas-2027.json'), true, 64, JSON_THROW_ON_ERROR);
+		$seed['indicadores'][0]['numerador']['fuente'] = $id;
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage(sprintf('Meta %s, numerador: la fuente de una meta es rem-a o rem-p; un Archivo de la unidad nunca alimenta una meta.', $seed['indicadores'][0]['codigo']));
+		Server::get(Goals::class)->store($seed);
 	}
 }

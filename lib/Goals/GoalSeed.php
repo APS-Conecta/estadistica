@@ -259,6 +259,11 @@ final class GoalSeed {
 			throw new RefusedException(sprintf('%s: sumar es una lista de {codigos, columnas}, y restar otra, si hace falta.', $what));
 		}
 
+		$fuente = $raw['fuente'] ?? null;
+		if (!is_string($fuente) || !isset(Sources::REM[$fuente])) {
+			throw new RefusedException(sprintf('%s: la fuente de una meta es %s; un Archivo de la unidad nunca alimenta una meta.', $what, QuerySpec::either(array_keys(Sources::REM))));
+		}
+
 		$specs = [];
 		foreach (['sumar' => $sumar, 'restar' => $restar] as $sign => $terms) {
 			$specs[$sign] = [];
@@ -269,7 +274,7 @@ final class GoalSeed {
 				self::keys($term, ['codigos', 'columnas'], sprintf('%s, %s', $what, $sign));
 				try {
 					$specs[$sign][] = QuerySpec::from([
-						'fuente' => $raw['fuente'] ?? null,
+						'fuente' => $fuente,
 						'periodo' => $raw['periodo'] ?? null,
 						'filtros' => ['codigos' => $term['codigos'] ?? [], 'columnas' => $term['columnas'] ?? []],
 						'agrupar' => ['mes'],

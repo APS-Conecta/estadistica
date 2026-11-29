@@ -108,8 +108,8 @@ final class QuerySpecTest extends TestCase {
 			'a dimension twice' => [self::spec(['agrupar' => ['mes', 'mes']]), 'agrupa dos veces'],
 			'agrupar as a string' => [self::spec(['agrupar' => 'mes']), 'agrupar es una lista'],
 			// the fuente
-			'no fuente' => [self::spec(['fuente' => null]), 'La fuente de una consulta es rem-a o rem-p'],
-			'the register as a fuente' => [self::spec(['fuente' => 'establecimientos']), 'La fuente de una consulta es rem-a o rem-p'],
+			'no fuente' => [self::spec(['fuente' => null]), 'La fuente de una consulta es rem-a, rem-p o un Archivo de la unidad (archivo-<id>).'],
+			'the register as a fuente' => [self::spec(['fuente' => 'establecimientos']), 'La fuente de una consulta es rem-a, rem-p o un Archivo de la unidad (archivo-<id>).'],
 			// the periodo
 			'no periodo' => [self::spec(['periodo' => null]), 'La consulta debe decir su periodo'],
 			'a month 13' => [self::spec(['periodo' => ['hasta' => '2026-13']]), 'cada uno como AAAA-MM'],

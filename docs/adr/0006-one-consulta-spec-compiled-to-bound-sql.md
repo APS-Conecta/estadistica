@@ -21,17 +21,22 @@ statement.
   and `comparar`. The builder, tableros, metas, the OCS route (`POST /api/v1/consultas`) and M3 all send it.
   `QuerySpec::from()` is its only reader. It refuses in Spanish, as a 422, every key, column, dimension or metric it
   does not know, before any SQL exists (a16).
-  - `fuente` is a fuente id (`rem-a`, `rem-p`).
+  - `fuente` is a fuente id (`rem-a`, `rem-p`, or an Archivo de la unidad's `archivo-<id>`).
   - `periodo` is a month range (`AAAA-MM`). It is required, and may cross a year, which Meta I's window does.
   - The filtros must name what is summed (a hoja, a sección within it, códigos) and the columns.
   - At most two of `anio`, `mes`, `codigo`, `columna`, and the register traits are grouped by (a7).
   - `metrica` is `suma` or `promedio_establecimiento`, which is the suma ÷ the establishments that reported.
   - `comparar` adds the national series and a peer group's. A trait is a register value, or `true` for the local
     establishment's own.
+  - Over an Archivo de la unidad (docs/adr/0011), the filtros name its number columns (`columnas`) and, for any of
+    its dimensions, the values kept (`dimensiones`); `agrupar` takes `anio`, `mes` and its dimensions, at most two;
+    `metrica` is `suma`; `comparar` and `promedio_establecimiento` are refused.
 - **Parameter-only SQL.** `QueryCompiler` writes SQL from its own fixed text and from names the spec checked against
   closed sets: the columns, the dimensions, the traits and the two aggregates. Every value is bound. Two consultas
   that differ only in values compile to the same statement, and none of their values appears in it
-  (QueryCompilerTest).
+  (QueryCompilerTest). Over an Archivo de la unidad, `QueryCompiler::archivo` is a second branch over its cifras: it
+  checks each column and dimension the spec names against that file's own, then binds the file, those names and
+  their values.
 - **Only reported cells count.** A row's value is its reported cells among the chosen columns, summed; grouped by
   `columna`, the chosen columns are unpivoted (`LATERAL VALUES`) instead, one value per cell. An empty cell is NULL,
   never 0, so an «informante» is an establishment with at least one reported cell among the chosen columns.

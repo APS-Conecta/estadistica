@@ -78,7 +78,10 @@
 			{{ peersText }}
 		</p>
 
-		<details class="estadistica-answer__about">
+		<p v-if="answer.fuente.tipo === 'archivo'" class="estadistica-answer__about">
+			Qué se sumó: {{ spec.filtros.columnas.join(', ') }}.
+		</p>
+		<details v-else class="estadistica-answer__about">
 			<summary>Qué se contó: {{ countedText }}</summary>
 			<ul>
 				<li v-for="codigo in answer.etiquetas.codigos" :key="codigo.codigo">

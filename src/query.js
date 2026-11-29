@@ -16,6 +16,9 @@ import { ocsGet, ocsPost } from './api.js'
 /** Mirrors QuerySpec::MAX_DIMENSIONS. */
 export const MAX_DIMENSIONS = 2
 
+/** The first year a consulta may ask (YearWindow::EARLIEST). */
+export const EARLIEST = 2009
+
 /** The grouping dimensions (QuerySpec::DIMENSIONS), in Spanish. */
 export const DIMENSIONS = [
 	{ id: 'anio', nombre: 'Año' },
@@ -80,13 +83,36 @@ export function dimensionName(id) {
 	return DIMENSIONS.find((dimension) => dimension.id === id)?.nombre ?? id
 }
 
+/** Whether fuente `id` is an Archivo de la unidad (Archivos::PREFIX). */
+export function isArchivo(id) {
+	return String(id).startsWith('archivo-')
+}
+
+/** The dimensions a consulta over `fuente` groups by: an Archivo de la unidad's are anio, mes and its own. */
+export function dimensionsOf(fuente) {
+	return fuente?.tipo === 'archivo'
+		? [...DIMENSIONS.slice(0, 2), ...fuente.archivo.dimensiones.map((id) => ({ id, nombre: id }))]
+		: DIMENSIONS
+}
+
 /**
- * The months a REM fuente can be asked about, oldest first: every month of
- * each loaded year up to that year's fecha de corte, so no choice points at
- * figures the install does not hold.
+ * The months a fuente can be asked about, oldest first. For REM, every month
+ * of each loaded year up to that year's fecha de corte, so no choice points at
+ * figures the install does not hold; for an Archivo de la unidad, every month
+ * a consulta may ask up to its fecha de corte.
  */
 export function monthsOf(fuente) {
 	const months = []
+	if (fuente?.tipo === 'archivo') {
+		const [last, lastMonth] = String(fuente.fecha_corte).split('-').map(Number)
+		for (let year = EARLIEST; fuente.fecha_corte && year <= last; year++) {
+			for (let month = 1; month <= (year === last ? lastMonth : 12); month++) {
+				const id = `${year}-${String(month).padStart(2, '0')}`
+				months.push({ id, label: monthName(id) })
+			}
+		}
+		return months
+	}
 	for (const anio of [...(fuente?.anios ?? [])].filter((a) => a.filas > 0).sort((a, b) => a.anio - b.anio)) {
 		const last = anio.fecha_corte ? Number(anio.fecha_corte.split('-')[1]) : 12
 		for (let month = 1; month <= last; month++) {
@@ -110,15 +136,18 @@ export function freshFilters(fuente) {
 		seccion: null,
 		codigos: [],
 		columnas: [],
+		dimensiones: {},
 	}
 }
 
 /**
- * A fresh builder over the fuentes: the first REM fuente holding figures,
- * grouped by month and compared with the country.
+ * A fresh builder over the fuentes: the first REM fuente holding figures, else
+ * the first Archivo de la unidad with one, grouped by month and compared with
+ * the country.
  */
 export function initialState(fuentes) {
-	const fuente = fuentes.find((f) => f.id.startsWith('rem-') && f.filas > 0) ?? null
+	const fuente = fuentes.find((f) => f.id.startsWith('rem-') && f.filas > 0)
+		?? fuentes.find((f) => f.tipo === 'archivo' && f.fecha_corte) ?? null
 	return {
 		datos: { fuente: fuente?.id ?? null },
 		filtrar: freshFilters(fuente),
@@ -173,6 +202,9 @@ export function missing(state, configured) {
 	if (filtrar.desde > filtrar.hasta) {
 		return 'El periodo termina antes de empezar.'
 	}
+	if (isArchivo(datos.fuente)) {
+		return filtrar.columnas.length === 0 ? 'Elija al menos una columna.' : ''
+	}
 	if (!filtrar.hoja) {
 		return 'Elija una hoja del REM.'
 	}
@@ -197,9 +229,24 @@ export function missing(state, configured) {
  * no name cannot be named in the spec, so it is sent as its códigos. The
  * Visualizar step never enters the spec — a chart type is how an answer is
  * drawn, not what is asked, and QuerySpec refuses a key it does not know.
+ * Over an Archivo de la unidad, the filtros are the dimension values chosen
+ * and the number columns, summed, never compared.
  */
 export function specFrom(state, { configured, catalogo }) {
 	const { datos, filtrar, resumir } = state
+	if (isArchivo(datos.fuente)) {
+		const kept = Object.entries(filtrar.dimensiones ?? {}).filter(([, values]) => values.length > 0)
+		return {
+			fuente: datos.fuente,
+			periodo: { desde: filtrar.desde, hasta: filtrar.hasta },
+			filtros: {
+				...(kept.length > 0 ? { dimensiones: Object.fromEntries(kept.map(([dimension, values]) => [dimension, [...values].sort()])) } : {}),
+				columnas: [...filtrar.columnas].sort(),
+			},
+			agrupar: [...resumir.agrupar],
+			metrica: 'suma',
+		}
+	}
 	const filtros = { hoja: filtrar.hoja }
 	if (filtrar.seccion) {
 		filtros.seccion = filtrar.seccion
@@ -249,12 +296,12 @@ export function sameConsulta(one, other) {
  * '', which specFrom() sends as its códigos.
  */
 export function stepsFrom(consulta, tipo, configured) {
-	const { hoja = null, seccion = '', codigos = [], columnas = [] } = consulta.filtros ?? {}
+	const { hoja = null, seccion = '', codigos = [], columnas = [], dimensiones = {} } = consulta.filtros ?? {}
 	const { desde = null, hasta = null } = consulta.periodo ?? {}
 	const { nacional = false, pares = {} } = consulta.comparar ?? {}
 	const state = {
 		datos: { fuente: consulta.fuente },
-		filtrar: { desde, hasta, hoja, seccion, codigos: [...codigos], columnas: [...columnas] },
+		filtrar: { desde, hasta, hoja, seccion, codigos: [...codigos], columnas: [...columnas], dimensiones: Object.fromEntries(Object.entries(dimensiones).map(([dimension, values]) => [dimension, [...values]])) },
 		resumir: { agrupar: [...(consulta.agrupar ?? [])], metrica: consulta.metrica ?? 'suma', nacional, pares: { ...pares } },
 		visualizar: { tipo },
 	}
@@ -264,7 +311,7 @@ export function stepsFrom(consulta, tipo, configured) {
 
 /** A hoja of the catálogo, or null. */
 export function hojaOf(catalogo, hoja) {
-	return catalogo?.hojas.find((h) => h.hoja === hoja) ?? null
+	return catalogo?.hojas?.find((h) => h.hoja === hoja) ?? null
 }
 
 /** A sección of a hoja, or null. */
