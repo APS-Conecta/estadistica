@@ -153,6 +153,8 @@ final class ArchivosTest extends IntegrationTestCase {
 
 		return [
 			'a RUT with dots and dash' => ["Mes;Sector;Controles\n2096-01;12.345.678-5;4\n", 'Fila 2, columna «Sector»: lleva un RUT.' . $person],
+			'a RUT of 7 digits' => ["Mes;Sector;Controles\n2096-01;1.234.567-4;4\n", 'Fila 2, columna «Sector»: lleva un RUT.' . $person],
+			'a RUT with dots and no dash' => ["Mes;Sector;Controles\n2096-01;12.345.6785;4\n", 'Fila 2, columna «Sector»: lleva un RUT.' . $person],
 			'a RUT with a dash' => ["Mes;Sector;Controles\n2096-01;Norte;4\n2096-02;11111111-1;4\n", 'Fila 3, columna «Sector»: lleva un RUT.' . $person],
 			'a RUT with a check digit k' => ["Mes;Sector;Controles\n2096-01;10.000.013-k;4\n", 'Fila 2, columna «Sector»: lleva un RUT.' . $person],
 			'a RUT with neither, in a number column' => ["Mes;Controles\n2096-01;4\n2096-02;123456785\n", 'Fila 3, columna «Controles»: lleva un RUT.' . $person],

@@ -296,8 +296,7 @@ final class ArchivoReader {
 		return mb_substr($value, 0, 40);
 	}
 
-	/** An Archivo de la unidad's refusal: $reason, and that nothing was stored. */
-	public static function refused(string $reason): RefusedException {
+	private static function refused(string $reason): RefusedException {
 		return new RefusedException($reason . ' Nada se guardó.');
 	}
 }

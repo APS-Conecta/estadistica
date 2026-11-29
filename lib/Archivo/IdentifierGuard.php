@@ -26,7 +26,7 @@ final class IdentifierGuard {
 
 	private const PERSON_FIELDS = ['rut', 'nombre', 'apellido', 'ficha', 'fecha de nacimiento', 'direccion', 'telefono', 'correo'];
 
-	private const PERSON = ' Estadística no guarda datos de personas.';
+	private const PERSON = ' Estadística no guarda datos de personas. Nada se guardó.';
 
 	private int $rows = 0;
 
@@ -40,7 +40,7 @@ final class IdentifierGuard {
 	public function __construct(private array $names) {
 		foreach ($names as $name) {
 			if (in_array(Text::fold($name), self::PERSON_FIELDS, true)) {
-				throw ArchivoReader::refused(sprintf('La columna «%s» es un dato de una persona.', $name) . self::PERSON);
+				throw new RefusedException(sprintf('La columna «%s» es un dato de una persona.', $name) . self::PERSON);
 			}
 		}
 		$this->distinct = array_fill_keys(array_keys($names), []);
@@ -54,7 +54,7 @@ final class IdentifierGuard {
 		$this->rows++;
 		foreach ($cells as $i => $cell) {
 			if (self::isRut($cell)) {
-				throw ArchivoReader::refused(sprintf('Fila %d, columna «%s»: lleva un RUT.', $number, $this->names[$i]) . self::PERSON);
+				throw new RefusedException(sprintf('Fila %d, columna «%s»: lleva un RUT.', $number, $this->names[$i]) . self::PERSON);
 			}
 			if (isset($this->distinct[$i][$cell])) {
 				unset($this->distinct[$i]);
@@ -65,13 +65,13 @@ final class IdentifierGuard {
 	}
 
 	/**
-	 * @param array<int, string> $dimensiones the text columns, by position
+	 * @param array<int, string> $dimensions the text columns, by position
 	 * @throws RefusedException
 	 */
-	public function dimensions(array $dimensiones): void {
-		$name = array_values(array_intersect_key($dimensiones, $this->distinct))[0] ?? null;
+	public function dimensions(array $dimensions): void {
+		$name = array_values(array_intersect_key($dimensions, $this->distinct))[0] ?? null;
 		if ($name !== null && $this->rows >= self::DISTINCT_ROWS) {
-			throw ArchivoReader::refused(sprintf('La columna «%s» tiene un valor distinto en cada fila, como quien identifica a una persona.', $name) . self::PERSON);
+			throw new RefusedException(sprintf('La columna «%s» tiene un valor distinto en cada fila, como quien identifica a una persona.', $name) . self::PERSON);
 		}
 	}
 
