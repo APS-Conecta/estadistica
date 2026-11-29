@@ -39,6 +39,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   a row with no readable month, text in a number column or a number there of more than 14 integer digits, a number
   column's name over 255 characters, or over 50 MB, 1,000,000 rows or 50 columns is refused whole with its Spanish
   reason (docs/adr/0011).
+- **The identifier guard refuses an «Archivo de la unidad» that holds a person's data** (#137): before anything is
+  stored, a file with a valid RUT in any cell (with or without dots and dash, its check digit verified), a header
+  that is a person field (RUT, nombre, apellido, ficha, fecha de nacimiento, dirección, teléfono, correo, in any case
+  and with or without accents) or a dimension distinct on every row of a file of 10 rows or more is refused whole,
+  naming the column, with a Spanish reason that quotes no cell.
 
 ### Changed
 

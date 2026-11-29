@@ -1,7 +1,7 @@
 # ADR-0011 — An Archivo de la unidad is a long table of cifras, behind a whole-file guard
 
 - **Status:** accepted (2026-11-28, owner grill, spec #135)
-- **Affects:** `lib/Archivo/ArchivoReader.php`, `lib/Service/Archivos.php`, `lib/Service/Sources.php`, the admin
+- **Affects:** `lib/Archivo/ArchivoReader.php`, `lib/Archivo/IdentifierGuard.php`, `lib/Service/Archivos.php`, `lib/Service/Sources.php`, the admin
   section, the tables `estadistica_archivo` and `estadistica_archivo_cifra`
 
 ## Context
@@ -34,11 +34,16 @@
   number column's name is over 255 characters (`ArchivoReader::read`); and when it is over 50 MB
   (`Archivos::register`), 1,000,000 rows or 50 columns.
 
-**The guard** (#137) must refuse the whole file before anything is stored, naming the column, when any cell is a
-valid RUT (check digit verified, with or without dots and dash); when a header names a person field (RUT, nombre,
-apellido, ficha, fecha de nacimiento, dirección, teléfono, correo, without accents or case); or when a text column
-is distinct on every row of a file with at least 10 rows. A file holding a person's data is refused, never masked.
-Small counts are allowed.
+**The guard** (`IdentifierGuard`): every reader must hand it the header, each row of its first pass, then the
+dimensions, before it stores anything (`ArchivoReader::read` does). It refuses the whole file, naming the column, when:
+
+- a header is a person field: RUT, nombre, apellido, ficha, fecha de nacimiento, dirección, teléfono or correo,
+  compared without accents or case;
+- any cell is a valid RUT: 7 or 8 digits, with or without the thousands' dots and the dash, and a check digit that
+  modulo 11 verifies (`K` or `k` for 10), naming its row too;
+- a dimension is distinct on every row of a file of at least 10 rows.
+
+A refusal never quotes the cell. A file holding a person's data is refused, never masked. Small counts are allowed.
 
 **The storage** (`Archivos::register`):
 
@@ -59,3 +64,5 @@ Small counts are allowed.
 - A column of codes written as numbers («Sector 1» as `1`) is a number column, and is summed. A unit that wants it
   as a dimension writes it as text.
 - A file's figures are only as current as its last read.
+- A figure of 8 or 9 digits whose last digit is the RUT check digit of the others is read as a RUT, and refuses the
+  file: the guard can't tell it from one written without dots and dash.

@@ -46,7 +46,7 @@ _Avoid_: dataset, and the publisher as a synonym: one publisher has three fuente
 **Archivo de la unidad** — a table a unit keeps in Files, registered by whoever administers Estadística as a fuente
 under a name (`archivo-<id>`): a month column, its dimensions and its columns of números (docs/adr/0011). Its origen is
 «archivo de la unidad, guardado el <fecha>», and its fecha de corte its last month with a figure. A file of another
-shape is refused whole.
+shape, or one holding a person's data, is refused whole.
 _Avoid_: planilla, which is DEIS's REM form; archivo alone, which is any file.
 
 **Incompleto** — a year and serie that loaded, but whose member failed a completeness or plausibility check. It is
@@ -124,4 +124,4 @@ _Avoid_: prorrateado; no band is split.
 - **«Nuestro centro»** as a choice. The establishment is configuration (suite ADR-0009); a clinic selector is a
   governance decision nobody has taken.
 - **COMGES** and REM validation. Other goals and other checks belong to whatever builds them.
-- **Paciente**, RUT, nombre. A FONASA file that carries a person is refused whole.
+- **Paciente**, RUT, nombre. A FONASA file or an Archivo de la unidad that carries a person is refused whole.

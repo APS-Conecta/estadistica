@@ -138,8 +138,37 @@ final class ArchivosTest extends IntegrationTestCase {
 		];
 	}
 
-	/** @dataProvider refusals */
-	public function testAFileOfTheWrongShapeIsRefusedWholeAndNothingIsStored(string $content, string $reason): void {
+	/** A file of $rows rows whose «Paciente» column is distinct on every row. */
+	private static function patients(int $rows): string {
+		return "Mes;Paciente;Controles\n" . implode('', array_map(static fn (int $i): string => "2096-01;P$i;4\n", range(1, $rows)));
+	}
+
+	/**
+	 * @return array<string, array{string, string}> a file holding a person's data, and the reason the identifier guard
+	 *                                               refuses it whole
+	 */
+	public static function personData(): array {
+		$person = ' Estadística no guarda datos de personas. Nada se guardó.';
+		$headers = ['RUT', 'Nombre', 'APELLIDO', 'ficha', 'Fecha de Nacimiento', 'Dirección', 'direccion', 'TELÉFONO', 'telefono', 'Correo'];
+
+		return [
+			'a RUT with dots and dash' => ["Mes;Sector;Controles\n2096-01;12.345.678-5;4\n", 'Fila 2, columna «Sector»: lleva un RUT.' . $person],
+			'a RUT with a dash' => ["Mes;Sector;Controles\n2096-01;Norte;4\n2096-02;11111111-1;4\n", 'Fila 3, columna «Sector»: lleva un RUT.' . $person],
+			'a RUT with a check digit k' => ["Mes;Sector;Controles\n2096-01;10.000.013-k;4\n", 'Fila 2, columna «Sector»: lleva un RUT.' . $person],
+			'a RUT with neither, in a number column' => ["Mes;Controles\n2096-01;4\n2096-02;123456785\n", 'Fila 3, columna «Controles»: lleva un RUT.' . $person],
+			...array_combine(
+				array_map(static fn (string $header): string => "the header «{$header}»", $headers),
+				array_map(static fn (string $header): array => ["Mes;{$header};Controles\n2096-01;Norte;4\n", "La columna «{$header}» es un dato de una persona." . $person], $headers),
+			),
+			'a text column distinct on each of 10 rows' => [self::patients(10), 'La columna «Paciente» tiene un valor distinto en cada fila, como quien identifica a una persona.' . $person],
+		];
+	}
+
+	/**
+	 * @dataProvider refusals
+	 * @dataProvider personData
+	 */
+	public function testARefusedFileIsRefusedWholeAndNothingIsStored(string $content, string $reason): void {
 		$file = $this->save('mal.csv', $content);
 
 		try {
@@ -151,6 +180,25 @@ final class ArchivosTest extends IntegrationTestCase {
 
 		self::assertSame([], $this->archivos()->status());
 		self::assertSame([], $this->cifras($file));
+	}
+
+	/** @return array<string, array{string}> a file the identifier guard lets through: no RUT, no person field, no identifier */
+	public static function noPersonData(): array {
+		return [
+			'a RUT-like value with a wrong check digit' => ["Mes;Sector;Controles\n2096-01;12.345.678-6;4\n2096-02;Norte;123456786\n"],
+			'a text column distinct on each of 9 rows' => [self::patients(9)],
+			'a text column that repeats over 10 rows, with small counts' => ["Mes;Sector;Controles\n" . str_repeat("2096-01;Norte;1\n2096-02;Sur;2\n", 5)],
+		];
+	}
+
+	/** @dataProvider noPersonData */
+	public function testAFileHoldingNoPersonsDataIsRegistered(string $content): void {
+		$file = $this->save('controles.csv', $content);
+
+		$this->archivos()->register('/' . self::FOLDER . '/controles.csv', 'Controles');
+
+		self::assertSame(['archivo-' . $file->getId()], array_column($this->archivos()->status(), 'id'));
+		self::assertNotSame([], $this->cifras($file));
 	}
 
 	public function testAFileOver50MbIsRefusedWholeAndNothingIsStored(): void {
