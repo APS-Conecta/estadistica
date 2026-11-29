@@ -162,6 +162,12 @@ class AdminController extends Controller {
 		});
 	}
 
+	/** The preguntas whose consulta asks the Archivo de la unidad $id (archivo-<id>), for «Quitar» to name before it removes it. */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function archivoPreguntas(string $id): JSONResponse {
+		return $this->attempt(fn (): array => $this->archivos->preguntas($id));
+	}
+
 	/** Removes the Archivo de la unidad $id (archivo-<id>) and its cifras; the file stays in Files. */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function removeArchivo(string $id): JSONResponse {

@@ -61,6 +61,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   whose etag changed without the event, and «Leer ahora» in «Archivos de la unidad» reads it at once. A version that
   is refused, or a file that is gone («El archivo ya no está.»), keeps the last good read's cifras, and GET fuentes'
   `archivo.rechazado_el`, the admin section and Consultar's Datos show the reason and when (docs/adr/0011).
+- **Removing an «Archivo de la unidad» names its preguntas first** (#141): «Quitar» reads the preguntas whose consulta
+  asks the fuente (`GET /admin/archivos/{id}/preguntas`) and its confirmation names them, or says no pregunta asks it.
+  Each stays, and it and its tablero cards answer «La fuente ya no existe.» with no figures (docs/adr/0011).
 
 ### Changed
 

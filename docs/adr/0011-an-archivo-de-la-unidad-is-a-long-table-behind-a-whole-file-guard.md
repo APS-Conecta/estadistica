@@ -63,6 +63,8 @@ A refusal never quotes the cell. A file holding a person's data is refused, neve
 - GET fuentes lists it with `tipo: "archivo"`, origen «archivo de la unidad, guardado el DD-MM-AAAA» (the day its
   read version was saved), fecha de corte its last month with a figure, the reason its last read was refused and
   when (`rechazado_el`), and its columns (`Sources::archivo`). Removing it deletes its cifras; the file stays in Files.
+  Its confirmation first names the preguntas whose consulta asks it (`Archivos::preguntas`); each stays, and a consulta
+  over the removed fuente answers «La fuente ya no existe.» (`QueryExecutor::archivo`).
 
 **The re-read** (`Archivos::reread`): the file is read again, by its file id in the Files of whoever registered it,
 and a good read replaces the fuente's cifras in one transaction, as registering does. A save through Nextcloud's
