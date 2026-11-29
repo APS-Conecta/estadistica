@@ -117,6 +117,7 @@ final class QuerySpecTest extends TestCase {
 			'a dimension that is not one' => [self::spec(['agrupar' => ['estab']]), 'No se puede agrupar por «estab»'],
 			'a dimension twice' => [self::spec(['agrupar' => ['mes', 'mes']]), 'agrupa dos veces'],
 			'agrupar as a string' => [self::spec(['agrupar' => 'mes']), 'agrupar es una lista'],
+			'a dimension as a number' => [self::spec(['agrupar' => [5]]), 'agrupar es una lista de dimensiones'],
 			// the fuente
 			'no fuente' => [self::spec(['fuente' => null]), 'La fuente de una consulta es rem-a, rem-p o un Archivo de la unidad (archivo-<id>).'],
 			'the register as a fuente' => [self::spec(['fuente' => 'establecimientos']), 'La fuente de una consulta es rem-a, rem-p o un Archivo de la unidad (archivo-<id>).'],
