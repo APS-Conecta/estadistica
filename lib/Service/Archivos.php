@@ -166,7 +166,7 @@ class Archivos {
 	 * @return list<array{id: int, titulo: string}>
 	 */
 	public function preguntas(string $id): array {
-		$asking = array_filter($this->questions->findAll(), static fn (Question $question): bool => (json_decode($question->getSpec(), true, 512, JSON_THROW_ON_ERROR)['fuente'] ?? null) === $id);
+		$asking = array_filter($this->questions->findAll(), static fn (Question $question): bool => ($question->consulta()['fuente'] ?? null) === $id);
 
 		return array_values(array_map(static fn (Question $question): array => ['id' => $question->getId(), 'titulo' => $question->getTitle()], $asking));
 	}

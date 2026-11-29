@@ -76,7 +76,8 @@ section or scrolls inside it, and the page does not scroll sideways.
 
 And «Archivos de la unidad» (#136), in Chromium and Firefox: the sample file the section offers, registered under a
 name, is listed with its months and columns and GET fuentes lists it; «Quitar» says when no pregunta asks it, and
-names the preguntas that do (#141), then removes it, and a tablero card over it says «La fuente ya no existe.»; a file
+names the preguntas that do (#141), then removes it, and a tablero card over it says «La fuente ya no existe.» in the
+warning note a card over a deleted pregunta uses; a file
 of the wrong shape and one holding a RUT (#137) show the server's reason; and a POST or DELETE that never arrives, a GET
 of its preguntas that never arrives, a missing picker, and GET ingests answering a refused archivo whose file is gone
 each say so. An XLSX (#139) lists its sheets with the first chosen, and the sheet
@@ -458,14 +459,14 @@ def unit_files(page, where, token):
 def removal_names_preguntas(page, where, token, fuente):
     """«Quitar» on the registered sample's fuente (#141), two preguntas asking it and one on a tablero: the dialog names
     both, the most recently changed first, and once confirmed the row and GET fuentes' entry go, the preguntas stay,
-    and the card says «La fuente ya no existe.» with no figures."""
+    and the tablero card, with no figures, and the pregunta seen in Preguntas say «La fuente ya no existe.» in a warning
+    note."""
     failures = []
     section, nombre = archivos_section(page), fuente.get("nombre")
     spec = {"fuente": fuente.get("id"), "periodo": {"desde": "2026-01", "hasta": "2026-02"}, "filtros": {"columnas": ["controles"]}}
     titulos = [f"Quitada {RUN} {where} {n}" for n in (1, 2)]
     preguntas = [ocs("POST", "preguntas", token, {"titulo": titulo, "consulta": spec, "tipo": "tabla"}) for titulo in titulos]
     tablero = ocs("POST", "tableros", token, {"titulo": f"Tablero {titulos[0]}", "tarjetas": [{"pregunta": preguntas[0]["id"]}]})
-    ASKED_REFUSALS.append("/api/v1/consultas]")
     try:
         page.reload()
         section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
@@ -483,12 +484,17 @@ def removal_names_preguntas(page, where, token, fuente):
             failures.append(f"{where}: removing the fuente removed a pregunta that asks it")
         open_address(page, f"#/tableros/{tablero['id']}")
         card = page.locator(".estadistica-card")
-        failures += says(card, where, "La fuente ya no existe.", "a card over a removed fuente")
+        # The warning note a card over a deleted pregunta shows, not the error note of a refused consulta.
+        failures += says(card.locator(".notecard--warning"), where, "La fuente ya no existe.", "a card over a removed fuente's warning note")
         if card.locator(".estadistica-answer__table").count() > 0:
             failures.append(f"{where}: a card over a removed fuente shows figures")
         page.screenshot(path=str(SHOTS / f"{where}-tablero-fuente-quitada.png"), full_page=True)
+        navigation_entry(page, "Preguntas").click()
+        page.get_by_role("button", name=f"Ver la pregunta «{titulos[1]}»").click()
+        item = page.locator(".estadistica-questions__item", has_text=titulos[1])
+        failures += says(item.locator(".notecard--warning"), where, "La fuente ya no existe.",
+                         "a pregunta over a removed fuente in Preguntas")
     finally:
-        ASKED_REFUSALS.remove("/api/v1/consultas]")
         # Off the tablero first, so nothing open asks for it once it is deleted.
         page.goto("about:blank")
         ocs("DELETE", f"tableros/{tablero['id']}", token)
@@ -1888,7 +1894,7 @@ def main():
     print("ok    a pregunta the builder saved reopens at #/preguntas/<id>/editar in the four steps it was built from, every control as it was, after a reload too; «Guardar como nueva» adds a pregunta and leaves the original; a second user is offered «Editar consulta» on the admin's pregunta; and a pregunta the steps can't show has «Editar consulta» disabled with the reason, which its address shows over a fresh builder, in Chromium and Firefox")
     print("ok    «Reemplazar» says when no tablero shows the pregunta and names those made since it was reopened, then the pregunta and every card of it ask the new consulta under the new title; a pregunta deleted meanwhile says «La pregunta ya no existe.», keeps the steps, and «Guardar como nueva» saves them; a second user is offered no «Reemplazar», in Chromium and Firefox")
     print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
-    print("ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» names the preguntas that ask it, or none, before removing it, and a tablero card over it then says «La fuente ya no existe.»; a file of the wrong shape, one holding a RUT, a POST or DELETE or GET of its preguntas that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox")
+    print("ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» names the preguntas that ask it, or none, before removing it, and a tablero card over it then says «La fuente ya no existe.» in a warning note; a file of the wrong shape, one holding a RUT, a POST or DELETE or GET of its preguntas that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox")
     print("ok    Consultar offers an Archivo de la unidad under its name and shows the API's figures for a number column summed for one sector, grouped by month and by its dimension «sector» offered in Resumir, and saved as a pregunta its tablero card shows them too; its columns that never arrive, a number column the file lacks and a pregunta that never saves each say so, in Chromium and Firefox")
     print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
     print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")

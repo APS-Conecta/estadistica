@@ -15,6 +15,10 @@
 			Esta pregunta fue eliminada. Quien edita el tablero puede quitar la tarjeta.
 		</NcNoteCard>
 
+		<NcNoteCard v-else-if="fuenteRemoved" type="warning">
+			La fuente ya no existe.
+		</NcNoteCard>
+
 		<NcNoteCard v-else-if="failed" type="error">
 			{{ failed }}
 		</NcNoteCard>
@@ -44,6 +48,8 @@ export default {
 	props: {
 		/** A pregunta as GET preguntas serves it, or null when the card's pregunta was deleted. */
 		pregunta: { type: Object, default: null },
+		/** The ids of the fuentes GET fuentes lists, or null when it could not be read: the card then asks. */
+		fuenteIds: { type: Array, default: null },
 	},
 
 	data() {
@@ -51,6 +57,10 @@ export default {
 	},
 
 	computed: {
+		/** The pregunta's fuente is not among those GET fuentes lists: an Archivo de la unidad that was removed. */
+		fuenteRemoved() {
+			return this.fuenteIds !== null && !this.fuenteIds.includes(this.pregunta?.consulta.fuente)
+		},
 		/**
 		 * The consulta as Visualization reads it. A pregunta saved over the API
 		 * may leave out agrupar and metrica, which QuerySpec reads as none and
@@ -77,7 +87,7 @@ export default {
 		async ask() {
 			this.answer = null
 			this.failed = ''
-			if (!this.pregunta) {
+			if (!this.pregunta || this.fuenteRemoved) {
 				return
 			}
 			try {

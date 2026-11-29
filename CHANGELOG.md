@@ -63,7 +63,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   `archivo.rechazado_el`, the admin section and Consultar's Datos show the reason and when (docs/adr/0011).
 - **Removing an «Archivo de la unidad» names its preguntas first** (#141): «Quitar» reads the preguntas whose consulta
   asks the fuente (`GET /admin/archivos/{id}/preguntas`) and its confirmation names them, or says no pregunta asks it.
-  Each stays, and it and its tablero cards answer «La fuente ya no existe.» with no figures (docs/adr/0011).
+  Each stays, and it and its tablero cards say «La fuente ya no existe.» in a warning note with no figures, as a card
+  over a deleted pregunta says it is gone (docs/adr/0011).
 
 ### Changed
 
