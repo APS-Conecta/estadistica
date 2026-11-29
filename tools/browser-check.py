@@ -490,16 +490,18 @@ def unit_workbook(page, where, token):
         pick = section.get_by_role("button", name="Elegir el CSV o XLSX en Archivos…")
         register = section.get_by_role("button", name="Registrar la hoja")
 
+        # GET admin/archivos/hojas and POST admin/archivos, refused below: let through, as unit_files's refusals are.
+        ASKED_REFUSALS.extend(["/apps/estadistica/admin/archivos/hojas?path=", "/apps/estadistica/admin/archivos]"])
         page.route(hojas, lambda route: route.abort())
         pick.click()
         failures += says(section, where, "No se pudieron leer las hojas del archivo. Revise la conexión e inténtelo de "
-                         "nuevo.", "sheets that never arrive", refused="/apps/estadistica/admin/archivos/hojas?path=")
+                         "nuevo.", "sheets that never arrive")
         page.unroute(hojas)
         page.route(hojas, lambda route: route.fulfill(json=["Borrada"]))
         pick.click()
         register.click()
         failures += says(section, where, "El archivo no tiene una hoja «Borrada». Nada se guardó.",
-                         "a sheet the workbook lacks", refused="/apps/estadistica/admin/archivos]")
+                         "a sheet the workbook lacks")
         page.unroute(hojas)
 
         pick.click()
