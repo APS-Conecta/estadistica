@@ -29,9 +29,10 @@
 - A CSV's delimiter is read off its header, and a cell that is not UTF-8 is read as Windows-1252 (aps-common's
   `Csv`).
 - The whole file is refused, with a Spanish reason naming the column and the row, when it has no month column or
-  two, a row with no readable month, text in a number column, a column with no name or a name another column has,
-  or a row of another width than the header; and when it is over 50 MB (`Archivos::register`), 1,000,000 rows or
-  50 columns.
+  two, a row with no readable month, text in a number column, a number of more than 14 integer digits in a number
+  column, a column with no name or a name another column has, or a row of another width than the header; when a
+  number column's name is over 255 characters (`ArchivoReader::read`); and when it is over 50 MB
+  (`Archivos::register`), 1,000,000 rows or 50 columns.
 
 **The guard** (#137) must refuse the whole file before anything is stored, naming the column, when any cell is a
 valid RUT (check digit verified, with or without dots and dash); when a header names a person field (RUT, nombre,

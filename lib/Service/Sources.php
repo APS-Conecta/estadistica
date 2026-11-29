@@ -88,7 +88,7 @@ class Sources {
 			...array_map(static fn (string $id): array => self::rem($id, $states, $dictionaries), array_keys(self::REM)),
 			self::register($this->register->status()),
 			self::piv($this->piv->cortes()),
-			...array_map(self::archivo(...), $this->archivos->status()),
+			...array_map(self::archivo(...), $this->archivos->all()),
 		];
 	}
 
@@ -116,10 +116,9 @@ class Sources {
 				'inscritos' => $corte['inscritos'],
 			], $cortes)]];
 		}
-		foreach ($this->archivos->status() as $archivo) {
-			if ($archivo['id'] === $id) {
-				return self::archivo($archivo) + ['catalogo' => ['dimensiones' => $this->archivos->values($id, $archivo['dimensiones'])]];
-			}
+		$archivo = $this->archivos->one($id);
+		if ($archivo !== null) {
+			return self::archivo($archivo) + ['catalogo' => ['dimensiones' => $this->archivos->values($id, $archivo['dimensiones'])]];
 		}
 		if (!isset(self::REM[$id])) {
 			throw new DoesNotExistException(sprintf('No hay una fuente «%s».', $id));
@@ -243,7 +242,7 @@ class Sources {
 	 * version was saved, and its fecha de corte is its last month with a
 	 * figure (YYYY-MM).
 	 *
-	 * @param Archivo $archivo as Archivos::status lists it
+	 * @param Archivo $archivo as Archivos::all lists it
 	 * @return Fuente
 	 */
 	public static function archivo(array $archivo): array {

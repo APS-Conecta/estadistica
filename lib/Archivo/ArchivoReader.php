@@ -26,8 +26,10 @@ use OCA\Estadistica\Exception\RefusedException;
  *   (1234.5). A blank cell is sin informar, and stores nothing.
  * - Refused whole, naming the column and the row: no month column or two, a
  *   row with no readable month, text in a number column, a column with no
- *   name or a name another has, a row of another width than the header, over
- *   COLUMNS columns or ROWS rows.
+ *   name or a name another has, a row of another width than the header, a
+ *   number of more than DIGITS integer digits in a number column, over COLUMNS
+ *   columns or ROWS rows; and, naming the column, a number column's name over
+ *   NAME_LENGTH characters.
  *
  * The delimiter is read off the header (Csv::delimiterOf) and a cell that is
  * not UTF-8 is read as Windows-1252 (Csv::utf8), as PivReader does. The file
@@ -44,6 +46,12 @@ final class ArchivoReader {
 	public const COLUMNS = 50;
 
 	public const ROWS = 1_000_000;
+
+	/** A number's integer digits at most: estadistica_archivo_cifra.valor is DECIMAL(20,6). */
+	private const DIGITS = 14;
+
+	/** A number column's name at most, in characters: estadistica_archivo_cifra.columna is STRING(255). */
+	private const NAME_LENGTH = 255;
 
 	/** The headers a month column may carry, folded. */
 	private const MONTH_HEADERS = ['mes', 'periodo', 'fecha'];
@@ -68,10 +76,12 @@ final class ArchivoReader {
 		}
 		$month = self::header($names);
 
-		// Per column: written numbers, written text, and the first text cell's row and value.
+		// Per column: written numbers, written text, and the row and value of its first text cell and of its first
+		// number over DIGITS integer digits.
 		$numbers = array_fill_keys(array_keys($names), 0);
 		$texts = $numbers;
 		$firstText = [];
+		$firstLong = [];
 		$filas = 0;
 		$number = 1;
 		while (($cells = self::row($stream, $delimiter, count($names), $number)) !== null) {
@@ -86,8 +96,13 @@ final class ArchivoReader {
 				if ($i === $month || $cell === '') {
 					continue;
 				}
-				if (self::number($cell) !== null) {
+				$valor = self::number($cell);
+				if ($valor !== null) {
 					$numbers[$i]++;
+					// Its integer digits, without sign or leading zeros.
+					if (strlen(ltrim(explode('.', ltrim($valor, '-'))[0], '0')) > self::DIGITS) {
+						$firstLong[$i] ??= [$number, $cell];
+					}
 				} else {
 					$texts[$i]++;
 					$firstText[$i] ??= [$number, $cell];
@@ -107,9 +122,16 @@ final class ArchivoReader {
 			}
 			if ($texts[$i] > 0) {
 				$dimensiones[$i] = $name;
-			} else {
-				$numericas[$i] = $name;
+				continue;
 			}
+			if (mb_strlen($name) > self::NAME_LENGTH) {
+				throw self::refused(sprintf('El nombre de la columna «%s» tiene más de %2$d caracteres: el máximo es %2$d.', self::quote($name), self::NAME_LENGTH));
+			}
+			if (isset($firstLong[$i])) {
+				[$row, $cell] = $firstLong[$i];
+				throw self::refused(sprintf('Fila %d, columna «%s»: «%s» tiene más de %4$d dígitos enteros: el máximo es %4$d.', $row, $name, self::quote($cell), self::DIGITS));
+			}
+			$numericas[$i] = $name;
 		}
 
 		$corte = self::cifras($stream, $delimiter, count($names), $month, $dimensiones, $numericas, $store);

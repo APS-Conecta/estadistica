@@ -33,7 +33,7 @@ use Throwable;
  * Its cifras are kept in estadistica_archivo_cifra, one row per written number.
  *
  * @psalm-import-type Cifra from ArchivoReader
- * @psalm-type Archivo = array{id: string, nombre: string, path: ?string, mtime: int, fecha_corte: ?string, filas: int, rechazo: ?string, dimensiones: list<string>, numericas: list<string>}
+ * @psalm-type Archivo = array{id: string, nombre: string, mtime: int, fecha_corte: ?string, filas: int, rechazo: ?string, dimensiones: list<string>, numericas: list<string>}
  */
 class Archivos {
 	use TTransactional;
@@ -116,30 +116,33 @@ class Archivos {
 	}
 
 	/**
-	 * Every registered file, by name, with where it is now in its owner's
-	 * Files (null when it cannot be reached).
+	 * Every registered file, by name.
 	 *
 	 * @return list<Archivo>
 	 */
-	public function status(): array {
-		$result = $this->db->executeQuery('SELECT * FROM *PREFIX*estadistica_archivo ORDER BY nombre, file_id');
-		$archivos = [];
-		while (($row = $result->fetch()) !== false) {
-			$archivos[] = [
-				'id' => self::PREFIX . $row['file_id'],
-				'nombre' => (string)$row['nombre'],
-				'path' => $this->path((string)$row['owner'], (int)$row['file_id']),
-				'mtime' => (int)$row['mtime'],
-				'fecha_corte' => $row['fecha_corte'],
-				'filas' => (int)$row['filas'],
-				'rechazo' => $row['error'],
-				'dimensiones' => json_decode((string)$row['dimensiones'], true, 2, JSON_THROW_ON_ERROR),
-				'numericas' => json_decode((string)$row['numericas'], true, 2, JSON_THROW_ON_ERROR),
-			];
-		}
-		$result->closeCursor();
+	public function all(): array {
+		return array_map(self::archivo(...), $this->rows('', []));
+	}
 
-		return $archivos;
+	/**
+	 * The registered file of fuente $id, or null when it is none.
+	 *
+	 * @return ?Archivo
+	 */
+	public function one(string $id): ?array {
+		$row = $this->rows(' WHERE file_id = ?', [self::fileId($id)])[0] ?? null;
+
+		return $row === null ? null : self::archivo($row);
+	}
+
+	/**
+	 * Every registered file, by name, with where it is now in its owner's
+	 * Files (null when it cannot be reached).
+	 *
+	 * @return list<Archivo&array{path: ?string}>
+	 */
+	public function status(): array {
+		return array_map(fn (array $row): array => self::archivo($row) + ['path' => $this->path((string)$row['owner'], (int)$row['file_id'])], $this->rows('', []));
 	}
 
 	/**
@@ -166,6 +169,33 @@ class Archivos {
 	/** The Nextcloud file id in a fuente id; 0 when it is no Archivo de la unidad's. */
 	public static function fileId(string $id): int {
 		return preg_match('/^' . self::PREFIX . '([1-9]\d{0,17})$/', $id, $m) === 1 ? (int)$m[1] : 0;
+	}
+
+	/**
+	 * The estadistica_archivo rows matching $where, by name.
+	 *
+	 * @param list<int> $params
+	 * @return list<array<string, mixed>>
+	 */
+	private function rows(string $where, array $params): array {
+		return $this->db->executeQuery('SELECT * FROM *PREFIX*estadistica_archivo' . $where . ' ORDER BY nombre, file_id', $params)->fetchAll();
+	}
+
+	/**
+	 * @param array<string, mixed> $row
+	 * @return Archivo
+	 */
+	private static function archivo(array $row): array {
+		return [
+			'id' => self::PREFIX . $row['file_id'],
+			'nombre' => (string)$row['nombre'],
+			'mtime' => (int)$row['mtime'],
+			'fecha_corte' => $row['fecha_corte'],
+			'filas' => (int)$row['filas'],
+			'rechazo' => $row['error'],
+			'dimensiones' => json_decode((string)$row['dimensiones'], true, 2, JSON_THROW_ON_ERROR),
+			'numericas' => json_decode((string)$row['numericas'], true, 2, JSON_THROW_ON_ERROR),
+		];
 	}
 
 	/** Where file $fileId is in $owner's Files, or null when it cannot be reached. */

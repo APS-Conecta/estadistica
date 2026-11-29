@@ -17,8 +17,8 @@ work.*
 - **The stored Resumen and its nota:** the configured establishment's Resumen document, and beside it the
   nota a model wrote about what changed (`estadistica_resumen`; `lib/Goals/ResumenStore.php`, `lib/Goals/Nota.php`).
 - **No patient data.** The README says (in Spanish) that the app stores only aggregate counts that DEIS
-  and FONASA publish and touches no patient data (`## Qué es`), and `CONTEXT.md:4` says "no patient data
-  enters this context".
+  and FONASA publish, or that the establishment writes in its planilla REM or its Archivos de la unidad, and
+  touches no patient data (`## Qué es`), and `CONTEXT.md` says "no patient data enters this context".
 
 ## What an attacker wants
 

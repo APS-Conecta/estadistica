@@ -1,10 +1,10 @@
 # Estadística
 
-The context of reading a center's REM figures beside the country's, and following its Metas Sanitarias. Everything
-here is an aggregate count that DEIS, FONASA or MINSAL publishes, or that the establishment's own planilla or an
-Archivo de la unidad holds; no patient data enters this context. Every figure shown is official, and nothing is estimated. The terms are Spanish
-because staff, the publishers and the public API say them in Spanish. The code around them is English, and its ADRs
-cite them as written here.
+The context of reading a center's REM figures beside the country's, and following its Metas Sanitarias. Everything here
+is an aggregate count that DEIS, FONASA or MINSAL publishes, or that the establishment's own planilla or an
+Archivo de la unidad holds; no patient data enters this context. Every figure shown is a publisher's or the
+establishment's own as written, and nothing is estimated. The terms are Spanish because staff, the publishers and the
+public API say them in Spanish. The code around them is English, and its ADRs cite them as written here.
 
 ## What is published
 

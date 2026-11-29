@@ -132,7 +132,9 @@ final class ArchivosTest extends IntegrationTestCase {
 			'two columns of one name' => ["Mes;Controles;controles\n2096-01;4;5\n", 'Dos columnas se llaman «controles». Nada se guardó.'],
 			'a row of another width' => ["Mes;Sector;Controles\n2096-01;Norte\n", 'Fila 2: trae 2 columnas, y la primera fila 3. Nada se guardó.'],
 			'over 50 columns' => ["$wide\n", 'El archivo tiene 51 columnas: el máximo es 50. Nada se guardó.'],
-			'over 1,000,000 rows' => ["Mes;Controles\n" . str_repeat("2096-01;1\n", 1000001), 'El archivo tiene más de 1.000.000 filas: el máximo es 1.000.000. Nada se guardó.'],
+			'a number of 15 integer digits' => ["Mes;Controles\n2096-01;4\n2096-02;123.456.789.012.345\n", 'Fila 3, columna «Controles»: «123.456.789.012.345» tiene más de 14 dígitos enteros: el máximo es 14. Nada se guardó.'],
+			'a number column named in 256 characters' => ['Mes;' . str_repeat('c', 256) . "\n2096-01;4\n", 'El nombre de la columna «' . str_repeat('c', 40) . '» tiene más de 255 caracteres: el máximo es 255. Nada se guardó.'],
+			'over 1,000,000 rows' =>["Mes;Controles\n" . str_repeat("2096-01;1\n", 1000001), 'El archivo tiene más de 1.000.000 filas: el máximo es 1.000.000. Nada se guardó.'],
 		];
 	}
 

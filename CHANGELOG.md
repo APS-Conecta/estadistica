@@ -36,8 +36,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   its Nextcloud file id, and its cifras a long table. `GET fuentes` and `GET fuentes/{id}` serve every fuente's `tipo`
   (`sistema` or `archivo`) and `archivo` (the last refusal, the dimensions and the number columns; null for the
   others), and `GET fuentes/{id}` serves an archivo's dimension values as its catálogo. A file with no month column,
-  a row with no readable month, text in a number column, or over 50 MB, 1,000,000 rows or 50 columns is refused whole
-  with its Spanish reason (docs/adr/0011).
+  a row with no readable month, text in a number column or a number there of more than 14 integer digits, a number
+  column's name over 255 characters, or over 50 MB, 1,000,000 rows or 50 columns is refused whole with its Spanish
+  reason (docs/adr/0011).
 
 ### Changed
 
