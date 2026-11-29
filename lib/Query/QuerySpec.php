@@ -205,13 +205,7 @@ final class QuerySpec {
 			$dimensiones[$dimension] = $values;
 		}
 
-		$agrupar = $raw['agrupar'] ?? [];
-		if (self::names($agrupar, 'agrupar es una lista de dimensiones, como ["mes"].') !== $agrupar) {
-			throw new RefusedException('La consulta agrupa dos veces por lo mismo.');
-		}
-		if (count($agrupar) > self::MAX_DIMENSIONS) {
-			throw new RefusedException(sprintf('Se agrupa por %d dimensiones como máximo.', self::MAX_DIMENSIONS));
-		}
+		$agrupar = self::grouping($raw['agrupar'] ?? []);
 
 		if (($raw['metrica'] ?? 'suma') !== 'suma') {
 			throw new RefusedException('Un Archivo de la unidad se resume solo con suma: el promedio por establecimiento divide por establecimientos, y el archivo es de una unidad.');
@@ -279,7 +273,7 @@ final class QuerySpec {
 	}
 
 	/**
-	 * A list of an Archivo de la unidad's names or values, each written once.
+	 * A list of names or values (agrupar's, or an Archivo de la unidad's), each written once.
 	 *
 	 * @return list<string>
 	 * @throws RefusedException
@@ -367,22 +361,32 @@ final class QuerySpec {
 	 * @throws RefusedException
 	 */
 	private static function dimensions(mixed $value): array {
-		if (!is_array($value) || !array_is_list($value)) {
-			throw new RefusedException('agrupar es una lista de dimensiones, como ["mes"].');
-		}
-		foreach ($value as $dimension) {
+		$agrupar = self::grouping($value);
+		foreach ($agrupar as $dimension) {
 			if (!in_array($dimension, self::DIMENSIONS, true)) {
 				throw new RefusedException(sprintf('No se puede agrupar por %s: se agrupa por %s.', self::quote($dimension), self::either(self::DIMENSIONS)));
 			}
 		}
-		if (count($value) !== count(array_unique($value))) {
+
+		return $agrupar;
+	}
+
+	/**
+	 * agrupar's shape over any fuente: a list of names, none twice, at most MAX_DIMENSIONS.
+	 *
+	 * @return list<string>
+	 * @throws RefusedException
+	 */
+	private static function grouping(mixed $value): array {
+		$agrupar = self::names($value, 'agrupar es una lista de dimensiones, como ["mes"].');
+		if ($agrupar !== $value) {
 			throw new RefusedException('La consulta agrupa dos veces por lo mismo.');
 		}
-		if (count($value) > self::MAX_DIMENSIONS) {
+		if (count($agrupar) > self::MAX_DIMENSIONS) {
 			throw new RefusedException(sprintf('Se agrupa por %d dimensiones como máximo.', self::MAX_DIMENSIONS));
 		}
 
-		return $value;
+		return $agrupar;
 	}
 
 	/**

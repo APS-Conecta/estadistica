@@ -320,6 +320,21 @@ def title_clears_the_toggle(page, where):
     return [f"{where}: the title sits under the navigation toggle"] if overlaps else []
 
 
+def says(scope, where, text, what, refused=None):
+    """[] once `scope` (the page or a section of it) shows `text`, else the failure naming `what`; a `refused` URL is
+    an ASKED_REFUSALS entry while it waits."""
+    if refused is not None:
+        ASKED_REFUSALS.append(refused)
+    try:
+        scope.get_by_text(text, exact=True).wait_for(timeout=30_000)
+        return []
+    except PlaywrightTimeout:
+        return [f"{where}: {what} does not say «{text}»"]
+    finally:
+        if refused is not None:
+            ASKED_REFUSALS.remove(refused)
+
+
 # An Archivo de la unidad as GET ingests answers it when its file is gone and its last read was refused: no step of
 # the section's own reaches that state, so a page.route adds it to the answer.
 REFUSED_ARCHIVO = {"id": "archivo-999999999", "nombre": f"Refusado {RUN}", "path": None, "mtime": 1790000000,
@@ -353,20 +368,13 @@ def unit_files(page, where, token):
             nombre_field.fill(name)
             choose.click()
 
-        def says(text, what):
-            try:
-                section.get_by_text(text, exact=True).wait_for(timeout=30_000)
-                return []
-            except PlaywrightTimeout:
-                return [f"{where}: {what} does not say «{text}»"]
-
         ASKED_REFUSALS.append("/apps/estadistica/admin/archivos]")
         register(f"/{bad}", f"Mal {RUN}")
-        failures += says("Fila 3, columna «controles»: «diez» es texto en una columna de números, que lleva solo "
-                         "números o celdas en blanco. Nada se guardó.", "a file of the wrong shape")
+        failures += says(section, where, "Fila 3, columna «controles»: «diez» es texto en una columna de números, que "
+                         "lleva solo números o celdas en blanco. Nada se guardó.", "a file of the wrong shape")
         register(f"/{person}", f"Persona {RUN}")
-        failures += says("Fila 2, columna «sector»: lleva un RUT. Estadística no guarda datos de personas. Nada se "
-                         "guardó.", "a file holding a RUT")
+        failures += says(section, where, "Fila 2, columna «sector»: lleva un RUT. Estadística no guarda datos de "
+                         "personas. Nada se guardó.", "a file holding a RUT")
 
         register(f"/{sample}", nombre)
         row = section.locator("tr", has_text=nombre)
@@ -384,18 +392,20 @@ def unit_files(page, where, token):
 
         page.route("**/apps/estadistica/admin/archivos", lambda route: route.abort())
         register(f"/{sample}", f"Otra {RUN}")
-        failures += says("No se pudo registrar el archivo. Revise la conexión e inténtelo de nuevo.", "a POST that never arrives")
+        failures += says(section, where, "No se pudo registrar el archivo. Revise la conexión e inténtelo de nuevo.",
+                         "a POST that never arrives")
         page.unroute("**/apps/estadistica/admin/archivos")
         removal = f"**/apps/estadistica/admin/archivos/{fuente.get('id')}"
         ASKED_REFUSALS.append(f"/apps/estadistica/admin/archivos/{fuente.get('id')}]")
         page.route(removal, lambda route: route.abort())
         section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
-        failures += says("No se pudo quitar la fuente. Revise la conexión e inténtelo de nuevo.", "a DELETE that never arrives")
+        failures += says(section, where, "No se pudo quitar la fuente. Revise la conexión e inténtelo de nuevo.",
+                         "a DELETE that never arrives")
         page.unroute(removal)
         page.evaluate("() => { delete window.OC.dialogs.filepicker }")
         nombre_field.fill(f"Otra {RUN}")
         choose.click()
-        failures += says("Esta versión de Nextcloud no ofrece el selector de archivos.", "a missing picker")
+        failures += says(section, where, "Esta versión de Nextcloud no ofrece el selector de archivos.", "a missing picker")
 
         page.reload()
         section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
@@ -412,8 +422,8 @@ def unit_files(page, where, token):
 
         page.route("**/apps/estadistica/admin/ingests", with_a_refused_archivo)
         page.reload()
-        failures += says(REFUSED_ARCHIVO["rechazo"], "an archivo whose last read was refused")
-        failures += says("El archivo ya no está.", "an archivo whose file is gone")
+        failures += says(section, where, REFUSED_ARCHIVO["rechazo"], "an archivo whose last read was refused")
+        failures += says(section, where, "El archivo ya no está.", "an archivo whose file is gone")
         page.unroute("**/apps/estadistica/admin/ingests")
     finally:
         for name in (bad, person, sample):
@@ -428,15 +438,15 @@ def unit_files(page, where, token):
 
 def archivo_in_consultar(page, where, token, fuente):
     """An Archivo de la unidad in Consultar (#138), given the registered sample's fuente: offered in Datos under its
-    name, its «controles» summed for sector «Norte» by month show POST consultas' figures, and saved as a pregunta, its
-    card on a tablero shows them too. Each call outside the controls says so: GET fuentes/<id> aborted, GET fuentes
+    name, its «controles» summed for sector «Norte», grouped by month and by its dimension «sector» (which Resumir
+    offers), show POST consultas' figures, and saved as a pregunta, its card on a tablero shows them too. Each call outside the controls says so: GET fuentes/<id> aborted, GET fuentes
     offering a number column the file lacks (which POST consultas refuses), and POST preguntas aborted."""
     failures = []
     spec = {"fuente": fuente.get("id"), "periodo": {"desde": "2026-01", "hasta": "2026-02"},
-            "filtros": {"dimensiones": {"sector": ["Norte"]}, "columnas": ["controles"]}, "agrupar": ["mes"], "metrica": "suma"}
-    expected = {month_name(point["grupo"][0]): (es_cl(point["valor"]),)
+            "filtros": {"dimensiones": {"sector": ["Norte"]}, "columnas": ["controles"]}, "agrupar": ["mes", "sector"], "metrica": "suma"}
+    expected = {f"{month_name(point['grupo'][0])} · {point['grupo'][1]}": (es_cl(point["valor"]),)
                 for point in ocs("POST", "consultas", token, {"consulta": spec})["series"]["local"]}
-    if expected != {"enero de 2026": ("120",), "febrero de 2026": ("131",)}:
+    if expected != {"enero de 2026 · Norte": ("120",), "febrero de 2026 · Norte": ("131",)}:
         failures.append(f"{where}: POST consultas answers the sample's Norte controles as {expected}")
     titulo = f"Archivo {RUN} {where}"
     tablero = None
@@ -450,20 +460,11 @@ def archivo_in_consultar(page, where, token, fuente):
                 listed["archivo"]["numericas"].append("altas")
         route.fulfill(response=response, json=body)
 
-    def says(text, what, refused):
-        ASKED_REFUSALS.append(refused)
-        try:
-            page.get_by_text(text, exact=True).wait_for(timeout=30_000)
-            return []
-        except PlaywrightTimeout:
-            return [f"{where}: {what} does not say «{text}»"]
-        finally:
-            ASKED_REFUSALS.remove(refused)
-
     def ask_norte(column):
         page.get_by_text(fuente.get("nombre"), exact=True).click()
         choose(page, "Columnas que se suman", column)
         choose(page, "sector (vacío: todos)", "Norte")
+        choose(page, "Agrupar por (hasta 2)", "sector")
         page.get_by_role("button", name="Consultar", exact=True).click()
 
     try:
@@ -471,12 +472,12 @@ def archivo_in_consultar(page, where, token, fuente):
         page.route(columns, lambda route: route.abort())
         open_address(page, "#/consultar")
         page.get_by_text(fuente.get("nombre"), exact=True).click()
-        failures += says("No se pudieron leer las columnas del archivo. Inténtelo de nuevo.", "its columns that never arrive",
+        failures += says(page, where, "No se pudieron leer las columnas del archivo. Inténtelo de nuevo.", "its columns that never arrive",
                          f"/api/v1/fuentes/{fuente.get('id')}")
         page.unroute(columns)
         page.get_by_text("REM Serie A", exact=True).click()
         ask_norte("altas")
-        failures += says("El archivo no tiene una columna de números «altas»: tiene controles o inasistencias.",
+        failures += says(page, where, "El archivo no tiene una columna de números «altas»: tiene controles o inasistencias.",
                          "a number column the file lacks", "/api/v1/consultas]")
         page.unroute(fuentes)
 
@@ -491,7 +492,7 @@ def archivo_in_consultar(page, where, token, fuente):
         page.get_by_label("Título de la pregunta").fill(titulo)
         page.route(preguntas, lambda route: route.abort())
         page.get_by_role("button", name="Guardar como pregunta").click()
-        failures += says("No se pudo guardar la pregunta. Inténtelo de nuevo.", "a POST preguntas that never arrives", "/api/v1/preguntas]")
+        failures += says(page, where, "No se pudo guardar la pregunta. Inténtelo de nuevo.", "a POST preguntas that never arrives", "/api/v1/preguntas]")
         page.unroute(preguntas)
         page.get_by_role("button", name="Guardar como pregunta").click()
         page.get_by_text(f"«{titulo}» quedó guardada en Preguntas.").wait_for(timeout=30_000)
@@ -1151,12 +1152,13 @@ def open_the_pregunta(page, title, where):
 
 
 def card_figures(rows):
-    """{month: (local, nacional)} as the card's table shows them; a series' informantes stay out."""
+    """{grupo: (local, nacional)} as the card's table shows them, a grupo of two dimensions as «month · value»; a
+    series' informantes stay out."""
     figures = {}
     for i in range(rows.count()):
         row = rows.nth(i)
         cells = [row.locator("td").nth(j).inner_text().split(" (")[0].strip() for j in range(row.locator("td").count())]
-        figures[row.locator("th").first.inner_text().strip()] = tuple(cells)
+        figures[" · ".join(th.strip() for th in row.locator("th").all_inner_texts())] = tuple(cells)
     return figures
 
 
@@ -1684,7 +1686,7 @@ def main():
     print("ok    «Reemplazar» says when no tablero shows the pregunta and names those made since it was reopened, then the pregunta and every card of it ask the new consulta under the new title; a pregunta deleted meanwhile says «La pregunta ya no existe.», keeps the steps, and «Guardar como nueva» saves them; a second user is offered no «Reemplazar», in Chromium and Firefox")
     print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
     print("ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» removes it; a file of the wrong shape, one holding a RUT, a POST or DELETE that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox")
-    print("ok    Consultar offers an Archivo de la unidad under its name and shows the API's figures for a number column summed by month for one sector, and saved as a pregunta its tablero card shows them too; its columns that never arrive, a number column the file lacks and a pregunta that never saves each say so, in Chromium and Firefox")
+    print("ok    Consultar offers an Archivo de la unidad under its name and shows the API's figures for a number column summed for one sector, grouped by month and by its dimension «sector» offered in Resumir, and saved as a pregunta its tablero card shows them too; its columns that never arrive, a number column the file lacks and a pregunta that never saves each say so, in Chromium and Firefox")
     print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
     print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")
     print("ok    the title sits beside the navigation toggle, which folds the navigation away on a phone; no page logged a CSP violation or console error")

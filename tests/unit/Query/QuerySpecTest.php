@@ -25,9 +25,19 @@ final class QuerySpecTest extends TestCase {
 		'filtros' => ['codigos' => ['02010420'], 'columnas' => ['col01']],
 	];
 
-	/** @param array<string, mixed> $changes merged into MINIMAL, one level deep; null removes the key */
-	private static function spec(array $changes = []): array {
-		$spec = self::MINIMAL;
+	/** The smallest spec that asks an Archivo de la unidad. */
+	private const ARCHIVO = [
+		'fuente' => 'archivo-41',
+		'periodo' => ['desde' => '2026-01', 'hasta' => '2026-03'],
+		'filtros' => ['columnas' => ['Controles']],
+	];
+
+	/**
+	 * @param array<string, mixed> $changes merged into $base, one level deep; null removes the key
+	 * @param array<string, mixed> $base
+	 */
+	private static function spec(array $changes = [], array $base = self::MINIMAL): array {
+		$spec = $base;
 		foreach ($changes as $key => $value) {
 			if ($value === null) {
 				unset($spec[$key]);
@@ -130,6 +140,12 @@ final class QuerySpecTest extends TestCase {
 			'no peer trait' => [self::spec(['comparar' => ['pares' => []]]), 'Elija en qué se parecen los pares'],
 			'a peer value that is a number' => [self::spec(['comparar' => ['pares' => ['servicio' => 5]]]), 'pares.servicio es un valor de la Base de Establecimientos'],
 			'a peer value that is false' => [self::spec(['comparar' => ['pares' => ['tipo' => false]]]), 'pares.tipo es un valor'],
+			// an Archivo de la unidad
+			'an archivo with no number column' => [self::spec(['filtros' => ['columnas' => []]], self::ARCHIVO), 'Elija al menos una columna de números'],
+			'an archivo\'s filtros as a string' => [self::spec(['filtros' => 'Controles'], self::ARCHIVO), 'filtros es un objeto con dimensiones y columnas.'],
+			'an archivo\'s dimensiones as a list' => [self::spec(['filtros' => ['dimensiones' => ['Norte']]], self::ARCHIVO), 'filtros.dimensiones es un objeto'],
+			'an archivo\'s dimension with no value' => [self::spec(['filtros' => ['dimensiones' => ['Sector' => []]]], self::ARCHIVO), 'filtros.dimensiones.Sector es la lista de los valores que se cuentan'],
+			'an archivo grouped twice by the same' => [self::spec(['agrupar' => ['mes', 'mes']], self::ARCHIVO), 'agrupa dos veces'],
 		];
 	}
 
