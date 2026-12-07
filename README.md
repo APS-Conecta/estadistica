@@ -73,9 +73,9 @@ Otras aplicaciones leen la API OCS (con `OCS-APIRequest: true`) bajo `/ocs/v2.ph
 
 Las pruebas y compuertas:
 
-- `make test`: la batería unitaria en un contenedor PHP básico, sin Nextcloud.
-- `npm run lint-js` y `npm test`: ESLint y Vitest. ESLint falla si un archivo de `src/` escribe un color (hexadecimal, `rgb()`, `hsl()` o un nombre de color en CSS o en un atributo de color de SVG) o una tipografía: la aplicación lee solo las variables CSS de Nextcloud, y la marca la pone el tema de la suite.
-- La comprobación de estilo compartida de la organización, el trabajo `style` de `.github/workflows/ci.yml` (fijado por commit): rechaza un `<button>` simple, un tamaño de letra en px y un color literal.
+- `make test`: la batería unitaria en un contenedor PHP básico, sin Nextcloud, después de `make style`, que revisa el estilo de cada lenguaje con su herramienta estándar (regla 13 de «Estándares de código»): ESLint con la configuración de Nextcloud (`npm run lint-js`), PHP-CS-Fixer con el estándar de código de Nextcloud, Ruff y ShellCheck. `make format` escribe lo que esas herramientas corrigen; las copias de `aps-common` quedan fuera.
+- `npm test`: Vitest.
+- La comprobación de estilo compartida de la organización, el trabajo `style` de `.github/workflows/ci.yml` (fijado por commit), es la única comprobación del tema: la aplicación lee solo las variables CSS de Nextcloud, y la marca la pone el tema de la suite. El comentario inicial de su `style-check.yml` dice qué rechaza en las hojas de estilo y las plantillas.
 - `make aps-drift`: las copias vendorizadas de `aps-common` están al día (`make aps-sync` las refresca).
 - `make smoke`: el cableado contra la instancia de desarrollo, incluida la comprobación «openapi.json regenerates without drift».
 - `make test-integration`: la batería de integración contra el PostgreSQL de la instancia de desarrollo (requiere `make deps` antes). Ningún trabajo de CI la ejecuta; correrla antes de cambiar `lib/`.

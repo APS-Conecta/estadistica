@@ -1,5 +1,5 @@
-# estadistica's CI — the org template for a suite app: the unit suite in the bare-PHP
-# container behind aps-drift, the js suite (the release workflow builds and packs the
+# estadistica's CI — the org template for a suite app: the code style and the unit suite in the
+# bare-PHP container behind aps-drift, the js suite (the release workflow builds and packs the
 # bundles on every pull request, .github/workflows/release.yml), and the smoke suite and
 # the browser check, each against a REAL provisioned instance — what no unit test can see.
 # Every job runs on every pull request with no path filter: main's ruleset requires them
@@ -45,6 +45,12 @@ jobs:
       # install copies aps-common into vendor/aps/common root-owned, and aps-sync's
       # rm -rf then dies with "Permission denied" (farmacia 773d0bf).
       - run: make aps-drift
+      # make test starts with make style, which runs ESLint on the host.
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
       - run: make test
 
   js:
@@ -65,10 +71,10 @@ jobs:
       - name: The build produces the bundles
         run: make bundles
 
-  # The org's shared style check over the whole app: no literal colour, no font size in px and no
-  # plain <button>. Pinned by commit SHA, as its header asks.
+  # The org's shared style check over the whole app, the only theme check (spec ia#110): style-check.yml's
+  # opening comment says what it flags. Pinned by commit SHA, as that comment asks.
   style:
-    uses: APS-Conecta/.github/.github/workflows/style-check.yml@5d3e0c9c180e5204c978e48b92dd3e4908955a0b # 2026-11-26
+    uses: APS-Conecta/.github/.github/workflows/style-check.yml@56370c5112d29bff0127b8edd7c718c6b4aa4daf # 2026-12-07
     permissions:
       contents: read
 
