@@ -221,7 +221,9 @@ describe('Goals — the Metas Sanitarias month by month (a12, a22)', () => {
 	it('keeps the controls still until the answer arrives, so no answer overtakes another', async () => {
 		const wrapper = await shown()
 		let answered
-		axios.get.mockReturnValueOnce(new Promise((resolve) => { answered = resolve }))
+		axios.get.mockReturnValueOnce(new Promise((resolve) => {
+			answered = resolve
+		}))
 
 		await wrapper.findAll('input[type="checkbox"]')[1].setValue(true)
 		expect(yearInput(wrapper).element.disabled).toBe(true)

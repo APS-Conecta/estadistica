@@ -66,6 +66,7 @@
 			<template v-if="active !== null">
 				<strong>{{ categories[active] }}:</strong>
 				<!-- A space before each value, which the template would trim, keeps the readings words apart when announced. -->
+				<!-- eslint-disable-next-line vue/no-useless-mustaches -->
 				<span v-for="row in readout" :key="row.id">{{ ' ' }}<strong>{{ row.value }}</strong> {{ row.name }}</span>
 			</template>
 			<span v-else class="estadistica-chart__hint">

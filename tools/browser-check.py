@@ -198,7 +198,7 @@ def occ(*args, env=None, check=True):
     command = ["docker", "exec", "-u", "www-data"]
     for key, value in (env or {}).items():
         command += ["-e", f"{key}={value}"]
-    result = subprocess.run([*command, CONTAINER, "php", "occ", *args], capture_output=True, text=True, timeout=120)
+    result = subprocess.run([*command, CONTAINER, "php", "occ", *args], capture_output=True, text=True, timeout=120, check=False)
     if check and result.returncode != 0:
         raise RuntimeError(f"occ {' '.join(args)} failed: {result.stdout}{result.stderr}")
     return result
@@ -660,7 +660,7 @@ def archivo_in_consultar(page, where, token, fuente):
         failures.append(f"{where}: POST consultas answers the sample's Norte controles as {expected}")
     titulo = f"Archivo {RUN} {where}"
     tablero = None
-    columns, consultas, preguntas = f"**/api/v1/fuentes/{fuente.get('id')}*", "**/api/v1/consultas*", "**/api/v1/preguntas*"
+    columns, preguntas = f"**/api/v1/fuentes/{fuente.get('id')}*", "**/api/v1/preguntas*"
 
     def with_a_column_it_lacks(route):
         response = route.fetch()

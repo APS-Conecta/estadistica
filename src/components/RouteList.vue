@@ -20,6 +20,7 @@
 					Lo comprometió el establecimiento.
 				</p>
 				<template v-else>
+					<!-- eslint-disable-next-line vue/singleline-html-element-content-newline -->
 					<p>{{ parte.ruta.nombre }}<template v-if="parte.ruta.desde">, de {{ monthName(parte.ruta.desde) }} a {{ monthName(parte.ruta.hasta) }}</template>.</p>
 					<template v-for="sign in signs(parte.ruta)" :key="sign.label">
 						<p class="estadistica-route__hint">

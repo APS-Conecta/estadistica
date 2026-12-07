@@ -243,7 +243,9 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 	it('keeps the catálogo of the last choice when an earlier one answers late', async () => {
 		const wrapper = await builder()
 		let late
-		axios.get.mockReturnValueOnce(new Promise((resolve) => { late = resolve }))
+		axios.get.mockReturnValueOnce(new Promise((resolve) => {
+			late = resolve
+		}))
 		wrapper.vm.choosePeriod('hasta', '2025-12')
 		wrapper.vm.choosePeriod('hasta', '2024-12')
 		await flushPromises()

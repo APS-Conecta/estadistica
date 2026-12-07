@@ -46,6 +46,7 @@
 					Meta mínima {{ anio }}: {{ tenth(meta.meta_minima.porcentaje) }} % — referencia: la meta la fija el Servicio de Salud
 				</p>
 				<p v-if="meta.meta_minima.base !== null" class="estadistica-meta__hint">
+					<!-- eslint-disable-next-line vue/singleline-html-element-content-newline -->
 					Desde el cierre {{ meta.meta_minima.base }}<template v-if="meta.meta_minima.motivo">; {{ meta.meta_minima.motivo }}</template>.
 				</p>
 			</template>
