@@ -15,7 +15,8 @@
 			filas enteras. Sus cifras pueden quedar bajo lo real.
 		</NcNoteCard>
 
-		<NcEmptyContent v-if="empty"
+		<NcEmptyContent
+			v-if="empty"
 			name="No hay cifras para esta consulta"
 			description="Nadie informó esas prestaciones y columnas en el periodo elegido." />
 
@@ -29,7 +30,8 @@
 					<figcaption v-if="panel.titulo">
 						{{ panel.titulo }}
 					</figcaption>
-					<MetricChart :series="panel.lines"
+					<MetricChart
+						:series="panel.lines"
 						:labels="panel.labels"
 						:columns="tipo === 'barra'"
 						:max="view.max"
@@ -122,31 +124,39 @@ export default {
 		view() {
 			return panelsOf(this.answer, this.spec)
 		},
+
 		charts() {
 			return this.view.panels.map((panel) => ({ ...panel, lines: linesOf(panel) }))
 		},
+
 		table() {
 			return tableOf(this.answer, this.spec)
 		},
+
 		empty() {
 			return this.table.filas.length === 0
 		},
+
 		secondName() {
 			return dimensionName(this.spec.agrupar[1])
 		},
+
 		sourceText() {
 			const { nombre, origen, fecha_corte: corte } = this.answer.fuente
 			return `Fuente: ${nombre}, ${origen}${corte ? `, con cifras hasta ${monthName(corte)}` : ''}.`
 		},
+
 		metricText() {
 			return this.spec.metrica === 'promedio_establecimiento'
 				? 'Promedio por establecimiento: la suma dividida por los establecimientos que informaron, entre paréntesis.'
 				: 'Suma de lo informado; entre paréntesis, los establecimientos que informaron.'
 		},
+
 		localText() {
 			const local = this.answer.etiquetas.local
 			return local ? `Su establecimiento es el de código DEIS ${local}, el que configuró el instalador.` : ''
 		},
+
 		peersText() {
 			const pares = this.answer.etiquetas.pares
 			if (!pares) {
@@ -155,6 +165,7 @@ export default {
 			const traits = Object.entries(pares).map(([trait, value]) => `${dimensionName(trait).toLowerCase()} «${value}»`)
 			return `Pares: los establecimientos con ${traits.join(' y ')}.`
 		},
+
 		countedText() {
 			const n = this.answer.etiquetas.codigos.length
 			return n === 1 ? '1 prestación' : `${formatValue(n)} prestaciones`

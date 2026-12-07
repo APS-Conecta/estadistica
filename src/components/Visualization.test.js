@@ -1,8 +1,8 @@
+import { mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
-import { MAX_PANELS } from '../charts.js'
 import Visualization from './Visualization.vue'
+import { MAX_PANELS } from '../charts.js'
 
 vi.mock('@nextcloud/axios', () => ({ default: {} }))
 vi.mock('@nextcloud/router', () => ({ generateOcsUrl: (url) => url }))

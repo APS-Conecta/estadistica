@@ -12,20 +12,29 @@
 			Meta {{ meta.codigo }} {{ anio }}
 		</p>
 		<h3 :id="`resumen-${meta.codigo}-titulo`" class="estadistica-meta__titulo">
-			<NcButton class="estadistica-meta__abrir" variant="tertiary-no-background" alignment="start" @click="$emit('open', 'evolucion', $event)">
+			<NcButton
+				class="estadistica-meta__abrir"
+				variant="tertiary-no-background"
+				alignment="start"
+				@click="$emit('open', 'evolucion', $event)">
 				{{ meta.nombre }}
 			</NcButton>
 		</h3>
 
 		<template v-if="judged">
 			<p>
-				<NcButton class="estadistica-cifra estadistica-meta__cifra" variant="tertiary-no-background" alignment="start" @click="$emit('open', 'origen', $event)">
+				<NcButton
+					class="estadistica-cifra estadistica-meta__cifra"
+					variant="tertiary-no-background"
+					alignment="start"
+					@click="$emit('open', 'origen', $event)">
 					<span class="estadistica-meta__porcentaje">{{ percent(meta.porcentaje) }}</span> <span v-if="!meta.manual" class="estadistica-meta__cuenta">{{ figure(meta.numerador) }} de {{ figure(meta.denominador) }}</span>
 				</NcButton>
 			</p>
-			<GoalMeter :value="meta.porcentaje"
+			<GoalMeter
+				:value="meta.porcentaje"
 				:target="target"
-				:target-name="targetName"
+				:targetName="targetName"
 				:label="`Meta ${meta.codigo} ${anio} frente a su ${targetName}`" />
 		</template>
 		<p v-else-if="counted" class="estadistica-meta__hint">
@@ -46,6 +55,7 @@
 					Meta mínima {{ anio }}: {{ tenth(meta.meta_minima.porcentaje) }} % — referencia: la meta la fija el Servicio de Salud
 				</p>
 				<p v-if="meta.meta_minima.base !== null" class="estadistica-meta__hint">
+					<!-- eslint-disable-next-line vue/singleline-html-element-content-newline -->
 					Desde el cierre {{ meta.meta_minima.base }}<template v-if="meta.meta_minima.motivo">; {{ meta.meta_minima.motivo }}</template>.
 				</p>
 			</template>
@@ -55,11 +65,11 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
+import GoalMeter from './GoalMeter.vue'
+import StatusBadge from './StatusBadge.vue'
 import { formatValue } from '../charts.js'
 import { monthName } from '../query.js'
 import { statusOf, targetNameOf, targetOf } from '../status.js'
-import GoalMeter from './GoalMeter.vue'
-import StatusBadge from './StatusBadge.vue'
 
 export default {
 	name: 'MetaCard',
@@ -79,24 +89,30 @@ export default {
 		status() {
 			return statusOf(this.meta)
 		},
+
 		/** Whether the meta has a figure to judge: it cumple or it does not. */
 		judged() {
 			return this.status.kind === 'success' || this.status.kind === 'error'
 		},
+
 		target() {
 			return targetOf(this.meta)
 		},
+
 		targetName() {
 			return targetNameOf(this.meta)
 		},
+
 		/** The current year's last month with a numerador counted, for a meta with no percentage. */
 		counted() {
 			return this.meta.historico.at(-1)?.meses.filter((mes) => mes.numerador !== null).at(-1) ?? null
 		},
+
 		/** When the numerador was counted: «a febrero de 2026», a Serie P one at its corte: «al corte de junio de 2026». */
 		countedAt() {
 			return `${this.meta.historico.at(-1)?.ruta?.numerador?.fuente === 'rem-p' ? 'al corte de' : 'a'} ${monthName(this.counted.mes)}`
 		},
+
 		why() {
 			if (this.judged) {
 				const gap = this.meta.porcentaje - this.target
@@ -118,7 +134,11 @@ export default {
 			return `${formatValue(value)} %`
 		},
 
-		/** A meta mínima, always with its one decimal: «62,0». */
+		/**
+		 * A meta mínima, always with its one decimal: «62,0».
+		 *
+		 * @param value
+		 */
 		tenth(value) {
 			return value.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 		},

@@ -68,6 +68,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **One code style per language, checked in the static gates** (#150): `make style`, the first step of `make test`,
+  runs Nextcloud's ESLint config, Nextcloud's coding standard through php-cs-fixer, ruff and shellcheck;
+  `make format` writes what they fix, and `.git-blame-ignore-revs` lists the one reformat. The org's shared style
+  check is the only theme check, and ESLint runs no theme rule.
 - **CI runs the org's shared style check, and the app keeps to Nextcloud's components and variables** (#108): the
   Resumen's filter tiles, a card's title and figure and a Metas Sanitarias row are `NcButton`s, and the chart's
   text, the Resumen's counts and the titles size in rem. The app icon is the Material Design Icons `chart-box`

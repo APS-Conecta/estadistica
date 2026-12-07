@@ -1,8 +1,9 @@
 <template>
-	<NcContent app-name="estadistica">
+	<NcContent appName="estadistica">
 		<NcAppNavigation aria-label="Estadística">
 			<template #list>
-				<NcAppNavigationItem v-for="item in VIEWS"
+				<NcAppNavigationItem
+					v-for="item in VIEWS"
 					:key="item.id"
 					:name="item.nombre"
 					:active="view === item.id"
@@ -25,7 +26,7 @@
 			</template>
 		</NcAppNavigation>
 
-		<NcAppContent :page-heading="current.nombre">
+		<NcAppContent :pageHeading="current.nombre">
 			<header class="estadistica-heading">
 				<h2>{{ current.nombre }}</h2>
 			</header>
@@ -48,16 +49,22 @@
 					<!-- The builder mounts when Consultar first opens and then stays mounted,
 					     so a consulta half-built survives a look at the tableros; the lists
 					     are read afresh each time they open. -->
-					<QueryBuilder v-if="builderOpened"
+					<QueryBuilder
+						v-if="builderOpened"
 						v-show="view === 'consultar'"
 						:establishment="establishment"
-						:pregunta-id="preguntaId" />
+						:preguntaId="preguntaId" />
 					<SavedQuestions v-if="view === 'preguntas'" :establishment="establishment" @reopen="(id) => show('preguntas', `${id}/editar`)" />
-					<EstadisticaDashboard v-if="view === 'tableros'"
-						:tablero-id="tableroId"
+					<EstadisticaDashboard
+						v-if="view === 'tableros'"
+						:tableroId="tableroId"
 						@open="(id) => show('tableros', id)"
 						@gone="follow('tableros', null)" />
-					<SanitaryGoals v-if="view === 'metas'" :establishment="establishment" :year="metasYear" @year="(anio) => follow('metas', anio)" />
+					<SanitaryGoals
+						v-if="view === 'metas'"
+						:establishment="establishment"
+						:year="metasYear"
+						@year="(anio) => follow('metas', anio)" />
 				</template>
 			</div>
 		</NcAppContent>
@@ -68,6 +75,7 @@
 import { getCurrentUser } from '@nextcloud/auth'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
+import { defineAsyncComponent, h } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
@@ -75,7 +83,6 @@ import NcAppNavigationList from '@nextcloud/vue/components/NcAppNavigationList'
 import NcContent from '@nextcloud/vue/components/NcContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { defineAsyncComponent, h } from 'vue'
 import { safeError } from './api.js'
 import { mdiBookmarkOutline, mdiBullseyeArrow, mdiChartBox, mdiCogOutline, mdiMagnify, mdiViewGridOutline } from './icons.js'
 
@@ -109,13 +116,20 @@ const VIEWS = [
 /**
  * A view's address: #/<view>, with Metas Sanitarias' year as #/metas/<año>, a tablero as #/tableros/<id>, and a
  * pregunta reopened in Consultar as #/preguntas/<id>/editar.
+ *
+ * @param view
+ * @param item
  */
 const addressOf = (view, item) => `#/${view}${item ? `/${item}` : ''}`
 
 /** What an address may name after its view: a year of Metas Sanitarias, a tablero's id, or a pregunta's to reopen. */
 const ITEMS = { metas: /^\d{4}$/, tableros: /^\d+$/, preguntas: /^\d+\/editar$/ }
 
-/** The view, Metas year, tablero and reopened pregunta an address names; null for an address the app doesn't know. */
+/**
+ * The view, Metas year, tablero and reopened pregunta an address names; null for an address the app doesn't know.
+ *
+ * @param hash
+ */
 function routeOf(hash) {
 	const [, view, item] = /^#\/(\w+)(?:\/(\d+(?:\/editar)?))?$/.exec(hash) ?? []
 	if (!VIEWS.some((entry) => entry.id === view) || (item && !ITEMS[view]?.test(item))) {
@@ -134,8 +148,18 @@ export default {
 	name: 'App',
 
 	components: {
-		EstadisticaDashboard, EstadisticaResumen, NcAppContent, NcAppNavigation, NcAppNavigationItem, NcAppNavigationList,
-		NcContent, NcIconSvgWrapper, NcNoteCard, QueryBuilder, SanitaryGoals, SavedQuestions,
+		EstadisticaDashboard,
+		EstadisticaResumen,
+		NcAppContent,
+		NcAppNavigation,
+		NcAppNavigationItem,
+		NcAppNavigationList,
+		NcContent,
+		NcIconSvgWrapper,
+		NcNoteCard,
+		QueryBuilder,
+		SanitaryGoals,
+		SavedQuestions,
 	},
 
 	data() {
@@ -191,7 +215,12 @@ export default {
 			Object.assign(this, route ?? { view: 'resumen', metasYear: null, tableroId: null, preguntaId: null })
 		},
 
-		/** Opens a view as a new history entry, so Back returns to the one before. */
+		/**
+		 * Opens a view as a new history entry, so Back returns to the one before.
+		 *
+		 * @param id
+		 * @param item
+		 */
 		show(id, item = null) {
 			const address = addressOf(id, item)
 			if (window.location.hash !== address) {
@@ -200,7 +229,12 @@ export default {
 			this.route()
 		},
 
-		/** The address follows what the open view shows (Metas Sanitarias' year, the tablero gone), in the same history entry. */
+		/**
+		 * The address follows what the open view shows (Metas Sanitarias' year, the tablero gone), in the same history entry.
+		 *
+		 * @param view
+		 * @param item
+		 */
 		follow(view, item) {
 			if (this.view === view) {
 				window.history.replaceState(null, '', addressOf(view, item))

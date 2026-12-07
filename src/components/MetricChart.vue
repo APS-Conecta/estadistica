@@ -16,14 +16,16 @@
 	<figure class="estadistica-chart">
 		<ul class="estadistica-chart__legend">
 			<li v-for="line in drawn" :key="line.id">
-				<svg v-if="columns"
+				<svg
+					v-if="columns"
 					class="estadistica-chart__key"
 					:class="line.className"
 					viewBox="0 0 10 10"
 					width="10"
 					height="10"
 					aria-hidden="true">
-					<rect class="estadistica-chart__column"
+					<rect
+						class="estadistica-chart__column"
 						:class="{ 'estadistica-chart__column--hollow': line.hollow }"
 						x="1"
 						y="1"
@@ -32,14 +34,16 @@
 						rx="2"
 						:stroke-dasharray="line.hollow ? line.dash : null" />
 				</svg>
-				<svg v-else
+				<svg
+					v-else
 					class="estadistica-chart__key"
 					:class="line.className"
 					viewBox="0 0 18 4"
 					width="18"
 					height="4"
 					aria-hidden="true">
-					<line x1="0"
+					<line
+						x1="0"
 						x2="18"
 						y1="2"
 						y2="2"
@@ -48,12 +52,14 @@
 				{{ line.name }}
 			</li>
 			<li v-if="target !== null">
-				<svg class="estadistica-chart__key estadistica-chart__key--target"
+				<svg
+					class="estadistica-chart__key estadistica-chart__key--target"
 					viewBox="0 0 18 4"
 					width="18"
 					height="4"
 					aria-hidden="true">
-					<line x1="0"
+					<line
+						x1="0"
 						x2="18"
 						y1="2"
 						y2="2" />
@@ -66,6 +72,7 @@
 			<template v-if="active !== null">
 				<strong>{{ categories[active] }}:</strong>
 				<!-- A space before each value, which the template would trim, keeps the readings words apart when announced. -->
+				<!-- eslint-disable-next-line vue/no-useless-mustaches -->
 				<span v-for="row in readout" :key="row.id">{{ ' ' }}<strong>{{ row.value }}</strong> {{ row.name }}</span>
 			</template>
 			<span v-else class="estadistica-chart__hint">
@@ -74,7 +81,8 @@
 		</p>
 
 		<div ref="plot" class="estadistica-chart__plot">
-			<svg :viewBox="`0 0 ${width} ${HEIGHT}`"
+			<svg
+				:viewBox="`0 0 ${width} ${HEIGHT}`"
 				:width="width"
 				:height="HEIGHT"
 				:role="columns ? 'group' : 'img'"
@@ -87,20 +95,23 @@
 				@keydown="step">
 				<g class="estadistica-chart__grid" aria-hidden="true">
 					<template v-for="tick in ticks" :key="tick">
-						<line :x1="left"
+						<line
+							:x1="left"
 							:x2="left + innerWidth"
 							:y1="y(tick)"
 							:y2="y(tick)" />
 						<text :x="left - 6" :y="y(tick) + 4" text-anchor="end">{{ formatted(tick) }}</text>
 					</template>
-					<text v-for="name in axis"
+					<text
+						v-for="name in axis"
 						:key="name.i"
 						:x="name.x"
 						:y="HEIGHT - 6"
 						text-anchor="middle">{{ name.text }}</text>
 				</g>
 				<template v-if="target !== null">
-					<line class="estadistica-chart__target"
+					<line
+						class="estadistica-chart__target"
 						:x1="left"
 						:x2="left + innerWidth"
 						:y1="y(target)"
@@ -109,7 +120,8 @@
 				</template>
 				<template v-if="columns">
 					<g v-for="group in groups" :key="group.i">
-						<path v-for="column in group.columns"
+						<path
+							v-for="column in group.columns"
 							:key="column.id"
 							class="estadistica-chart__column"
 							:class="[column.className, { 'estadistica-chart__column--hollow': column.hollow }]"
@@ -124,23 +136,27 @@
 				</template>
 				<template v-else>
 					<g v-for="line in drawn" :key="line.id" :class="line.className">
-						<path v-for="(run, index) in line.runs"
+						<path
+							v-for="(run, index) in line.runs"
 							:key="index"
 							:d="path(run)"
 							:stroke-dasharray="line.dash" />
-						<circle v-for="point in line.points"
+						<circle
+							v-for="point in line.points"
 							:key="point.i"
 							:cx="x(point.i)"
 							:cy="y(point.v)"
 							:r="line.emphasis ? 4 : 3.5" />
 					</g>
-					<text v-for="end in endLabels"
+					<text
+						v-for="end in endLabels"
 						:key="end.id"
 						class="estadistica-chart__label"
 						:class="{ 'estadistica-chart__label--emphasis': end.emphasis }"
 						:x="x(end.i) + 8"
 						:y="end.y + 4">{{ end.text }}</text>
-					<line v-if="active !== null"
+					<line
+						v-if="active !== null"
 						class="estadistica-chart__cross"
 						:x1="x(active)"
 						:x2="x(active)"
@@ -172,7 +188,11 @@ const DASHES = ['6 3', '2 3', '10 3 2 3']
 
 const textWidth = (text) => text.length * CHAR
 
-/** A step of 1, 2, 2.5 or 5 times a power of ten, about a quarter of `highest`; 2.5 only where its ticks keep one decimal. */
+/**
+ * A step of 1, 2, 2.5 or 5 times a power of ten, about a quarter of `highest`; 2.5 only where its ticks keep one decimal.
+ *
+ * @param highest
+ */
 function niceStep(highest) {
 	const raw = highest / 4
 	if (!(raw > 0)) {
@@ -216,34 +236,42 @@ export default {
 		categories() {
 			return this.labels ?? MONTHS
 		},
+
 		hint() {
 			return this.columns
 				? 'Pase el cursor sobre una barra, o recórralas con el tabulador, para leer su valor.'
 				: `Pase el cursor sobre el gráfico, o enfóquelo y use las flechas, para leer ${this.labels ? 'cada punto' : 'un mes'}.`
 		},
+
 		scale() {
 			const values = this.series.flatMap((line) => line.points.map((point) => point.v)).filter((v) => v !== null)
 			const highest = Math.max(this.max, this.target ?? 0, ...values)
 			const step = niceStep(highest)
 			return { step, top: Math.max(step, Math.ceil(highest / step) * step) }
 		},
+
 		ticks() {
 			return Array.from({ length: Math.round(this.scale.top / this.scale.step) + 1 }, (_, i) => i * this.scale.step)
 		},
+
 		/** Room for the widest tick, set at its end 6 px left of the plot. */
 		left() {
 			return Math.max(LEFT, Math.ceil(Math.max(...this.ticks.map((tick) => textWidth(this.formatted(tick))))) + 6)
 		},
+
 		/** Room for the names at the lines' ends. */
 		right() {
 			return Math.max(12, ...this.endLabels.map((end) => textWidth(end.text) + 8))
 		},
+
 		innerWidth() {
 			return this.width - this.left - this.right
 		},
+
 		innerHeight() {
 			return HEIGHT - TOP - BOTTOM
 		},
+
 		/** The categories the axis has room for: every step-th, cut short, each kept inside the chart. */
 		axis() {
 			const texts = this.labels
@@ -256,6 +284,7 @@ export default {
 				return i % step ? [] : [{ i, text, x: Math.min(Math.max(this.x(i), half), this.width - half) }]
 			})
 		},
+
 		/** Each series with its points that have a value, its runs between gaps (a lone point is a dot, not a run), its class and dash. */
 		drawn() {
 			let context = 0
@@ -279,6 +308,7 @@ export default {
 				}
 			})
 		},
+
 		/** Each category's columns, side by side in legend order, 24 px at most and 2 px apart, with a rounded top and a square base. */
 		groups() {
 			const band = this.innerWidth / this.categories.length
@@ -303,6 +333,7 @@ export default {
 				}
 			})
 		},
+
 		/** Each line named at its last point, unless two would collide or the names would take a third of the width: then the legend and the readout carry them. */
 		endLabels() {
 			if (this.columns) {
@@ -316,13 +347,16 @@ export default {
 			const shown = collide ? ends.filter((end) => end.emphasis) : ends
 			return shown.every((end) => textWidth(end.text) + 8 <= this.width / 3) ? shown : []
 		},
+
 		/** The categories any series has, in order: where the crosshair stops. */
 		indexes() {
 			return [...new Set(this.series.flatMap((line) => line.points.map((point) => point.i)))].sort((a, b) => a - b)
 		},
+
 		lastIndex() {
 			return this.indexes.at(-1) ?? null
 		},
+
 		/** The active category's value of each series, «—» where it has none, then the target. */
 		readout() {
 			const rows = this.series.map((line) => {
@@ -334,7 +368,11 @@ export default {
 	},
 
 	methods: {
-		/** Where a category sits: a line's point, from the first category at the left edge to the last at the right, or a column group's centre. */
+		/**
+		 * Where a category sits: a line's point, from the first category at the left edge to the last at the right, or a column group's centre.
+		 *
+		 * @param index
+		 */
 		x(index) {
 			const n = this.categories.length
 			const at = this.columns ? (index + 0.5) / n : n > 1 ? index / (n - 1) : 0.5
@@ -356,19 +394,32 @@ export default {
 			return this.unit ? `${formatValue(value)} ${this.unit}` : formatValue(value)
 		},
 
-		/** A series' name and what its point adds. */
+		/**
+		 * A series' name and what its point adds.
+		 *
+		 * @param line
+		 * @param point
+		 */
 		named(line, point) {
 			return [line.name, point?.detail].filter(Boolean).join(' · ')
 		},
 
-		/** The category nearest the pointer. */
+		/**
+		 * The category nearest the pointer.
+		 *
+		 * @param event
+		 */
 		pointAt(event) {
 			const box = event.currentTarget.getBoundingClientRect()
 			const at = ((event.clientX - box.left) / box.width) * this.width
 			this.active = this.indexes.reduce((best, i) => (Math.abs(this.x(i) - at) < Math.abs(this.x(best) - at) ? i : best), this.indexes[0] ?? null)
 		},
 
-		/** On a line chart the arrow keys move one category, and stop at the first and the last. */
+		/**
+		 * On a line chart the arrow keys move one category, and stop at the first and the last.
+		 *
+		 * @param event
+		 */
 		step(event) {
 			const move = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
 			if (this.columns || !move || this.indexes.length === 0) {

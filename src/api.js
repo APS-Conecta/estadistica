@@ -2,7 +2,7 @@
 // into src/aps by `make aps-sync`): one prefix, never the raw exception.
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
-import { messageFrom, loggers } from './aps/api.js'
+import { loggers, messageFrom } from './aps/api.js'
 
 const { safeError, warnError } = loggers('estadistica')
 
@@ -12,24 +12,45 @@ const { safeError, warnError } = loggers('estadistica')
  * request token, which passes the CSRF check on an OCS route as on any other
  * (SecurityMiddleware), and axios's default Accept asks for JSON
  * (Request::getFormat). The payload sits inside the OCS envelope.
+ *
+ * @param path
  */
 const ocsUrl = (path) => generateOcsUrl(`/apps/estadistica/api/v1/${path}`)
 
+/**
+ *
+ * @param path
+ * @param params
+ */
 export async function ocsGet(path, params = {}) {
 	const { data } = await axios.get(ocsUrl(path), { params })
 	return data.ocs.data
 }
 
+/**
+ *
+ * @param path
+ * @param body
+ */
 export async function ocsPost(path, body) {
 	const { data } = await axios.post(ocsUrl(path), body)
 	return data.ocs.data
 }
 
+/**
+ *
+ * @param path
+ * @param body
+ */
 export async function ocsPut(path, body) {
 	const { data } = await axios.put(ocsUrl(path), body)
 	return data.ocs.data
 }
 
+/**
+ *
+ * @param path
+ */
 export async function ocsDelete(path) {
 	const { data } = await axios.delete(ocsUrl(path))
 	return data.ocs.data
@@ -38,6 +59,9 @@ export async function ocsDelete(path) {
 /**
  * messageFrom, one envelope deeper: an OCS refusal carries its Spanish
  * sentence at ocs.data.message (ApiController::refuse).
+ *
+ * @param error
+ * @param fallback
  */
 export function ocsMessageFrom(error, fallback) {
 	return messageFrom({ response: { data: error?.response?.data?.ocs?.data } }, fallback)

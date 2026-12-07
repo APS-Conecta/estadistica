@@ -1,6 +1,6 @@
-import App from './App.vue'
 import { generateFilePath } from '@nextcloud/router'
 import { createApp } from 'vue'
+import App from './App.vue'
 
 // The tabs' chunks load from wherever Nextcloud serves this app's js/
 // (custom_apps/ on a suite install), not the build's default /apps/estadistica/js/.

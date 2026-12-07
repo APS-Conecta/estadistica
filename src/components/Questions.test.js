@@ -1,7 +1,7 @@
+import axios from '@nextcloud/axios'
+import { flushPromises, mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import axios from '@nextcloud/axios'
 import QuestionCard from './QuestionCard.vue'
 import Questions from './Questions.vue'
 

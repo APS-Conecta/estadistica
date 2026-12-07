@@ -27,7 +27,8 @@
 			Consultando…
 		</p>
 
-		<Visualization v-else
+		<Visualization
+			v-else
 			:answer="answer"
 			:spec="asked"
 			:tipo="pregunta.tipo" />
@@ -61,6 +62,7 @@ export default {
 		fuenteRemoved() {
 			return this.fuenteIds !== null && !this.fuenteIds.includes(this.pregunta?.consulta.fuente)
 		},
+
 		/**
 		 * The consulta as Visualization reads it. A pregunta saved over the API
 		 * may leave out agrupar and metrica, which QuerySpec reads as none and
@@ -69,6 +71,7 @@ export default {
 		asked() {
 			return { agrupar: [], metrica: 'suma', ...this.pregunta.consulta }
 		},
+
 		/** What is asked, as text: a renamed pregunta arrives as a new object and is not asked again. */
 		question() {
 			return JSON.stringify(this.pregunta?.consulta ?? null)

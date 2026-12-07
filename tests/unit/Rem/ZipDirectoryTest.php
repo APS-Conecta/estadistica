@@ -112,7 +112,9 @@ class ZipDirectoryTest extends TestCase {
 	public function testATransferCutShortIsRefused(): void {
 		$range = new LocalRange(ZipFixture::zip(['SerieA.txt' => str_repeat("fila\r\n", 50000)]));
 		$halfway = new class($range) implements RangeReader {
-			public function __construct(private RangeReader $inner) {
+			public function __construct(
+				private RangeReader $inner,
+			) {
 			}
 
 			public function size(): int {

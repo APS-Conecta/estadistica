@@ -1,7 +1,7 @@
+import axios from '@nextcloud/axios'
+import { flushPromises, mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import axios from '@nextcloud/axios'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import QueryBuilder from './QueryBuilder.vue'
 import Visualization from './Visualization.vue'
@@ -16,7 +16,12 @@ const ok = (data) => Promise.resolve({ data: { ocs: { meta: { status: 'ok' }, da
 /** GET fuentes (Sources::all): Serie A with 2025 whole and 2026 to August, and the register. */
 const FUENTES = [
 	{
-		id: 'rem-a', nombre: 'REM Serie A', origen: 'datos públicos DEIS', fecha_corte: '2026-08', filas: 9, estado: 'ok',
+		id: 'rem-a',
+		nombre: 'REM Serie A',
+		origen: 'datos públicos DEIS',
+		fecha_corte: '2026-08',
+		filas: 9,
+		estado: 'ok',
 		anios: [
 			{ anio: 2026, fecha_corte: '2026-08', filas: 5, estado: 'ok', sin_descripcion: 0, etiquetas_de: 2026 },
 			{ anio: 2025, fecha_corte: '2025-12', filas: 4, estado: 'ok', sin_descripcion: 0, etiquetas_de: 2025 },
@@ -243,7 +248,9 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 	it('keeps the catálogo of the last choice when an earlier one answers late', async () => {
 		const wrapper = await builder()
 		let late
-		axios.get.mockReturnValueOnce(new Promise((resolve) => { late = resolve }))
+		axios.get.mockReturnValueOnce(new Promise((resolve) => {
+			late = resolve
+		}))
 		wrapper.vm.choosePeriod('hasta', '2025-12')
 		wrapper.vm.choosePeriod('hasta', '2024-12')
 		await flushPromises()

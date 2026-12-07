@@ -5,7 +5,7 @@
 	included.
 -->
 <template>
-	<span :class="['estadistica-estado', `estadistica-estado--${status.kind}`]">
+	<span class="estadistica-estado" :class="[`estadistica-estado--${status.kind}`]">
 		<NcIconSvgWrapper :path="ICONS[status.kind]" :size="16" inline />
 		<span>{{ status.label }}</span>
 	</span>

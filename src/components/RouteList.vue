@@ -20,6 +20,7 @@
 					Lo comprometió el establecimiento.
 				</p>
 				<template v-else>
+					<!-- eslint-disable-next-line vue/singleline-html-element-content-newline -->
 					<p>{{ parte.ruta.nombre }}<template v-if="parte.ruta.desde">, de {{ monthName(parte.ruta.desde) }} a {{ monthName(parte.ruta.hasta) }}</template>.</p>
 					<template v-for="sign in signs(parte.ruta)" :key="sign.label">
 						<p class="estadistica-route__hint">
@@ -76,7 +77,11 @@ export default {
 	methods: {
 		monthName,
 
-		/** What a part adds and takes away, each consulta's códigos in one list. */
+		/**
+		 * What a part adds and takes away, each consulta's códigos in one list.
+		 *
+		 * @param ruta
+		 */
 		signs(ruta) {
 			return [{ label: 'Suma:', codigos: ruta.sumar.flat() }, { label: 'Resta:', codigos: ruta.restar.flat() }]
 				.filter((sign) => sign.codigos.length > 0)

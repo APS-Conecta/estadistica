@@ -34,7 +34,8 @@
 			Cargando…
 		</p>
 
-		<NcEmptyContent v-else-if="state.datos.fuente === null"
+		<NcEmptyContent
+			v-else-if="state.datos.fuente === null"
 			name="Todavía no hay cifras REM"
 			description="Aparecerán aquí cuando se carguen los datos públicos del DEIS." />
 
@@ -42,25 +43,28 @@
 			<form class="estadistica-builder__steps" @submit.prevent="ask">
 				<fieldset class="estadistica-builder__step">
 					<legend>1. Datos</legend>
-					<SourcesPanel :fuentes="fuentes"
-						:model-value="state.datos.fuente"
-						@update:model-value="chooseFuente" />
+					<SourcesPanel
+						:fuentes="fuentes"
+						:modelValue="state.datos.fuente"
+						@update:modelValue="chooseFuente" />
 				</fieldset>
 
 				<fieldset class="estadistica-builder__step">
 					<legend>2. Filtrar</legend>
-					<NcSelect :model-value="state.filtrar.desde"
-						input-label="Desde"
+					<NcSelect
+						:modelValue="state.filtrar.desde"
+						inputLabel="Desde"
 						:options="months"
 						:reduce="id"
 						:clearable="false"
-						@update:model-value="choosePeriod('desde', $event)" />
-					<NcSelect :model-value="state.filtrar.hasta"
-						input-label="Hasta"
+						@update:modelValue="choosePeriod('desde', $event)" />
+					<NcSelect
+						:modelValue="state.filtrar.hasta"
+						inputLabel="Hasta"
 						:options="months"
 						:reduce="id"
 						:clearable="false"
-						@update:model-value="choosePeriod('hasta', $event)" />
+						@update:modelValue="choosePeriod('hasta', $event)" />
 
 					<NcNoteCard v-if="catalogFailed" type="error">
 						{{ catalogFailed }}
@@ -69,19 +73,21 @@
 						{{ archivo ? 'Cargando las columnas del archivo…' : 'Cargando las hojas del REM…' }}
 					</p>
 					<template v-else-if="archivo">
-						<NcSelect v-model="state.filtrar.columnas"
-							input-label="Columnas que se suman"
+						<NcSelect
+							v-model="state.filtrar.columnas"
+							inputLabel="Columnas que se suman"
 							:options="fuente.archivo.numericas.map((c) => ({ id: c, label: c }))"
 							:reduce="id"
 							multiple />
-						<NcSelect v-for="(values, dimension) in catalogo.dimensiones"
+						<NcSelect
+							v-for="(values, dimension) in catalogo.dimensiones"
 							:key="dimension"
-							:model-value="state.filtrar.dimensiones[dimension] ?? []"
-							:input-label="`${dimension} (vacío: todos)`"
+							:modelValue="state.filtrar.dimensiones[dimension] ?? []"
+							:inputLabel="`${dimension} (vacío: todos)`"
 							:options="values.map((v) => ({ id: v, label: v }))"
 							:reduce="id"
 							multiple
-							@update:model-value="state.filtrar.dimensiones[dimension] = $event" />
+							@update:modelValue="state.filtrar.dimensiones[dimension] = $event" />
 					</template>
 					<p v-else-if="catalogo.hojas.length === 0" class="estadistica-builder__hint">
 						No hay diccionario de {{ catalogo.anio }} ni de un año posterior: sus hojas no se pueden elegir.
@@ -91,34 +97,39 @@
 							{{ catalogo.anio }} no trae un diccionario que se pueda leer: las hojas y columnas son las del
 							diccionario de {{ catalogo.etiquetas_de }}.
 						</p>
-						<NcSelect :model-value="null"
-							input-label="Buscar una prestación"
+						<NcSelect
+							:modelValue="null"
+							inputLabel="Buscar una prestación"
 							placeholder="Su código o parte de su nombre"
 							:options="catalogPrestaciones"
-							:filter-by="(option, label, text) => textMatches(text, [label])"
+							:filterBy="(option, label, text) => textMatches(text, [label])"
 							:limit="SEARCH_LIMIT"
-							@update:model-value="choosePrestacion" />
-						<NcSelect :model-value="state.filtrar.hoja"
-							input-label="Hoja del REM"
+							@update:modelValue="choosePrestacion" />
+						<NcSelect
+							:modelValue="state.filtrar.hoja"
+							inputLabel="Hoja del REM"
 							:options="hojas"
 							:reduce="id"
 							:clearable="false"
-							@update:model-value="chooseHoja" />
-						<NcSelect v-if="state.filtrar.hoja"
-							:model-value="state.filtrar.seccion"
-							input-label="Sección"
+							@update:modelValue="chooseHoja" />
+						<NcSelect
+							v-if="state.filtrar.hoja"
+							:modelValue="state.filtrar.seccion"
+							inputLabel="Sección"
 							:options="secciones"
 							:reduce="id"
 							:clearable="false"
-							@update:model-value="chooseSeccion" />
+							@update:modelValue="chooseSeccion" />
 						<template v-if="seccion">
-							<NcSelect v-model="state.filtrar.codigos"
-								input-label="Prestaciones (vacío: todas las de la sección)"
+							<NcSelect
+								v-model="state.filtrar.codigos"
+								inputLabel="Prestaciones (vacío: todas las de la sección)"
 								:options="prestaciones"
 								:reduce="id"
 								multiple />
-							<NcSelect v-model="state.filtrar.columnas"
-								input-label="Columnas que se suman"
+							<NcSelect
+								v-model="state.filtrar.columnas"
+								inputLabel="Columnas que se suman"
 								:options="columnas"
 								:reduce="id"
 								multiple />
@@ -128,8 +139,9 @@
 
 				<fieldset class="estadistica-builder__step">
 					<legend>3. Resumir</legend>
-					<NcSelect v-model="state.resumir.agrupar"
-						input-label="Agrupar por (hasta 2)"
+					<NcSelect
+						v-model="state.resumir.agrupar"
+						inputLabel="Agrupar por (hasta 2)"
 						:options="dimensionOptions"
 						:reduce="id"
 						:selectable="() => state.resumir.agrupar.length < MAX_DIMENSIONS"
@@ -140,19 +152,21 @@
 					</p>
 					<fieldset v-else class="estadistica-builder__group">
 						<legend>Métrica</legend>
-						<NcCheckboxRadioSwitch :model-value="metrica"
+						<NcCheckboxRadioSwitch
+							:modelValue="metrica"
 							value="suma"
 							name="estadistica-metrica"
 							type="radio"
 							:disabled="comparing"
-							@update:model-value="state.resumir.metrica = $event">
+							@update:modelValue="state.resumir.metrica = $event">
 							Suma
 						</NcCheckboxRadioSwitch>
-						<NcCheckboxRadioSwitch :model-value="metrica"
+						<NcCheckboxRadioSwitch
+							:modelValue="metrica"
 							value="promedio_establecimiento"
 							name="estadistica-metrica"
 							type="radio"
-							@update:model-value="state.resumir.metrica = $event">
+							@update:modelValue="state.resumir.metrica = $event">
 							Promedio por establecimiento
 						</NcCheckboxRadioSwitch>
 						<p v-if="comparing" class="estadistica-builder__hint">
@@ -163,17 +177,19 @@
 
 					<fieldset v-if="!archivo" class="estadistica-builder__group">
 						<legend>Comparar con</legend>
-						<NcCheckboxRadioSwitch :model-value="state.resumir.nacional"
-							@update:model-value="state.resumir.nacional = $event">
+						<NcCheckboxRadioSwitch
+							:modelValue="state.resumir.nacional"
+							@update:modelValue="state.resumir.nacional = $event">
 							Todo el país
 						</NcCheckboxRadioSwitch>
 						<p class="estadistica-builder__hint">
 							Pares: los establecimientos que comparten lo que elija aquí.
 						</p>
-						<NcSelect v-for="trait in traits"
+						<NcSelect
+							v-for="trait in traits"
 							:key="trait.id"
 							v-model="state.resumir.pares[trait.id]"
-							:input-label="trait.nombre"
+							:inputLabel="trait.nombre"
 							:options="trait.options"
 							:reduce="id"
 							placeholder="Sin usar" />
@@ -184,13 +200,14 @@
 					<legend>4. Visualizar</legend>
 					<fieldset class="estadistica-builder__group">
 						<legend>Mostrar como</legend>
-						<NcCheckboxRadioSwitch v-for="chart in CHART_TYPES"
+						<NcCheckboxRadioSwitch
+							v-for="chart in CHART_TYPES"
 							:key="chart.id"
-							:model-value="state.visualizar.tipo"
+							:modelValue="state.visualizar.tipo"
 							:value="chart.id"
 							name="estadistica-tipo"
 							type="radio"
-							@update:model-value="state.visualizar.tipo = $event">
+							@update:modelValue="state.visualizar.tipo = $event">
 							{{ chart.nombre }}
 						</NcCheckboxRadioSwitch>
 					</fieldset>
@@ -210,7 +227,8 @@
 				</NcNoteCard>
 
 				<template v-else-if="answer">
-					<Visualization :answer="answer"
+					<Visualization
+						:answer="answer"
 						:spec="asked"
 						:tipo="state.visualizar.tipo" />
 
@@ -232,7 +250,8 @@
 					<NcNoteCard v-if="saveFailed" type="error">
 						{{ saveFailed }}
 					</NcNoteCard>
-					<NcDialog v-if="replacing"
+					<NcDialog
+						v-if="replacing"
 						open
 						name="Reemplazar la pregunta"
 						:message="replaceMessage"
@@ -240,7 +259,8 @@
 						@update:open="replacing = null" />
 				</template>
 
-				<NcEmptyContent v-else
+				<NcEmptyContent
+					v-else
 					name="El resultado aparece aquí"
 					description="Elija qué contar y presione «Consultar»." />
 			</div>
@@ -258,13 +278,31 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import SourcesPanel from './SourcesPanel.vue'
 import Visualization from './Visualization.vue'
+import { ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
 import { textMatches } from '../aps/filters.js'
 import { formatValue } from '../charts.js'
-import { ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
 import {
-	CHART_TYPES, consult, dimensionName, dimensionsOf, freshFilters, hojaOf, initialState, loadSource, loadSources,
-	MAX_DIMENSIONS, MAX_TITLE, metricFor, missing, monthsOf, sameConsulta, seccionOf, seriesCount, specFrom, stepsFrom,
-	TRAITS, UNSHOWABLE,
+	CHART_TYPES,
+	consult,
+	dimensionName,
+	dimensionsOf,
+	freshFilters,
+	hojaOf,
+	initialState,
+	loadSource,
+	loadSources,
+	MAX_DIMENSIONS,
+	MAX_TITLE,
+	metricFor,
+	missing,
+	monthsOf,
+	sameConsulta,
+	seccionOf,
+	seriesCount,
+	specFrom,
+	stepsFrom,
+	TRAITS,
+	UNSHOWABLE,
 } from '../query.js'
 
 /** The search lists this many prestaciones at most: a year's catálogo holds thousands. */
@@ -316,40 +354,54 @@ export default {
 		configured() {
 			return this.establishment.configured === true
 		},
+
 		fuente() {
 			return this.fuentes.find((fuente) => fuente.id === this.state?.datos.fuente) ?? null
 		},
+
 		archivo() {
 			return this.fuente?.tipo === 'archivo'
 		},
+
 		months() {
 			return monthsOf(this.fuente)
 		},
+
 		hojas() {
 			return (this.catalogo?.hojas ?? []).map((h) => ({ id: h.hoja, label: h.titulo ? `${h.hoja} — ${h.titulo}` : h.hoja }))
 		},
+
 		secciones() {
 			return (hojaOf(this.catalogo, this.state.filtrar.hoja)?.secciones ?? [])
 				.map((s) => ({ id: s.seccion, label: s.seccion || 'Sin título de sección' }))
 		},
+
 		seccion() {
 			return this.state.filtrar.seccion === null ? null : seccionOf(this.catalogo, this.state.filtrar.hoja, this.state.filtrar.seccion)
 		},
+
 		/** Every prestación of the catálogo, for the search: each carries its hoja and sección. */
 		catalogPrestaciones() {
 			return (this.catalogo?.hojas ?? []).flatMap((h) => h.secciones.flatMap((s) => s.prestaciones.map((p) => ({
-				id: p.codigo, label: `${p.etiqueta} (${p.codigo}) — ${h.hoja}`, hoja: h.hoja, seccion: s.seccion,
+				id: p.codigo,
+				label: `${p.etiqueta} (${p.codigo}) — ${h.hoja}`,
+				hoja: h.hoja,
+				seccion: s.seccion,
 			}))))
 		},
+
 		prestaciones() {
 			return (this.seccion?.prestaciones ?? []).map((p) => ({ id: p.codigo, label: `${p.etiqueta} (${p.codigo})` }))
 		},
+
 		columnas() {
 			return (this.seccion?.columnas ?? []).map((c) => ({ id: c.col, label: `${c.etiqueta} (${c.col})` }))
 		},
+
 		dimensionOptions() {
 			return dimensionsOf(this.fuente).map((d) => ({ id: d.id, label: d.nombre }))
 		},
+
 		traits() {
 			return TRAITS.map((trait) => ({
 				id: trait.id,
@@ -360,21 +412,26 @@ export default {
 				],
 			})).filter((trait) => trait.options.length > 0)
 		},
+
 		comparing() {
 			return seriesCount(this.state.resumir, this.configured) >= 2
 		},
+
 		metrica() {
 			return metricFor(this.state.resumir, this.configured)
 		},
+
 		reason() {
 			return missing(this.state, this.configured)
 		},
+
 		replaceMessage() {
 			const { titulo, tableros } = this.replacing
 			return tableros.length === 0
 				? `¿Reemplazar la pregunta «${titulo}»? Ningún tablero la muestra.`
 				: `¿Reemplazar la pregunta «${titulo}»? Los tableros que la muestran preguntarán lo nuevo: ${tableros.map((t) => `«${t.titulo}»`).join(', ')}.`
 		},
+
 		replaceButtons() {
 			return [
 				{ label: 'Cancelar' },
@@ -472,7 +529,11 @@ export default {
 			this.state.filtrar.columnas = []
 		},
 
-		/** A prestación the search found: its hoja and sección are chosen with it, and it joins the prestaciones. */
+		/**
+		 * A prestación the search found: its hoja and sección are chosen with it, and it joins the prestaciones.
+		 *
+		 * @param prestacion
+		 */
 		choosePrestacion(prestacion) {
 			if (prestacion.hoja !== this.state.filtrar.hoja || prestacion.seccion !== this.state.filtrar.seccion) {
 				this.chooseHoja(prestacion.hoja)
@@ -525,14 +586,22 @@ export default {
 			}
 		},
 
-		/** The steps set to `state`, with the catálogo its periodo reads. */
+		/**
+		 * The steps set to `state`, with the catálogo its periodo reads.
+		 *
+		 * @param state
+		 */
 		startFrom(state) {
 			this.state = state
 			this.catalogo = null
 			return this.loadCatalog()
 		},
 
-		/** Whether each pares value and both ends of the periodo are among their controls' options (traits, months). */
+		/**
+		 * Whether each pares value and both ends of the periodo are among their controls' options (traits, months).
+		 *
+		 * @param state
+		 */
 		offered(state) {
 			const months = monthsOf(this.fuentes.find((fuente) => fuente.id === state.datos.fuente)).map((month) => month.id)
 			return [state.filtrar.desde, state.filtrar.hasta].every((month) => months.includes(month))
@@ -609,7 +678,11 @@ export default {
 			}
 		},
 
-		/** The answer on screen in place of what pregunta `id` asks, in every tablero that shows it. */
+		/**
+		 * The answer on screen in place of what pregunta `id` asks, in every tablero that shows it.
+		 *
+		 * @param id
+		 */
 		async replace(id) {
 			this.saving = true
 			try {
@@ -621,7 +694,11 @@ export default {
 			}
 		},
 
-		/** A pregunta deleted since it was reopened is said so; the steps keep the work for «Guardar como nueva». */
+		/**
+		 * A pregunta deleted since it was reopened is said so; the steps keep the work for «Guardar como nueva».
+		 *
+		 * @param error
+		 */
 		async replaceFailed(error) {
 			warnError('could not replace the pregunta', error)
 			this.saveFailed = error?.response?.status === 404

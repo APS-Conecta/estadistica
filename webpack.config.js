@@ -1,5 +1,5 @@
-const path = require('path')
 const webpackConfig = require('@nextcloud/webpack-vue-config')
+const path = require('path')
 
 // entry 'main' → js/estadistica-main.js (PageController), 'admin' →
 // js/estadistica-admin.js (AdminSettings::getForm) — territorio's two-entry shape.

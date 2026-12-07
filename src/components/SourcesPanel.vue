@@ -11,12 +11,13 @@
 		<legend>Fuente</legend>
 
 		<template v-for="fuente in rem" :key="fuente.id">
-			<NcCheckboxRadioSwitch :model-value="modelValue"
+			<NcCheckboxRadioSwitch
+				:modelValue="modelValue"
 				:value="fuente.id"
 				:disabled="fuente.filas === 0"
 				name="estadistica-fuente"
 				type="radio"
-				@update:model-value="$emit('update:modelValue', $event)">
+				@update:modelValue="$emit('update:modelValue', $event)">
 				{{ fuente.nombre }}
 			</NcCheckboxRadioSwitch>
 			<p class="estadistica-sources__about">
@@ -25,12 +26,13 @@
 		</template>
 
 		<template v-for="fuente in archivos" :key="fuente.id">
-			<NcCheckboxRadioSwitch :model-value="modelValue"
+			<NcCheckboxRadioSwitch
+				:modelValue="modelValue"
 				:value="fuente.id"
 				:disabled="fuente.fecha_corte === null"
 				name="estadistica-fuente"
 				type="radio"
-				@update:model-value="$emit('update:modelValue', $event)">
+				@update:modelValue="$emit('update:modelValue', $event)">
 				{{ fuente.nombre }}
 			</NcCheckboxRadioSwitch>
 			<p class="estadistica-sources__about">
@@ -70,12 +72,15 @@ export default {
 		rem() {
 			return this.fuentes.filter((fuente) => fuente.id.startsWith('rem-'))
 		},
+
 		archivos() {
 			return this.fuentes.filter((fuente) => fuente.tipo === 'archivo')
 		},
+
 		register() {
 			return this.fuentes.find((fuente) => fuente.id === 'establecimientos') ?? null
 		},
+
 		registerText() {
 			if (this.register.filas === 0) {
 				return 'Base de Establecimientos: todavía no se ha cargado, así que no hay pares con qué comparar.'

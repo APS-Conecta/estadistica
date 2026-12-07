@@ -308,7 +308,7 @@ final class ArchivosTest extends IntegrationTestCase {
 
 	/**
 	 * @return array<string, array{string, string}> a file holding a person's data, and the reason the identifier guard
-	 *                                               refuses it whole
+	 *                                              refuses it whole
 	 */
 	public static function personData(): array {
 		$person = ' Estadística no guarda datos de personas. Nada se guardó.';

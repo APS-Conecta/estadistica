@@ -57,16 +57,23 @@ export const CHART_TYPES = [
 /** A pregunta's or a tablero's title, at most (SavedContent::MAX_TITLE). */
 export const MAX_TITLE = 200
 
-export const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
-	'septiembre', 'octubre', 'noviembre', 'diciembre']
+export const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
-/** 'AAAA-MM' as a person reads it: «agosto de 2026». */
+/**
+ * 'AAAA-MM' as a person reads it: «agosto de 2026».
+ *
+ * @param yearMonth
+ */
 export function monthName(yearMonth) {
 	const [year, month] = String(yearMonth).split('-')
 	return `${MONTHS[Number(month) - 1] ?? month} de ${year}`
 }
 
-/** An Archivo de la unidad's refused read (GET fuentes' archivo), with when it was refused. */
+/**
+ * An Archivo de la unidad's refused read (GET fuentes' archivo), with when it was refused.
+ *
+ * @param archivo
+ */
 export function refusalText(archivo) {
 	return `Lectura del ${new Date(archivo.rechazado_el * 1000).toLocaleString('es-CL')} rechazada: ${archivo.rechazo}`
 }
@@ -76,6 +83,9 @@ export function refusalText(archivo) {
  * the planilla with the day its file was saved (AAAA-MM-DD), or DEIS with
  * its fecha de corte: the last month whose rows reach three quarters of the
  * month before's (AAAA-MM).
+ *
+ * @param origen
+ * @param fechaCorte
  */
 export function originText(origen, fechaCorte) {
 	const [year, month, day] = String(fechaCorte).split('-')
@@ -84,16 +94,28 @@ export function originText(origen, fechaCorte) {
 		: `${origen}, guardada el ${Number(day)} de ${monthName(`${year}-${month}`)}`
 }
 
+/**
+ *
+ * @param id
+ */
 export function dimensionName(id) {
 	return DIMENSIONS.find((dimension) => dimension.id === id)?.nombre ?? id
 }
 
-/** Whether fuente `id` is an Archivo de la unidad (Archivos::PREFIX). */
+/**
+ * Whether fuente `id` is an Archivo de la unidad (Archivos::PREFIX).
+ *
+ * @param id
+ */
 export function isArchivo(id) {
 	return String(id).startsWith('archivo-')
 }
 
-/** The dimensions a consulta over `fuente` groups by: an Archivo de la unidad's are anio, mes and its own. */
+/**
+ * The dimensions a consulta over `fuente` groups by: an Archivo de la unidad's are anio, mes and its own.
+ *
+ * @param fuente
+ */
 export function dimensionsOf(fuente) {
 	return fuente?.tipo === 'archivo'
 		? [...DIMENSIONS.slice(0, 2), ...fuente.archivo.dimensiones.map((id) => ({ id, nombre: id }))]
@@ -105,6 +127,8 @@ export function dimensionsOf(fuente) {
  * of each loaded year up to that year's fecha de corte, so no choice points at
  * figures the install does not hold; for an Archivo de la unidad, every month
  * a consulta may ask up to its fecha de corte.
+ *
+ * @param fuente
  */
 export function monthsOf(fuente) {
 	const months = []
@@ -131,6 +155,8 @@ export function monthsOf(fuente) {
 /**
  * The Filtrar step as a fuente starts it: its newest year, from January to
  * the fecha de corte, and nothing chosen yet.
+ *
+ * @param fuente
  */
 export function freshFilters(fuente) {
 	const newest = monthsOf(fuente).at(-1)?.id ?? null
@@ -149,6 +175,8 @@ export function freshFilters(fuente) {
  * A fresh builder over the fuentes: the first REM fuente holding figures, else
  * the first Archivo de la unidad with one, grouped by month and compared with
  * the country.
+ *
+ * @param fuentes
  */
 export function initialState(fuentes) {
 	const fuente = fuentes.find((f) => f.id.startsWith('rem-') && f.filas > 0)
@@ -161,7 +189,11 @@ export function initialState(fuentes) {
 	}
 }
 
-/** The peer traits actually chosen, in QuerySpec::TRAITS order. */
+/**
+ * The peer traits actually chosen, in QuerySpec::TRAITS order.
+ *
+ * @param pares
+ */
 function chosenPeers(pares) {
 	const chosen = {}
 	for (const { id } of TRAITS) {
@@ -176,6 +208,9 @@ function chosenPeers(pares) {
 /**
  * How many series the consulta will answer: the local one when the install
  * has its establishment, the national one, the peers'.
+ *
+ * @param resumir
+ * @param configured
  */
 export function seriesCount(resumir, configured) {
 	return (configured ? 1 : 0) + (resumir.nacional ? 1 : 0) + (Object.keys(chosenPeers(resumir.pares)).length > 0 ? 1 : 0)
@@ -187,6 +222,9 @@ export function seriesCount(resumir, configured) {
  * the country's suma would sit thousands of times above it (design, Slice 6).
  * One series may be summed. The API still accepts suma with comparar; the
  * builder only never asks for it.
+ *
+ * @param resumir
+ * @param configured
  */
 export function metricFor(resumir, configured) {
 	return seriesCount(resumir, configured) >= 2 ? 'promedio_establecimiento' : resumir.metrica
@@ -195,6 +233,9 @@ export function metricFor(resumir, configured) {
 /**
  * Why the builder cannot ask yet, in Spanish, or '' when it can. The server
  * refuses the same things; this keeps the button honest.
+ *
+ * @param state
+ * @param configured
  */
 export function missing(state, configured) {
 	const { datos, filtrar, resumir } = state
@@ -236,6 +277,11 @@ export function missing(state, configured) {
  * drawn, not what is asked, and QuerySpec refuses a key it does not know.
  * Over an Archivo de la unidad, the filtros are the dimension values chosen
  * and the number columns, summed, never compared.
+ *
+ * @param state
+ * @param root0
+ * @param root0.configured
+ * @param root0.catalogo
  */
 export function specFrom(state, { configured, catalogo }) {
 	const { datos, filtrar, resumir } = state
@@ -283,7 +329,12 @@ export function specFrom(state, { configured, catalogo }) {
 /** Why a pregunta does not reopen in the four steps (stepsFrom). */
 export const UNSHOWABLE = 'Esta pregunta pide algo que Consultar no puede mostrar.'
 
-/** Whether two consultas ask the same, whatever order their keys came in. */
+/**
+ * Whether two consultas ask the same, whatever order their keys came in.
+ *
+ * @param one
+ * @param other
+ */
 export function sameConsulta(one, other) {
 	const ordered = (key, value) => (value && typeof value === 'object' && !Array.isArray(value)
 		? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)))
@@ -299,6 +350,10 @@ export function sameConsulta(one, other) {
  * control offers without the register: like the establishment where it is
  * not configured, or a comuna by name. A sección with no name comes back as
  * '', which specFrom() sends as its códigos.
+ *
+ * @param consulta
+ * @param tipo
+ * @param configured
  */
 export function stepsFrom(consulta, tipo, configured) {
 	const { hoja = null, seccion = '', codigos = [], columnas = [], dimensiones = {} } = consulta.filtros ?? {}
@@ -314,12 +369,23 @@ export function stepsFrom(consulta, tipo, configured) {
 	return offered && sameConsulta(specFrom(state, { configured, catalogo: null }), consulta) ? state : null
 }
 
-/** A hoja of the catálogo, or null. */
+/**
+ * A hoja of the catálogo, or null.
+ *
+ * @param catalogo
+ * @param hoja
+ */
 export function hojaOf(catalogo, hoja) {
 	return catalogo?.hojas?.find((h) => h.hoja === hoja) ?? null
 }
 
-/** A sección of a hoja, or null. */
+/**
+ * A sección of a hoja, or null.
+ *
+ * @param catalogo
+ * @param hoja
+ * @param seccion
+ */
 export function seccionOf(catalogo, hoja, seccion) {
 	return hojaOf(catalogo, hoja)?.secciones.find((s) => s.seccion === seccion) ?? null
 }
@@ -328,24 +394,28 @@ export function seccionOf(catalogo, hoja, seccion) {
  * One grupo value as a person reads it, from the answer's etiquetas: a month
  * by name, a código by its prestación, a column by its header, a trait the
  * register lacks as «sin dato».
+ *
+ * @param dimension
+ * @param value
+ * @param etiquetas
  */
 export function groupLabel(dimension, value, etiquetas) {
 	if (value === null) {
 		return 'sin dato'
 	}
 	switch (dimension) {
-	case 'mes':
-		return monthName(value)
-	case 'codigo': {
-		const label = etiquetas?.codigos.find((c) => c.codigo === value)
-		return label ? `${label.prestacion} (${value})` : String(value)
-	}
-	case 'columna': {
-		const label = etiquetas?.codigos.map((c) => c.columnas[value]).find(Boolean)
-		return label ? `${label} (${value})` : String(value)
-	}
-	default:
-		return String(value)
+		case 'mes':
+			return monthName(value)
+		case 'codigo': {
+			const label = etiquetas?.codigos.find((c) => c.codigo === value)
+			return label ? `${label.prestacion} (${value})` : String(value)
+		}
+		case 'columna': {
+			const label = etiquetas?.codigos.map((c) => c.columnas[value]).find(Boolean)
+			return label ? `${label} (${value})` : String(value)
+		}
+		default:
+			return String(value)
 	}
 }
 
@@ -354,7 +424,12 @@ export function loadSources() {
 	return ocsGet('fuentes')
 }
 
-/** One fuente with its catálogo; for REM, `anio`'s (ApiController::fuente). */
+/**
+ * One fuente with its catálogo; for REM, `anio`'s (ApiController::fuente).
+ *
+ * @param id
+ * @param anio
+ */
 export function loadSource(id, anio = null) {
 	return ocsGet(`fuentes/${id}`, anio === null ? {} : { anio })
 }
@@ -363,6 +438,8 @@ export function loadSource(id, anio = null) {
  * Asks one consulta (ApiController::consultas). The body never names an
  * establishment: the local series is this install's, from app config
  * (suite ADR-0009) — there is no «ours» to choose in the page.
+ *
+ * @param spec
  */
 export function consult(spec) {
 	return ocsPost('consultas', { consulta: spec })

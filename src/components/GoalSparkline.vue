@@ -5,18 +5,21 @@
 	assistive tech skips it.
 -->
 <template>
-	<svg class="estadistica-sparkline"
+	<svg
+		class="estadistica-sparkline"
 		:viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
 		:width="WIDTH"
 		:height="HEIGHT"
 		aria-hidden="true">
-		<line class="estadistica-sparkline__target"
+		<line
+			class="estadistica-sparkline__target"
 			x1="0"
 			:x2="WIDTH"
 			:y1="y(target)"
 			:y2="y(target)" />
 		<path v-if="points.length > 1" class="estadistica-sparkline__line" :d="path" />
-		<circle v-if="last"
+		<circle
+			v-if="last"
 			class="estadistica-sparkline__dot"
 			:cx="x(last.month)"
 			:cy="y(last.value)"
@@ -45,6 +48,7 @@ export default {
 		last() {
 			return this.points.at(-1) ?? null
 		},
+
 		path() {
 			return this.points.map((point, index) => `${index ? 'L' : 'M'}${this.x(point.month)} ${this.y(point.value)}`).join(' ')
 		},

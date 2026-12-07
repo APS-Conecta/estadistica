@@ -10,6 +10,7 @@
 /vendor/aps/common/*
 !/vendor/aps/common/src/
 /.phpunit.cache/
+/.php-cs-fixer.cache
 /composer.phar
 # tools/ holds tracked code (browser-check.py, Slice 7) beside fetched dev tools,
 # so only the fetched parts are ignored — farmacia ignores the whole directory.

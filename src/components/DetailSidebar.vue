@@ -10,7 +10,8 @@
 -->
 <template>
 	<Teleport to="#content-vue">
-		<NcAppSidebar ref="sidebar"
+		<NcAppSidebar
+			ref="sidebar"
 			v-model:active="active"
 			:name="`Meta ${meta.codigo} ${anio}`"
 			:subname="meta.nombre"
@@ -27,11 +28,13 @@
 					<StatusBadge :status="status" />
 
 					<template v-if="years.length">
-						<MetricChart :series="series"
+						<MetricChart
+							:series="series"
 							:target="target"
-							:target-name="`${targetName[0].toUpperCase()}${targetName.slice(1)}`"
+							:targetName="`${targetName[0].toUpperCase()}${targetName.slice(1)}`"
 							:label="`Meta ${meta.codigo} por mes y año; sus valores están en la tabla.`" />
-						<MonthTable :years="years"
+						<MonthTable
+							:years="years"
 							:caption="`Meta ${meta.codigo} por mes y año. Porcentaje de cada mes y, entre paréntesis, su numerador y denominador.`" />
 					</template>
 					<NcEmptyContent v-else name="Todavía no hay cifras" :description="status.label">
@@ -50,7 +53,8 @@
 				<template #icon>
 					<NcIconSvgWrapper :path="mdiDatabaseOutline" />
 				</template>
-				<RouteList :ruta="meta.historico.at(-1)?.ruta ?? null"
+				<RouteList
+					:ruta="meta.historico.at(-1)?.ruta ?? null"
 					:manual="meta.manual"
 					:origen="meta.origen ? originText(meta.origen, meta.fecha_corte) : ''"
 					:referencia="referencia" />
@@ -64,14 +68,14 @@ import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcAppSidebarTab from '@nextcloud/vue/components/NcAppSidebarTab'
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
-import { formatValue } from '../charts.js'
-import { mdiChartLine, mdiDatabaseOutline } from '../icons.js'
-import { originText } from '../query.js'
-import { statusOf, targetNameOf, targetOf } from '../status.js'
 import MetricChart from './MetricChart.vue'
 import MonthTable from './MonthTable.vue'
 import RouteList from './RouteList.vue'
 import StatusBadge from './StatusBadge.vue'
+import { formatValue } from '../charts.js'
+import { mdiChartLine, mdiDatabaseOutline } from '../icons.js'
+import { originText } from '../query.js'
+import { statusOf, targetNameOf, targetOf } from '../status.js'
 
 export default {
 	name: 'DetailSidebar',
@@ -98,24 +102,30 @@ export default {
 		status() {
 			return statusOf(this.meta)
 		},
+
 		/** Whether the meta has a figure to judge: it cumple or it does not. */
 		judged() {
 			return this.status.kind === 'success' || this.status.kind === 'error'
 		},
+
 		target() {
 			return targetOf(this.meta)
 		},
+
 		targetName() {
 			return targetNameOf(this.meta)
 		},
+
 		/** The comparable years, oldest first: those with figures to show. */
 		years() {
 			return this.meta.historico.filter((year) => year.estado === null)
 		},
+
 		/** The years that show none, and why. */
 		notes() {
 			return this.meta.historico.filter((year) => year.estado !== null)
 		},
+
 		/** One line per comparable year; the newest is the point, the earlier ones are context. */
 		series() {
 			const newest = this.meta.historico.at(-1)?.anio

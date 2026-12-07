@@ -1,7 +1,7 @@
+import axios from '@nextcloud/axios'
+import { flushPromises, mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import axios from '@nextcloud/axios'
 import Dashboard from './Dashboard.vue'
 import QuestionCard from './QuestionCard.vue'
 import Visualization from './Visualization.vue'
@@ -16,23 +16,36 @@ const OCS = '/ocs/v2.php/apps/estadistica/api/v1'
 const ok = (data) => Promise.resolve({ data: { ocs: { meta: { status: 'ok' }, data } } })
 
 /** An OCS refusal as axios rejects it: the Spanish sentence at ocs.data.message. */
-const refused = (message, status = 422) => Promise.reject({
-	message: `Request failed with status code ${status}`,
-	response: { status, data: { ocs: { meta: { status: 'failure' }, data: { message } } } },
-})
+function refused(message, status = 422) {
+	return Promise.reject({
+		message: `Request failed with status code ${status}`,
+		response: { status, data: { ocs: { meta: { status: 'failure' }, data: { message } } } },
+	})
+}
 
-const spec = (codigo) => ({
-	fuente: 'rem-a',
-	periodo: { desde: '2026-01', hasta: '2026-03' },
-	filtros: { codigos: [codigo], columnas: ['col01'] },
-	agrupar: ['mes'],
-	metrica: 'promedio_establecimiento',
-	comparar: { nacional: true },
-})
+function spec(codigo) {
+	return {
+		fuente: 'rem-a',
+		periodo: { desde: '2026-01', hasta: '2026-03' },
+		filtros: { codigos: [codigo], columnas: ['col01'] },
+		agrupar: ['mes'],
+		metrica: 'promedio_establecimiento',
+		comparar: { nacional: true },
+	}
+}
 
-const pregunta = (id, codigo, tipo = 'barra') => ({
-	id, titulo: `Pregunta ${id}`, consulta: spec(codigo), tipo, autor: 'ana', autor_nombre: 'Ana', actualizada: 1, editable: true,
-})
+function pregunta(id, codigo, tipo = 'barra') {
+	return {
+		id,
+		titulo: `Pregunta ${id}`,
+		consulta: spec(codigo),
+		tipo,
+		autor: 'ana',
+		autor_nombre: 'Ana',
+		actualizada: 1,
+		editable: true,
+	}
+}
 
 /** GET preguntas: the second one's consulta is refused by the server. */
 const PREGUNTAS = [pregunta(1, '01010101'), pregunta(2, '02020202', 'linea'), pregunta(3, '03030303', 'tabla')]
@@ -117,7 +130,9 @@ describe('Dashboard — each card asks on its own (a8)', () => {
 		const cards = wrapper.findAllComponents(QuestionCard)
 
 		expect(consultas().map(([, body]) => body)).toStrictEqual([
-			{ consulta: spec('01010101') }, { consulta: spec('02020202') }, { consulta: spec('03030303') },
+			{ consulta: spec('01010101') },
+			{ consulta: spec('02020202') },
+			{ consulta: spec('03030303') },
 		])
 		expect(cards).toHaveLength(3)
 		expect(cards[1].text()).toContain(REFUSAL)
@@ -133,7 +148,9 @@ describe('Dashboard — each card asks on its own (a8)', () => {
 
 		const cells = wrapper.findAll('.estadistica-dashboards__cell')
 		expect(cells.map((cell) => cell.classes().filter((name) => name.includes('--span-')))).toStrictEqual([
-			['estadistica-dashboards__cell--span-2'], ['estadistica-dashboards__cell--span-1'], ['estadistica-dashboards__cell--span-3'],
+			['estadistica-dashboards__cell--span-2'],
+			['estadistica-dashboards__cell--span-1'],
+			['estadistica-dashboards__cell--span-3'],
 		])
 		expect(cells.map((cell) => cell.attributes('style'))).toStrictEqual([undefined, undefined, undefined])
 		wrapper.unmount()
@@ -209,7 +226,9 @@ describe('Dashboard — its creator or an administrator arranges it', () => {
 		const actions = await cardActions(wrapper, 1)
 		const widths = ['1 columna', '2 columnas', '3 columnas'].map((name) => actions[name])
 		expect(widths.map((item) => [item.getAttribute('role'), item.getAttribute('aria-checked')])).toStrictEqual([
-			['menuitemradio', 'true'], ['menuitemradio', 'false'], ['menuitemradio', 'false'],
+			['menuitemradio', 'true'],
+			['menuitemradio', 'false'],
+			['menuitemradio', 'false'],
 		])
 
 		widths[2].click()

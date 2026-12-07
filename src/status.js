@@ -24,10 +24,18 @@ export const FILTERS = [
 	{ id: 'sin', label: 'Sin informar', kind: 'pending' },
 ]
 
-/** The target the meter and the gap show (CONTEXT.md, cumple): its meta comprometida when typed, else the meta nacional. */
+/**
+ * The target the meter and the gap show (CONTEXT.md, cumple): its meta comprometida when typed, else the meta nacional.
+ *
+ * @param meta
+ */
 export const targetOf = (meta) => meta.meta_comprometida ?? meta.meta_nacional
 
-/** «meta comprometida» or «meta nacional». */
+/**
+ * «meta comprometida» or «meta nacional».
+ *
+ * @param meta
+ */
 export const targetNameOf = (meta) => meta.meta_comprometida === null ? 'meta nacional' : 'meta comprometida'
 
 const SIN_INFORMAR = { kind: 'pending', filter: 'sin', label: 'Sin informar' }
@@ -56,10 +64,16 @@ export function statusOf(meta) {
 		: { kind: 'error', filter: 'no-cumple', label: 'No cumple' }
 }
 
-/** A GET indicadores meta's last figure: its newest month with a percentage, or a manual meta's cumplimiento informado; null with none. */
-export const lastPercentOf = (indicador) => indicador.manual
-	? indicador.cumplimiento
-	: indicador.meses.filter((mes) => mes.porcentaje !== null).at(-1)?.porcentaje ?? null
+/**
+ * A GET indicadores meta's last figure: its newest month with a percentage, or a manual meta's cumplimiento informado; null with none.
+ *
+ * @param indicador
+ */
+export function lastPercentOf(indicador) {
+	return indicador.manual
+		? indicador.cumplimiento
+		: indicador.meses.filter((mes) => mes.porcentaje !== null).at(-1)?.porcentaje ?? null
+}
 
 /**
  * A GET indicadores meta's status, in statusOf's words: its last figure
@@ -83,7 +97,11 @@ export function indicadorStatus(indicador) {
 	})
 }
 
-/** How many metas each filter keeps, by filter id; a filter that keeps none is absent. */
+/**
+ * How many metas each filter keeps, by filter id; a filter that keeps none is absent.
+ *
+ * @param metas
+ */
 export function countByFilter(metas) {
 	const counts = { todas: metas.length }
 	for (const meta of metas) {

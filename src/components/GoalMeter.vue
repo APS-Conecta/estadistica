@@ -4,7 +4,8 @@
 	value text, so a screen reader hears both.
 -->
 <template>
-	<div class="estadistica-meter"
+	<div
+		class="estadistica-meter"
 		role="meter"
 		aria-valuemin="0"
 		aria-valuemax="100"
