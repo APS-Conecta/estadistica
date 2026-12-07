@@ -56,7 +56,7 @@ final class ZipDirectory {
 		if ($end['entries'] === 0xFFFF || $end['length'] === 0xFFFFFFFF || $end['offset'] === 0xFFFFFFFF) {
 			throw new RefusedException('El ZIP usa el formato ZIP64, que esta aplicación no lee. Los ZIP del DEIS no lo usan: descargue de nuevo el original.');
 		}
-		if ($end['disk'] !== 0 || $end['directoryDisk'] !== 0 || $end['offset'] + $end['length'] > $size - $tailLength + $at) {
+		if ($end['disk'] !== 0 || $end['directoryDisk'] !== 0 || $size - $tailLength + $at < $end['offset'] + $end['length']) {
 			throw new RefusedException(self::DAMAGED);
 		}
 

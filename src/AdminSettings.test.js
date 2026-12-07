@@ -1,7 +1,7 @@
+import axios from '@nextcloud/axios'
+import { flushPromises, mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import axios from '@nextcloud/axios'
 import AdminSettings from './AdminSettings.vue'
 
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
@@ -13,8 +13,17 @@ vi.mock('@nextcloud/initial-state', () => ({
 /** One (año, serie) as AdminController::ingests() serves it (IngestState::toClient). */
 function ingest(anio, rowCount) {
 	return {
-		anio, serie: 'A', origin: 'deis', rowCount, fechaCorte: `${anio}-08`, incomplete: false, detail: null,
-		pending: false, lastAttempt: 1790000000, lastSuccess: 1790000000, lastError: null,
+		anio,
+		serie: 'A',
+		origin: 'deis',
+		rowCount,
+		fechaCorte: `${anio}-08`,
+		incomplete: false,
+		detail: null,
+		pending: false,
+		lastAttempt: 1790000000,
+		lastSuccess: 1790000000,
+		lastError: null,
 	}
 }
 
@@ -186,7 +195,10 @@ describe('AdminSettings — the PIV (a11)', () => {
 
 	it('shows FONASA\'s figure in gray beside what was typed, for the corte a meta of this year reads', async () => {
 		const wrapper = await section({
-			ingests: [], dictionaries: [], register: null, deis,
+			ingests: [],
+			dictionaries: [],
+			register: null,
+			deis,
 			piv: {
 				cortes: [CORTE],
 				local: { deisCode: '900001', cells: [cell(20, 'M', 812), cell(20, 'H', 790, 800), cell(20, 'M', 5, 6, '2024-12-31')] },
@@ -227,7 +239,10 @@ describe('AdminSettings — the PIV (a11)', () => {
 
 	it('refuses a figure that is not a whole number before asking the server', async () => {
 		const wrapper = await section({
-			ingests: [], dictionaries: [], register: null, deis,
+			ingests: [],
+			dictionaries: [],
+			register: null,
+			deis,
 			piv: { cortes: [], local: { deisCode: '900001', cells: [] } },
 		})
 

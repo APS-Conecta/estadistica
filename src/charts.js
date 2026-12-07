@@ -25,7 +25,11 @@ const SERIES = [
 
 export const MAX_PANELS = 12
 
-/** A figure as es-CL writes it, with at most one decimal (a promedio). */
+/**
+ * A figure as es-CL writes it, with at most one decimal (a promedio).
+ *
+ * @param value
+ */
 export function formatValue(value) {
 	return Number(value).toLocaleString('es-CL', { maximumFractionDigits: 1 })
 }
@@ -33,7 +37,12 @@ export function formatValue(value) {
 // One collator for every comparison: localeCompare with options builds a new one per call.
 const esCollator = new Intl.Collator('es', { numeric: true })
 
-/** null last, numbers by value, text in Spanish order with numbers inside. */
+/**
+ * null last, numbers by value, text in Spanish order with numbers inside.
+ *
+ * @param a
+ * @param b
+ */
 function compare(a, b) {
 	if (a === b) {
 		return 0
@@ -50,6 +59,11 @@ function compare(a, b) {
 	return esCollator.compare(String(a), String(b))
 }
 
+/**
+ *
+ * @param a
+ * @param b
+ */
 function compareGroups(a, b) {
 	const len = a.length
 	for (let i = 0; i < len; i++) {
@@ -61,14 +75,26 @@ function compareGroups(a, b) {
 	return 0
 }
 
+/**
+ *
+ * @param value
+ */
 function keyOf(value) {
 	return value === null ? '\0' : typeof value === 'number' ? `n${value}` : value
 }
 
+/**
+ *
+ * @param grupo
+ */
 function toKey(grupo) {
 	return grupo.map(keyOf).join('\x01')
 }
 
+/**
+ *
+ * @param values
+ */
 function distinct(values) {
 	const seen = new Map()
 	for (const value of values) {
@@ -77,7 +103,11 @@ function distinct(values) {
 	return [...seen.values()].sort(compare)
 }
 
-/** The answer's points by series and grupo, and every grupo any series has, in order. */
+/**
+ * The answer's points by series and grupo, and every grupo any series has, in order.
+ *
+ * @param answer
+ */
 function indexOf(answer) {
 	const present = SERIES.filter((serie) => answer.series[serie.id] !== null && answer.series[serie.id] !== undefined)
 	const points = Object.fromEntries(present.map((serie) => [serie.id, new Map()]))
@@ -106,6 +136,9 @@ function indexOf(answer) {
  * The answer as panels to draw. Without agrupar there is one bar per series;
  * with one dimension, one panel over it; with two, one panel per value of the
  * second. `max` is the highest value in any panel, so every panel shares it.
+ *
+ * @param answer
+ * @param spec
  */
 export function panelsOf(answer, spec) {
 	const { present, entries, points, at } = indexOf(answer)
@@ -146,6 +179,9 @@ export function panelsOf(answer, spec) {
 /**
  * The same answer as the table that always stands under the charts: one row
  * per grupo, one column per series, side by side (a22).
+ *
+ * @param answer
+ * @param spec
  */
 export function tableOf(answer, spec) {
 	const { present, entries, points } = indexOf(answer)
@@ -159,7 +195,12 @@ export function tableOf(answer, spec) {
 	}
 }
 
-/** Who reported a value, beyond the local series: «1.204 establecimientos informaron». */
+/**
+ * Who reported a value, beyond the local series: «1.204 establecimientos informaron».
+ *
+ * @param serie
+ * @param informantes
+ */
 function reported(serie, informantes) {
 	if (serie === 'local' || !informantes) {
 		return null
@@ -167,7 +208,11 @@ function reported(serie, informantes) {
 	return `${formatValue(informantes)} ${informantes === 1 ? 'establecimiento informó' : 'establecimientos informaron'}`
 }
 
-/** A panel's series as MetricChart's: ours emphasised, each value with who reported it. */
+/**
+ * A panel's series as MetricChart's: ours emphasised, each value with who reported it.
+ *
+ * @param panel
+ */
 export function linesOf(panel) {
 	return panel.datasets.map((dataset) => ({
 		id: dataset.serie,

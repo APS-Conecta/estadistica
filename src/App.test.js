@@ -1,6 +1,6 @@
+import { flushPromises, mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
 import App from './App.vue'
 
 // Each view's module records when it is first evaluated: a static import would
@@ -28,7 +28,7 @@ vi.mock('./components/Resumen.vue', tab('resumen', 'EstadisticaResumen'))
 
 const entries = (wrapper) => wrapper.findAll('.app-navigation a')
 const entry = (wrapper, label) => entries(wrapper).find((a) => a.text() === label)
-const open = async (wrapper, label) => {
+async function open(wrapper, label) {
 	await entry(wrapper, label).trigger('click')
 	await flushPromises()
 }

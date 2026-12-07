@@ -1,8 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
 import axios from '@nextcloud/axios'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ocsMessageFrom } from './api.js'
 import {
-	consult, groupLabel, initialState, metricFor, missing, monthName, monthsOf, specFrom,
+	consult,
+	groupLabel,
+	initialState,
+	metricFor,
+	missing,
+	monthName,
+	monthsOf,
+	specFrom,
 } from './query.js'
 
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
@@ -11,7 +18,12 @@ vi.mock('@nextcloud/router', () => ({ generateOcsUrl: (url) => `/ocs/v2.php${url
 /** GET fuentes as Sources::all serves it: A loaded 2025 (whole) and 2026 (to August). */
 const FUENTES = [
 	{
-		id: 'rem-a', nombre: 'REM Serie A', origen: 'datos públicos DEIS', fecha_corte: '2026-08', filas: 9, estado: 'ok',
+		id: 'rem-a',
+		nombre: 'REM Serie A',
+		origen: 'datos públicos DEIS',
+		fecha_corte: '2026-08',
+		filas: 9,
+		estado: 'ok',
 		anios: [
 			{ anio: 2026, fecha_corte: '2026-08', filas: 5, estado: 'ok', sin_descripcion: 0, etiquetas_de: 2026 },
 			{ anio: 2025, fecha_corte: '2025-12', filas: 4, estado: 'ok', sin_descripcion: 0, etiquetas_de: 2025 },

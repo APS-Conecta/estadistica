@@ -37,7 +37,9 @@ final class IdentifierGuard {
 	 * @param list<string> $names the header
 	 * @throws RefusedException
 	 */
-	public function __construct(private array $names) {
+	public function __construct(
+		private array $names,
+	) {
 		foreach ($names as $name) {
 			if (in_array(Text::fold($name), self::PERSON_FIELDS, true)) {
 				throw new RefusedException(sprintf('La columna «%s» es un dato de una persona.', $name) . self::PERSON);
@@ -85,6 +87,8 @@ final class IdentifierGuard {
 		}
 		$check = 11 - $sum % 11;
 
-		return strtoupper($m[6]) === match ($check) { 11 => '0', 10 => 'K', default => (string)$check };
+		return strtoupper($m[6]) === match ($check) {
+			11 => '0', 10 => 'K', default => (string)$check
+		};
 	}
 }

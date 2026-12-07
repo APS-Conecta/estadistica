@@ -1,7 +1,7 @@
+import axios from '@nextcloud/axios'
+import { flushPromises, mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import axios from '@nextcloud/axios'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import Goals from './Goals.vue'
 
@@ -12,13 +12,25 @@ const INDICADORES = '/ocs/v2.php/apps/estadistica/api/v1/indicadores'
 
 const ok = (data) => Promise.resolve({ data: { ocs: { meta: { status: 'ok' }, data } } })
 
-const refused = (status, message) => Promise.reject(Object.assign(new Error(`HTTP ${status}`), {
-	response: { status, data: { ocs: { meta: { status: 'failure' }, data: message === undefined ? [] : { message } } } },
-}))
+function refused(status, message) {
+	return Promise.reject(Object.assign(new Error(`HTTP ${status}`), {
+		response: { status, data: { ocs: { meta: { status: 'failure' }, data: message === undefined ? [] : { message } } } },
+	}))
+}
 
-const mes = (m, fields) => ({
-	mes: `2026-0${m}`, numerador: null, denominador: null, porcentaje: null, brecha_comprometida: null, brecha_nacional: null, nacional: null, pares: null, ...fields,
-})
+function mes(m, fields) {
+	return {
+		mes: `2026-0${m}`,
+		numerador: null,
+		denominador: null,
+		porcentaje: null,
+		brecha_comprometida: null,
+		brecha_nacional: null,
+		nacional: null,
+		pares: null,
+		...fields,
+	}
+}
 
 /** GET indicadores for 2026: a REM meta with a commitment, a people meta grown a year, and Meta VIII. */
 function answer(changes = {}) {
@@ -40,22 +52,55 @@ function answer(changes = {}) {
 		fecha_corte_local: { 'rem-a': '2026-01', 'rem-p': null },
 		indicadores: [
 			{
-				codigo: 'I', nombre: 'Recuperación del desarrollo psicomotor', indicador: 'Porcentaje de recuperados', meta_nacional: 90, meta_comprometida: 70, peso: 12.5, nota: null,
-				numerador: {}, denominador: {}, manual: false, cumplimiento: null, denominador_comprometido: null, poblacion: null,
+				codigo: 'I',
+				nombre: 'Recuperación del desarrollo psicomotor',
+				indicador: 'Porcentaje de recuperados',
+				meta_nacional: 90,
+				meta_comprometida: 70,
+				peso: 12.5,
+				nota: null,
+				numerador: {},
+				denominador: {},
+				manual: false,
+				cumplimiento: null,
+				denominador_comprometido: null,
+				poblacion: null,
 				meses: [
 					mes(1, { numerador: 3, denominador: 8, porcentaje: 37.5, brecha_comprometida: -32.5, brecha_nacional: -52.5, nacional: 15, pares: 20 }),
 					mes(2, { numerador: 6, denominador: 8, porcentaje: 75, brecha_comprometida: 5, brecha_nacional: -15, nacional: 45, pares: 50 }),
 				],
 			},
 			{
-				codigo: 'II', nombre: 'Cáncer de cuello uterino', indicador: 'Tamizaje vigente', meta_nacional: 80, meta_comprometida: null, peso: 12.5, nota: 'Solo mujeres.',
-				numerador: {}, denominador: {}, manual: false, cumplimiento: null, denominador_comprometido: null,
+				codigo: 'II',
+				nombre: 'Cáncer de cuello uterino',
+				indicador: 'Tamizaje vigente',
+				meta_nacional: 80,
+				meta_comprometida: null,
+				peso: 12.5,
+				nota: 'Solo mujeres.',
+				numerador: {},
+				denominador: {},
+				manual: false,
+				cumplimiento: null,
+				denominador_comprometido: null,
 				poblacion: { comprometida: false, corte: '2024-12-31', factor: 1.03, falta_oficial: false },
 				meses: [mes(1, {}), mes(2, { denominador: 1287.5 })],
 			},
 			{
-				codigo: 'VIII', nombre: 'Participación social', indicador: 'Plan de salud comunitaria', meta_nacional: 100, meta_comprometida: null, peso: 6.25, nota: null,
-				numerador: null, denominador: null, manual: true, cumplimiento: 100, denominador_comprometido: null, poblacion: null, meses: [],
+				codigo: 'VIII',
+				nombre: 'Participación social',
+				indicador: 'Plan de salud comunitaria',
+				meta_nacional: 100,
+				meta_comprometida: null,
+				peso: 6.25,
+				nota: null,
+				numerador: null,
+				denominador: null,
+				manual: true,
+				cumplimiento: 100,
+				denominador_comprometido: null,
+				poblacion: null,
+				meses: [],
 			},
 		],
 		...changes,

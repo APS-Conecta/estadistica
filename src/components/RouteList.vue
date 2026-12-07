@@ -77,7 +77,11 @@ export default {
 	methods: {
 		monthName,
 
-		/** What a part adds and takes away, each consulta's códigos in one list. */
+		/**
+		 * What a part adds and takes away, each consulta's códigos in one list.
+		 *
+		 * @param ruta
+		 */
 		signs(ruta) {
 			return [{ label: 'Suma:', codigos: ruta.sumar.flat() }, { label: 'Resta:', codigos: ruta.restar.flat() }]
 				.filter((sign) => sign.codigos.length > 0)

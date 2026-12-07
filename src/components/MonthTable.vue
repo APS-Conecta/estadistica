@@ -69,7 +69,12 @@ export default {
 	methods: {
 		formatValue,
 
-		/** A month's figure and its count: «58,3 %» and «(7 de 12)», sin informar, or «—» for a month that has not come yet. */
+		/**
+		 * A month's figure and its count: «58,3 %» and «(7 de 12)», sin informar, or «—» for a month that has not come yet.
+		 *
+		 * @param year
+		 * @param month
+		 */
 		cell(year, month) {
 			const mes = year.meses.find((one) => one.mes.endsWith(`-${month}`))
 			if (!mes) {

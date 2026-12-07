@@ -1,6 +1,7 @@
 <template>
 	<div>
-		<NcSettingsSection name="Años de historia nacional"
+		<NcSettingsSection
+			name="Años de historia nacional"
 			description="Cuántos años de cifras REM de todo el país guarda esta instalación: todos
 				los establecimientos, todos los meses, desde el año que elija hasta el actual.">
 			<NcNoteCard v-if="failed" type="error">
@@ -11,7 +12,8 @@
 				Guardado. Los años se cargan o se quitan en segundo plano.
 			</NcNoteCard>
 
-			<NcTextField v-model="firstYear"
+			<NcTextField
+				v-model="firstYear"
 				label="Primer año"
 				type="number"
 				:min="yearWindow.earliest"
@@ -22,7 +24,8 @@
 				{{ span }} — hasta ≈ {{ gigabytes }} GB en la base de datos y en cada respaldo.
 			</p>
 
-			<NcButton :disabled="saving"
+			<NcButton
+				:disabled="saving"
 				variant="primary"
 				class="estadistica-admin__field"
 				@click="save">
@@ -30,7 +33,8 @@
 			</NcButton>
 		</NcSettingsSection>
 
-		<NcSettingsSection name="Cifras REM cargadas"
+		<NcSettingsSection
+			name="Cifras REM cargadas"
 			description="Cada año y serie del REM se carga completo y en segundo plano, desde el DEIS o
 				desde un ZIP elegido en «Cargar un archivo a mano», junto con el diccionario de códigos de
 				ese año. Si una carga falla, se sigue mostrando la anterior y aquí queda escrito por qué.">
@@ -107,14 +111,16 @@
 			</p>
 		</NcSettingsSection>
 
-		<NcSettingsSection name="Planillas del establecimiento"
+		<NcSettingsSection
+			name="Planillas del establecimiento"
 			description="El formulario REM del DEIS que su establecimiento llena cada mes (.xlsm o .xlsx),
 				guardado en una carpeta de Archivos. La carpeta se revisa cada hora, y por cada serie y mes
 				cuenta la planilla guardada más reciente: sus cifras reemplazan las del DEIS en la serie del
 				establecimiento, y una celda en blanco queda sin informar. Los meses sin planilla, el país y
 				los pares siguen siendo del DEIS.">
 			<p class="estadistica-admin__hint">
-				{{ planillas.folder === null ? 'Todavía no hay una carpeta de planillas elegida.'
+				{{ planillas.folder === null
+					? 'Todavía no hay una carpeta de planillas elegida.'
 					: `Carpeta: «${planillas.folder}», en los archivos de ${planillas.owner}.` }}
 			</p>
 
@@ -153,14 +159,16 @@
 				</table>
 			</div>
 
-			<NcButton :disabled="planillaChoosing"
+			<NcButton
+				:disabled="planillaChoosing"
 				class="estadistica-admin__field"
 				@click="pickPlanillaFolder">
 				Elegir la carpeta en Archivos…
 			</NcButton>
 		</NcSettingsSection>
 
-		<NcSettingsSection name="Archivos de la unidad"
+		<NcSettingsSection
+			name="Archivos de la unidad"
 			description="Una tabla que una unidad lleva en Archivos (CSV, o una hoja de un XLSX), con nombre propio, se
 				vuelve una fuente que el equipo consulta. La primera fila es el encabezado, con una columna «mes», «periodo» o «fecha»; una
 				columna con solo números o celdas en blanco se suma, y una celda en blanco queda sin informar. Un archivo
@@ -193,12 +201,14 @@
 								{{ archivo.rechazo ? refusalText(archivo) : columnsText(archivo) }}
 							</td>
 							<td>
-								<NcButton :disabled="archivoSaving"
+								<NcButton
+									:disabled="archivoSaving"
 									:aria-label="`Leer ahora la fuente «${archivo.nombre}»`"
 									@click="readArchivo(archivo)">
 									Leer ahora
 								</NcButton>
-								<NcButton :disabled="archivoSaving"
+								<NcButton
+									:disabled="archivoSaving"
 									:aria-label="`Quitar la fuente «${archivo.nombre}»`"
 									@click="confirmRemoveArchivo(archivo)">
 									Quitar
@@ -208,31 +218,36 @@
 					</tbody>
 				</table>
 			</div>
-			<NcDialog v-if="archivoRemoving"
+			<NcDialog
+				v-if="archivoRemoving"
 				open
 				name="Quitar la fuente"
 				:message="removeArchivoMessage"
 				:buttons="[{ label: 'Cancelar' }, { label: 'Quitar la fuente', variant: 'error', callback: () => removeArchivo(archivoRemoving.archivo) }]"
 				@update:open="archivoRemoving = null" />
 
-			<NcTextField v-model="archivoNombre"
+			<NcTextField
+				v-model="archivoNombre"
 				class="estadistica-admin__field"
 				label="Nombre de la fuente"
 				:maxlength="100"
 				:disabled="archivoSaving" />
-			<NcButton :disabled="archivoSaving || archivoNombre.trim() === ''"
+			<NcButton
+				:disabled="archivoSaving || archivoNombre.trim() === ''"
 				class="estadistica-admin__field"
 				@click="pickArchivo">
 				Elegir el CSV o XLSX en Archivos…
 			</NcButton>
 			<template v-if="archivoHojas.length > 0">
-				<NcSelect v-model="archivoHoja"
+				<NcSelect
+					v-model="archivoHoja"
 					class="estadistica-admin__field"
-					input-label="Hoja"
+					inputLabel="Hoja"
 					:options="archivoHojas"
 					:clearable="false"
 					:disabled="archivoSaving" />
-				<NcButton :disabled="archivoSaving || archivoNombre.trim() === ''"
+				<NcButton
+					:disabled="archivoSaving || archivoNombre.trim() === ''"
 					class="estadistica-admin__field"
 					@click="registerArchivo(archivoPath)">
 					Registrar la hoja
@@ -243,7 +258,8 @@
 			</p>
 		</NcSettingsSection>
 
-		<NcSettingsSection name="Población inscrita validada (FONASA)"
+		<NcSettingsSection
+			name="Población inscrita validada (FONASA)"
 			description="La población que FONASA valida cada año por establecimiento, edad y sexo: el
 				denominador de varias Metas Sanitarias. FONASA no la publica en un archivo que se pueda
 				descargar solo, así que se carga a mano: el CSV «Inscritos APS» que exporta su reporte, o
@@ -283,7 +299,8 @@
 
 				<label class="estadistica-admin__field estadistica-admin__year">
 					Corte al 31 de diciembre de
-					<input v-model="pivYear"
+					<input
+						v-model="pivYear"
 						type="number"
 						:min="yearWindow.earliest"
 						:max="yearWindow.currentYear"
@@ -306,7 +323,8 @@
 									{{ band.label }}
 								</th>
 								<td v-for="sex in sexes" :key="sex.id">
-									<input v-model="pivCells[cellKey(band.edad, sex.id)]"
+									<input
+										v-model="pivCells[cellKey(band.edad, sex.id)]"
 										type="number"
 										min="0"
 										step="1"
@@ -320,7 +338,8 @@
 					</table>
 				</div>
 
-				<NcButton :disabled="pivSaving"
+				<NcButton
+					:disabled="pivSaving"
 					variant="primary"
 					class="estadistica-admin__field"
 					@click="savePiv">
@@ -329,7 +348,8 @@
 			</template>
 		</NcSettingsSection>
 
-		<NcSettingsSection name="Metas Sanitarias"
+		<NcSettingsSection
+			name="Metas Sanitarias"
 			description="Las metas de cada año, con sus rutas en el REM: la aplicación trae las de 2026, y
 				las de un año nuevo se cargan como un archivo en «Cargar un archivo a mano». Aquí se escribe lo
 				que su establecimiento comprometió.">
@@ -398,7 +418,8 @@
 									</th>
 									<td>{{ count(meta.metaNacional) }} %</td>
 									<td v-for="field in COMMITTED" :key="field.id">
-										<input v-if="field.applies(meta)"
+										<input
+											v-if="field.applies(meta)"
 											v-model="commitments[meta.codigo][field.id]"
 											type="number"
 											min="0"
@@ -413,7 +434,8 @@
 						</table>
 					</div>
 
-					<NcButton :disabled="metasSaving"
+					<NcButton
+						:disabled="metasSaving"
 						variant="primary"
 						class="estadistica-admin__field"
 						@click="saveGoals">
@@ -423,7 +445,8 @@
 			</template>
 		</NcSettingsSection>
 
-		<NcSettingsSection name="Cargar un archivo a mano"
+		<NcSettingsSection
+			name="Cargar un archivo a mano"
 			description="Para lo que esta instalación no descarga sola: suba el archivo a Archivos y
 				elíjalo aquí. Se revisa al momento, y un archivo que no sea uno de estos cuatro se rechaza sin
 				guardar nada.">
@@ -462,7 +485,8 @@
 				segundo plano, una serie por hora.
 			</NcNoteCard>
 
-			<NcButton :disabled="dropping"
+			<NcButton
+				:disabled="dropping"
 				class="estadistica-admin__field"
 				@click="pickZip">
 				{{ dropping ? 'Revisando el archivo…' : 'Elegir un archivo en Archivos…' }}
@@ -599,20 +623,25 @@ export default {
 				? `¿Quitar la fuente «${archivo.nombre}» y sus cifras? Ninguna pregunta la consulta.`
 				: `¿Quitar la fuente «${archivo.nombre}» y sus cifras? Estas preguntas la consultan, y dirán «La fuente ya no existe.»: ${preguntas.map((p) => `«${p.titulo}»`).join(', ')}.`
 		},
+
 		/** A file of the shape ArchivoReader reads, for a unit to copy. */
 		sampleHref() {
 			return `data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE)}`
 		},
+
 		years() {
 			const first = Number.parseInt(this.firstYear, 10)
 			return Number.isNaN(first) ? 0 : Math.max(0, this.yearWindow.currentYear - first + 1)
 		},
+
 		span() {
 			return this.years === 1 ? '1 año' : `${this.years} años`
 		},
+
 		gigabytes() {
 			return (this.years * GB_PER_YEAR).toLocaleString('es-CL', { maximumFractionDigits: 1 })
 		},
+
 		registerText() {
 			if (!this.register || this.register.rows === 0) {
 				return 'Todavía no se ha cargado: sin ella las cifras no se pueden comparar con establecimientos parecidos. Se descarga del DEIS en la revisión diaria, o puede elegirla aquí abajo.'
@@ -622,6 +651,7 @@ export default {
 				: 'la elegida a mano'
 			return `En uso ${source}: ${this.count(this.register.rows)} establecimientos, cargada el ${this.when(this.register.loadedAt)}.`
 		},
+
 		deisText() {
 			if (!this.deis.online) {
 				return 'Esta instalación está configurada sin acceso a internet, así que no consulta el DEIS: las cifras se cargan solo desde un ZIP elegido aquí.'
@@ -631,18 +661,22 @@ export default {
 				? `Última revisión del DEIS: ${this.when(this.deis.checkedAt)}. ${cadence}`
 				: `El DEIS se revisará dentro de la próxima hora. ${cadence}`
 		},
+
 		/** The metas the commitments grid shows. */
 		metasOfYear() {
 			return this.metas.years.find((year) => year.anio === this.metasYear) ?? null
 		},
+
 		/** The corte the grid shows: 31 December of the chosen year. */
 		pivCorte() {
 			return `${Number.parseInt(this.pivYear, 10) || 0}-12-31`
 		},
+
 		metasDroppedText() {
 			const { anio, version, indicadores } = this.dropped.metas
 			return `Recibidas las metas de ${anio} (versión ${version}): ${indicadores === 1 ? '1 meta' : `${indicadores} metas`}, ya en uso.`
 		},
+
 		pivDroppedText() {
 			const piv = this.dropped.piv
 			const unaged = piv.unknownAge > 0
@@ -658,6 +692,7 @@ export default {
 			this.pivSaved = false
 			this.fillPivCells()
 		},
+
 		metasYear() {
 			this.metasSaved = false
 			this.fillCommitments()
@@ -699,6 +734,8 @@ export default {
 		 * What a later first year lets go of, once the job acts on it: the years
 		 * before it already loaded, and what of them still waits to load (a ZIP
 		 * picked by hand included). Empty when nothing is let go.
+		 *
+		 * @param first
 		 */
 		narrowingText(first) {
 			const leaving = this.ingests.filter((ingest) => ingest.anio < first)
@@ -832,7 +869,11 @@ export default {
 			)
 		},
 
-		/** The picked XLSX's sheets (Archivos::sheets), its first chosen. */
+		/**
+		 * The picked XLSX's sheets (Archivos::sheets), its first chosen.
+		 *
+		 * @param path
+		 */
 		async listHojas(path) {
 			this.archivoFailed = ''
 			this.archivoHojas = []
@@ -867,7 +908,11 @@ export default {
 			)
 		},
 
-		/** The preguntas asking `archivo` read afresh, so the dialog names every one that asks it now. */
+		/**
+		 * The preguntas asking `archivo` read afresh, so the dialog names every one that asks it now.
+		 *
+		 * @param archivo
+		 */
 		async confirmRemoveArchivo(archivo) {
 			this.archivoFailed = ''
 			try {
@@ -887,7 +932,13 @@ export default {
 			)
 		},
 
-		/** One write to the Archivos de la unidad, which answers their list (Archivos::status). */
+		/**
+		 * One write to the Archivos de la unidad, which answers their list (Archivos::status).
+		 *
+		 * @param request
+		 * @param what
+		 * @param fallback
+		 */
 		async changeArchivos(request, what, fallback) {
 			this.archivoSaving = true
 			this.archivoFailed = ''
@@ -936,7 +987,11 @@ export default {
 			return dictionary && ingest.rowCount > 0 ? this.count(dictionary.unmapped) : '—'
 		},
 
-		/** Whose labels the figures read, when they are not the year's own, and why. */
+		/**
+		 * Whose labels the figures read, when they are not the year's own, and why.
+		 *
+		 * @param ingest
+		 */
 		labelsNote(ingest) {
 			const dictionary = this.dictionaryOf(ingest)
 			if (!dictionary) {
@@ -961,7 +1016,12 @@ export default {
 			return (this.piv.local?.cells ?? []).filter((cell) => cell.corte === this.pivCorte)
 		},
 
-		/** FONASA's figure for a cell, shown in gray where nothing is typed. */
+		/**
+		 * FONASA's figure for a cell, shown in gray where nothing is typed.
+		 *
+		 * @param edad
+		 * @param sexo
+		 */
 		fonasaOf(edad, sexo) {
 			const cell = this.cellsOfCorte().find((c) => c.edad === edad && c.sexo === sexo)
 			return cell && cell.fonasa !== null ? this.count(cell.fonasa) : '—'
@@ -1079,7 +1139,11 @@ export default {
 			}
 		},
 
-		/** 2025-12-31 as FONASA writes it: 31-12-2025. */
+		/**
+		 * 2025-12-31 as FONASA writes it: 31-12-2025.
+		 *
+		 * @param corte
+		 */
 		corteText(corte) {
 			return corte.split('-').reverse().join('-')
 		},

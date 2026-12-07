@@ -267,7 +267,9 @@ class RemImportTest extends IntegrationTestCase {
 		$before = $this->loadComplete2098();
 		$range = new LocalRange(ZipFixture::zip(['SerieA2098.csv' => ZipFixture::member(2098, ZipFixture::establishments(20), months: 12)]));
 		$halfway = new class($range) implements RangeReader {
-			public function __construct(private RangeReader $inner) {
+			public function __construct(
+				private RangeReader $inner,
+			) {
 			}
 
 			public function size(): int {

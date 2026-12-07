@@ -1,10 +1,10 @@
+import axios from '@nextcloud/axios'
+import { flushPromises, mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import axios from '@nextcloud/axios'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
-import { mdiAlertCircleOutline, mdiCheck, mdiClockOutline, mdiClose, mdiMinusCircleOutline } from '../icons.js'
 import Resumen from './Resumen.vue'
+import { mdiAlertCircleOutline, mdiCheck, mdiClockOutline, mdiClose, mdiMinusCircleOutline } from '../icons.js'
 
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateOcsUrl: (url) => `/ocs/v2.php${url}` }))
@@ -13,36 +13,65 @@ const RESUMEN = '/ocs/v2.php/apps/estadistica/api/v1/resumen'
 
 const ok = (data) => Promise.resolve({ data: { ocs: { meta: { status: 'ok' }, data } } })
 
-const refused = (status, message) => Promise.reject(Object.assign(new Error(`HTTP ${status}`), {
-	response: { status, data: { ocs: { meta: { status: 'failure' }, data: message === undefined ? [] : { message } } } },
-}))
+function refused(status, message) {
+	return Promise.reject(Object.assign(new Error(`HTTP ${status}`), {
+		response: { status, data: { ocs: { meta: { status: 'failure' }, data: message === undefined ? [] : { message } } } },
+	}))
+}
 
-const meta = (codigo, fields) => ({
-	codigo, nombre: `La meta ${codigo}`, indicador: 'Un indicador', meta_nacional: 90, meta_comprometida: null, manual: false,
-	estado: null, mes: null, datos_al: null, numerador: null, denominador: null, porcentaje: null, cumple: null, historico: [],
-	origen: null, fecha_corte: null, meta_minima: null, ...fields,
-})
+function meta(codigo, fields) {
+	return {
+		codigo,
+		nombre: `La meta ${codigo}`,
+		indicador: 'Un indicador',
+		meta_nacional: 90,
+		meta_comprometida: null,
+		manual: false,
+		estado: null,
+		mes: null,
+		datos_al: null,
+		numerador: null,
+		denominador: null,
+		porcentaje: null,
+		cumple: null,
+		historico: [],
+		origen: null,
+		fecha_corte: null,
+		meta_minima: null,
+		...fields,
+	}
+}
 
 /** GET resumen for 900001: cumple against a commitment, misses the nacional, a Serie P figure older than its month, both estados (II has counted its numerador), sin informar and Meta VIII. */
-const answer = () => ({
-	anio: 2026,
-	nombre: 'Metas Sanitarias 2026',
-	referencia: 'MINSAL, Orientaciones Técnicas Metas Sanitarias 2026, Anexo 3.',
-	establecimiento: '900001',
-	metas: [
-		meta('I', {
-			nombre: 'Recuperación del desarrollo psicomotor', meta_comprometida: 50, mes: '2026-10', datos_al: '2026-10', numerador: 7, denominador: 12, porcentaje: 58.33, cumple: true,
-			origen: 'datos públicos DEIS', fecha_corte: '2026-11',
-		}),
-		meta('V', { meta_nacional: 45, mes: '2026-06', datos_al: '2026-06', numerador: 1287, denominador: 3500.5, porcentaje: 36.77, cumple: false, origen: 'datos públicos DEIS', fecha_corte: '2026-11' }),
-		meta('VII', { meta_nacional: 55, mes: '2026-11', datos_al: '2026-06', numerador: 30, denominador: 60, porcentaje: 50, cumple: false }),
-		meta('II', { estado: 'falta el denominador oficial de 2026', historico: [year(2026, [[40, null, null], [140, null, null], [null, null, null]])] }),
-		meta('IV.A', { estado: 'esperando ruta oficial' }),
-		meta('VI'),
-		meta('VIII', { manual: true, meta_nacional: 100, porcentaje: 100, cumple: true }),
-	],
-	nota: null,
-})
+function answer() {
+	return {
+		anio: 2026,
+		nombre: 'Metas Sanitarias 2026',
+		referencia: 'MINSAL, Orientaciones Técnicas Metas Sanitarias 2026, Anexo 3.',
+		establecimiento: '900001',
+		metas: [
+			meta('I', {
+				nombre: 'Recuperación del desarrollo psicomotor',
+				meta_comprometida: 50,
+				mes: '2026-10',
+				datos_al: '2026-10',
+				numerador: 7,
+				denominador: 12,
+				porcentaje: 58.33,
+				cumple: true,
+				origen: 'datos públicos DEIS',
+				fecha_corte: '2026-11',
+			}),
+			meta('V', { meta_nacional: 45, mes: '2026-06', datos_al: '2026-06', numerador: 1287, denominador: 3500.5, porcentaje: 36.77, cumple: false, origen: 'datos públicos DEIS', fecha_corte: '2026-11' }),
+			meta('VII', { meta_nacional: 55, mes: '2026-11', datos_al: '2026-06', numerador: 30, denominador: 60, porcentaje: 50, cumple: false }),
+			meta('II', { estado: 'falta el denominador oficial de 2026', historico: [year(2026, [[40, null, null], [140, null, null], [null, null, null]])] }),
+			meta('IV.A', { estado: 'esperando ruta oficial' }),
+			meta('VI'),
+			meta('VIII', { manual: true, meta_nacional: 100, porcentaje: 100, cumple: true }),
+		],
+		nota: null,
+	}
+}
 
 async function shown(response = ok(answer()), options = {}) {
 	axios.get.mockReturnValueOnce(response)
@@ -81,7 +110,13 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 		const articles = wrapper.findAll('article')
 		expect(articles.map((article) => article.text().split(' 2026')[0])).toEqual(['Meta I', 'Meta V', 'Meta VII', 'Meta II', 'Meta IV.A', 'Meta VI', 'Meta VIII'])
 		expect(articles.map((article) => wrapper.find(`[id="${article.attributes('aria-labelledby')}"]`).text())).toEqual([
-			'Recuperación del desarrollo psicomotor', 'La meta V', 'La meta VII', 'La meta II', 'La meta IV.A', 'La meta VI', 'La meta VIII',
+			'Recuperación del desarrollo psicomotor',
+			'La meta V',
+			'La meta VII',
+			'La meta II',
+			'La meta IV.A',
+			'La meta VI',
+			'La meta VIII',
 		])
 		expect(articles.every((article) => article.attributes('tabindex') === undefined), 'a card is reached by its buttons').toBe(true)
 		wrapper.unmount()
@@ -108,7 +143,12 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 		const group = wrapper.find('[role="group"]')
 		expect(group.attributes('aria-label')).toBe('Filtrar metas por estado')
 		expect(tiles(wrapper).map((tile) => tile.text())).toEqual([
-			'7 Todas las metas', '2 Cumplen', '2 No cumplen', '1 Falta el denominador', '1 Esperando ruta oficial', '1 Sin informar',
+			'7 Todas las metas',
+			'2 Cumplen',
+			'2 No cumplen',
+			'1 Falta el denominador',
+			'1 Esperando ruta oficial',
+			'1 Sin informar',
 		])
 
 		const data = answer()
@@ -289,16 +329,18 @@ describe('Resumen — the nota a model wrote about what changed (CONTEXT.md)', (
 })
 
 /** One year of a histórico: each month's [numerador, denominador, porcentaje], null where sin informar. */
-const year = (anio, figures, fields = {}) => ({
-	anio,
-	estado: null,
-	cierre: null,
-	meses: figures.map(([numerador, denominador, porcentaje], i) => ({ mes: `${anio}-${String(i + 1).padStart(2, '0')}`, numerador, denominador, porcentaje })),
-	...fields,
-})
+function year(anio, figures, fields = {}) {
+	return {
+		anio,
+		estado: null,
+		cierre: null,
+		meses: figures.map(([numerador, denominador, porcentaje], i) => ({ mes: `${anio}-${String(i + 1).padStart(2, '0')}`, numerador, denominador, porcentaje })),
+		...fields,
+	}
+}
 
 /** Meta I's histórico: 2024 does not compare, 2025 is whole with its cierre, 2026 runs to October with February sin informar. */
-const withHistorico = () => {
+function withHistorico() {
 	const resumen = answer()
 	resumen.metas[0].historico = [
 		year(2024, [], { estado: 'sin datos comparables' }),
@@ -309,27 +351,43 @@ const withHistorico = () => {
 }
 
 /** A código as that year's diccionario labels it (QueryExecutor's Etiqueta). */
-const etiqueta = (codigo, prestacion, fields) => ({
-	codigo, hoja: 'A03', seccion: 'SECCIÓN C: EVALUACIÓN DEL DESARROLLO PSICOMOTOR', prestacion,
-	columnas: { col08: '7 a 11 meses', col09: '12 a 17 meses' }, nota: null, ...fields,
-})
+function etiqueta(codigo, prestacion, fields) {
+	return {
+		codigo,
+		hoja: 'A03',
+		seccion: 'SECCIÓN C: EVALUACIÓN DEL DESARROLLO PSICOMOTOR',
+		prestacion,
+		columnas: { col08: '7 a 11 meses', col09: '12 a 17 meses' },
+		nota: null,
+		...fields,
+	}
+}
 
 /** Meta I's ruta moved onto `anio`, its first código labelled `prestacion` by that year's diccionario. */
-const rutaI = (anio, prestacion) => ({
-	numerador: {
-		fuente: 'rem-a', nombre: 'REM Serie A', desde: `${anio}-01`, hasta: `${anio}-12`, restar: [],
-		// A código no diccionario names: «sin descripción», and no hoja.
-		sumar: [[etiqueta('02010420', prestacion), { codigo: '09000001', hoja: '', seccion: '', prestacion: 'sin descripción', columnas: { col08: 'sin descripción' }, nota: null }]],
-	},
-	denominador: {
-		fuente: 'rem-a', nombre: 'REM Serie A', desde: `${anio - 1}-10`, hasta: `${anio}-09`,
-		sumar: [[etiqueta('02010321', 'Con rezago'), etiqueta('02010322', 'Con riesgo', { columnas: { col10: '18 a 23 meses' } })]],
-		restar: [[etiqueta('03500331', 'Trasladados', { hoja: 'A05', seccion: 'SECCIÓN B: EGRESOS', nota: 'etiqueta de 2027' })]],
-	},
-})
+function rutaI(anio, prestacion) {
+	return {
+		numerador: {
+			fuente: 'rem-a',
+			nombre: 'REM Serie A',
+			desde: `${anio}-01`,
+			hasta: `${anio}-12`,
+			restar: [],
+			// A código no diccionario names: «sin descripción», and no hoja.
+			sumar: [[etiqueta('02010420', prestacion), { codigo: '09000001', hoja: '', seccion: '', prestacion: 'sin descripción', columnas: { col08: 'sin descripción' }, nota: null }]],
+		},
+		denominador: {
+			fuente: 'rem-a',
+			nombre: 'REM Serie A',
+			desde: `${anio - 1}-10`,
+			hasta: `${anio}-09`,
+			sumar: [[etiqueta('02010321', 'Con rezago'), etiqueta('02010322', 'Con riesgo', { columnas: { col10: '18 a 23 meses' } })]],
+			restar: [[etiqueta('03500331', 'Trasladados', { hoja: 'A05', seccion: 'SECCIÓN B: EGRESOS', nota: 'etiqueta de 2027' })]],
+		},
+	}
+}
 
 /** withHistorico() with its sources: each month's origen, each year's ruta (2025's diccionario writes capitals), and Meta V over FONASA's inscritos. */
-const withSources = () => {
+function withSources() {
 	const resumen = withHistorico()
 	const [i, v] = resumen.metas
 	for (const one of i.historico) {

@@ -15,7 +15,8 @@
 			Cargando…
 		</p>
 
-		<NcEmptyContent v-else-if="preguntas.length === 0"
+		<NcEmptyContent
+			v-else-if="preguntas.length === 0"
 			name="Todavía no hay preguntas guardadas"
 			description="Haga una consulta y guárdela con «Guardar como pregunta»: quedará aquí para todo el personal." />
 
@@ -32,25 +33,27 @@
 							<span class="estadistica-questions__hint">de {{ pregunta.autor_nombre }} · {{ dateOf(pregunta.actualizada) }}</span>
 							<span v-if="!reopenable(pregunta)" class="estadistica-questions__hint">{{ UNSHOWABLE }}</span>
 						</div>
-						<NcButton variant="tertiary"
+						<NcButton
+							variant="tertiary"
 							:aria-label="`Editar la consulta de «${pregunta.titulo}»`"
 							:disabled="!reopenable(pregunta)"
 							@click="$emit('reopen', pregunta.id)">
 							Editar consulta
 						</NcButton>
-						<NcButton variant="tertiary"
+						<NcButton
+							variant="tertiary"
 							:aria-label="`${shown.includes(pregunta.id) ? 'Ocultar' : 'Ver'} la pregunta «${pregunta.titulo}»`"
 							@click="toggle(pregunta.id)">
 							{{ shown.includes(pregunta.id) ? 'Ocultar' : 'Ver' }}
 						</NcButton>
 						<NcActions v-if="pregunta.editable" :aria-label="`Acciones de «${pregunta.titulo}»`" :disabled="saving">
-							<NcActionButton close-after-click @click="edit(pregunta)">
+							<NcActionButton closeAfterClick @click="edit(pregunta)">
 								<template #icon>
 									<NcIconSvgWrapper :path="mdiPencilOutline" />
 								</template>
 								Editar
 							</NcActionButton>
-							<NcActionButton close-after-click @click="deleting = pregunta">
+							<NcActionButton closeAfterClick @click="deleting = pregunta">
 								<template #icon>
 									<NcIconSvgWrapper :path="mdiTrashCanOutline" />
 								</template>
@@ -66,13 +69,14 @@
 						</label>
 						<fieldset>
 							<legend>Mostrar como</legend>
-							<NcCheckboxRadioSwitch v-for="chart in CHART_TYPES"
+							<NcCheckboxRadioSwitch
+								v-for="chart in CHART_TYPES"
 								:key="chart.id"
-								:model-value="draft.tipo"
+								:modelValue="draft.tipo"
 								:value="chart.id"
 								:name="`estadistica-tipo-${pregunta.id}`"
 								type="radio"
-								@update:model-value="draft.tipo = $event">
+								@update:modelValue="draft.tipo = $event">
 								{{ chart.nombre }}
 							</NcCheckboxRadioSwitch>
 						</fieldset>
@@ -84,11 +88,12 @@
 						</NcButton>
 					</form>
 
-					<QuestionCard v-if="shown.includes(pregunta.id)" :pregunta="pregunta" :fuente-ids="fuenteIds" />
+					<QuestionCard v-if="shown.includes(pregunta.id)" :pregunta="pregunta" :fuenteIds="fuenteIds" />
 				</li>
 			</ul>
 
-			<NcDialog v-if="deleting"
+			<NcDialog
+				v-if="deleting"
 				open
 				name="Eliminar la pregunta"
 				:message="`¿Eliminar la pregunta «${deleting.titulo}»? Los tableros que la muestran dirán que fue eliminada.`"
@@ -171,12 +176,20 @@ export default {
 	},
 
 	methods: {
-		/** Whether the four steps can show the pregunta's consulta (stepsFrom). */
+		/**
+		 * Whether the four steps can show the pregunta's consulta (stepsFrom).
+		 *
+		 * @param pregunta
+		 */
 		reopenable(pregunta) {
 			return stepsFrom(pregunta.consulta, pregunta.tipo, this.establishment.configured === true) !== null
 		},
 
-		/** When it was last saved, as es-CL writes a date: «10 de noviembre de 2026». */
+		/**
+		 * When it was last saved, as es-CL writes a date: «10 de noviembre de 2026».
+		 *
+		 * @param seconds
+		 */
 		dateOf(seconds) {
 			return new Date(seconds * 1000).toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })
 		},

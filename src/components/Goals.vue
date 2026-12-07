@@ -12,24 +12,26 @@
 <template>
 	<section class="estadistica-goals">
 		<div class="estadistica-goals__controls">
-			<NcSelect v-if="anios.length > 1"
+			<NcSelect
+				v-if="anios.length > 1"
 				class="estadistica-goals__year"
-				input-label="Año"
-				:model-value="anio"
+				inputLabel="Año"
+				:modelValue="anio"
 				:options="yearOptions"
 				:reduce="(option) => option.id"
 				:clearable="false"
 				:disabled="loading"
-				@update:model-value="chooseYear" />
+				@update:modelValue="chooseYear" />
 
 			<fieldset v-if="establishment.configured" class="estadistica-goals__peers">
 				<legend>Pares: los establecimientos que comparten con el suyo</legend>
-				<NcCheckboxRadioSwitch v-for="trait in traits"
+				<NcCheckboxRadioSwitch
+					v-for="trait in traits"
 					:key="trait.id"
-					:model-value="pares"
+					:modelValue="pares"
 					:value="trait.id"
 					:disabled="loading"
-					@update:model-value="choosePeers">
+					@update:modelValue="choosePeers">
 					{{ trait.nombre }}
 				</NcCheckboxRadioSwitch>
 			</fieldset>
@@ -70,7 +72,8 @@
 				<li v-for="meta in metas.indicadores" :key="meta.codigo" class="estadistica-goals__meta">
 					<!-- One disclosure per meta: the row says its last figure and status in words. -->
 					<h3 class="estadistica-goals__heading">
-						<NcButton class="estadistica-goals__row"
+						<NcButton
+							class="estadistica-goals__row"
 							variant="tertiary"
 							alignment="start"
 							wide
@@ -180,7 +183,7 @@ import StatusBadge from './StatusBadge.vue'
 import { ocsGet, ocsMessageFrom, warnError } from '../api.js'
 import { formatValue } from '../charts.js'
 import { mdiChevronRight } from '../icons.js'
-import { TRAITS, dimensionName, monthName } from '../query.js'
+import { dimensionName, monthName, TRAITS } from '../query.js'
 import { indicadorStatus, lastPercentOf, targetNameOf, targetOf } from '../status.js'
 
 export default {
@@ -219,10 +222,12 @@ export default {
 		yearOptions() {
 			return this.anios.map((year) => ({ id: year, label: String(year) }))
 		},
+
 		/** The local columns stand only where there is an establishment to count. */
 		local() {
 			return this.metas?.establecimiento !== null
 		},
+
 		fuentesText() {
 			return this.metas.fuentes.map((fuente) => {
 				if (!fuente.fecha_corte) {
@@ -318,19 +323,31 @@ export default {
 			return `Meta nacional: ${this.percent(meta.meta_nacional)}. ${committed} Peso: ${this.percent(meta.peso)}.`
 		},
 
-		/** The row's target, the one its status is judged against (CONTEXT.md, cumple), and its weight. */
+		/**
+		 * The row's target, the one its status is judged against (CONTEXT.md, cumple), and its weight.
+		 *
+		 * @param meta
+		 */
 		rowTargetText(meta) {
 			const name = targetNameOf(meta)
 			return `${name[0].toUpperCase()}${name.slice(1)} ${this.percent(targetOf(meta))} · peso ${this.percent(meta.peso)}`
 		},
 
-		/** The sparkline's points: each month with a percentage, by its index in the year. */
+		/**
+		 * The sparkline's points: each month with a percentage, by its index in the year.
+		 *
+		 * @param meta
+		 */
 		points(meta) {
 			return meta.meses.filter((mes) => mes.porcentaje !== null)
 				.map((mes) => ({ month: Number(mes.mes.slice(5)) - 1, value: mes.porcentaje }))
 		},
 
-		/** Where a meta counted over people takes its denominator from. */
+		/**
+		 * Where a meta counted over people takes its denominator from.
+		 *
+		 * @param meta
+		 */
 		populationText(meta) {
 			const poblacion = meta.poblacion
 			if (!poblacion) {
@@ -358,7 +375,11 @@ export default {
 			return value === null ? '—' : `${formatValue(value)} %`
 		},
 
-		/** A gap in points, signed: +5 above the meta, −15 below it. */
+		/**
+		 * A gap in points, signed: +5 above the meta, −15 below it.
+		 *
+		 * @param value
+		 */
 		gap(value) {
 			if (value === null) {
 				return '—'

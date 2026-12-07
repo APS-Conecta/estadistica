@@ -6,8 +6,8 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Unit\Migration;
 
-use OCA\Estadistica\Goals\GoalSeed;
 use OCA\Estadistica\Goals\Goals;
+use OCA\Estadistica\Goals\GoalSeed;
 use OCA\Estadistica\Migration\EnsureSeedData;
 use OCP\IDBConnection;
 use OCP\Migration\IOutput;

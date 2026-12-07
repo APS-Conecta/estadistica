@@ -18,7 +18,8 @@
 		</p>
 
 		<template v-else>
-			<NcEmptyContent v-if="gone"
+			<NcEmptyContent
+				v-if="gone"
 				name="Este tablero ya no existe"
 				description="Elija otro tablero de la lista." />
 
@@ -27,18 +28,19 @@
 					Todavía no hay tableros. Cree el primero y agréguele preguntas guardadas.
 				</p>
 				<div v-else class="estadistica-dashboards__bar">
-					<NcSelect class="estadistica-dashboards__picker"
-						:model-value="openId"
-						input-label="Tablero"
+					<NcSelect
+						class="estadistica-dashboards__picker"
+						:modelValue="openId"
+						inputLabel="Tablero"
 						:options="tableroOptions"
 						:reduce="(option) => option.id"
 						:clearable="false"
 						placeholder="Elija un tablero"
-						@update:model-value="open" />
+						@update:modelValue="open" />
 					<template v-if="tablero">
 						<span class="estadistica-dashboards__hint">de {{ tablero.autor_nombre }}</span>
-						<NcActions :aria-label="`Acciones del tablero «${tablero.titulo}»`" force-menu>
-							<NcActionButton close-after-click @click="copyLink">
+						<NcActions :aria-label="`Acciones del tablero «${tablero.titulo}»`" forceMenu>
+							<NcActionButton closeAfterClick @click="copyLink">
 								Copiar enlace
 							</NcActionButton>
 						</NcActions>
@@ -81,7 +83,8 @@
 							Eliminar el tablero
 						</NcButton>
 					</form>
-					<NcDialog v-if="confirmingRemove"
+					<NcDialog
+						v-if="confirmingRemove"
 						name="Eliminar el tablero"
 						:message="`¿Eliminar el tablero «${tablero.titulo}»? Sus preguntas no se eliminan.`"
 						:buttons="[{ label: 'Cancelar' }, { label: 'Eliminar el tablero', variant: 'error', callback: remove }]"
@@ -92,28 +95,31 @@
 					Este tablero todavía no tiene tarjetas.
 				</p>
 				<div class="estadistica-dashboards__grid">
-					<div v-for="(card, index) in cards"
+					<div
+						v-for="(card, index) in cards"
 						:key="card.key"
-						:class="['estadistica-dashboards__cell', `estadistica-dashboards__cell--span-${card.ancho}`]">
-						<QuestionCard :pregunta="preguntaOf(card.pregunta)" :fuente-ids="fuenteIds">
+						class="estadistica-dashboards__cell"
+						:class="[`estadistica-dashboards__cell--span-${card.ancho}`]">
+						<QuestionCard :pregunta="preguntaOf(card.pregunta)" :fuenteIds="fuenteIds">
 							<template v-if="tablero.editable" #actions>
 								<NcActions :aria-label="`Acciones de la tarjeta «${cardName(card)}»`">
-									<NcActionButton :disabled="index === 0 || saving" close-after-click @click="move(index, -1)">
+									<NcActionButton :disabled="index === 0 || saving" closeAfterClick @click="move(index, -1)">
 										Subir
 									</NcActionButton>
-									<NcActionButton :disabled="index === cards.length - 1 || saving" close-after-click @click="move(index, 1)">
+									<NcActionButton :disabled="index === cards.length - 1 || saving" closeAfterClick @click="move(index, 1)">
 										Bajar
 									</NcActionButton>
-									<NcActionButton v-for="ancho in WIDTHS"
+									<NcActionButton
+										v-for="ancho in WIDTHS"
 										:key="ancho"
 										type="radio"
-										:model-value="String(card.ancho)"
+										:modelValue="String(card.ancho)"
 										:value="String(ancho)"
 										:disabled="saving"
-										@update:model-value="resize(index, ancho)">
+										@update:modelValue="resize(index, ancho)">
 										{{ ancho === 1 ? '1 columna' : `${ancho} columnas` }}
 									</NcActionButton>
-									<NcActionButton :disabled="saving" close-after-click @click="drop(index)">
+									<NcActionButton :disabled="saving" closeAfterClick @click="drop(index)">
 										Quitar
 									</NcActionButton>
 								</NcActions>
@@ -123,8 +129,9 @@
 				</div>
 
 				<form v-if="tablero.editable" class="estadistica-dashboards__form estadistica-dashboards__add" @submit.prevent="add">
-					<NcSelect v-model="adding"
-						input-label="Pregunta guardada"
+					<NcSelect
+						v-model="adding"
+						inputLabel="Pregunta guardada"
 						:options="questionOptions"
 						:reduce="(option) => option.id"
 						placeholder="Elija una pregunta" />
@@ -138,6 +145,7 @@
 </template>
 
 <script>
+import { generateUrl, getBaseUrl } from '@nextcloud/router'
 import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -146,7 +154,6 @@ import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import QuestionCard from './QuestionCard.vue'
-import { generateUrl, getBaseUrl } from '@nextcloud/router'
 import { ocsDelete, ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
 import { loadSources, MAX_TITLE } from '../query.js'
 
@@ -193,9 +200,11 @@ export default {
 		tablero() {
 			return this.tableros?.find((item) => item.id === this.openId) ?? null
 		},
+
 		tableroOptions() {
 			return this.tableros.map((item) => ({ id: item.id, label: item.titulo }))
 		},
+
 		questionOptions() {
 			return this.preguntas.map((pregunta) => ({ id: pregunta.id, label: pregunta.titulo }))
 		},
@@ -284,12 +293,21 @@ export default {
 			}
 		},
 
-		/** The tablero as the server now has it, in the list; the cards on screen stay as they are. */
+		/**
+		 * The tablero as the server now has it, in the list; the cards on screen stay as they are.
+		 *
+		 * @param saved
+		 */
 		replace(saved) {
 			this.tableros = this.tableros.map((item) => (item.id === saved.id ? saved : item))
 		},
 
-		/** One write, and the cards put back as they were when it is refused. */
+		/**
+		 * One write, and the cards put back as they were when it is refused.
+		 *
+		 * @param body
+		 * @param failure
+		 */
 		async save(body, failure) {
 			this.saving = true
 			this.saveFailed = ''

@@ -162,7 +162,12 @@ ROWS = [(900001, 1, 4), (900001, 2, 6), (900002, 1, 3), (900002, 2, 5), (900003,
 # The metas rows sit in 2026, the year whose shipped seed names their códigos:
 METAS_YEAR = 2026  # the shipped 2026 seed's Meta VI: A0200002 over A0200001, col06
 # (código, mes, col06): 5 de 8 by February.
-METAS_ROWS = [("A0200002", 1, 3), ("A0200001", 1, 4), ("A0200002", 2, 2), ("A0200001", 2, 4)]
+METAS_ROWS = [
+    ("A0200002", 1, 3),
+    ("A0200001", 1, 4),
+    ("A0200002", 2, 2),
+    ("A0200001", 2, 4),
+]
 
 # Its catálogo, as Catalog::tree serves it: one hoja, one sección, one column.
 HOJA, SECCION, PRESTACION = "BC", "SECCIÓN A: NAVEGADOR", f"Prueba del navegador {RUN}"
@@ -184,29 +189,75 @@ VIEWS = [
     ("Resumen", "resumen", ".estadistica-meta"),
     ("Metas Sanitarias", "metas", ".estadistica-goals h2"),
     # Its steps, or «Todavía no hay cifras REM» on an instance that has loaded none.
-    ("Consultar", "consultar", ".estadistica-builder :is(.estadistica-builder__steps, .empty-content)"),
-    ("Preguntas", "preguntas", f".estadistica-questions__item strong:text-is('Navegador {RUN}')"),
+    (
+        "Consultar",
+        "consultar",
+        ".estadistica-builder :is(.estadistica-builder__steps, .empty-content)",
+    ),
+    (
+        "Preguntas",
+        "preguntas",
+        f".estadistica-questions__item strong:text-is('Navegador {RUN}')",
+    ),
     ("Tableros", "tableros", ".estadistica-dashboards__picker"),
 ]
 SETTINGS = "Ajustes de Estadística"
 
-MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
-          "septiembre", "octubre", "noviembre", "diciembre"]
+MONTHS = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+]
 
 
 def occ(*args, env=None, check=True):
     command = ["docker", "exec", "-u", "www-data"]
     for key, value in (env or {}).items():
         command += ["-e", f"{key}={value}"]
-    result = subprocess.run([*command, CONTAINER, "php", "occ", *args], capture_output=True, text=True, timeout=120, check=False)
+    result = subprocess.run(
+        [*command, CONTAINER, "php", "occ", *args],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     if check and result.returncode != 0:
-        raise RuntimeError(f"occ {' '.join(args)} failed: {result.stdout}{result.stderr}")
+        raise RuntimeError(
+            f"occ {' '.join(args)} failed: {result.stdout}{result.stderr}"
+        )
     return result
 
 
 def psql(sql):
-    subprocess.run(["docker", "exec", "-i", DB_CONTAINER, "psql", "-v", "ON_ERROR_STOP=1", "-q",
-                    "-U", "nextcloud", "-d", "nextcloud"], input=sql, text=True, check=True, timeout=60)
+    subprocess.run(
+        [
+            "docker",
+            "exec",
+            "-i",
+            DB_CONTAINER,
+            "psql",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-q",
+            "-U",
+            "nextcloud",
+            "-d",
+            "nextcloud",
+        ],
+        input=sql,
+        text=True,
+        check=True,
+        timeout=60,
+    )
 
 
 def ocs(method, path, token, body=None):
@@ -216,7 +267,8 @@ def ocs(method, path, token, body=None):
         method=method,
         data=None if body is None else json.dumps(body).encode(),
         headers={
-            "Authorization": "Basic " + base64.b64encode(f"{ADMIN}:{token}".encode()).decode(),
+            "Authorization": "Basic "
+            + base64.b64encode(f"{ADMIN}:{token}".encode()).decode(),
             "OCS-APIRequest": "true",
             "Accept": "application/json",
             "Content-Type": "application/json",
@@ -231,8 +283,15 @@ def in_files(method, name, token, content=None):
     request = urllib.request.Request(
         f"{BASE}/remote.php/dav/files/{ADMIN}/{urllib.parse.quote(name)}",
         method=method,
-        data=None if content is None else content if isinstance(content, bytes) else content.encode(),
-        headers={"Authorization": "Basic " + base64.b64encode(f"{ADMIN}:{token}".encode()).decode()},
+        data=None
+        if content is None
+        else content
+        if isinstance(content, bytes)
+        else content.encode(),
+        headers={
+            "Authorization": "Basic "
+            + base64.b64encode(f"{ADMIN}:{token}".encode()).decode()
+        },
     )
     with urllib.request.urlopen(request, timeout=30):
         pass
@@ -251,7 +310,10 @@ def month_name(year_month):
 
 def dismiss_first_run_wizard():
     """Nextcloud's welcome modal swallows every click on a fresh instance (territorio's lesson)."""
-    for args in (["app:disable", "firstrunwizard"], ["user:setting", ADMIN, "firstrunwizard", "show", "0"]):
+    for args in (
+        ["app:disable", "firstrunwizard"],
+        ["user:setting", ADMIN, "firstrunwizard", "show", "0"],
+    ):
         occ(*args, check=False)
 
 
@@ -290,9 +352,13 @@ def console_errors(page):
     """Everything logged as an error, with where it came from; stacks, not just messages (territorio's).
     And every CSP violation: the page reports each one through a listener added before its own scripts."""
     found = []
-    page.expose_function("reportViolation", lambda text: found.append(f"CSP violation: {text}"))
-    page.add_init_script("document.addEventListener('securitypolicyviolation', (e) => window.reportViolation("
-                         "`${e.effectiveDirective} blocked ${e.blockedURI} [${e.sourceFile}:${e.lineNumber}]`))")
+    page.expose_function(
+        "reportViolation", lambda text: found.append(f"CSP violation: {text}")
+    )
+    page.add_init_script(
+        "document.addEventListener('securitypolicyviolation', (e) => window.reportViolation("
+        "`${e.effectiveDirective} blocked ${e.blockedURI} [${e.sourceFile}:${e.lineNumber}]`))"
+    )
 
     def console(message):
         text = f"{message.text} [{message.location.get('url', '')}]"
@@ -311,8 +377,14 @@ def console_errors(page):
 def chunks_fetched(page):
     """The names of the app's js/ files the page fetched and got."""
     fetched = set()
-    page.on("response", lambda r: fetched.add(r.url.split("/js/")[-1].split("?")[0])
-            if "/estadistica/js/" in r.url and r.ok else None)
+    page.on(
+        "response",
+        lambda r: (
+            fetched.add(r.url.split("/js/")[-1].split("?")[0])
+            if "/estadistica/js/" in r.url and r.ok
+            else None
+        ),
+    )
     return fetched
 
 
@@ -324,8 +396,12 @@ def title_clears_the_toggle(page, where):
     """The view's title sits beside NcAppNavigation's toggle, not under it."""
     toggle = page.locator("button.app-navigation-toggle").bounding_box()
     title = page.locator(".estadistica-heading h2").bounding_box()
-    overlaps = (toggle["x"] < title["x"] + title["width"] and title["x"] < toggle["x"] + toggle["width"]
-                and toggle["y"] < title["y"] + title["height"] and title["y"] < toggle["y"] + toggle["height"])
+    overlaps = (
+        toggle["x"] < title["x"] + title["width"]
+        and title["x"] < toggle["x"] + toggle["width"]
+        and toggle["y"] < title["y"] + title["height"]
+        and title["y"] < toggle["y"] + toggle["height"]
+    )
     return [f"{where}: the title sits under the navigation toggle"] if overlaps else []
 
 
@@ -342,10 +418,18 @@ def says(scope, where, text, what, exact=True):
 
 # An Archivo de la unidad as GET ingests answers it when its file is gone and its last read was refused: no step of
 # the section's own reaches that state, so a page.route adds it to the answer.
-REFUSED_ARCHIVO = {"id": "archivo-999999999", "nombre": f"Refusado {RUN}", "path": None, "mtime": 1790000000,
-                   "fecha_corte": "2026-02", "filas": 4, "rechazo": "Fila 3, columna «controles»: «diez» es texto.",
-                   "rechazado_el": 1790000000,
-                   "dimensiones": ["sector"], "numericas": ["controles"]}
+REFUSED_ARCHIVO = {
+    "id": "archivo-999999999",
+    "nombre": f"Refusado {RUN}",
+    "path": None,
+    "mtime": 1790000000,
+    "fecha_corte": "2026-02",
+    "filas": 4,
+    "rechazo": "Fila 3, columna «controles»: «diez» es texto.",
+    "rechazado_el": 1790000000,
+    "dimensiones": ["sector"],
+    "numericas": ["controles"],
+}
 
 
 # GET fuentes, as page.route matches it, and not GET fuentes/<id>.
@@ -354,12 +438,18 @@ FUENTES = "**/api/v1/fuentes*"
 
 def archivos_section(page):
     """The admin page's «Archivos de la unidad» section."""
-    return page.locator(".settings-section", has=page.get_by_role("heading", name="Archivos de la unidad"))
+    return page.locator(
+        ".settings-section",
+        has=page.get_by_role("heading", name="Archivos de la unidad"),
+    )
 
 
 def pick_in_files(page, path):
     """The platform's file picker replaced to hand over `path`, as a person's pick in Files does."""
-    page.evaluate("(path) => { window.OC.dialogs.filepicker = (title, callback) => callback(path) }", path)
+    page.evaluate(
+        "(path) => { window.OC.dialogs.filepicker = (title, callback) => callback(path) }",
+        path,
+    )
 
 
 def unit_files(page, where, token):
@@ -371,7 +461,11 @@ def unit_files(page, where, token):
     replaced to hand over a path, as a person's pick does), and GET ingests answering a refused archivo whose file is
     gone."""
     failures = []
-    bad, sample, nombre = f"mal-{RUN}-{where}.csv", f"ejemplo-{RUN}-{where}.csv", f"Ejemplo {RUN} {where}"
+    bad, sample, nombre = (
+        f"mal-{RUN}-{where}.csv",
+        f"ejemplo-{RUN}-{where}.csv",
+        f"Ejemplo {RUN} {where}",
+    )
     person = f"persona-{RUN}-{where}.csv"
     in_files("PUT", bad, token, "mes;controles\n2026-01;4\n2026-02;diez\n2026-03;6\n")
     in_files("PUT", person, token, "mes;sector;controles\n2026-01;12.345.678-5;4\n")
@@ -392,21 +486,46 @@ def unit_files(page, where, token):
 
         ASKED_REFUSALS.append("/apps/estadistica/admin/archivos]")
         register(f"/{bad}", f"Mal {RUN}")
-        failures += says(section, where, "Fila 3, columna «controles»: «diez» es texto en una columna de números, que "
-                         "lleva solo números o celdas en blanco. Nada se guardó.", "a file of the wrong shape")
+        failures += says(
+            section,
+            where,
+            "Fila 3, columna «controles»: «diez» es texto en una columna de números, que "
+            "lleva solo números o celdas en blanco. Nada se guardó.",
+            "a file of the wrong shape",
+        )
         register(f"/{person}", f"Persona {RUN}")
-        failures += says(section, where, "Fila 2, columna «sector»: lleva un RUT. Estadística no guarda datos de "
-                         "personas. Nada se guardó.", "a file holding a RUT")
+        failures += says(
+            section,
+            where,
+            "Fila 2, columna «sector»: lleva un RUT. Estadística no guarda datos de "
+            "personas. Nada se guardó.",
+            "a file holding a RUT",
+        )
 
         register(f"/{sample}", nombre)
         row = section.locator("tr", has_text=nombre)
         row.wait_for(timeout=30_000)
         cells = row.locator("td").all_inner_texts()
-        if [cells[0], cells[1], cells[3], cells[4]] != [nombre, f"/{sample}", "febrero de 2026", "suma controles, inasistencias; por sector."]:
+        if [cells[0], cells[1], cells[3], cells[4]] != [
+            nombre,
+            f"/{sample}",
+            "febrero de 2026",
+            "suma controles, inasistencias; por sector.",
+        ]:
             failures.append(f"{where}: the registered sample shows {cells}")
-        fuente = next((f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {})
+        fuente = next(
+            (f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {}
+        )
         if (fuente.get("tipo"), fuente.get("fecha_corte"), fuente.get("archivo")) != (
-                "archivo", "2026-02", {"rechazo": None, "rechazado_el": None, "dimensiones": ["sector"], "numericas": ["controles", "inasistencias"]}):
+            "archivo",
+            "2026-02",
+            {
+                "rechazo": None,
+                "rechazado_el": None,
+                "dimensiones": ["sector"],
+                "numericas": ["controles", "inasistencias"],
+            },
+        ):
             failures.append(f"{where}: GET fuentes lists the sample as {fuente}")
         page.screenshot(path=str(SHOTS / f"archivos-{where}.png"), full_page=True)
         failures += archivo_in_consultar(page, where, token, fuente)
@@ -415,39 +534,81 @@ def unit_files(page, where, token):
 
         page.route("**/apps/estadistica/admin/archivos", lambda route: route.abort())
         register(f"/{sample}", f"Otra {RUN}")
-        failures += says(section, where, "No se pudo registrar el archivo. Revise la conexión e inténtelo de nuevo.",
-                         "a POST that never arrives")
+        failures += says(
+            section,
+            where,
+            "No se pudo registrar el archivo. Revise la conexión e inténtelo de nuevo.",
+            "a POST that never arrives",
+        )
         page.unroute("**/apps/estadistica/admin/archivos")
-        removal, asking = f"**/apps/estadistica/admin/archivos/{fuente.get('id')}", f"**/apps/estadistica/admin/archivos/{fuente.get('id')}/preguntas"
-        ASKED_REFUSALS.extend([f"/apps/estadistica/admin/archivos/{fuente.get('id')}]", f"/apps/estadistica/admin/archivos/{fuente.get('id')}/preguntas]"])
+        removal, asking = (
+            f"**/apps/estadistica/admin/archivos/{fuente.get('id')}",
+            f"**/apps/estadistica/admin/archivos/{fuente.get('id')}/preguntas",
+        )
+        ASKED_REFUSALS.extend(
+            [
+                f"/apps/estadistica/admin/archivos/{fuente.get('id')}]",
+                f"/apps/estadistica/admin/archivos/{fuente.get('id')}/preguntas]",
+            ]
+        )
         page.route(asking, lambda route: route.abort())
         section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
-        failures += says(section, where, "No se pudieron leer las preguntas de la fuente. Revise la conexión e inténtelo de nuevo.",
-                         "a GET preguntas that never arrives")
+        failures += says(
+            section,
+            where,
+            "No se pudieron leer las preguntas de la fuente. Revise la conexión e inténtelo de nuevo.",
+            "a GET preguntas that never arrives",
+        )
         page.unroute(asking)
         page.route(removal, lambda route: route.abort())
         section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
-        failures += says(page.get_by_role("dialog", name="Quitar la fuente"), where,
-                         f"¿Quitar la fuente «{nombre}» y sus cifras? Ninguna pregunta la consulta.", "«Quitar» on a fuente no pregunta asks")
-        page.get_by_role("dialog", name="Quitar la fuente").get_by_role("button", name="Quitar la fuente").click()
-        failures += says(section, where, "No se pudo quitar la fuente. Revise la conexión e inténtelo de nuevo.",
-                         "a DELETE that never arrives")
+        failures += says(
+            page.get_by_role("dialog", name="Quitar la fuente"),
+            where,
+            f"¿Quitar la fuente «{nombre}» y sus cifras? Ninguna pregunta la consulta.",
+            "«Quitar» on a fuente no pregunta asks",
+        )
+        page.get_by_role("dialog", name="Quitar la fuente").get_by_role(
+            "button", name="Quitar la fuente"
+        ).click()
+        failures += says(
+            section,
+            where,
+            "No se pudo quitar la fuente. Revise la conexión e inténtelo de nuevo.",
+            "a DELETE that never arrives",
+        )
         page.unroute(removal)
         page.evaluate("() => { delete window.OC.dialogs.filepicker }")
         nombre_field.fill(f"Otra {RUN}")
         choose.click()
-        failures += says(section, where, "Esta versión de Nextcloud no ofrece el selector de archivos.", "a missing picker")
+        failures += says(
+            section,
+            where,
+            "Esta versión de Nextcloud no ofrece el selector de archivos.",
+            "a missing picker",
+        )
 
         failures += removal_names_preguntas(page, where, token, fuente)
 
         def with_a_refused_archivo(route):
             response = route.fetch()
-            route.fulfill(response=response, json={**response.json(), "archivos": [REFUSED_ARCHIVO]})
+            route.fulfill(
+                response=response,
+                json={**response.json(), "archivos": [REFUSED_ARCHIVO]},
+            )
 
         page.route("**/apps/estadistica/admin/ingests", with_a_refused_archivo)
         page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-        failures += says(section, where, REFUSED_ARCHIVO["rechazo"], "an archivo whose last read was refused", exact=False)
-        failures += says(section, where, "El archivo ya no está.", "an archivo whose file is gone")
+        failures += says(
+            section,
+            where,
+            REFUSED_ARCHIVO["rechazo"],
+            "an archivo whose last read was refused",
+            exact=False,
+        )
+        failures += says(
+            section, where, "El archivo ya no está.", "an archivo whose file is gone"
+        )
         page.unroute("**/apps/estadistica/admin/ingests")
     finally:
         for name in (bad, person, sample):
@@ -455,8 +616,10 @@ def unit_files(page, where, token):
                 in_files("DELETE", name, token)
             except urllib.error.HTTPError:
                 pass
-        psql(f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%');"
-             f"DELETE FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%';")
+        psql(
+            f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%');"
+            f"DELETE FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%';"
+        )
     return failures
 
 
@@ -467,44 +630,90 @@ def removal_names_preguntas(page, where, token, fuente):
     note. A card whose GET fuentes never arrives asks its consulta and shows that refusal in its error note."""
     failures = []
     section, nombre = archivos_section(page), fuente.get("nombre")
-    spec = {"fuente": fuente.get("id"), "periodo": {"desde": "2026-01", "hasta": "2026-02"}, "filtros": {"columnas": ["controles"]}}
+    spec = {
+        "fuente": fuente.get("id"),
+        "periodo": {"desde": "2026-01", "hasta": "2026-02"},
+        "filtros": {"columnas": ["controles"]},
+    }
     titulos = [f"Quitada {RUN} {where} {n}" for n in (1, 2)]
-    preguntas = [ocs("POST", "preguntas", token, {"titulo": titulo, "consulta": spec, "tipo": "tabla"}) for titulo in titulos]
-    tablero = ocs("POST", "tableros", token, {"titulo": f"Tablero {titulos[0]}", "tarjetas": [{"pregunta": preguntas[0]["id"]}]})
+    preguntas = [
+        ocs(
+            "POST",
+            "preguntas",
+            token,
+            {"titulo": titulo, "consulta": spec, "tipo": "tabla"},
+        )
+        for titulo in titulos
+    ]
+    tablero = ocs(
+        "POST",
+        "tableros",
+        token,
+        {
+            "titulo": f"Tablero {titulos[0]}",
+            "tarjetas": [{"pregunta": preguntas[0]["id"]}],
+        },
+    )
     # Let through only once GET fuentes is refused below: until then a card over the removed fuente asks nothing.
     refusals = ["/api/v1/fuentes]", "/api/v1/consultas]"]
     try:
         page.reload()
         section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
         dialog = page.get_by_role("dialog", name="Quitar la fuente")
-        failures += says(dialog, where, f"¿Quitar la fuente «{nombre}» y sus cifras? Estas preguntas la consultan, y dirán "
-                         f"«La fuente ya no existe.»: «{titulos[1]}», «{titulos[0]}».", "«Quitar» on a fuente two preguntas ask")
+        failures += says(
+            dialog,
+            where,
+            f"¿Quitar la fuente «{nombre}» y sus cifras? Estas preguntas la consultan, y dirán "
+            f"«La fuente ya no existe.»: «{titulos[1]}», «{titulos[0]}».",
+            "«Quitar» on a fuente two preguntas ask",
+        )
         dialog.get_by_role("button", name="Quitar la fuente").click()
         try:
-            section.locator("tr", has_text=nombre).wait_for(state="detached", timeout=30_000)
+            section.locator("tr", has_text=nombre).wait_for(
+                state="detached", timeout=30_000
+            )
         except PlaywrightTimeout:
             failures.append(f"{where}: «Quitar» left the sample listed")
         if any(f["nombre"] == nombre for f in ocs("GET", "fuentes", token)):
             failures.append(f"{where}: GET fuentes still lists the removed sample")
-        if {p["titulo"] for p in ocs("GET", "preguntas", token)} & set(titulos) != set(titulos):
-            failures.append(f"{where}: removing the fuente removed a pregunta that asks it")
+        if {p["titulo"] for p in ocs("GET", "preguntas", token)} & set(titulos) != set(
+            titulos
+        ):
+            failures.append(
+                f"{where}: removing the fuente removed a pregunta that asks it"
+            )
         open_address(page, f"#/tableros/{tablero['id']}")
         card = page.locator(".estadistica-card")
         # The warning note a card over a deleted pregunta shows, not the error note of a refused consulta.
-        failures += says(card.locator(".notecard--warning"), where, "La fuente ya no existe.", "a card over a removed fuente's warning note")
+        failures += says(
+            card.locator(".notecard--warning"),
+            where,
+            "La fuente ya no existe.",
+            "a card over a removed fuente's warning note",
+        )
         if card.locator(".estadistica-answer__table").count() > 0:
             failures.append(f"{where}: a card over a removed fuente shows figures")
-        page.screenshot(path=str(SHOTS / f"{where}-tablero-fuente-quitada.png"), full_page=True)
+        page.screenshot(
+            path=str(SHOTS / f"{where}-tablero-fuente-quitada.png"), full_page=True
+        )
         navigation_entry(page, "Preguntas").click()
         page.get_by_role("button", name=f"Ver la pregunta «{titulos[1]}»").click()
         item = page.locator(".estadistica-questions__item", has_text=titulos[1])
-        failures += says(item.locator(".notecard--warning"), where, "La fuente ya no existe.",
-                         "a pregunta over a removed fuente in Preguntas")
+        failures += says(
+            item.locator(".notecard--warning"),
+            where,
+            "La fuente ya no existe.",
+            "a pregunta over a removed fuente in Preguntas",
+        )
         ASKED_REFUSALS.extend(refusals)
         page.route(FUENTES, lambda route: route.abort())
         open_address(page, f"#/tableros/{tablero['id']}")
-        failures += says(card.locator(".notecard--error"), where, "La fuente ya no existe.",
-                         "a card over a removed fuente whose GET fuentes never arrives, asking its consulta,")
+        failures += says(
+            card.locator(".notecard--error"),
+            where,
+            "La fuente ya no existe.",
+            "a card over a removed fuente whose GET fuentes never arrives, asking its consulta,",
+        )
         page.unroute(FUENTES)
     finally:
         for refusal in refusals:
@@ -514,7 +723,9 @@ def removal_names_preguntas(page, where, token, fuente):
         page.goto("about:blank")
         ocs("DELETE", f"tableros/{tablero['id']}", token)
         # Through the database: DELETE preguntas' write limit is main()'s, whose clean-up spends it in one burst.
-        psql(f"DELETE FROM oc_estadistica_question WHERE title LIKE 'Quitada {RUN} {where}%';")
+        psql(
+            f"DELETE FROM oc_estadistica_question WHERE title LIKE 'Quitada {RUN} {where}%';"
+        )
     return failures
 
 
@@ -526,64 +737,111 @@ def read_now(page, where, token, sample, sample_text, fuente):
     failures = []
     section = archivos_section(page)
     row = section.locator("tr", has_text=fuente.get("nombre"))
-    read = section.get_by_role("button", name=f"Leer ahora la fuente «{fuente.get('nombre')}»")
-    reason = ("Fila 3, columna «controles»: «diez» es texto en una columna de números, que lleva solo números o celdas "
-              "en blanco. Nada se guardó.")
+    read = section.get_by_role(
+        "button", name=f"Leer ahora la fuente «{fuente.get('nombre')}»"
+    )
+    reason = (
+        "Fila 3, columna «controles»: «diez» es texto en una columna de números, que lleva solo números o celdas "
+        "en blanco. Nada se guardó."
+    )
     leer = f"**/apps/estadistica/admin/archivos/{fuente.get('id')}/leer"
 
     ASKED_REFUSALS.append(f"/apps/estadistica/admin/archivos/{fuente.get('id')}/leer]")
     page.route(leer, lambda route: route.abort())
     read.click()
-    failures += says(section, where, "No se pudo leer el archivo. Revise la conexión e inténtelo de nuevo.",
-                     "a POST leer that never arrives")
+    failures += says(
+        section,
+        where,
+        "No se pudo leer el archivo. Revise la conexión e inténtelo de nuevo.",
+        "a POST leer that never arrives",
+    )
     page.unroute(leer)
 
-    in_files("PUT", sample, token, "mes;sector;controles;inasistencias\n2026-01;Norte;120;8\n2026-02;Norte;diez;5\n"
-             "2026-03;Sur;102;4\n")
+    in_files(
+        "PUT",
+        sample,
+        token,
+        "mes;sector;controles;inasistencias\n2026-01;Norte;120;8\n2026-02;Norte;diez;5\n"
+        "2026-03;Sur;102;4\n",
+    )
     read.click()
     failures += says(row, where, reason, "a refused version read now", exact=False)
     if not row.locator("td").nth(4).inner_text().startswith("Lectura del "):
-        failures.append(f"{where}: the refused version shows no time: {row.locator('td').nth(4).inner_text()}")
+        failures.append(
+            f"{where}: the refused version shows no time: {row.locator('td').nth(4).inner_text()}"
+        )
     if row.locator("td").nth(3).inner_text() != "febrero de 2026":
-        failures.append(f"{where}: a refused version left the cifras up to {row.locator('td').nth(3).inner_text()}")
-    listed = next((f for f in ocs("GET", "fuentes", token) if f["id"] == fuente.get("id")), {})
+        failures.append(
+            f"{where}: a refused version left the cifras up to {row.locator('td').nth(3).inner_text()}"
+        )
+    listed = next(
+        (f for f in ocs("GET", "fuentes", token) if f["id"] == fuente.get("id")), {}
+    )
     archivo = listed.get("archivo") or {}
-    if (listed.get("fecha_corte"), archivo.get("rechazo"), type(archivo.get("rechazado_el"))) != ("2026-02", reason, int):
+    if (
+        listed.get("fecha_corte"),
+        archivo.get("rechazo"),
+        type(archivo.get("rechazado_el")),
+    ) != ("2026-02", reason, int):
         failures.append(f"{where}: GET fuentes lists the refused version as {listed}")
     page.screenshot(path=str(SHOTS / f"archivos-rechazo-{where}.png"), full_page=True)
     open_address(page, "#/consultar")
-    failures += says(page.locator(".estadistica-sources"), where, reason, "Consultar's Datos, of a refused version",
-                     exact=False)
+    failures += says(
+        page.locator(".estadistica-sources"),
+        where,
+        reason,
+        "Consultar's Datos, of a refused version",
+        exact=False,
+    )
 
     page.goto(f"{BASE}/index.php/settings/admin/estadistica")
     in_files("PUT", sample, token, sample_text + "2026-03;Norte;140;6\r\n")
     read.click()
     failures += says(row, where, "marzo de 2026", "a good version read now")
-    if row.locator("td").nth(4).inner_text() != "suma controles, inasistencias; por sector.":
-        failures.append(f"{where}: the good version read now shows {row.locator('td').nth(4).inner_text()}")
+    if (
+        row.locator("td").nth(4).inner_text()
+        != "suma controles, inasistencias; por sector."
+    ):
+        failures.append(
+            f"{where}: the good version read now shows {row.locator('td').nth(4).inner_text()}"
+        )
     return failures
 
 
 def workbook(sheets):
     """An XLSX of `sheets` (name → rows of cells, row 1 first): a str is an inline string, a number a number."""
+
     def cell(value):
         if isinstance(value, str):
             return f'<c t="inlineStr"><is><t>{value}</t></is></c>'
         return f"<c><v>{value}</v></c>"
 
     main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    relationships = (
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    )
     body = io.BytesIO()
     with zipfile.ZipFile(body, "w") as xlsx:
         entries, targets = "", ""
         for n, (name, rows) in enumerate(sheets.items(), start=1):
-            data = "".join(f'<row r="{r}">{"".join(cell(v) for v in row)}</row>' for r, row in enumerate(rows, start=1))
-            xlsx.writestr(f"xl/worksheets/sheet{n}.xml", f'<worksheet xmlns="{main}"><sheetData>{data}</sheetData></worksheet>')
+            data = "".join(
+                f'<row r="{r}">{"".join(cell(v) for v in row)}</row>'
+                for r, row in enumerate(rows, start=1)
+            )
+            xlsx.writestr(
+                f"xl/worksheets/sheet{n}.xml",
+                f'<worksheet xmlns="{main}"><sheetData>{data}</sheetData></worksheet>',
+            )
             entries += f'<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>'
             targets += f'<Relationship Id="rId{n}" Type="{relationships}/worksheet" Target="worksheets/sheet{n}.xml"/>'
-        xlsx.writestr("xl/workbook.xml", f'<workbook xmlns="{main}" xmlns:r="{relationships}"><sheets>{entries}</sheets></workbook>')
-        xlsx.writestr("xl/_rels/workbook.xml.rels",
-                      f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{targets}</Relationships>')
+        xlsx.writestr(
+            "xl/workbook.xml",
+            f'<workbook xmlns="{main}" xmlns:r="{relationships}"><sheets>{entries}</sheets></workbook>',
+        )
+        xlsx.writestr(
+            "xl/_rels/workbook.xml.rels",
+            f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{targets}</Relationships>',
+        )
     return body.getvalue()
 
 
@@ -594,10 +852,21 @@ def unit_workbook(page, where, token):
     reason."""
     failures = []
     libro, nombre = f"libro-{RUN}-{where}.xlsx", f"Libro {RUN} {where}"
-    in_files("PUT", libro, token, workbook({
-        "Portada": [["mes", "altas"], ["2026-05", 4]],
-        "Controles": [["mes", "sector", "controles"], ["2026-01", "Norte", 3], ["2026-02", "Sur", 5.5]],
-    }))
+    in_files(
+        "PUT",
+        libro,
+        token,
+        workbook(
+            {
+                "Portada": [["mes", "altas"], ["2026-05", 4]],
+                "Controles": [
+                    ["mes", "sector", "controles"],
+                    ["2026-01", "Norte", 3],
+                    ["2026-02", "Sur", 5.5],
+                ],
+            }
+        ),
+    )
     hojas = "**/apps/estadistica/admin/archivos/hojas?*"
     try:
         page.goto(f"{BASE}/index.php/settings/admin/estadistica")
@@ -608,41 +877,72 @@ def unit_workbook(page, where, token):
         register = section.get_by_role("button", name="Registrar la hoja")
 
         # GET admin/archivos/hojas and POST admin/archivos, refused below: let through, as unit_files's refusals are.
-        ASKED_REFUSALS.extend(["/apps/estadistica/admin/archivos/hojas?path=", "/apps/estadistica/admin/archivos]"])
+        ASKED_REFUSALS.extend(
+            [
+                "/apps/estadistica/admin/archivos/hojas?path=",
+                "/apps/estadistica/admin/archivos]",
+            ]
+        )
         page.route(hojas, lambda route: route.abort())
         pick.click()
-        failures += says(section, where, "No se pudieron leer las hojas del archivo. Revise la conexión e inténtelo de "
-                         "nuevo.", "sheets that never arrive")
+        failures += says(
+            section,
+            where,
+            "No se pudieron leer las hojas del archivo. Revise la conexión e inténtelo de "
+            "nuevo.",
+            "sheets that never arrive",
+        )
         page.unroute(hojas)
         page.route(hojas, lambda route: route.fulfill(json=["Borrada"]))
         pick.click()
         register.click()
-        failures += says(section, where, "El archivo no tiene una hoja «Borrada». Nada se guardó.",
-                         "a sheet the workbook lacks")
+        failures += says(
+            section,
+            where,
+            "El archivo no tiene una hoja «Borrada». Nada se guardó.",
+            "a sheet the workbook lacks",
+        )
         page.unroute(hojas)
 
         pick.click()
         shown = section.locator(".vs__selected").first
         shown.wait_for(timeout=30_000)
         if shown.inner_text().strip() != "Portada":
-            failures.append(f"{where}: the sheet chosen first is «{shown.inner_text().strip()}», not the workbook's first")
+            failures.append(
+                f"{where}: the sheet chosen first is «{shown.inner_text().strip()}», not the workbook's first"
+            )
         choose(page, "Hoja", "Controles")
         register.click()
         row = section.locator("tr", has_text=nombre)
         row.wait_for(timeout=30_000)
         cells = row.locator("td").all_inner_texts()
-        if [cells[1], cells[3], cells[4]] != [f"/{libro}", "febrero de 2026", "suma controles; por sector."]:
+        if [cells[1], cells[3], cells[4]] != [
+            f"/{libro}",
+            "febrero de 2026",
+            "suma controles; por sector.",
+        ]:
             failures.append(f"{where}: the registered sheet shows {cells}")
-        fuente = next((f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {})
-        if fuente.get("archivo") != {"rechazo": None, "rechazado_el": None, "dimensiones": ["sector"], "numericas": ["controles"]}:
+        fuente = next(
+            (f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {}
+        )
+        if fuente.get("archivo") != {
+            "rechazo": None,
+            "rechazado_el": None,
+            "dimensiones": ["sector"],
+            "numericas": ["controles"],
+        }:
             failures.append(f"{where}: GET fuentes lists the sheet as {fuente}")
         if register.count() != 0:
-            failures.append(f"{where}: «Registrar la hoja» stays after the sheet registered")
+            failures.append(
+                f"{where}: «Registrar la hoja» stays after the sheet registered"
+            )
         page.screenshot(path=str(SHOTS / f"archivos-xlsx-{where}.png"), full_page=True)
     finally:
         in_files("DELETE", libro, token)
-        psql(f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre = '{nombre}');"
-             f"DELETE FROM oc_estadistica_archivo WHERE nombre = '{nombre}';")
+        psql(
+            f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre = '{nombre}');"
+            f"DELETE FROM oc_estadistica_archivo WHERE nombre = '{nombre}';"
+        )
     return failures
 
 
@@ -652,15 +952,34 @@ def archivo_in_consultar(page, where, token, fuente):
     offers), show POST consultas' figures, and saved as a pregunta, its card on a tablero shows them too. Each call outside the controls says so: GET fuentes/<id> aborted, GET fuentes
     offering a number column the file lacks (which POST consultas refuses), and POST preguntas aborted."""
     failures = []
-    spec = {"fuente": fuente.get("id"), "periodo": {"desde": "2026-01", "hasta": "2026-02"},
-            "filtros": {"dimensiones": {"sector": ["Norte"]}, "columnas": ["controles"]}, "agrupar": ["mes", "sector"], "metrica": "suma"}
-    expected = {f"{month_name(point['grupo'][0])} · {point['grupo'][1]}": (es_cl(point["valor"]),)
-                for point in ocs("POST", "consultas", token, {"consulta": spec})["series"]["local"]}
-    if expected != {"enero de 2026 · Norte": ("120",), "febrero de 2026 · Norte": ("131",)}:
-        failures.append(f"{where}: POST consultas answers the sample's Norte controles as {expected}")
+    spec = {
+        "fuente": fuente.get("id"),
+        "periodo": {"desde": "2026-01", "hasta": "2026-02"},
+        "filtros": {"dimensiones": {"sector": ["Norte"]}, "columnas": ["controles"]},
+        "agrupar": ["mes", "sector"],
+        "metrica": "suma",
+    }
+    expected = {
+        f"{month_name(point['grupo'][0])} · {point['grupo'][1]}": (
+            es_cl(point["valor"]),
+        )
+        for point in ocs("POST", "consultas", token, {"consulta": spec})["series"][
+            "local"
+        ]
+    }
+    if expected != {
+        "enero de 2026 · Norte": ("120",),
+        "febrero de 2026 · Norte": ("131",),
+    }:
+        failures.append(
+            f"{where}: POST consultas answers the sample's Norte controles as {expected}"
+        )
     titulo = f"Archivo {RUN} {where}"
     tablero = None
-    columns, preguntas = f"**/api/v1/fuentes/{fuente.get('id')}*", "**/api/v1/preguntas*"
+    columns, preguntas = (
+        f"**/api/v1/fuentes/{fuente.get('id')}*",
+        "**/api/v1/preguntas*",
+    )
 
     def with_a_column_it_lacks(route):
         response = route.fetch()
@@ -672,7 +991,11 @@ def archivo_in_consultar(page, where, token, fuente):
 
     # GET fuentes/<id>, POST consultas and POST preguntas, refused below: the browser can log each one after the page
     # says so, so each stays let through until this step's end.
-    refusals = [f"/api/v1/fuentes/{fuente.get('id')}", "/api/v1/consultas]", "/api/v1/preguntas]"]
+    refusals = [
+        f"/api/v1/fuentes/{fuente.get('id')}",
+        "/api/v1/consultas]",
+        "/api/v1/preguntas]",
+    ]
 
     def ask_norte(column):
         page.get_by_text(fuente.get("nombre"), exact=True).click()
@@ -687,34 +1010,72 @@ def archivo_in_consultar(page, where, token, fuente):
         page.route(columns, lambda route: route.abort())
         open_address(page, "#/consultar")
         page.get_by_text(fuente.get("nombre"), exact=True).click()
-        failures += says(page, where, "No se pudieron leer las columnas del archivo. Inténtelo de nuevo.", "its columns that never arrive")
+        failures += says(
+            page,
+            where,
+            "No se pudieron leer las columnas del archivo. Inténtelo de nuevo.",
+            "its columns that never arrive",
+        )
         page.unroute(columns)
         page.get_by_text("REM Serie A", exact=True).click()
         ask_norte("altas")
-        failures += says(page, where, "El archivo no tiene una columna de números «altas»: tiene controles o inasistencias.",
-                         "a number column the file lacks")
+        failures += says(
+            page,
+            where,
+            "El archivo no tiene una columna de números «altas»: tiene controles o inasistencias.",
+            "a number column the file lacks",
+        )
         page.unroute(FUENTES)
 
         open_address(page, "#/consultar")
         ask_norte("controles")
-        rows = page.locator(".estadistica-builder__answer .estadistica-answer__table tbody tr")
+        rows = page.locator(
+            ".estadistica-builder__answer .estadistica-answer__table tbody tr"
+        )
         rows.first.wait_for(timeout=30_000)
         if (shown := card_figures(rows)) != expected:
-            failures.append(f"{where}: Consultar shows the archivo's {shown}, the API answers {expected}")
-        page.screenshot(path=str(SHOTS / f"{where}-consultar-archivo.png"), full_page=True)
+            failures.append(
+                f"{where}: Consultar shows the archivo's {shown}, the API answers {expected}"
+            )
+        page.screenshot(
+            path=str(SHOTS / f"{where}-consultar-archivo.png"), full_page=True
+        )
 
         page.get_by_label("Título de la pregunta").fill(titulo)
         page.route(preguntas, lambda route: route.abort())
         page.get_by_role("button", name="Guardar como pregunta").click()
-        failures += says(page, where, "No se pudo guardar la pregunta. Inténtelo de nuevo.", "a POST preguntas that never arrives")
+        failures += says(
+            page,
+            where,
+            "No se pudo guardar la pregunta. Inténtelo de nuevo.",
+            "a POST preguntas that never arrives",
+        )
         page.unroute(preguntas)
         page.get_by_role("button", name="Guardar como pregunta").click()
-        page.get_by_text(f"«{titulo}» quedó guardada en Preguntas.").wait_for(timeout=30_000)
-        pregunta = next(p for p in ocs("GET", "preguntas", token) if p["titulo"] == titulo)
-        tablero = ocs("POST", "tableros", token, {"titulo": f"Tablero {titulo}", "tarjetas": [{"pregunta": pregunta["id"], "ancho": 3}]})
-        if (shown := card_figures(open_the_tablero(page, f"Tablero {titulo}"))) != expected:
-            failures.append(f"{where}: the archivo's card shows {shown}, the API answers {expected}")
-        page.screenshot(path=str(SHOTS / f"{where}-tablero-archivo.png"), full_page=True)
+        page.get_by_text(f"«{titulo}» quedó guardada en Preguntas.").wait_for(
+            timeout=30_000
+        )
+        pregunta = next(
+            p for p in ocs("GET", "preguntas", token) if p["titulo"] == titulo
+        )
+        tablero = ocs(
+            "POST",
+            "tableros",
+            token,
+            {
+                "titulo": f"Tablero {titulo}",
+                "tarjetas": [{"pregunta": pregunta["id"], "ancho": 3}],
+            },
+        )
+        if (
+            shown := card_figures(open_the_tablero(page, f"Tablero {titulo}"))
+        ) != expected:
+            failures.append(
+                f"{where}: the archivo's card shows {shown}, the API answers {expected}"
+            )
+        page.screenshot(
+            path=str(SHOTS / f"{where}-tablero-archivo.png"), full_page=True
+        )
     finally:
         for refusal in refusals:
             ASKED_REFUSALS.remove(refusal)
@@ -730,18 +1091,32 @@ def admin_fits_a_phone(page):
     """Administración → Estadística on a phone (#22): every table fits its section or scrolls inside it, and the
     page, which Nextcloud scrolls in its .app-content, never scrolls sideways. The planilla table shows only with a
     file and the archivos table only with an archivo, so GET ingests answers one more of each."""
+
     def with_a_planilla(route):
         response = route.fetch()
         body = response.json()
-        body["planillas"]["files"].append({"name": "REM serie A marzo corregida.xlsm", "mtime": int(time.time()),
-                                           "state": "rechazado", "serie": None, "anio": None, "mes": None,
-                                           "error": "La planilla es del establecimiento 900002, no del configurado."})
+        body["planillas"]["files"].append(
+            {
+                "name": "REM serie A marzo corregida.xlsm",
+                "mtime": int(time.time()),
+                "state": "rechazado",
+                "serie": None,
+                "anio": None,
+                "mes": None,
+                "error": "La planilla es del establecimiento 900002, no del configurado.",
+            }
+        )
         body["archivos"].append(REFUSED_ARCHIVO)
         route.fulfill(response=response, json=body)
 
     page.route("**/apps/estadistica/admin/ingests", with_a_planilla)
     page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-    for shown in (".estadistica-admin__planillas", ".estadistica-admin__archivos", "input[aria-label='Mujeres de 0 a 9 años']", ".estadistica-admin__goal"):
+    for shown in (
+        ".estadistica-admin__planillas",
+        ".estadistica-admin__archivos",
+        "input[aria-label='Mujeres de 0 a 9 años']",
+        ".estadistica-admin__goal",
+    ):
         page.locator(shown).first.wait_for(timeout=30_000)
     # Nextcloud scrolls the page in its .app-content, which a full-page screenshot does not reach.
     page.locator(".estadistica-admin__planillas").scroll_into_view_if_needed()
@@ -761,14 +1136,22 @@ def walk_the_navigation(page, fetched, browser):
         try:
             page.locator(shown).first.wait_for(timeout=30_000)
         except PlaywrightTimeout:
-            failures.append(f"{browser}: {name} opened from the navigation never showed {shown}")
+            failures.append(
+                f"{browser}: {name} opened from the navigation never showed {shown}"
+            )
         page.screenshot(path=str(SHOTS / f"{browser}-{chunk}.png"))
         if navigation_entry(page, name).get_attribute("aria-current") != "page":
-            failures.append(f"{browser}: the navigation does not mark {name} as the open view")
+            failures.append(
+                f"{browser}: the navigation does not mark {name} as the open view"
+            )
         if page.locator(".estadistica-heading h2").inner_text().strip() != name:
-            failures.append(f"{browser}: {name}'s title reads {page.locator('.estadistica-heading h2').inner_text()!r}")
+            failures.append(
+                f"{browser}: {name}'s title reads {page.locator('.estadistica-heading h2').inner_text()!r}"
+            )
         if f"estadistica-{chunk}.js" not in fetched:
-            failures.append(f"{browser}: {name} opened without fetching its chunk estadistica-{chunk}.js")
+            failures.append(
+                f"{browser}: {name} opened without fetching its chunk estadistica-{chunk}.js"
+            )
     failures += title_clears_the_toggle(page, browser)
 
     navigation_entry(page, SETTINGS).click()
@@ -776,7 +1159,9 @@ def walk_the_navigation(page, fetched, browser):
         page.wait_for_url("**/settings/admin/estadistica", timeout=30_000)
         page.locator("#estadistica-establishment").wait_for(timeout=30_000)
     except PlaywrightTimeout:
-        failures.append(f"{browser}: «{SETTINGS}» did not open the admin section (at {page.url})")
+        failures.append(
+            f"{browser}: «{SETTINGS}» did not open the admin section (at {page.url})"
+        )
     return failures
 
 
@@ -799,7 +1184,10 @@ def addresses(page, where, metas, pregunta):
     #/resumen; and a half-built consulta survives a visit to another view, out of the address."""
     failures = []
     shown = {view: selector for _, view, selector in VIEWS}
-    metas_of = lambda anio: (f"#/metas/{anio}", f".estadistica-goals h2:has-text('{anio}')")
+    metas_of = lambda anio: (
+        f"#/metas/{anio}",
+        f".estadistica-goals h2:has-text('{anio}')",
+    )
 
     def shows(name, at, selector, how):
         try:
@@ -808,10 +1196,14 @@ def addresses(page, where, metas, pregunta):
         except PlaywrightTimeout:
             title = None
         if (title, page.evaluate("() => location.hash")) != (name, at):
-            failures.append(f"{where}: {how} shows {title!r} at {page.evaluate('() => location.hash')!r}, not {name} at {at}")
+            failures.append(
+                f"{where}: {how} shows {title!r} at {page.evaluate('() => location.hash')!r}, not {name} at {at}"
+            )
 
     for name, view, selector in VIEWS:
-        at, selector = metas_of(metas["anio"]) if view == "metas" else (f"#/{view}", selector)
+        at, selector = (
+            metas_of(metas["anio"]) if view == "metas" else (f"#/{view}", selector)
+        )
         open_address(page, at)
         shows(name, at, selector, f"opening {at}")
         page.reload()
@@ -821,12 +1213,19 @@ def addresses(page, where, metas, pregunta):
     open_address(page, "#/resumen")
     for name in ("Consultar", "Tableros", "Metas Sanitarias"):
         navigation_entry(page, name).click()
-    shows("Metas Sanitarias", *metas_of(metas["anio"]), "Metas Sanitarias from the navigation")
+    shows(
+        "Metas Sanitarias",
+        *metas_of(metas["anio"]),
+        "Metas Sanitarias from the navigation",
+    )
     page.locator(".estadistica-goals__year input").click()
     page.get_by_role("option", name=str(other), exact=True).click()
     shows("Metas Sanitarias", *metas_of(other), f"choosing {other}")
-    for step, name, view in ((page.go_back, "Tableros", "tableros"), (page.go_back, "Consultar", "consultar"),
-                             (page.go_forward, "Tableros", "tableros")):
+    for step, name, view in (
+        (page.go_back, "Tableros", "tableros"),
+        (page.go_back, "Consultar", "consultar"),
+        (page.go_forward, "Tableros", "tableros"),
+    ):
         step()
         shows(name, f"#/{view}", shown[view], f"{step.__name__} to {name}")
     page.go_forward()
@@ -836,7 +1235,11 @@ def addresses(page, where, metas, pregunta):
     open_address(page, f"#/metas/{other}")
     shows("Metas Sanitarias", *metas_of(other), f"opening #/metas/{other}")
     navigation_entry(page, "Metas Sanitarias").click()
-    shows("Metas Sanitarias", *metas_of(metas["anio"]), f"Metas Sanitarias from the navigation at #/metas/{other}")
+    shows(
+        "Metas Sanitarias",
+        *metas_of(metas["anio"]),
+        f"Metas Sanitarias from the navigation at #/metas/{other}",
+    )
     page.go_back()
     shows("Metas Sanitarias", *metas_of(other), f"go_back to #/metas/{other}")
 
@@ -844,9 +1247,15 @@ def addresses(page, where, metas, pregunta):
     for absent in (min(metas["anios"]) - 1, YEAR - 1):
         ASKED_REFUSALS.append(f"/api/v1/indicadores?pares=tipo&anio={absent}]")
         open_address(page, f"#/metas/{absent}")
-        shows("Metas Sanitarias", *metas_of(max(metas["anios"])), f"opening #/metas/{absent}, a year with no Metas,")
+        shows(
+            "Metas Sanitarias",
+            *metas_of(max(metas["anios"])),
+            f"opening #/metas/{absent}, a year with no Metas,",
+        )
         if not page.get_by_text(f"No hay Metas Sanitarias de {absent}").is_visible():
-            failures.append(f"{where}: #/metas/{absent} does not say «No hay Metas Sanitarias de {absent}»")
+            failures.append(
+                f"{where}: #/metas/{absent} does not say «No hay Metas Sanitarias de {absent}»"
+            )
 
     for unknown in ("#/no-existe", f"#/preguntas/{pregunta['id']}"):
         open_address(page, unknown)
@@ -856,9 +1265,17 @@ def addresses(page, where, metas, pregunta):
     search_the_prestacion(page)
     navigation_entry(page, "Tableros").click()
     page.go_back()
-    shows("Consultar", "#/consultar", shown["consultar"], "Back to a half-built consulta")
-    if not page.locator(".estadistica-builder .vs__selected").filter(has_text=CODE).is_visible():
-        failures.append(f"{where}: the half-built consulta lost its prestación on a visit to Tableros")
+    shows(
+        "Consultar", "#/consultar", shown["consultar"], "Back to a half-built consulta"
+    )
+    if (
+        not page.locator(".estadistica-builder .vs__selected")
+        .filter(has_text=CODE)
+        .is_visible()
+    ):
+        failures.append(
+            f"{where}: the half-built consulta lost its prestación on a visit to Tableros"
+        )
     page.screenshot(path=str(SHOTS / f"{where}-direcciones.png"))
     return failures
 
@@ -866,7 +1283,9 @@ def addresses(page, where, metas, pregunta):
 def search_the_prestacion(page):
     """Consultar's search, given the synthetic prestación's código: its option chooses it with its hoja and sección."""
     page.get_by_label("Buscar una prestación").fill(CODE)
-    page.get_by_role("option").filter(has_text=f"{PRESTACION} ({CODE}) — {HOJA}").click()
+    page.get_by_role("option").filter(
+        has_text=f"{PRESTACION} ({CODE}) — {HOJA}"
+    ).click()
 
 
 def ask_in_consultar(page, where):
@@ -875,7 +1294,9 @@ def ask_in_consultar(page, where):
     search_the_prestacion(page)
     choose(page, "Columnas que se suman", "Total (col01)")
     page.get_by_role("button", name="Consultar", exact=True).click()
-    rows = page.locator(".estadistica-builder__answer .estadistica-answer__table tbody tr")
+    rows = page.locator(
+        ".estadistica-builder__answer .estadistica-answer__table tbody tr"
+    )
     rows.first.wait_for(timeout=30_000)
     page.screenshot(path=str(SHOTS / f"{where}-consultar.png"), full_page=True)
     return card_figures(rows)
@@ -899,7 +1320,10 @@ def steps_beside_the_answer(page, where, beside):
         return { outside, wide: builder.scrollWidth > builder.clientWidth, beside: answer.left >= steps.right, under: answer.top >= steps.bottom }
     }""")
     page.screenshot(path=str(SHOTS / f"{where}-consultar-ancho.png"), full_page=True)
-    failures = [f"{where}: Consultar's control «{text}» leaves its step" for text in found["outside"]]
+    failures = [
+        f"{where}: Consultar's control «{text}» leaves its step"
+        for text in found["outside"]
+    ]
     if found["wide"]:
         failures.append(f"{where}: Consultar is wider than the view")
     if beside and not found["beside"]:
@@ -987,8 +1411,16 @@ def unconfigured(route):
     field = 'id="initial-state-estadistica-establishment" value="'
     start = html.index(field) + len(field)
     end = html.index('"', start)
-    establishment = {**json.loads(base64.b64decode(html[start:end])), "configured": False}
-    route.fulfill(response=response, body=html[:start] + base64.b64encode(json.dumps(establishment).encode()).decode() + html[end:])
+    establishment = {
+        **json.loads(base64.b64decode(html[start:end])),
+        "configured": False,
+    }
+    route.fulfill(
+        response=response,
+        body=html[:start]
+        + base64.b64encode(json.dumps(establishment).encode()).decode()
+        + html[end:],
+    )
 
 
 def peers_from_the_country(route):
@@ -1003,7 +1435,10 @@ def peers_from_the_country(route):
     response = route.fetch(post_data=json.dumps(body))
     answer = response.json()
     data = answer["ocs"]["data"]
-    data["series"]["pares"], data["series"]["nacional"] = data["series"]["nacional"], None
+    data["series"]["pares"], data["series"]["nacional"] = (
+        data["series"]["nacional"],
+        None,
+    )
     data["etiquetas"]["pares"] = dict.fromkeys(pares, "igual")
     route.fulfill(response=response, json=answer)
 
@@ -1018,7 +1453,9 @@ def reopen(page, where, token, unshowable):
     the reason over a fresh builder."""
     failures = []
     page.route("**/api/v1/consultas*", peers_from_the_country)
-    for n, (build, catalogo) in enumerate(((every_filter, None), (whole_seccion, nameless_seccion), (one_series, None))):
+    for n, (build, catalogo) in enumerate(
+        ((every_filter, None), (whole_seccion, nameless_seccion), (one_series, None))
+    ):
         if catalogo:
             page.route(CATALOGO, catalogo)
         title = f"Reabierta {where} {RUN} {n}"
@@ -1028,19 +1465,32 @@ def reopen(page, where, token, unshowable):
         page.get_by_role("button", name="Consultar", exact=True).click()
         page.get_by_label("Título de la pregunta").fill(title)
         page.get_by_role("button", name="Guardar como pregunta").click()
-        page.get_by_text(f"«{title}» quedó guardada en Preguntas.").wait_for(timeout=30_000)
-        saved = next(pregunta for pregunta in ocs("GET", "preguntas", token) if pregunta["titulo"] == title)
+        page.get_by_text(f"«{title}» quedó guardada en Preguntas.").wait_for(
+            timeout=30_000
+        )
+        saved = next(
+            pregunta
+            for pregunta in ocs("GET", "preguntas", token)
+            if pregunta["titulo"] == title
+        )
         navigation_entry(page, "Preguntas").click()
         page.get_by_role("button", name=f"Editar la consulta de «{title}»").click()
         for how in ("«Editar consulta»", "a reload"):
             if how == "a reload":
                 page.reload()
-            page.get_by_role("button", name="Guardar como nueva").wait_for(timeout=30_000)
+            page.get_by_role("button", name="Guardar como nueva").wait_for(
+                timeout=30_000
+            )
             expected = (f"#/preguntas/{saved['id']}/editar", built, title)
-            shown = (page.evaluate("() => location.hash"), builder_controls(page),
-                     page.get_by_label("Título de la pregunta").input_value())
+            shown = (
+                page.evaluate("() => location.hash"),
+                builder_controls(page),
+                page.get_by_label("Título de la pregunta").input_value(),
+            )
             if shown != expected:
-                failures.append(f"{where}: {how} reopens «{title}» as {shown}, not {expected}")
+                failures.append(
+                    f"{where}: {how} reopens «{title}» as {shown}, not {expected}"
+                )
         if catalogo:
             page.unroute(CATALOGO, catalogo)
     page.screenshot(path=str(SHOTS / f"{where}-reabierta.png"), full_page=True)
@@ -1049,33 +1499,82 @@ def reopen(page, where, token, unshowable):
     page.get_by_text("Barras", exact=True).click()
     page.get_by_label("Título de la pregunta").fill(f"{title} nueva")
     page.get_by_role("button", name="Guardar como nueva").click()
-    page.get_by_text(f"«{title} nueva» quedó guardada en Preguntas.").wait_for(timeout=30_000)
-    added = [(p["consulta"], p["tipo"]) for p in ocs("GET", "preguntas", token) if p["titulo"] == f"{title} nueva"]
+    page.get_by_text(f"«{title} nueva» quedó guardada en Preguntas.").wait_for(
+        timeout=30_000
+    )
+    added = [
+        (p["consulta"], p["tipo"])
+        for p in ocs("GET", "preguntas", token)
+        if p["titulo"] == f"{title} nueva"
+    ]
     if added != [(before["consulta"], "barra")]:
-        failures.append(f"{where}: «Guardar como nueva» added {added}, not one pregunta asking {before['consulta']} as barra")
+        failures.append(
+            f"{where}: «Guardar como nueva» added {added}, not one pregunta asking {before['consulta']} as barra"
+        )
     if (after := ocs("GET", f"preguntas/{saved['id']}", token)) != before:
-        failures.append(f"{where}: «Guardar como nueva» changed the original pregunta from {before} to {after}")
+        failures.append(
+            f"{where}: «Guardar como nueva» changed the original pregunta from {before} to {after}"
+        )
     page.unroute("**/api/v1/consultas*", peers_from_the_country)
 
-    consulta = {**SPEC, "filtros": {"hoja": HOJA, "seccion": SECCION, "codigos": [CODE], "columnas": ["col01"]}}
-    lacking, peers, comuna, late = (ocs("POST", "preguntas", token, {"titulo": f"{titulo} {where} {RUN}", "tipo": "barra",
-                                                                    "consulta": {**consulta, **part}}) for titulo, part in (
-        ("Sin prestación", {"filtros": {**consulta["filtros"], "codigos": [f"ZZ{RUN}"]}}),
-        ("Pares fuera de la Base", {"comparar": {"nacional": True, "pares": {"region": "Los Ríos"}}}),
-        ("Comuna por nombre", {"comparar": {"nacional": True, "pares": {"comuna": "Valdivia"}}}),
-        ("Mes sin cifras", {"periodo": {"desde": f"{YEAR}-01", "hasta": f"{YEAR}-03"}}),
-    ))
+    consulta = {
+        **SPEC,
+        "filtros": {
+            "hoja": HOJA,
+            "seccion": SECCION,
+            "codigos": [CODE],
+            "columnas": ["col01"],
+        },
+    }
+    lacking, peers, comuna, late = (
+        ocs(
+            "POST",
+            "preguntas",
+            token,
+            {
+                "titulo": f"{titulo} {where} {RUN}",
+                "tipo": "barra",
+                "consulta": {**consulta, **part},
+            },
+        )
+        for titulo, part in (
+            (
+                "Sin prestación",
+                {"filtros": {**consulta["filtros"], "codigos": [f"ZZ{RUN}"]}},
+            ),
+            (
+                "Pares fuera de la Base",
+                {"comparar": {"nacional": True, "pares": {"region": "Los Ríos"}}},
+            ),
+            (
+                "Comuna por nombre",
+                {"comparar": {"nacional": True, "pares": {"comuna": "Valdivia"}}},
+            ),
+            (
+                "Mes sin cifras",
+                {"periodo": {"desde": f"{YEAR}-01", "hasta": f"{YEAR}-03"}},
+            ),
+        )
+    )
     navigation_entry(page, "Preguntas").click()
     for pregunta in (unshowable, comuna):
-        button = page.get_by_role("button", name=f"Editar la consulta de «{pregunta['titulo']}»")
+        button = page.get_by_role(
+            "button", name=f"Editar la consulta de «{pregunta['titulo']}»"
+        )
         item = page.locator(".estadistica-questions__item").filter(has=button)
         if not button.is_disabled() or UNSHOWABLE not in item.inner_text():
-            failures.append(f"{where}: «Editar consulta» of «{pregunta['titulo']}» is not disabled with «{UNSHOWABLE}»")
+            failures.append(
+                f"{where}: «Editar consulta» of «{pregunta['titulo']}» is not disabled with «{UNSHOWABLE}»"
+            )
     # Pares like the establishment's have no option where it is not configured.
     page.route(APP, unconfigured)
     open_address(page, "#/preguntas")
-    if not page.get_by_role("button", name=f"Editar la consulta de «Reabierta {where} {RUN} 0»").is_disabled():
-        failures.append(f"{where}: with no establishment, «Editar consulta» of «Reabierta {where} {RUN} 0» is not disabled")
+    if not page.get_by_role(
+        "button", name=f"Editar la consulta de «Reabierta {where} {RUN} 0»"
+    ).is_disabled():
+        failures.append(
+            f"{where}: with no establishment, «Editar consulta» of «Reabierta {where} {RUN} 0» is not disabled"
+        )
     page.unroute(APP, unconfigured)
     fresh_builder(page, "#/consultar")
     fresh = builder_controls(page)
@@ -1088,8 +1587,10 @@ def reopen(page, where, token, unshowable):
         except PlaywrightTimeout:
             shown = None
         if shown != fresh:
-            failures.append(f"{where}: #/preguntas/{pregunta['id']}/editar of «{pregunta['titulo']}» shows {shown},"
-                            f" not «{UNSHOWABLE}» over a fresh builder")
+            failures.append(
+                f"{where}: #/preguntas/{pregunta['id']}/editar of «{pregunta['titulo']}» shows {shown},"
+                f" not «{UNSHOWABLE}» over a fresh builder"
+            )
     return failures
 
 
@@ -1113,29 +1614,61 @@ def replace(page, where, token):
     open_address(page, f"#/preguntas/{pregunta['id']}/editar")
     form.get_by_role("button", name="Reemplazar", exact=True).click()
     if "Ningún tablero la muestra." not in dialog.inner_text():
-        failures.append(f"{where}: the «Reemplazar» dialog of a pregunta no tablero shows says {dialog.inner_text()!r}")
+        failures.append(
+            f"{where}: the «Reemplazar» dialog of a pregunta no tablero shows says {dialog.inner_text()!r}"
+        )
     dialog.get_by_role("button", name="Cancelar").click()
-    tableros = [ocs("POST", "tableros", token, {"titulo": f"{name} {where} {RUN}", "tarjetas": [{"pregunta": pregunta["id"]}]})
-                for name in ("Reemplazo uno", "Reemplazo dos")]
-    asks = {**pregunta["consulta"], "periodo": {**pregunta["consulta"]["periodo"], "desde": f"{YEAR}-02"}}
+    tableros = [
+        ocs(
+            "POST",
+            "tableros",
+            token,
+            {
+                "titulo": f"{name} {where} {RUN}",
+                "tarjetas": [{"pregunta": pregunta["id"]}],
+            },
+        )
+        for name in ("Reemplazo uno", "Reemplazo dos")
+    ]
+    asks = {
+        **pregunta["consulta"],
+        "periodo": {**pregunta["consulta"]["periodo"], "desde": f"{YEAR}-02"},
+    }
     try:
         choose(page, "Desde", f"febrero de {YEAR}")
         page.get_by_role("button", name="Consultar", exact=True).click()
         page.get_by_label("Título de la pregunta").fill(f"{title} nueva")
         form.get_by_role("button", name="Reemplazar", exact=True).click()
         named = [t["titulo"] for t in reversed(tableros)]
-        if f"preguntarán lo nuevo: «{named[0]}», «{named[1]}»." not in dialog.inner_text():
-            failures.append(f"{where}: the «Reemplazar» dialog does not name {named}: {dialog.inner_text()!r}")
+        if (
+            f"preguntarán lo nuevo: «{named[0]}», «{named[1]}»."
+            not in dialog.inner_text()
+        ):
+            failures.append(
+                f"{where}: the «Reemplazar» dialog does not name {named}: {dialog.inner_text()!r}"
+            )
         dialog.get_by_role("button", name="Reemplazar", exact=True).click()
-        page.get_by_text(f"«{title} nueva» quedó guardada en Preguntas.").wait_for(timeout=30_000)
-        if (after := ocs("GET", f"preguntas/{pregunta['id']}", token))["consulta"] != asks:
-            failures.append(f"{where}: «Reemplazar» left the pregunta asking {after['consulta']}, not {asks}")
+        page.get_by_text(f"«{title} nueva» quedó guardada en Preguntas.").wait_for(
+            timeout=30_000
+        )
+        if (after := ocs("GET", f"preguntas/{pregunta['id']}", token))[
+            "consulta"
+        ] != asks:
+            failures.append(
+                f"{where}: «Reemplazar» left the pregunta asking {after['consulta']}, not {asks}"
+            )
         for tablero in tableros:
-            with page.expect_request(lambda r: "/api/v1/consultas" in r.url and r.method == "POST") as card:
+            with page.expect_request(
+                lambda r: "/api/v1/consultas" in r.url and r.method == "POST"
+            ) as card:
                 open_address(page, f"#/tableros/{tablero['id']}")
-            page.locator(".estadistica-card h3").filter(has_text=f"{title} nueva").wait_for(timeout=30_000)
+            page.locator(".estadistica-card h3").filter(
+                has_text=f"{title} nueva"
+            ).wait_for(timeout=30_000)
             if card.value.post_data_json["consulta"] != asks:
-                failures.append(f"{where}: the card of «{tablero['titulo']}» asks {card.value.post_data_json['consulta']}, not {asks}")
+                failures.append(
+                    f"{where}: the card of «{tablero['titulo']}» asks {card.value.post_data_json['consulta']}, not {asks}"
+                )
     finally:
         for tablero in tableros:
             ocs("DELETE", f"tableros/{tablero['id']}", token)
@@ -1150,15 +1683,27 @@ def replace(page, where, token):
     try:
         page.get_by_text("La pregunta ya no existe.").wait_for(timeout=30_000)
     except PlaywrightTimeout:
-        failures.append(f"{where}: «Reemplazar» on a pregunta deleted meanwhile does not say «La pregunta ya no existe.»")
+        failures.append(
+            f"{where}: «Reemplazar» on a pregunta deleted meanwhile does not say «La pregunta ya no existe.»"
+        )
     if (kept := builder_controls(page)) != work:
-        failures.append(f"{where}: after «La pregunta ya no existe.» the steps show {kept}, not {work}")
+        failures.append(
+            f"{where}: after «La pregunta ya no existe.» the steps show {kept}, not {work}"
+        )
     page.get_by_label("Título de la pregunta").fill(f"{title} rescatada")
     page.get_by_role("button", name="Guardar como nueva").click()
-    page.get_by_text(f"«{title} rescatada» quedó guardada en Preguntas.").wait_for(timeout=30_000)
-    rescued = [p["consulta"] for p in ocs("GET", "preguntas", token) if p["titulo"] == f"{title} rescatada"]
+    page.get_by_text(f"«{title} rescatada» quedó guardada en Preguntas.").wait_for(
+        timeout=30_000
+    )
+    rescued = [
+        p["consulta"]
+        for p in ocs("GET", "preguntas", token)
+        if p["titulo"] == f"{title} rescatada"
+    ]
     if rescued != [asks]:
-        failures.append(f"{where}: «Guardar como nueva» after the delete saved {rescued}, not one pregunta asking {asks}")
+        failures.append(
+            f"{where}: «Guardar como nueva» after the delete saved {rescued}, not one pregunta asking {asks}"
+        )
     return failures
 
 
@@ -1193,12 +1738,16 @@ def tablero_links(page, where, tablero, token):
                 board.filter(has_text=titulo).wait_for(timeout=30_000)
             else:
                 board.wait_for(state="detached", timeout=30_000)
-            page.wait_for_function("(at) => location.hash === at", arg=at, timeout=30_000)
+            page.wait_for_function(
+                "(at) => location.hash === at", arg=at, timeout=30_000
+            )
         except PlaywrightTimeout:
             pass
         shown = board.inner_text().strip() if board.count() else None
         if (shown, page.evaluate("() => location.hash")) != (titulo, at):
-            failures.append(f"{where}: {how} shows the tablero {shown!r} at {page.evaluate('() => location.hash')!r}, not {titulo!r} at {at}")
+            failures.append(
+                f"{where}: {how} shows the tablero {shown!r} at {page.evaluate('() => location.hash')!r}, not {titulo!r} at {at}"
+            )
 
     open_address(page, link)
     shows(tablero["titulo"], link, f"opening {link}")
@@ -1210,17 +1759,30 @@ def tablero_links(page, where, tablero, token):
     page.go_back()
     shows(None, "#/tableros", "Back from the tablero chosen in the picker")
 
-    later = ocs("POST", "tableros", token, {"titulo": f"Tablero posterior {RUN}", "tarjetas": []})
+    later = ocs(
+        "POST",
+        "tableros",
+        token,
+        {"titulo": f"Tablero posterior {RUN}", "tarjetas": []},
+    )
     try:
         change_hash(page, f"#/tableros/{later['id']}")
-        shows(later["titulo"], f"#/tableros/{later['id']}", "a change of the hash to a tablero created after the view opened")
+        shows(
+            later["titulo"],
+            f"#/tableros/{later['id']}",
+            "a change of the hash to a tablero created after the view opened",
+        )
         if notice.is_visible():
-            failures.append(f"{where}: a tablero created after the view opened says «Este tablero ya no existe»")
+            failures.append(
+                f"{where}: a tablero created after the view opened says «Este tablero ya no existe»"
+            )
     finally:
         ocs("DELETE", f"tableros/{later['id']}", token)
 
     open_address(page, link)
-    page.get_by_role("button", name=f"Acciones del tablero «{tablero['titulo']}»").click()
+    page.get_by_role(
+        "button", name=f"Acciones del tablero «{tablero['titulo']}»"
+    ).click()
     page.get_by_role("menuitem", name="Copiar enlace").click()
     try:
         page.get_by_text("Enlace copiado").wait_for(timeout=30_000)
@@ -1233,30 +1795,48 @@ def tablero_links(page, where, tablero, token):
         page.goto(copied)
         shows(tablero["titulo"], link, f"opening the copied {copied}")
     else:
-        failures.append(f"{where}: «Copiar enlace» copied {copied!r}, not an absolute address on {BASE} ending in {link}")
+        failures.append(
+            f"{where}: «Copiar enlace» copied {copied!r}, not an absolute address on {BASE} ending in {link}"
+        )
 
     # A copy the browser refuses: its Clipboard API rejects the write.
-    refused = page.context.browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
-    refused.add_init_script("navigator.clipboard.writeText = () => Promise.reject(new DOMException('denied', 'NotAllowedError'))")
+    refused = page.context.browser.new_context(
+        viewport={"width": 1400, "height": 900}
+    ).new_page()
+    refused.add_init_script(
+        "navigator.clipboard.writeText = () => Promise.reject(new DOMException('denied', 'NotAllowedError'))"
+    )
     log_in(refused, ADMIN, ADMIN_PASSWORD)
     refused.goto(APP + link)
-    refused.get_by_role("button", name=f"Acciones del tablero «{tablero['titulo']}»").click()
+    refused.get_by_role(
+        "button", name=f"Acciones del tablero «{tablero['titulo']}»"
+    ).click()
     refused.get_by_role("menuitem", name="Copiar enlace").click()
     try:
         refused.get_by_text("No se pudo copiar el enlace.").wait_for(timeout=30_000)
     except PlaywrightTimeout:
-        failures.append(f"{where}: a refused «Copiar enlace» does not say «No se pudo copiar el enlace.»")
+        failures.append(
+            f"{where}: a refused «Copiar enlace» does not say «No se pudo copiar el enlace.»"
+        )
     refused.context.close()
 
-    gone = ocs("POST", "tableros", token, {"titulo": f"Tablero borrado {RUN}", "tarjetas": []})
+    gone = ocs(
+        "POST", "tableros", token, {"titulo": f"Tablero borrado {RUN}", "tarjetas": []}
+    )
     wrong = f"#/tableros/{gone['id'] + 1000}"
     # GET tableros/<id> answers 404 for the deleted tablero and the wrong number.
-    ASKED_REFUSALS.extend(f"/api/v1/tableros/{absent}]" for absent in (gone["id"], gone["id"] + 1000))
+    ASKED_REFUSALS.extend(
+        f"/api/v1/tableros/{absent}]" for absent in (gone["id"], gone["id"] + 1000)
+    )
     try:
         open_address(page, f"#/tableros/{gone['id']}")
-        shows(gone["titulo"], f"#/tableros/{gone['id']}", "opening the tablero to delete")
+        shows(
+            gone["titulo"], f"#/tableros/{gone['id']}", "opening the tablero to delete"
+        )
         page.get_by_role("button", name="Eliminar el tablero", exact=True).click()
-        page.get_by_role("dialog", name="Eliminar el tablero").get_by_role("button", name="Eliminar el tablero").click()
+        page.get_by_role("dialog", name="Eliminar el tablero").get_by_role(
+            "button", name="Eliminar el tablero"
+        ).click()
         shows(None, "#/tableros", "deleting the tablero on its page")
         page.go_back()
     finally:
@@ -1264,8 +1844,10 @@ def tablero_links(page, where, tablero, token):
             ocs("DELETE", f"tableros/{gone['id']}", token)
         except urllib.error.HTTPError:
             pass  # deleted on its page, as it should be
-    for how, step in (("Back to the deleted tablero", None),
-                      ("a wrong number", lambda: open_address(page, wrong))):
+    for how, step in (
+        ("Back to the deleted tablero", None),
+        ("a wrong number", lambda: open_address(page, wrong)),
+    ):
         if step:
             step()
         shows(None, "#/tableros", how)
@@ -1274,7 +1856,9 @@ def tablero_links(page, where, tablero, token):
         open_the_tablero(page, tablero["titulo"])
         shows(tablero["titulo"], link, f"choosing a tablero after {how}")
         if notice.is_visible():
-            failures.append(f"{where}: «Este tablero ya no existe» stays after choosing a tablero")
+            failures.append(
+                f"{where}: «Este tablero ya no existe» stays after choosing a tablero"
+            )
     # The address of a tablero gone replaces its own history entry, so Back returns to the address before it.
     change_hash(page, wrong)
     shows(None, "#/tableros", "a change of the hash to a wrong number")
@@ -1289,8 +1873,15 @@ def arrange_the_card(page, pregunta):
     «Eliminar el tablero» asks in a dialog first, and «Cancelar» keeps the tablero."""
     failures = []
     page.get_by_role("button", name=f"Acciones de la tarjeta «{pregunta}»").click()
-    page.get_by_role("menuitemradio", name="3 columnas").hover()  # waits until the menu sits in place
-    if page.get_by_role("menuitemradio", name="3 columnas").get_attribute("aria-checked") != "true":
+    page.get_by_role(
+        "menuitemradio", name="3 columnas"
+    ).hover()  # waits until the menu sits in place
+    if (
+        page.get_by_role("menuitemradio", name="3 columnas").get_attribute(
+            "aria-checked"
+        )
+        != "true"
+    ):
         failures.append("the card's menu does not mark the card's 3 columns")
     for name in ("Subir", "Bajar", "Quitar"):
         if page.get_by_role("menuitem", name=name, exact=True).count() != 1:
@@ -1307,12 +1898,16 @@ def arrange_the_card(page, pregunta):
     dialog = page.get_by_role("dialog", name="Eliminar el tablero")
     try:
         dialog.get_by_text("Sus preguntas no se eliminan.").wait_for(timeout=30_000)
-        page.wait_for_function("(d) => getComputedStyle(d).opacity === '1'", arg=dialog.element_handle())  # faded in
+        page.wait_for_function(
+            "(d) => getComputedStyle(d).opacity === '1'", arg=dialog.element_handle()
+        )  # faded in
         page.screenshot(path=str(SHOTS / "tablero-eliminar.png"))
         dialog.get_by_role("button", name="Cancelar").click()
         dialog.wait_for(state="hidden", timeout=30_000)
     except PlaywrightTimeout:
-        failures.append("«Eliminar el tablero» did not ask in a dialog that «Cancelar» closes")
+        failures.append(
+            "«Eliminar el tablero» did not ask in a dialog that «Cancelar» closes"
+        )
     return failures
 
 
@@ -1322,28 +1917,48 @@ def answer_chart(page, scope, where):
     chart = page.locator(f"{scope} .estadistica-chart").first
     try:
         chart.locator(".estadistica-chart__plot svg").wait_for(timeout=30_000)
-        page.wait_for_function("(svg) => Math.abs(svg.getAttribute('width') - svg.parentElement.getBoundingClientRect().width) <= 1",
-                               arg=chart.locator(".estadistica-chart__plot svg").element_handle(), timeout=10_000)
+        page.wait_for_function(
+            "(svg) => Math.abs(svg.getAttribute('width') - svg.parentElement.getBoundingClientRect().width) <= 1",
+            arg=chart.locator(".estadistica-chart__plot svg").element_handle(),
+            timeout=10_000,
+        )
     except PlaywrightTimeout:
         return [f"{where}: the answer's chart never drew at its container's width"]
     failures = []
-    legend = [key.strip() for key in chart.locator(".estadistica-chart__legend li").all_inner_texts()]
+    legend = [
+        key.strip()
+        for key in chart.locator(".estadistica-chart__legend li").all_inner_texts()
+    ]
     if legend != ["Su establecimiento", "Nacional"]:
         failures.append(f"{where}: the chart's legend reads {legend}")
     columns = chart.locator(".estadistica-chart__column[role=img]").count() > 0
     # A column is filled; a line is its path's stroke.
-    ours, country = ((".estadistica-chart__column.estadistica-chart__line--emphasis", ".estadistica-chart__column.estadistica-chart__line--context")
-                     if columns else (".estadistica-chart__line--emphasis path", ".estadistica-chart__line--context path"))
-    painted = chart.evaluate("""(figure, [ours, country]) => {
+    ours, country = (
+        (
+            ".estadistica-chart__column.estadistica-chart__line--emphasis",
+            ".estadistica-chart__column.estadistica-chart__line--context",
+        )
+        if columns
+        else (
+            ".estadistica-chart__line--emphasis path",
+            ".estadistica-chart__line--context path",
+        )
+    )
+    painted = chart.evaluate(
+        """(figure, [ours, country]) => {
         const tone = (name) => { const probe = document.createElement('span'); probe.style.color = `var(${name})`;
             figure.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color }
         const paint = (selector) => { const style = getComputedStyle(figure.querySelector(`.estadistica-chart__plot ${selector}`));
             return style.fill === 'none' ? style.stroke : style.fill }
         return { primary: tone('--color-primary-element'), muted: tone('--color-text-maxcontrast'), ours: paint(ours), country: paint(country) }
-    }""", [ours, country])
+    }""",
+        [ours, country],
+    )
     if painted["ours"] != painted["primary"] or painted["country"] != painted["muted"]:
-        failures.append(f"{where}: ours is painted {painted['ours']} and the country {painted['country']}, "
-                        f"not the primary {painted['primary']} and the muted {painted['muted']}")
+        failures.append(
+            f"{where}: ours is painted {painted['ours']} and the country {painted['country']}, "
+            f"not the primary {painted['primary']} and the muted {painted['muted']}"
+        )
     if columns:
         first = chart.locator(".estadistica-chart__column[role=img]").first
         first.focus()
@@ -1353,10 +1968,14 @@ def answer_chart(page, scope, where):
     else:
         chart.locator("svg[role=img]").focus()
         page.keyboard.press("ArrowLeft")
-    readout = " ".join(chart.locator(".estadistica-chart__readout").inner_text().split())
+    readout = " ".join(
+        chart.locator(".estadistica-chart__readout").inner_text().split()
+    )
     if not readout.startswith(f"enero de {YEAR}: 4 Su establecimiento 3 Nacional"):
         failures.append(f"{where}: the chart's readout says {readout!r}")
-    page.screenshot(path=str(SHOTS / f"{where.replace(' ', '-')}-grafico.png"), full_page=True)
+    page.screenshot(
+        path=str(SHOTS / f"{where.replace(' ', '-')}-grafico.png"), full_page=True
+    )
     return failures
 
 
@@ -1373,17 +1992,29 @@ def card_figures(rows):
     figures = {}
     for i in range(rows.count()):
         row = rows.nth(i)
-        cells = [row.locator("td").nth(j).inner_text().split(" (")[0].strip() for j in range(row.locator("td").count())]
-        figures[" · ".join(th.strip() for th in row.locator("th").all_inner_texts())] = tuple(cells)
+        cells = [
+            row.locator("td").nth(j).inner_text().split(" (")[0].strip()
+            for j in range(row.locator("td").count())
+        ]
+        figures[
+            " · ".join(th.strip() for th in row.locator("th").all_inner_texts())
+        ] = tuple(cells)
     return figures
 
 
 def api_figures(answer):
     """The same, from POST consultas: month → (local, nacional), formatted as the card formats them."""
     local = {point["grupo"][0]: point["valor"] for point in answer["series"]["local"]}
-    nacional = {point["grupo"][0]: point["valor"] for point in answer["series"]["nacional"]}
-    return {month_name(month): (es_cl(local[month]) if month in local else "—", es_cl(value))
-            for month, value in sorted(nacional.items())}
+    nacional = {
+        point["grupo"][0]: point["valor"] for point in answer["series"]["nacional"]
+    }
+    return {
+        month_name(month): (
+            es_cl(local[month]) if month in local else "—",
+            es_cl(value),
+        )
+        for month, value in sorted(nacional.items())
+    }
 
 
 def resumen_figures(page):
@@ -1393,9 +2024,13 @@ def resumen_figures(page):
     figures = {}
     for i in range(cards.count()):
         card = cards.nth(i)
-        shown = [card.locator(part) for part in (".estadistica-meta__porcentaje", ".estadistica-meta__cuenta")]
+        shown = [
+            card.locator(part)
+            for part in (".estadistica-meta__porcentaje", ".estadistica-meta__cuenta")
+        ]
         figures[card.locator(".estadistica-meta__codigo").inner_text().strip()] = tuple(
-            part.inner_text().strip() if part.count() else None for part in shown) + (card.locator(".estadistica-estado").inner_text().strip(),)
+            part.inner_text().strip() if part.count() else None for part in shown
+        ) + (card.locator(".estadistica-estado").inner_text().strip(),)
     return figures
 
 
@@ -1417,8 +2052,11 @@ def resumen_api_figures(answer):
         judged = meta["estado"] is None and meta["porcentaje"] is not None
         figures[f"Meta {meta['codigo']} {answer['anio']}"] = (
             f"{es_cl(meta['porcentaje'])} %" if judged else None,
-            f"{es_cl(meta['numerador'])} de {es_cl(meta['denominador'])}" if judged and not meta["manual"] else None,
-            resumen_status(meta))
+            f"{es_cl(meta['numerador'])} de {es_cl(meta['denominador'])}"
+            if judged and not meta["manual"]
+            else None,
+            resumen_status(meta),
+        )
     return figures
 
 
@@ -1431,18 +2069,31 @@ def resumen_against_indicadores(resumen, indicadores):
     """Each card's N, D and % are GET indicadores' local series for its month; a card with no
     month is a manual meta, one waiting for its ruta oficial, or one whose local series has no
     porcentaje (AC 2)."""
-    series = {meta["codigo"]: {mes["mes"]: mes for mes in meta["meses"]} for meta in indicadores["indicadores"]}
+    series = {
+        meta["codigo"]: {mes["mes"]: mes for mes in meta["meses"]}
+        for meta in indicadores["indicadores"]
+    }
     failures = []
     for card in resumen["metas"]:
         meses = series.get(card["codigo"], {})
         if card["mes"] is not None:
             local = meses.get(card["mes"], {})
-            shown = {key: card[key] for key in ("numerador", "denominador", "porcentaje")}
+            shown = {
+                key: card[key] for key in ("numerador", "denominador", "porcentaje")
+            }
             expected = {key: local.get(key) for key in shown}
             if shown != expected:
-                failures.append(f"Meta {card['codigo']}'s card shows {shown} for {card['mes']}, GET indicadores' local series {expected}")
-        elif not card["manual"] and card["estado"] is None and any(mes["porcentaje"] is not None for mes in meses.values()):
-            failures.append(f"Meta {card['codigo']}'s card has no month, while GET indicadores' local series has a porcentaje")
+                failures.append(
+                    f"Meta {card['codigo']}'s card shows {shown} for {card['mes']}, GET indicadores' local series {expected}"
+                )
+        elif (
+            not card["manual"]
+            and card["estado"] is None
+            and any(mes["porcentaje"] is not None for mes in meses.values())
+        ):
+            failures.append(
+                f"Meta {card['codigo']}'s card has no month, while GET indicadores' local series has a porcentaje"
+            )
     return failures
 
 
@@ -1451,8 +2102,10 @@ def keyboard_reaches(page, count):
     reached = []
     for _ in range(80 + 2 * count):
         page.keyboard.press("Tab")
-        card = page.evaluate("() => document.activeElement.matches('.estadistica-meta button')"
-                             " ? document.activeElement.closest('.estadistica-meta').querySelector('.estadistica-meta__codigo').innerText.trim() : null")
+        card = page.evaluate(
+            "() => document.activeElement.matches('.estadistica-meta button')"
+            " ? document.activeElement.closest('.estadistica-meta').querySelector('.estadistica-meta__codigo').innerText.trim() : null"
+        )
         if card and card not in reached:
             reached.append(card)
         if len(reached) == count:
@@ -1465,15 +2118,23 @@ def keyboard_reaches(page, count):
 def resumen_filters(page):
     """Each count tile, pressed: the cards it shows and what the live region says, against its count (#85)."""
     failures = []
-    tiles = page.get_by_role("group", name="Filtrar metas por estado").get_by_role("button")
+    tiles = page.get_by_role("group", name="Filtrar metas por estado").get_by_role(
+        "button"
+    )
     for i in range(tiles.count()):
         tile = tiles.nth(i)
         tile.click()
         count = int(tile.locator(".estadistica-tiles__count").inner_text())
         said = page.locator(".estadistica-resumen [role=status]").inner_text().strip()
         shown = page.locator(".estadistica-meta").count()
-        if tile.get_attribute("aria-pressed") != "true" or shown != count or not said.startswith(f"{count} meta"):
-            failures.append(f"the Resumen's tile «{tile.inner_text()}» shows {shown} cards and says {said!r}")
+        if (
+            tile.get_attribute("aria-pressed") != "true"
+            or shown != count
+            or not said.startswith(f"{count} meta")
+        ):
+            failures.append(
+                f"the Resumen's tile «{tile.inner_text()}» shows {shown} cards and says {said!r}"
+            )
     tiles.first.click()
     return failures
 
@@ -1481,25 +2142,37 @@ def resumen_filters(page):
 def resumen_theme(page, theme):
     """Each status badge in Nextcloud's own pair, in this theme: a background the theme gives, and text unlike it (#85)."""
     page.locator(".estadistica-estado").first.wait_for(timeout=30_000)
-    painted = page.evaluate("() => [...document.querySelectorAll('.estadistica-estado')].map((badge) => {"
-                            " const style = getComputedStyle(badge); return [badge.innerText.trim(), style.backgroundColor, style.color] })")
-    return [f"{theme} theme: the «{word}» badge has no colour of the theme's ({background} behind {color})"
-            for word, background, color in painted if background in ("rgba(0, 0, 0, 0)", "transparent") or background == color]
+    painted = page.evaluate(
+        "() => [...document.querySelectorAll('.estadistica-estado')].map((badge) => {"
+        " const style = getComputedStyle(badge); return [badge.innerText.trim(), style.backgroundColor, style.color] })"
+    )
+    return [
+        f"{theme} theme: the «{word}» badge has no colour of the theme's ({background} behind {color})"
+        for word, background, color in painted
+        if background in ("rgba(0, 0, 0, 0)", "transparent") or background == color
+    ]
 
 
 def resumen_waiting_note(page, answer):
     """While metas wait for their rutas oficiales, the note opens the previous year's Metas Sanitarias (#85)."""
-    if not any((meta["estado"] or "").startswith("esperando ruta oficial") for meta in answer["metas"]):
+    if not any(
+        (meta["estado"] or "").startswith("esperando ruta oficial")
+        for meta in answer["metas"]
+    ):
         return []
     previous = answer["anio"] - 1
     page.get_by_role("button", name=f"Ver las Metas Sanitarias {previous}").click()
     try:
-        page.locator(f".estadistica-goals h2:has-text('{previous}')").wait_for(timeout=30_000)
+        page.locator(f".estadistica-goals h2:has-text('{previous}')").wait_for(
+            timeout=30_000
+        )
     except PlaywrightTimeout:
         return [f"the Resumen's note did not open the Metas Sanitarias {previous}"]
     failures = []
     if (at := page.evaluate("() => location.hash")) != f"#/metas/{previous}":
-        failures.append(f"the Resumen's note opened the Metas Sanitarias {previous} at {at!r}, not #/metas/{previous}")
+        failures.append(
+            f"the Resumen's note opened the Metas Sanitarias {previous} at {at!r}, not #/metas/{previous}"
+        )
     page.go_back()
     try:
         page.locator(".estadistica-meta").first.wait_for(timeout=30_000)
@@ -1520,7 +2193,10 @@ def metas_rows(page, where):
         return [f"{where}: Metas Sanitarias shows no meta row"]
     failures = resumen_theme(page, f"{where} Metas Sanitarias")
     row.click()
-    if row.get_attribute("aria-expanded") != "true" or not page.locator(f"#{row.get_attribute('aria-controls')}").is_visible():
+    if (
+        row.get_attribute("aria-expanded") != "true"
+        or not page.locator(f"#{row.get_attribute('aria-controls')}").is_visible()
+    ):
         failures.append(f"{where}: a meta's row did not open its panel")
     page.screenshot(path=str(SHOTS / f"{where}-metas-abierta.png"), full_page=True)
     return failures
@@ -1528,15 +2204,27 @@ def metas_rows(page, where):
 
 def dark_resumen(browser, name):
     """The Resumen and Metas Sanitarias in the dark theme, which Nextcloud's default theme follows from the system."""
-    page = browser.new_context(viewport={"width": 1400, "height": 900}, color_scheme="dark").new_page()
+    page = browser.new_context(
+        viewport={"width": 1400, "height": 900}, color_scheme="dark"
+    ).new_page()
     errors = console_errors(page)
     log_in(page, ADMIN, ADMIN_PASSWORD)
     resumen_figures(page)
     page.screenshot(path=str(SHOTS / f"{name}-resumen-oscuro.png"), full_page=True)
     failures = resumen_theme(page, f"{name} dark")
-    card = page.locator(".estadistica-meta").first.evaluate("(card) => getComputedStyle(card).backgroundColor")
-    if sum(int(part) for part in card[card.index("(") + 1:card.index(")")].split(",")[:3]) > 3 * 128:
-        failures.append(f"{name}: in the dark theme a Resumen card is still light ({card})")
+    card = page.locator(".estadistica-meta").first.evaluate(
+        "(card) => getComputedStyle(card).backgroundColor"
+    )
+    if (
+        sum(
+            int(part)
+            for part in card[card.index("(") + 1 : card.index(")")].split(",")[:3]
+        )
+        > 3 * 128
+    ):
+        failures.append(
+            f"{name}: in the dark theme a Resumen card is still light ({card})"
+        )
     failures += metas_rows(page, f"{name}-oscuro")
     return failures + [f"console error in the {name} dark theme: {e}" for e in errors]
 
@@ -1551,8 +2239,11 @@ def admin_in_dark(browser, where):
         errors = console_errors(page)
         fetched = chunks_fetched(page)
         log_in(page, ADMIN, ADMIN_PASSWORD)
-        failures = [] if "dark" in page.evaluate("() => document.body.dataset.themes ?? ''") else [
-            f"{where}: the admin's dark theme did not reach the page"]
+        failures = (
+            []
+            if "dark" in page.evaluate("() => document.body.dataset.themes ?? ''")
+            else [f"{where}: the admin's dark theme did not reach the page"]
+        )
         yield page, errors, fetched, failures
         page.context.close()
     finally:
@@ -1563,36 +2254,87 @@ def dark_views(browser, name):
     """Every view from the navigation in the admin's dark theme (#92)."""
     with admin_in_dark(browser, name) as (page, errors, fetched, failures):
         failures += walk_the_navigation(page, fetched, f"{name}-oscuro")
-    return failures + [f"console error in the {name} dark theme's views: {e}" for e in errors]
+    return failures + [
+        f"console error in the {name} dark theme's views: {e}" for e in errors
+    ]
 
 
 def with_a_historico(answer):
     """GET resumen with its first REM meta given a figure for March and two comparable years, for the detail alone."""
     anio = answer["anio"]
     meta = next(meta for meta in answer["metas"] if not meta["manual"])
-    months = lambda year, count: [{"mes": f"{year}-{m:02d}", "numerador": m, "denominador": 12, "porcentaje": round(100 * m / 12, 2)}
-                                  for m in range(1, count + 1)]
-    codigo = {"codigo": "A0200002", "hoja": "A02", "seccion": "SECCIÓN A: NAVEGADOR", "prestacion": "Prueba del navegador",
-              "columnas": {"col06": "Total"}, "nota": None}
-    ruta = lambda year: {"numerador": {"fuente": "rem-a", "nombre": "REM Serie A", "desde": f"{year}-01", "hasta": f"{year}-12",
-                                       "sumar": [[codigo]], "restar": []}, "denominador": None}
-    meta.update(estado=None, mes=f"{anio}-03", numerador=3, denominador=12, porcentaje=25.0, cumple=False,
-                origen="datos públicos DEIS", fecha_corte=f"{anio}-04", historico=[
-                    {"anio": anio - 1, "estado": None, "cierre": 100.0, "meses": months(anio - 1, 12), "ruta": ruta(anio - 1)},
-                    {"anio": anio, "estado": None, "cierre": None, "meses": months(anio, 3), "ruta": ruta(anio)}])
+    months = lambda year, count: [
+        {
+            "mes": f"{year}-{m:02d}",
+            "numerador": m,
+            "denominador": 12,
+            "porcentaje": round(100 * m / 12, 2),
+        }
+        for m in range(1, count + 1)
+    ]
+    codigo = {
+        "codigo": "A0200002",
+        "hoja": "A02",
+        "seccion": "SECCIÓN A: NAVEGADOR",
+        "prestacion": "Prueba del navegador",
+        "columnas": {"col06": "Total"},
+        "nota": None,
+    }
+    ruta = lambda year: {
+        "numerador": {
+            "fuente": "rem-a",
+            "nombre": "REM Serie A",
+            "desde": f"{year}-01",
+            "hasta": f"{year}-12",
+            "sumar": [[codigo]],
+            "restar": [],
+        },
+        "denominador": None,
+    }
+    meta.update(
+        estado=None,
+        mes=f"{anio}-03",
+        numerador=3,
+        denominador=12,
+        porcentaje=25.0,
+        cumple=False,
+        origen="datos públicos DEIS",
+        fecha_corte=f"{anio}-04",
+        historico=[
+            {
+                "anio": anio - 1,
+                "estado": None,
+                "cierre": 100.0,
+                "meses": months(anio - 1, 12),
+                "ruta": ruta(anio - 1),
+            },
+            {
+                "anio": anio,
+                "estado": None,
+                "cierre": None,
+                "meses": months(anio, 3),
+                "ruta": ruta(anio),
+            },
+        ],
+    )
     return answer, meta
 
 
 def slid_in(page):
     """Waits out NcAppSidebar's slide-in, whose end moves the focus to its header."""
-    page.wait_for_function("() => { const aside = document.querySelector('aside.app-sidebar');"
-                           " return aside !== null && !/slide-right-enter/.test(aside.className) }", timeout=10_000)
+    page.wait_for_function(
+        "() => { const aside = document.querySelector('aside.app-sidebar');"
+        " return aside !== null && !/slide-right-enter/.test(aside.className) }",
+        timeout=10_000,
+    )
 
 
 def resumen_detail(browser, name, scheme):
     """A meta's detail beside the Resumen (#86), both tabs, in this browser and colour scheme."""
     where = f"{name} {scheme}"
-    page = browser.new_context(viewport={"width": 1400, "height": 900}, color_scheme=scheme).new_page()
+    page = browser.new_context(
+        viewport={"width": 1400, "height": 900}, color_scheme=scheme
+    ).new_page()
     errors = console_errors(page)
     fetched = chunks_fetched(page)
     shown = {}
@@ -1608,57 +2350,84 @@ def resumen_detail(browser, name, scheme):
     page.locator(".estadistica-meta").first.wait_for(timeout=30_000)
     failures = []
     sidebar = page.locator("aside.app-sidebar")
-    selected = lambda: sidebar.locator("[role=tab][aria-selected=true]").inner_text().strip()
+    selected = lambda: (
+        sidebar.locator("[role=tab][aria-selected=true]").inner_text().strip()
+    )
     title = page.get_by_role("button", name=shown["meta"]["nombre"], exact=True)
     title.click()
     plot = sidebar.locator(".estadistica-chart__plot svg")
     try:
         plot.wait_for(timeout=30_000)
         slid_in(page)
-        page.wait_for_function("(svg) => Math.abs(svg.getAttribute('width') - svg.parentElement.getBoundingClientRect().width) <= 1",
-                               arg=plot.element_handle(), timeout=10_000)
+        page.wait_for_function(
+            "(svg) => Math.abs(svg.getAttribute('width') - svg.parentElement.getBoundingClientRect().width) <= 1",
+            arg=plot.element_handle(),
+            timeout=10_000,
+        )
     except PlaywrightTimeout:
-        failures.append(f"{where}: the detail's chart never drew at its container's width")
+        failures.append(
+            f"{where}: the detail's chart never drew at its container's width"
+        )
     if selected() != "Evolución":
-        failures.append(f"{where}: a card's title opened the detail on {selected()!r}, not Evolución")
-    drawn = plot.evaluate("(svg) => { const probe = document.createElement('span'); probe.style.color = 'var(--color-primary-element)';"
-                          " probe.style.fontSize = '0.75rem'; svg.parentElement.append(probe);"
-                          " const primary = getComputedStyle(probe).color, small = getComputedStyle(probe).fontSize; probe.remove();"
-                          " return { font: getComputedStyle(svg.querySelector('text')).fontSize, small, primary,"
-                          " newest: getComputedStyle(svg.querySelector('.estadistica-chart__line--emphasis path')).stroke } }")
+        failures.append(
+            f"{where}: a card's title opened the detail on {selected()!r}, not Evolución"
+        )
+    drawn = plot.evaluate(
+        "(svg) => { const probe = document.createElement('span'); probe.style.color = 'var(--color-primary-element)';"
+        " probe.style.fontSize = '0.75rem'; svg.parentElement.append(probe);"
+        " const primary = getComputedStyle(probe).color, small = getComputedStyle(probe).fontSize; probe.remove();"
+        " return { font: getComputedStyle(svg.querySelector('text')).fontSize, small, primary,"
+        " newest: getComputedStyle(svg.querySelector('.estadistica-chart__line--emphasis path')).stroke } }"
+    )
     if drawn["font"] != drawn["small"] or drawn["newest"] != drawn["primary"]:
-        failures.append(f"{where}: the chart's text is {drawn['font']} and its newest year {drawn['newest']},"
-                        f" not 0.75rem ({drawn['small']}) in the primary {drawn['primary']}")
+        failures.append(
+            f"{where}: the chart's text is {drawn['font']} and its newest year {drawn['newest']},"
+            f" not 0.75rem ({drawn['small']}) in the primary {drawn['primary']}"
+        )
     plot.focus()
     page.keyboard.press("ArrowLeft")
     said = sidebar.locator(".estadistica-chart__readout").inner_text().strip()
     if not said.startswith("noviembre:"):
-        failures.append(f"{where}: focus and ArrowLeft on the chart say {said!r}, not noviembre")
+        failures.append(
+            f"{where}: focus and ArrowLeft on the chart say {said!r}, not noviembre"
+        )
     page.screenshot(path=str(SHOTS / f"{name}-detalle-evolucion-{scheme}.png"))
 
     sidebar.get_by_role("tab", name="Origen").click()
     origen = sidebar.locator("[role=tabpanel]:not([aria-hidden=true])").inner_text()
-    if selected() != "Origen" or "A0200002" not in origen or "Referencia:" not in origen:
+    if (
+        selected() != "Origen"
+        or "A0200002" not in origen
+        or "Referencia:" not in origen
+    ):
         failures.append(f"{where}: the Origen tab shows {origen[:200]!r}")
     page.screenshot(path=str(SHOTS / f"{name}-detalle-origen-{scheme}.png"))
 
-    figure = title.locator("xpath=ancestor::article").locator(".estadistica-meta__cifra")
+    figure = title.locator("xpath=ancestor::article").locator(
+        ".estadistica-meta__cifra"
+    )
     for opener, tab in ((title, "Evolución"), (figure, "Origen")):
         if opener is figure:
             opener.click()
             sidebar.wait_for(timeout=30_000)
             slid_in(page)
             if selected() != tab:
-                failures.append(f"{where}: a card's figure opened the detail on {selected()!r}, not {tab}")
+                failures.append(
+                    f"{where}: a card's figure opened the detail on {selected()!r}, not {tab}"
+                )
         page.keyboard.press("Escape")
         try:
             sidebar.wait_for(state="detached", timeout=10_000)
         except PlaywrightTimeout:
             failures.append(f"{where}: Escape did not close the detail opened on {tab}")
         if not opener.evaluate("(button) => document.activeElement === button"):
-            failures.append(f"{where}: closing the detail opened on {tab} did not give the focus back to its button")
+            failures.append(
+                f"{where}: closing the detail opened on {tab} did not give the focus back to its button"
+            )
     if "estadistica-detalle.js" not in fetched:
-        failures.append(f"{where}: the detail opened without fetching its chunk estadistica-detalle.js")
+        failures.append(
+            f"{where}: the detail opened without fetching its chunk estadistica-detalle.js"
+        )
     page.context.close()
     return failures + [f"console error in the {where} detail: {e}" for e in errors]
 
@@ -1673,21 +2442,39 @@ def main():
     try:
         occ("background:cron")
         dismiss_first_run_wizard()
-        psql("INSERT INTO oc_estadistica_rem (serie, anio, mes, estab, codigo, col01) VALUES "
-             + ", ".join(f"('A', {YEAR}, {mes}, {estab}, '{CODE}', {valor})" for estab, mes, valor in ROWS) + ";")
+        psql(
+            "INSERT INTO oc_estadistica_rem (serie, anio, mes, estab, codigo, col01) VALUES "
+            + ", ".join(
+                f"('A', {YEAR}, {mes}, {estab}, '{CODE}', {valor})"
+                for estab, mes, valor in ROWS
+            )
+            + ";"
+        )
         made["rows"] = True
         occ("config:app:set", "estadistica", "deis_code", f"--value={LOCAL}")
 
-        token = occ("user:add-app-password", ADMIN, f"--name=browser-{RUN}", "-n").stdout.strip().splitlines()[-1]
+        token = (
+            occ("user:add-app-password", ADMIN, f"--name=browser-{RUN}", "-n")
+            .stdout.strip()
+            .splitlines()[-1]
+        )
         made["token"] = True
 
-        psql("INSERT INTO oc_estadistica_rem (serie, anio, mes, estab, codigo, col06) VALUES "
-             + ", ".join(f"('A', {METAS_YEAR}, {mes}, {LOCAL}, '{codigo}', {valor})" for codigo, mes, valor in METAS_ROWS) + ";")
+        psql(
+            "INSERT INTO oc_estadistica_rem (serie, anio, mes, estab, codigo, col06) VALUES "
+            + ", ".join(
+                f"('A', {METAS_YEAR}, {mes}, {LOCAL}, '{codigo}', {valor})"
+                for codigo, mes, valor in METAS_ROWS
+            )
+            + ";"
+        )
         made["metas"] = True
 
-        psql(f"INSERT INTO oc_estadistica_ingest (anio, serie, origin, row_count, fecha_corte) VALUES ({YEAR}, 'A', 'deis', {len(ROWS)}, '{YEAR}-02');"
-             f"INSERT INTO oc_estadistica_dictionary (anio, serie, name, sheets, codes, checked_at) VALUES ({YEAR}, 'A', 'DICCIONARIO navegador', '{{\"{HOJA}\": \"REM-{HOJA}\"}}', 1, 0);"
-             f"INSERT INTO oc_estadistica_code (anio, serie, codigo, orden, hoja, seccion, prestacion, columnas) VALUES ({YEAR}, 'A', '{CODE}', 1, '{HOJA}', '{SECCION}', '{PRESTACION}', '{{\"1\": \"Total\"}}');")
+        psql(
+            f"INSERT INTO oc_estadistica_ingest (anio, serie, origin, row_count, fecha_corte) VALUES ({YEAR}, 'A', 'deis', {len(ROWS)}, '{YEAR}-02');"
+            f"INSERT INTO oc_estadistica_dictionary (anio, serie, name, sheets, codes, checked_at) VALUES ({YEAR}, 'A', 'DICCIONARIO navegador', '{{\"{HOJA}\": \"REM-{HOJA}\"}}', 1, 0);"
+            f"INSERT INTO oc_estadistica_code (anio, serie, codigo, orden, hoja, seccion, prestacion, columnas) VALUES ({YEAR}, 'A', '{CODE}', 1, '{HOJA}', '{SECCION}', '{PRESTACION}', '{{\"1\": \"Total\"}}');"
+        )
         made["catalogo"] = True
 
         # App config values reach the web workers within seconds, not at once:
@@ -1698,25 +2485,57 @@ def main():
             time.sleep(1)
             answer = ocs("POST", "consultas", token, {"consulta": SPEC})
         if answer["etiquetas"]["local"] != LOCAL:
-            failures.append(f"the web workers never saw deis_code {LOCAL}: the local series is {answer['etiquetas']['local']!r}")
+            failures.append(
+                f"the web workers never saw deis_code {LOCAL}: the local series is {answer['etiquetas']['local']!r}"
+            )
 
-        pregunta = ocs("POST", "preguntas", token, {"titulo": f"Navegador {RUN}", "consulta": SPEC, "tipo": "barra"})
+        pregunta = ocs(
+            "POST",
+            "preguntas",
+            token,
+            {"titulo": f"Navegador {RUN}", "consulta": SPEC, "tipo": "barra"},
+        )
         made["pregunta"] = pregunta["id"]
-        tablero = ocs("POST", "tableros", token, {"titulo": f"Tablero navegador {RUN}", "tarjetas": [{"pregunta": pregunta["id"], "ancho": 3}]})
+        tablero = ocs(
+            "POST",
+            "tableros",
+            token,
+            {
+                "titulo": f"Tablero navegador {RUN}",
+                "tarjetas": [{"pregunta": pregunta["id"], "ancho": 3}],
+            },
+        )
         made["tablero"] = tablero["id"]
 
         occ("user:add", "--password-from-env", READER, env={"OC_PASS": READER_PASSWORD})
         made["reader"] = True
 
         expected = api_figures(answer)
-        meta_vi = next(meta for meta in ocs("GET", f"indicadores?anio={METAS_YEAR}&pares=", token)["indicadores"] if meta["codigo"] == "VI")
-        february = next(mes for mes in meta_vi["meses"] if mes["mes"] == f"{METAS_YEAR}-02")
-        if (february["numerador"], february["denominador"], february["porcentaje"]) != (5, 8, 62.5):
-            failures.append(f"the metas view did not answer the seeded {METAS_YEAR} figures for Meta VI: {february}")
+        meta_vi = next(
+            meta
+            for meta in ocs("GET", f"indicadores?anio={METAS_YEAR}&pares=", token)[
+                "indicadores"
+            ]
+            if meta["codigo"] == "VI"
+        )
+        february = next(
+            mes for mes in meta_vi["meses"] if mes["mes"] == f"{METAS_YEAR}-02"
+        )
+        if (february["numerador"], february["denominador"], february["porcentaje"]) != (
+            5,
+            8,
+            62.5,
+        ):
+            failures.append(
+                f"the metas view did not answer the seeded {METAS_YEAR} figures for Meta VI: {february}"
+            )
         metas = ocs("GET", "indicadores?pares=", token)
         resumen_answer = ocs("GET", "resumen", token)
         resumen = resumen_api_figures(resumen_answer)
-        failures += resumen_against_indicadores(resumen_answer, ocs("GET", f"indicadores?anio={resumen_answer['anio']}&pares=", token))
+        failures += resumen_against_indicadores(
+            resumen_answer,
+            ocs("GET", f"indicadores?anio={resumen_answer['anio']}&pares=", token),
+        )
         if expected != {"enero de 2009": ("4", "3"), "febrero de 2009": ("6", "5,5")}:
             failures.append(f"the API did not answer the seeded figures: {expected}")
 
@@ -1733,11 +2552,15 @@ def main():
             shown_resumen = resumen_figures(page)
             page.screenshot(path=str(SHOTS / "resumen.png"), full_page=True)
             if shown_resumen != resumen:
-                failures.append(f"the Resumen's cards show {shown_resumen}, the API answers {resumen}")
+                failures.append(
+                    f"the Resumen's cards show {shown_resumen}, the API answers {resumen}"
+                )
             controls = resumen_controls(resumen_answer)
             reached = keyboard_reaches(page, len(controls))
             if sorted(reached) != controls:
-                failures.append(f"a keyboard reaches the buttons of only these Resumen cards: {reached}, not {controls}")
+                failures.append(
+                    f"a keyboard reaches the buttons of only these Resumen cards: {reached}, not {controls}"
+                )
             failures += resumen_filters(page)
             failures += resumen_theme(page, "light")
             failures += resumen_waiting_note(page, resumen_answer)
@@ -1747,7 +2570,9 @@ def main():
             shown = card_figures(rows)
             page.screenshot(path=str(SHOTS / "tablero.png"), full_page=True)
             if shown != expected:
-                failures.append(f"a15: the card shows {shown}, the API answers {expected}")
+                failures.append(
+                    f"a15: the card shows {shown}, the API answers {expected}"
+                )
             if page.locator(".estadistica-card .estadistica-chart").count() != 1:
                 failures.append("the card drew no chart above its table")
             failures += answer_chart(page, ".estadistica-card", "chromium tablero")
@@ -1766,49 +2591,93 @@ def main():
             log_in(page, ADMIN, ADMIN_PASSWORD)
             if (asked := ask_in_consultar(page, "chromium")) != expected:
                 failures.append(f"Consultar shows {asked}, the API answers {expected}")
-            failures += answer_chart(page, ".estadistica-builder__answer", "chromium consultar barras")
+            failures += answer_chart(
+                page, ".estadistica-builder__answer", "chromium consultar barras"
+            )
             page.get_by_text("Líneas", exact=True).click()
-            failures += answer_chart(page, ".estadistica-builder__answer", "chromium consultar lineas")
+            failures += answer_chart(
+                page, ".estadistica-builder__answer", "chromium consultar lineas"
+            )
             page.set_viewport_size(NARROWEST_DESKTOP)
-            failures += steps_beside_the_answer(page, "chromium at 1024 px", beside=True)
+            failures += steps_beside_the_answer(
+                page, "chromium at 1024 px", beside=True
+            )
             failures += [f"console error for the creator: {e}" for e in errors]
 
             # a8: a second user who administers nothing reads the same tablero.
-            reader = browser.new_context(viewport={"width": 1400, "height": 900}).new_page()
+            reader = browser.new_context(
+                viewport={"width": 1400, "height": 900}
+            ).new_page()
             reader_errors = console_errors(reader)
             log_in(reader, READER, READER_PASSWORD)
             rows = open_the_tablero(reader, f"Tablero navegador {RUN}")
             if card_figures(rows) != expected:
-                failures.append(f"a8: the second user's card shows {card_figures(rows)}, the API answers {expected}")
-            if reader.get_by_role("button", name=f"Acciones de la tarjeta «Navegador {RUN}»").count() != 0:
-                failures.append("a8: the second user sees controls to change someone else's tablero")
-            if reader.get_by_role("button", name=f"Acciones del tablero «Tablero navegador {RUN}»").count() != 1:
-                failures.append("#128: the second user is offered no tablero actions, where «Copiar enlace» is")
+                failures.append(
+                    f"a8: the second user's card shows {card_figures(rows)}, the API answers {expected}"
+                )
+            if (
+                reader.get_by_role(
+                    "button", name=f"Acciones de la tarjeta «Navegador {RUN}»"
+                ).count()
+                != 0
+            ):
+                failures.append(
+                    "a8: the second user sees controls to change someone else's tablero"
+                )
+            if (
+                reader.get_by_role(
+                    "button", name=f"Acciones del tablero «Tablero navegador {RUN}»"
+                ).count()
+                != 1
+            ):
+                failures.append(
+                    "#128: the second user is offered no tablero actions, where «Copiar enlace» is"
+                )
             navigation_entry(reader, "Preguntas").click()
             try:
-                reader.get_by_role("button", name=f"Editar la consulta de «Navegador {RUN}»").wait_for(timeout=30_000)
+                reader.get_by_role(
+                    "button", name=f"Editar la consulta de «Navegador {RUN}»"
+                ).wait_for(timeout=30_000)
             except PlaywrightTimeout:
-                failures.append("#129: the second user is offered no «Editar consulta» on someone else's pregunta")
+                failures.append(
+                    "#129: the second user is offered no «Editar consulta» on someone else's pregunta"
+                )
             if navigation_entry(reader, SETTINGS).count() != 0:
                 failures.append(f"the second user, no admin, is offered «{SETTINGS}»")
             reader.screenshot(path=str(SHOTS / "tablero-lector.png"), full_page=True)
             # #130: «Reemplazar» is offered to the pregunta's creator and whoever administers Estadística only.
-            shown = next(p for p in ocs("GET", "preguntas", token) if p["titulo"] == f"Reabierta chromium {RUN} 2")
+            shown = next(
+                p
+                for p in ocs("GET", "preguntas", token)
+                if p["titulo"] == f"Reabierta chromium {RUN} 2"
+            )
             open_address(reader, f"#/preguntas/{shown['id']}/editar")
-            reader.get_by_role("button", name="Guardar como nueva").wait_for(timeout=30_000)
+            reader.get_by_role("button", name="Guardar como nueva").wait_for(
+                timeout=30_000
+            )
             if reader.get_by_role("button", name="Reemplazar").count() != 0:
-                failures.append("#130: the second user is offered «Reemplazar» on someone else's pregunta")
-            failures += [f"console error for the second user: {e}" for e in reader_errors]
+                failures.append(
+                    "#130: the second user is offered «Reemplazar» on someone else's pregunta"
+                )
+            failures += [
+                f"console error for the second user: {e}" for e in reader_errors
+            ]
 
             # A phone: the cards stack, and nothing is wider than the screen.
-            phone = browser.new_context(viewport={"width": 375, "height": 800}).new_page()
+            phone = browser.new_context(
+                viewport={"width": 375, "height": 800}
+            ).new_page()
             phone_errors = console_errors(phone)
             log_in(phone, ADMIN, ADMIN_PASSWORD)
             resumen_figures(phone)
             phone.screenshot(path=str(SHOTS / "resumen-telefono.png"), full_page=True)
-            if phone.evaluate("() => { const r = document.querySelector('.estadistica-resumen'); return r.scrollWidth > r.clientWidth }"):
+            if phone.evaluate(
+                "() => { const r = document.querySelector('.estadistica-resumen'); return r.scrollWidth > r.clientWidth }"
+            ):
                 failures.append("the Resumen is wider than a 375 px screen")
-            if not phone.locator(".app-navigation").evaluate("(n) => n.classList.contains('app-navigation--closed')"):
+            if not phone.locator(".app-navigation").evaluate(
+                "(n) => n.classList.contains('app-navigation--closed')"
+            ):
                 failures.append("on a phone the navigation stays open over the Resumen")
             failures += title_clears_the_toggle(phone, "a phone")
             phone.locator("button.app-navigation-toggle").click()
@@ -1819,24 +2688,41 @@ def main():
             failures += [f"console error on a phone: {e}" for e in phone_errors]
             failures += dark_resumen(browser, "chromium")
             failures += dark_views(browser, "chromium")
-            failures += resumen_detail(browser, "chromium", "light") + resumen_detail(browser, "chromium", "dark")
+            failures += resumen_detail(browser, "chromium", "light") + resumen_detail(
+                browser, "chromium", "dark"
+            )
 
             # The dark theme: a consulta still runs, with no violation or console error.
-            with admin_in_dark(browser, "chromium consultar") as (dark, dark_errors, _, dark_failures):
+            with admin_in_dark(browser, "chromium consultar") as (
+                dark,
+                dark_errors,
+                _,
+                dark_failures,
+            ):
                 failures += dark_failures
                 if (asked := ask_in_consultar(dark, "chromium-oscuro")) != expected:
-                    failures.append(f"Consultar in the dark theme shows {asked}, the API answers {expected}")
-                failures += answer_chart(dark, ".estadistica-builder__answer", "chromium oscuro consultar")
-                failures += open_the_pregunta(dark, f"Navegador {RUN}", "chromium oscuro pregunta")
+                    failures.append(
+                        f"Consultar in the dark theme shows {asked}, the API answers {expected}"
+                    )
+                failures += answer_chart(
+                    dark, ".estadistica-builder__answer", "chromium oscuro consultar"
+                )
+                failures += open_the_pregunta(
+                    dark, f"Navegador {RUN}", "chromium oscuro pregunta"
+                )
                 open_the_tablero(dark, f"Tablero navegador {RUN}")
-                failures += answer_chart(dark, ".estadistica-card", "chromium oscuro tablero")
+                failures += answer_chart(
+                    dark, ".estadistica-card", "chromium oscuro tablero"
+                )
             failures += [f"console error in the dark theme: {e}" for e in dark_errors]
 
             browser.close()
 
             # The shell again in Firefox, whose CSP enforcement and module loading are its own.
             # Firefox reads the clipboard back only with its testing preference.
-            firefox = p.firefox.launch(firefox_user_prefs={"dom.events.testing.asyncClipboard": True})
+            firefox = p.firefox.launch(
+                firefox_user_prefs={"dom.events.testing.asyncClipboard": True}
+            )
             page = firefox.new_page(viewport={"width": 1400, "height": 900})
             firefox_errors = console_errors(page)
             fetched = chunks_fetched(page)
@@ -1850,15 +2736,21 @@ def main():
             failures += unit_workbook(page, "firefox", token)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             if (asked := ask_in_consultar(page, "firefox")) != expected:
-                failures.append(f"Consultar in Firefox shows {asked}, the API answers {expected}")
-            failures += answer_chart(page, ".estadistica-builder__answer", "firefox consultar")
+                failures.append(
+                    f"Consultar in Firefox shows {asked}, the API answers {expected}"
+                )
+            failures += answer_chart(
+                page, ".estadistica-builder__answer", "firefox consultar"
+            )
             failures += open_the_pregunta(page, f"Navegador {RUN}", "firefox pregunta")
             open_the_tablero(page, f"Tablero navegador {RUN}")
             failures += answer_chart(page, ".estadistica-card", "firefox tablero")
             failures += [f"console error in Firefox: {e}" for e in firefox_errors]
             failures += dark_resumen(firefox, "firefox")
             failures += dark_views(firefox, "firefox")
-            failures += resumen_detail(firefox, "firefox", "light") + resumen_detail(firefox, "firefox", "dark")
+            failures += resumen_detail(firefox, "firefox", "light") + resumen_detail(
+                firefox, "firefox", "dark"
+            )
             firefox.close()
     finally:
         if "tablero" in made:
@@ -1871,19 +2763,34 @@ def main():
             listed = occ("user:auth-tokens:list", ADMIN, check=False).stdout
             for line in listed.splitlines():
                 if f"| browser-{RUN} " in line:
-                    occ("user:auth-tokens:delete", ADMIN, line.split("|")[1].strip(), check=False)
+                    occ(
+                        "user:auth-tokens:delete",
+                        ADMIN,
+                        line.split("|")[1].strip(),
+                        check=False,
+                    )
         if made.get("reader"):
             occ("user:delete", READER, check=False)
         if made.get("rows"):
             psql(f"DELETE FROM oc_estadistica_rem WHERE codigo = '{CODE}';")
         if made.get("catalogo"):
-            psql(f"DELETE FROM oc_estadistica_code WHERE anio = {YEAR} AND codigo = '{CODE}';"
-                 f"DELETE FROM oc_estadistica_dictionary WHERE anio = {YEAR} AND serie = 'A';"
-                 f"DELETE FROM oc_estadistica_ingest WHERE anio = {YEAR} AND serie = 'A';")
+            psql(
+                f"DELETE FROM oc_estadistica_code WHERE anio = {YEAR} AND codigo = '{CODE}';"
+                f"DELETE FROM oc_estadistica_dictionary WHERE anio = {YEAR} AND serie = 'A';"
+                f"DELETE FROM oc_estadistica_ingest WHERE anio = {YEAR} AND serie = 'A';"
+            )
         if made.get("metas"):
-            psql(f"DELETE FROM oc_estadistica_rem WHERE estab = {LOCAL} AND anio = {METAS_YEAR} AND codigo IN ('A0200002', 'A0200001');")
+            psql(
+                f"DELETE FROM oc_estadistica_rem WHERE estab = {LOCAL} AND anio = {METAS_YEAR} AND codigo IN ('A0200002', 'A0200001');"
+            )
         if previous_code.returncode == 0:
-            occ("config:app:set", "estadistica", "deis_code", f"--value={previous_code.stdout.strip()}", check=False)
+            occ(
+                "config:app:set",
+                "estadistica",
+                "deis_code",
+                f"--value={previous_code.stdout.strip()}",
+                check=False,
+            )
         else:
             occ("config:app:delete", "estadistica", "deis_code", check=False)
         if previous_mode.returncode == 0:
@@ -1892,28 +2799,60 @@ def main():
             occ("config:app:delete", "core", "backgroundjobs_mode", check=False)
 
     if IGNORED:
-        print(f"note  ignored {len(IGNORED)} console error(s) of Nextcloud's own user status or a refusal asked for on purpose: {IGNORED}")
+        print(
+            f"note  ignored {len(IGNORED)} console error(s) of Nextcloud's own user status or a refusal asked for on purpose: {IGNORED}"
+        )
     for failure in failures:
         print(f"FAIL  {failure}")
     if failures:
         print(f"\n{len(failures)} check(s) failed")
         return 1
     print("ok    a15: the tablero card's local and national figures are the API's")
-    print("ok    a8: a second user reads the tablero, with no control to change it but the tablero's actions")
-    print("ok    the Resumen opens first, its cards show GET resumen's figures and status, which are GET indicadores' local months, a keyboard reaches each card's buttons, each tile filters and says so, and it fits a phone")
-    print("ok    the Resumen's and Metas Sanitarias' status badges take the light and the dark theme's own colours, in Chromium and Firefox, and a meta's row opens its month table")
-    print("ok    a meta's detail opens on Evolución from its title and on Origen from its figure, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox")
-    print(f"ok    Chromium and Firefox open every view from the navigation, each with its chunk, light and dark, and «{SETTINGS}» opens the admin section for an admin only")
-    print("ok    every view opens from its address and a reload keeps it, Back and Forward step between views with the Metas year replacing its entry, a year with no Metas falls back to the newest year with its notice, an unknown address opens #/resumen, and a half-built consulta stays out of the address, in Chromium and Firefox")
-    print("ok    #/tableros/<id> opens its tablero, after a reload and for a tablero created after the view opened, Back from a tablero chosen returns to the list, «Copiar enlace» copies the absolute address with a toast and a refused copy says so, and a deleted or wrong tablero says «Este tablero ya no existe» above the list at #/tableros, with Back returning to the address before it, in Chromium and Firefox")
-    print("ok    a pregunta the builder saved reopens at #/preguntas/<id>/editar in the four steps it was built from, every control as it was, after a reload too; «Guardar como nueva» adds a pregunta and leaves the original; a second user is offered «Editar consulta» on the admin's pregunta; and a pregunta the steps can't show has «Editar consulta» disabled with the reason, which its address shows over a fresh builder, in Chromium and Firefox")
-    print("ok    «Reemplazar» says when no tablero shows the pregunta and names those made since it was reopened, then the pregunta and every card of it ask the new consulta under the new title; a pregunta deleted meanwhile says «La pregunta ya no existe.», keeps the steps, and «Guardar como nueva» saves them; a second user is offered no «Reemplazar», in Chromium and Firefox")
-    print("ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone")
-    print("ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» names the preguntas that ask it, or none, before removing it, and a tablero card and the pregunta in Preguntas then say «La fuente ya no existe.» in a warning note, or a card whose GET fuentes never arrives in its error note; a file of the wrong shape, one holding a RUT, a POST or DELETE or GET of its preguntas that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox")
-    print("ok    Consultar offers an Archivo de la unidad under its name and shows the API's figures for a number column summed for one sector, grouped by month and by its dimension «sector» offered in Resumir, and saved as a pregunta its tablero card shows them too; its columns that never arrive, a number column the file lacks and a pregunta that never saves each say so, in Chromium and Firefox")
-    print("ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways")
-    print("ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox")
-    print("ok    the title sits beside the navigation toggle, which folds the navigation away on a phone; no page logged a CSP violation or console error")
+    print(
+        "ok    a8: a second user reads the tablero, with no control to change it but the tablero's actions"
+    )
+    print(
+        "ok    the Resumen opens first, its cards show GET resumen's figures and status, which are GET indicadores' local months, a keyboard reaches each card's buttons, each tile filters and says so, and it fits a phone"
+    )
+    print(
+        "ok    the Resumen's and Metas Sanitarias' status badges take the light and the dark theme's own colours, in Chromium and Firefox, and a meta's row opens its month table"
+    )
+    print(
+        "ok    a meta's detail opens on Evolución from its title and on Origen from its figure, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox"
+    )
+    print(
+        f"ok    Chromium and Firefox open every view from the navigation, each with its chunk, light and dark, and «{SETTINGS}» opens the admin section for an admin only"
+    )
+    print(
+        "ok    every view opens from its address and a reload keeps it, Back and Forward step between views with the Metas year replacing its entry, a year with no Metas falls back to the newest year with its notice, an unknown address opens #/resumen, and a half-built consulta stays out of the address, in Chromium and Firefox"
+    )
+    print(
+        "ok    #/tableros/<id> opens its tablero, after a reload and for a tablero created after the view opened, Back from a tablero chosen returns to the list, «Copiar enlace» copies the absolute address with a toast and a refused copy says so, and a deleted or wrong tablero says «Este tablero ya no existe» above the list at #/tableros, with Back returning to the address before it, in Chromium and Firefox"
+    )
+    print(
+        "ok    a pregunta the builder saved reopens at #/preguntas/<id>/editar in the four steps it was built from, every control as it was, after a reload too; «Guardar como nueva» adds a pregunta and leaves the original; a second user is offered «Editar consulta» on the admin's pregunta; and a pregunta the steps can't show has «Editar consulta» disabled with the reason, which its address shows over a fresh builder, in Chromium and Firefox"
+    )
+    print(
+        "ok    «Reemplazar» says when no tablero shows the pregunta and names those made since it was reopened, then the pregunta and every card of it ask the new consulta under the new title; a pregunta deleted meanwhile says «La pregunta ya no existe.», keeps the steps, and «Guardar como nueva» saves them; a second user is offered no «Reemplazar», in Chromium and Firefox"
+    )
+    print(
+        "ok    Consultar finds a prestación by its código and shows the API's figures in Chromium, light and dark, and Firefox; at 1024 px its controls stay in their steps beside the answer, which follows them on a phone"
+    )
+    print(
+        "ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» names the preguntas that ask it, or none, before removing it, and a tablero card and the pregunta in Preguntas then say «La fuente ya no existe.» in a warning note, or a card whose GET fuentes never arrives in its error note; a file of the wrong shape, one holding a RUT, a POST or DELETE or GET of its preguntas that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox"
+    )
+    print(
+        "ok    Consultar offers an Archivo de la unidad under its name and shows the API's figures for a number column summed for one sector, grouped by month and by its dimension «sector» offered in Resumir, and saved as a pregunta its tablero card shows them too; its columns that never arrive, a number column the file lacks and a pregunta that never saves each say so, in Chromium and Firefox"
+    )
+    print(
+        "ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways"
+    )
+    print(
+        "ok    Consultar's answer, a pregunta and a tablero card draw their SVG chart at its container's width, ours in the primary and the country muted, named in the legend and read by keyboard, light and dark, in Chromium and Firefox"
+    )
+    print(
+        "ok    the title sits beside the navigation toggle, which folds the navigation away on a phone; no page logged a CSP violation or console error"
+    )
     print("\nAll good.")
     return 0
 

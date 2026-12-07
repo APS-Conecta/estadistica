@@ -5,7 +5,8 @@
 -->
 <template>
 	<div class="estadistica-tiles" role="group" aria-label="Filtrar metas por estado">
-		<NcButton v-for="filter in visible"
+		<NcButton
+			v-for="filter in visible"
 			:key="filter.id"
 			class="estadistica-tiles__tile"
 			alignment="start"
@@ -14,7 +15,11 @@
 			@click="$emit('update:modelValue', filter.id)">
 			<span class="estadistica-tiles__count">{{ counts[filter.id] }}</span>
 			<span class="estadistica-tiles__label">
-				<NcIconSvgWrapper v-if="filter.kind" :path="ICONS[filter.kind]" :size="16" inline />
+				<NcIconSvgWrapper
+					v-if="filter.kind"
+					:path="ICONS[filter.kind]"
+					:size="16"
+					inline />
 				{{ filter.label }}
 			</span>
 		</NcButton>

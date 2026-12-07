@@ -60,7 +60,8 @@
 			</ul>
 
 			<!-- Mounted afresh on each opening, so each one moves the focus into the panel. -->
-			<DetailSidebar v-if="panel"
+			<DetailSidebar
+				v-if="panel"
 				:key="panel.opening"
 				:meta="panel.meta"
 				:tab="panel.tab"
@@ -72,14 +73,14 @@
 </template>
 
 <script>
+import { defineAsyncComponent } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { ocsGet, ocsMessageFrom, warnError } from '../api.js'
-import { defineAsyncComponent } from 'vue'
-import { monthName } from '../query.js'
-import { FILTERS, countByFilter, statusOf } from '../status.js'
 import FilterTiles from './FilterTiles.vue'
 import MetaCard from './MetaCard.vue'
+import { ocsGet, ocsMessageFrom, warnError } from '../api.js'
+import { monthName } from '../query.js'
+import { countByFilter, FILTERS, statusOf } from '../status.js'
 
 // The detail, its chart and the app sidebar are their own chunk, fetched on the first click (#43's way).
 const DetailSidebar = defineAsyncComponent(() => import(/* webpackChunkName: "detalle" */ './DetailSidebar.vue'))
@@ -108,14 +109,17 @@ export default {
 		counts() {
 			return countByFilter(this.resumen.metas)
 		},
+
 		shown() {
 			return this.filtro === 'todas' ? this.resumen.metas : this.resumen.metas.filter((meta) => statusOf(meta).filter === this.filtro)
 		},
+
 		shownText() {
 			const count = this.shown.length
 			const metas = `${count} ${count === 1 ? 'meta' : 'metas'}`
 			return this.filtro === 'todas' ? `${metas}.` : `${metas}: ${FILTERS.find((filter) => filter.id === this.filtro).label.toLowerCase()}.`
 		},
+
 		/** Up to which month each REM series the metas count has data, said once: «REM Serie A: datos al octubre de 2026», Serie P's as its corte; with none, that there are no figures yet. */
 		freshness() {
 			const series = new Map()
