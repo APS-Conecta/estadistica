@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
 ### Added
 
 - **Every view has an address that a reload keeps, and Back steps between views** (#127): `#/resumen`,
@@ -76,6 +78,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   Resumen's filter tiles, a card's title and figure and a Metas Sanitarias row are `NcButton`s, and the chart's
   text, the Resumen's counts and the titles size in rem. The app icon is the Material Design Icons `chart-box`
   glyph, white and black, in its 24-unit viewBox.
+- **Docs and CI** (#106, #110, #152): CI's `browser` job runs the browser check in Chromium and Firefox on every pull
+  request and push to `main`; `AGENTS.md` links «Estándares de código» and names the seam each kind of test lives at;
+  the README is the app's Spanish landing, in eight sections from «Qué hace» to «Licencia».
 
 ### Fixed
 
