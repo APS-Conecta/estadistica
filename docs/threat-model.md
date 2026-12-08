@@ -18,7 +18,7 @@ work.*
   nota a model wrote about what changed (`estadistica_resumen`; `lib/Goals/ResumenStore.php`, `lib/Goals/Nota.php`).
 - **No patient data.** The README says (in Spanish) that the app stores only aggregate counts that DEIS
   and FONASA publish, or that the establishment writes in its planilla REM or its Archivos de la unidad, and
-  touches no patient data (`## Qué es`), and `CONTEXT.md` says "no patient data enters this context".
+  touches no patient data (`## Qué hace`), and `CONTEXT.md` says "no patient data enters this context".
 
 ## What an attacker wants
 
