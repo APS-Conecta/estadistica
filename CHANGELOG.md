@@ -81,6 +81,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - **Docs and CI** (#106, #110, #152): CI's `browser` job runs the browser check in Chromium and Firefox on every pull
   request and push to `main`; `AGENTS.md` links «Estándares de código» and names the seam each kind of test lives at;
   the README is the app's Spanish landing, in eight sections from «Qué hace» to «Licencia».
+- **`openapi.json` marks no operation for the suite AI** (#109): the `x-aps-ai` extension, `read` on 9 operations
+  and `write` on 4 in 0.4.0, is gone, with the `#[AiOperation]` attribute that `scripts/openapi.sh` read it from.
 
 ### Fixed
 
