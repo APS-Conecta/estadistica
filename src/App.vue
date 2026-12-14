@@ -35,13 +35,13 @@
 				<!-- The mount-failure card (farmacia L2-22): data() that cannot read
 				     its initial state renders THIS, not an eternal «Cargando…». -->
 				<NcNoteCard v-if="stateFailed" type="error">
-					No se pudieron cargar los datos de la aplicación. Recargue la página;
-					si persiste, avise al administrador.
+					No se pudieron cargar los datos de la aplicación. Recarga la página;
+					si persiste, avisa al administrador.
 				</NcNoteCard>
 
 				<template v-else>
 					<NcNoteCard v-if="!establishment.configured" type="warning">
-						Esta instalación todavía no tiene su establecimiento configurado: verá las
+						Esta instalación todavía no tiene su establecimiento configurado: verás las
 						cifras nacionales y de pares, pero no las propias.
 					</NcNoteCard>
 
@@ -91,7 +91,7 @@ import { mdiBookmarkOutline, mdiBullseyeArrow, mdiChartBox, mdiCogOutline, mdiMa
 const TabLoadFailed = {
 	name: 'TabLoadFailed',
 	inheritAttrs: false,
-	render: () => h(NcNoteCard, { type: 'error' }, () => 'No se pudo cargar esta vista. Recargue la página; si persiste, avise al administrador.'),
+	render: () => h(NcNoteCard, { type: 'error' }, () => 'No se pudo cargar esta vista. Recarga la página; si persiste, avisa al administrador.'),
 }
 
 // Each tab is its own chunk (js/estadistica-<view>.js), fetched the first time

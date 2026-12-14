@@ -18,7 +18,7 @@
 		<NcEmptyContent
 			v-else-if="preguntas.length === 0"
 			name="Todavía no hay preguntas guardadas"
-			description="Haga una consulta y guárdela con «Guardar como pregunta»: quedará aquí para todo el personal." />
+			description="Haz una consulta y guárdala con «Guardar como pregunta»: quedará aquí para todo el personal." />
 
 		<template v-else>
 			<NcNoteCard v-if="saveFailed" type="error">
@@ -171,7 +171,7 @@ export default {
 			this.preguntas = preguntas
 		} catch (error) {
 			warnError('could not read the preguntas', error)
-			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer las preguntas. Recargue la página.')
+			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer las preguntas. Recarga la página.')
 		}
 	},
 
@@ -212,7 +212,7 @@ export default {
 				this.editing = null
 			} catch (error) {
 				warnError('could not save the pregunta', error)
-				this.saveFailed = await ocsMessageFrom(error, 'No se pudo guardar la pregunta. Inténtelo de nuevo.')
+				this.saveFailed = await ocsMessageFrom(error, 'No se pudo guardar la pregunta. Inténtalo de nuevo.')
 			} finally {
 				this.saving = false
 			}
@@ -226,7 +226,7 @@ export default {
 				this.preguntas = this.preguntas.filter((item) => item.id !== pregunta.id)
 			} catch (error) {
 				warnError('could not delete the pregunta', error)
-				this.saveFailed = await ocsMessageFrom(error, 'No se pudo eliminar la pregunta. Inténtelo de nuevo.')
+				this.saveFailed = await ocsMessageFrom(error, 'No se pudo eliminar la pregunta. Inténtalo de nuevo.')
 			} finally {
 				this.saving = false
 			}

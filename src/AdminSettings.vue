@@ -3,7 +3,7 @@
 		<NcSettingsSection
 			name="Años de historia nacional"
 			description="Cuántos años de cifras REM de todo el país guarda esta instalación: todos
-				los establecimientos, todos los meses, desde el año que elija hasta el actual.">
+				los establecimientos, todos los meses, desde el año que elijas hasta el actual.">
 			<NcNoteCard v-if="failed" type="error">
 				{{ failed }}
 			</NcNoteCard>
@@ -113,7 +113,7 @@
 
 		<NcSettingsSection
 			name="Planillas del establecimiento"
-			description="El formulario REM del DEIS que su establecimiento llena cada mes (.xlsm o .xlsx),
+			description="El formulario REM del DEIS que tu establecimiento llena cada mes (.xlsm o .xlsx),
 				guardado en una carpeta de Archivos. La carpeta se revisa cada hora, y por cada serie y mes
 				cuenta la planilla guardada más reciente: sus cifras reemplazan las del DEIS en la serie del
 				establecimiento, y una celda en blanco queda sin informar. Los meses sin planilla, el país y
@@ -263,9 +263,9 @@
 			description="La población que FONASA valida cada año por establecimiento, edad y sexo: el
 				denominador de varias Metas Sanitarias. FONASA no la publica en un archivo que se pueda
 				descargar solo, así que se carga a mano: el CSV «Inscritos APS» que exporta su reporte, o
-				las cifras de su establecimiento escritas aquí.">
+				las cifras de tu establecimiento escritas aquí.">
 			<p v-if="piv.cortes.length === 0" class="estadistica-admin__hint">
-				Todavía no hay ningún corte de FONASA cargado. Elija el CSV en «Cargar un archivo a mano»,
+				Todavía no hay ningún corte de FONASA cargado. Elige el CSV en «Cargar un archivo a mano»,
 				más abajo.
 			</p>
 
@@ -276,16 +276,16 @@
 				</li>
 			</ul>
 
-			<h3>Población de su establecimiento</h3>
+			<h3>Población de tu establecimiento</h3>
 			<p v-if="!piv.local" class="estadistica-admin__hint">
 				Sin un establecimiento configurado no hay población propia que escribir.
 			</p>
 
 			<template v-else>
 				<p class="estadistica-admin__hint">
-					Escriba la población inscrita de su establecimiento (código DEIS {{ piv.local.deisCode }})
+					Escribe la población inscrita de tu establecimiento (código DEIS {{ piv.local.deisCode }})
 					cuando FONASA todavía no la entrega, o para corregirla. Una casilla en blanco usa la cifra
-					de FONASA, la que se ve en gris. Lo escrito reemplaza a FONASA solo para su establecimiento:
+					de FONASA, la que se ve en gris. Lo escrito reemplaza a FONASA solo para tu establecimiento:
 					el país y los pares siguen con las cifras de FONASA.
 				</p>
 
@@ -352,11 +352,11 @@
 			name="Metas Sanitarias"
 			description="Las metas de cada año, con sus rutas en el REM: la aplicación trae las de 2026, y
 				las de un año nuevo se cargan como un archivo en «Cargar un archivo a mano». Aquí se escribe lo
-				que su establecimiento comprometió.">
+				que tu establecimiento comprometió.">
 			<p v-if="resumen && resumen.builtAt" class="estadistica-admin__hint">
 				El Resumen en uso se calculó el {{ when(resumen.builtAt) }}. Se calcula de nuevo en segundo plano
 				después de cada carga de cifras REM o de metas, y de cada cambio en lo comprometido o en la
-				población de su establecimiento.
+				población de tu establecimiento.
 			</p>
 			<NcNoteCard v-if="resumen && resumen.error" type="error">
 				No se pudo volver a calcular el Resumen: {{ resumen.error }}
@@ -385,7 +385,7 @@
 
 				<template v-else>
 					<p class="estadistica-admin__hint">
-						Lo que comprometió su establecimiento (código DEIS {{ metas.local.deisCode }}) para
+						Lo que comprometió tu establecimiento (código DEIS {{ metas.local.deisCode }}) para
 						{{ metasYear }}: la meta comprometida de cada una, en porcentaje; el denominador de las que
 						se cuentan sobre población, cuando se comprometió otro que la población inscrita de FONASA o
 						cuando su rango de edad corta los tramos de FONASA, que solo así tiene denominador; y el
@@ -447,8 +447,8 @@
 
 		<NcSettingsSection
 			name="Cargar un archivo a mano"
-			description="Para lo que esta instalación no descarga sola: suba el archivo a Archivos y
-				elíjalo aquí. Se revisa al momento, y un archivo que no sea uno de estos cuatro se rechaza sin
+			description="Para lo que esta instalación no descarga sola: sube el archivo a Archivos y
+				elígelo aquí. Se revisa al momento, y un archivo que no sea uno de estos cuatro se rechaza sin
 				guardar nada.">
 			<ul class="estadistica-admin__hint">
 				<li>
@@ -644,7 +644,7 @@ export default {
 
 		registerText() {
 			if (!this.register || this.register.rows === 0) {
-				return 'Todavía no se ha cargado: sin ella las cifras no se pueden comparar con establecimientos parecidos. Se descarga del DEIS en la revisión diaria, o puede elegirla aquí abajo.'
+				return 'Todavía no se ha cargado: sin ella las cifras no se pueden comparar con establecimientos parecidos. Se descarga del DEIS en la revisión diaria, o puedes elegirla aquí abajo.'
 			}
 			const source = this.register.origin === 'deis'
 				? `la ${this.register.year} del DEIS`
@@ -724,7 +724,7 @@ export default {
 				await this.loadIngests()
 			} catch (error) {
 				warnError('could not save the year window', error)
-				this.failed = await messageFrom(error, 'No se pudo guardar. Revise la conexión e inténtelo de nuevo.')
+				this.failed = await messageFrom(error, 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.')
 			} finally {
 				this.saving = false
 			}
@@ -770,7 +770,7 @@ export default {
 				this.resumen = data.resumen
 			} catch (error) {
 				warnError('could not read the ingest state', error)
-				this.ingestsFailed = await messageFrom(error, 'No se pudo leer el estado de las cargas. Recargue la página.')
+				this.ingestsFailed = await messageFrom(error, 'No se pudo leer el estado de las cargas. Recarga la página.')
 			} finally {
 				this.ingestsLoading = false
 			}
@@ -814,7 +814,7 @@ export default {
 				}
 			} catch (error) {
 				warnError('could not hand over the file', error)
-				this.dropFailed = await messageFrom(error, 'No se pudo recibir el archivo. Revise la conexión e inténtelo de nuevo.')
+				this.dropFailed = await messageFrom(error, 'No se pudo recibir el archivo. Revisa la conexión e inténtalo de nuevo.')
 			} finally {
 				this.dropping = false
 			}
@@ -847,7 +847,7 @@ export default {
 				this.planillaChosen = true
 			} catch (error) {
 				warnError('could not choose the planilla folder', error)
-				this.planillaFailed = await messageFrom(error, 'No se pudo guardar la carpeta. Revise la conexión e inténtelo de nuevo.')
+				this.planillaFailed = await messageFrom(error, 'No se pudo guardar la carpeta. Revisa la conexión e inténtalo de nuevo.')
 			} finally {
 				this.planillaChoosing = false
 			}
@@ -884,7 +884,7 @@ export default {
 				this.archivoHoja = data[0] ?? ''
 			} catch (error) {
 				warnError('could not list the sheets', error)
-				this.archivoFailed = await messageFrom(error, 'No se pudieron leer las hojas del archivo. Revise la conexión e inténtelo de nuevo.')
+				this.archivoFailed = await messageFrom(error, 'No se pudieron leer las hojas del archivo. Revisa la conexión e inténtalo de nuevo.')
 			}
 		},
 
@@ -892,7 +892,7 @@ export default {
 			await this.changeArchivos(
 				() => axios.post(generateUrl('/apps/estadistica/admin/archivos'), { path, nombre: this.archivoNombre, hoja: this.archivoHoja }),
 				'could not register the archivo',
-				'No se pudo registrar el archivo. Revise la conexión e inténtelo de nuevo.',
+				'No se pudo registrar el archivo. Revisa la conexión e inténtalo de nuevo.',
 			)
 			if (!this.archivoFailed) {
 				this.archivoNombre = ''
@@ -904,7 +904,7 @@ export default {
 			await this.changeArchivos(
 				() => axios.post(generateUrl('/apps/estadistica/admin/archivos/{id}/leer', { id: archivo.id })),
 				'could not read the archivo',
-				'No se pudo leer el archivo. Revise la conexión e inténtelo de nuevo.',
+				'No se pudo leer el archivo. Revisa la conexión e inténtalo de nuevo.',
 			)
 		},
 
@@ -920,7 +920,7 @@ export default {
 				this.archivoRemoving = { archivo, preguntas }
 			} catch (error) {
 				warnError('could not read the preguntas of an archivo', error)
-				this.archivoFailed = await messageFrom(error, 'No se pudieron leer las preguntas de la fuente. Revise la conexión e inténtelo de nuevo.')
+				this.archivoFailed = await messageFrom(error, 'No se pudieron leer las preguntas de la fuente. Revisa la conexión e inténtalo de nuevo.')
 			}
 		},
 
@@ -928,7 +928,7 @@ export default {
 			await this.changeArchivos(
 				() => axios.delete(generateUrl('/apps/estadistica/admin/archivos/{id}', { id: archivo.id })),
 				'could not remove the archivo',
-				'No se pudo quitar la fuente. Revise la conexión e inténtelo de nuevo.',
+				'No se pudo quitar la fuente. Revisa la conexión e inténtalo de nuevo.',
 			)
 		},
 
@@ -1054,7 +1054,7 @@ export default {
 						continue
 					}
 					if (!/^\d+$/.test(typed)) {
-						this.pivFailed = `${sex.label} de ${band.label}: escriba un número entero, o deje la casilla en blanco.`
+						this.pivFailed = `${sex.label} de ${band.label}: escribe un número entero, o deja la casilla en blanco.`
 						return
 					}
 					cells.push({ edad: band.edad, sexo: sex.id, inscritos: Number.parseInt(typed, 10) })
@@ -1072,7 +1072,7 @@ export default {
 				this.pivSaved = true
 			} catch (error) {
 				warnError('could not save the PIV figures', error)
-				this.pivFailed = await messageFrom(error, 'No se pudo guardar. Revise la conexión e inténtelo de nuevo.')
+				this.pivFailed = await messageFrom(error, 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.')
 			} finally {
 				this.pivSaving = false
 			}
@@ -1115,7 +1115,7 @@ export default {
 					}
 					const value = Number(typed)
 					if (!Number.isFinite(value) || value < 0 || (field.max !== null && value > field.max)) {
-						this.metasFailed = `${field.label} de la Meta ${meta.codigo}: escriba un número de 0${field.max === null ? ' para arriba' : ` a ${field.max}`}, o deje la casilla en blanco.`
+						this.metasFailed = `${field.label} de la Meta ${meta.codigo}: escribe un número de 0${field.max === null ? ' para arriba' : ` a ${field.max}`}, o deja la casilla en blanco.`
 						return
 					}
 					commitment[field.id] = value
@@ -1133,7 +1133,7 @@ export default {
 				this.metasSaved = true
 			} catch (error) {
 				warnError('could not save the commitments', error)
-				this.metasFailed = await messageFrom(error, 'No se pudo guardar. Revise la conexión e inténtelo de nuevo.')
+				this.metasFailed = await messageFrom(error, 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.')
 			} finally {
 				this.metasSaving = false
 			}

@@ -290,7 +290,7 @@ final class ArchivoReader {
 			throw self::refused('El archivo no tiene una columna «mes», «periodo» ni «fecha» en su primera fila.');
 		}
 		if (count($months) > 1) {
-			throw self::refused(sprintf('El archivo tiene más de una columna de mes: «%s». Deje una sola.', implode('» y «', $months)));
+			throw self::refused(sprintf('El archivo tiene más de una columna de mes: «%s». Deja una sola.', implode('» y «', $months)));
 		}
 
 		return array_key_first($months);

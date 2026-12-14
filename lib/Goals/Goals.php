@@ -65,7 +65,7 @@ class Goals {
 		try {
 			$raw = json_decode(preg_replace('/^\xEF\xBB\xBF/', '', $text) ?? $text, true, 64, JSON_THROW_ON_ERROR);
 		} catch (JsonException) {
-			throw new RefusedException('El archivo de metas no es un JSON válido: revise las comas, las comillas y las llaves. Nada se guardó.');
+			throw new RefusedException('El archivo de metas no es un JSON válido: revisa las comas, las comillas y las llaves. Nada se guardó.');
 		}
 		if (!is_array($raw)) {
 			throw new RefusedException('Un archivo de metas es un objeto JSON con anio, version, nombre e indicadores. Nada se guardó.');

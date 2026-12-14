@@ -15,8 +15,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- **The tableros and Consultar's missing-step hint speak in «tú»** (#161): the tableros view says «Elige un tablero»,
-  «Lo que guardes queda visible…» and «Inténtalo de nuevo.»; the hint says «Elige una hoja del REM.» or «Compara con…».
+- **Every text a person reads speaks in «tú», and CI checks it** (#161): the views, the administration section and
+  the server's refusals say «Elige…», «Revisa la conexión e inténtalo de nuevo.», «Recarga la página» and «Lo que
+  guardes queda visible…», the series of the establishment is «Tu establecimiento», and
+  `.github/workflows/aps-voice-check.yml` runs the org's voice check over the paths it names on every pull request
+  and push to `main`.
 
 ## [0.5.0] - 2026-12-08
 

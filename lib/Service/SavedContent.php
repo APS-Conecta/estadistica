@@ -257,7 +257,7 @@ class SavedContent {
 	private static function title(string $title): string {
 		$title = trim($title);
 		if ($title === '') {
-			throw new RefusedException('Póngale un título: es lo que el resto del personal verá en la lista.');
+			throw new RefusedException('Ponle un título: es lo que el resto del personal verá en la lista.');
 		}
 		if (mb_strlen($title) > self::MAX_TITLE) {
 			throw new RefusedException(sprintf('El título tiene hasta %d caracteres.', self::MAX_TITLE));

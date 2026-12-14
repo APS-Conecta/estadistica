@@ -77,7 +77,7 @@ class Archivos {
 	public function register(string $path, string $nombre, string $hoja = ''): array {
 		$nombre = trim($nombre);
 		if ($nombre === '' || mb_strlen($nombre) > self::NAME_LENGTH) {
-			throw new RefusedException(sprintf('Dele a la fuente un nombre de hasta %d caracteres.', self::NAME_LENGTH));
+			throw new RefusedException(sprintf('Dale a la fuente un nombre de hasta %d caracteres.', self::NAME_LENGTH));
 		}
 		$uid = (string)$this->userSession->getUser()?->getUID();
 		$file = $this->file($uid, $path);
@@ -264,10 +264,10 @@ class Archivos {
 		try {
 			$file = $this->rootFolder->getUserFolder($uid)->get($path);
 		} catch (NotFoundException|NotPermittedException) {
-			throw new RefusedException('No se encontró ese archivo en sus archivos de Nextcloud.');
+			throw new RefusedException('No se encontró ese archivo en tus archivos de Nextcloud.');
 		}
 		if (!$file instanceof File) {
-			throw new RefusedException('Eso es una carpeta: elija el archivo CSV o XLSX.');
+			throw new RefusedException('Eso es una carpeta: elige el archivo CSV o XLSX.');
 		}
 
 		return self::underLimit($file);
@@ -378,7 +378,7 @@ class Archivos {
 			fclose($source);
 		}
 		if (!$copied) {
-			throw new RefusedException('No se pudo leer el archivo de Nextcloud. Inténtelo de nuevo.');
+			throw new RefusedException('No se pudo leer el archivo de Nextcloud. Inténtalo de nuevo.');
 		}
 		rewind($copy);
 

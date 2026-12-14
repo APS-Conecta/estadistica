@@ -183,7 +183,7 @@
 							Todo el país
 						</NcCheckboxRadioSwitch>
 						<p class="estadistica-builder__hint">
-							Pares: los establecimientos que comparten lo que elija aquí.
+							Pares: los establecimientos que comparten lo que elijas aquí.
 						</p>
 						<NcSelect
 							v-for="trait in traits"
@@ -241,7 +241,7 @@
 							Reemplazar
 						</NcButton>
 						<p class="estadistica-builder__hint">
-							Lo que guarde queda visible para todo el personal.
+							Lo que guardes queda visible para todo el personal.
 						</p>
 					</form>
 					<NcNoteCard v-if="saved" type="success">
@@ -262,7 +262,7 @@
 				<NcEmptyContent
 					v-else
 					name="El resultado aparece aquí"
-					description="Elija qué contar y presione «Consultar»." />
+					description="Elige qué contar y presiona «Consultar»." />
 			</div>
 		</div>
 	</div>
@@ -407,7 +407,7 @@ export default {
 				id: trait.id,
 				nombre: dimensionName(trait.id),
 				options: [
-					...(this.configured ? [{ id: true, label: 'Igual que su establecimiento' }] : []),
+					...(this.configured ? [{ id: true, label: 'Igual que tu establecimiento' }] : []),
 					...(this.register[trait.valores] ?? []).map((v) => ({ id: v.valor, label: `${v.valor} (${formatValue(v.establecimientos)})` })),
 				],
 			})).filter((trait) => trait.options.length > 0)
@@ -450,7 +450,7 @@ export default {
 			this.state = initialState(this.fuentes)
 		} catch (error) {
 			warnError('could not read the fuentes', error)
-			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer las fuentes. Recargue la página.')
+			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer las fuentes. Recarga la página.')
 			return
 		}
 		await Promise.all([this.loadCatalog(), this.loadRegister()])
@@ -482,12 +482,12 @@ export default {
 				}
 				warnError('could not read the catálogo', error)
 				this.catalogFailed = await ocsMessageFrom(error, this.archivo
-					? 'No se pudieron leer las columnas del archivo. Inténtelo de nuevo.'
-					: 'No se pudieron leer las hojas del REM. Inténtelo de nuevo.')
+					? 'No se pudieron leer las columnas del archivo. Inténtalo de nuevo.'
+					: 'No se pudieron leer las hojas del REM. Inténtalo de nuevo.')
 			}
 		},
 
-		/** The peer values, when the register is loaded. Without it, only «igual que su establecimiento». */
+		/** The peer values, when the register is loaded. Without it, only «igual que tu establecimiento». */
 		async loadRegister() {
 			if (!this.fuentes.some((fuente) => fuente.id === 'establecimientos' && fuente.filas > 0)) {
 				return
@@ -580,7 +580,7 @@ export default {
 				this.asked = spec
 			} catch (error) {
 				warnError('could not answer the consulta', error)
-				this.askFailed = await ocsMessageFrom(error, 'No se pudo hacer la consulta. Revise la conexión e inténtelo de nuevo.')
+				this.askFailed = await ocsMessageFrom(error, 'No se pudo hacer la consulta. Revisa la conexión e inténtalo de nuevo.')
 			} finally {
 				this.asking = false
 			}
@@ -646,7 +646,7 @@ export default {
 				await this.ask()
 			} catch (error) {
 				warnError('could not reopen the pregunta', error)
-				this.reopenFailed = await ocsMessageFrom(error, 'No se pudo abrir la pregunta. Recargue la página.')
+				this.reopenFailed = await ocsMessageFrom(error, 'No se pudo abrir la pregunta. Recarga la página.')
 			}
 		},
 
@@ -661,7 +661,7 @@ export default {
 				this.title = ''
 			} catch (error) {
 				warnError('could not save the pregunta', error)
-				this.saveFailed = await ocsMessageFrom(error, 'No se pudo guardar la pregunta. Inténtelo de nuevo.')
+				this.saveFailed = await ocsMessageFrom(error, 'No se pudo guardar la pregunta. Inténtalo de nuevo.')
 			} finally {
 				this.saving = false
 			}
@@ -703,7 +703,7 @@ export default {
 			warnError('could not replace the pregunta', error)
 			this.saveFailed = error?.response?.status === 404
 				? 'La pregunta ya no existe.'
-				: await ocsMessageFrom(error, 'No se pudo reemplazar la pregunta. Inténtelo de nuevo.')
+				: await ocsMessageFrom(error, 'No se pudo reemplazar la pregunta. Inténtalo de nuevo.')
 		},
 	},
 }

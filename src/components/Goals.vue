@@ -128,7 +128,7 @@
 												Denominador
 											</th>
 											<th scope="col">
-												Su establecimiento
+												Tu establecimiento
 											</th>
 											<th scope="col">
 												Frente a la meta comprometida
@@ -235,7 +235,7 @@ export default {
 				}
 				// The establishment's own last month in this serie, which ends its local Serie A months.
 				const own = this.metas.fecha_corte_local?.[fuente.id]
-				const local = own ? `; su establecimiento informó hasta ${monthName(own)}` : ''
+				const local = own ? `; tu establecimiento informó hasta ${monthName(own)}` : ''
 				const until = fuente.id === 'piv'
 					? `corte al ${fuente.fecha_corte.split('-').reverse().join('-')}`
 					: `cifras hasta ${monthName(fuente.fecha_corte)}${local}`
@@ -310,7 +310,7 @@ export default {
 					return
 				}
 				warnError('could not read the metas', error)
-				this.failed = await ocsMessageFrom(error, 'No se pudieron leer las metas. Revise la conexión e inténtelo de nuevo.')
+				this.failed = await ocsMessageFrom(error, 'No se pudieron leer las metas. Revisa la conexión e inténtalo de nuevo.')
 			} finally {
 				this.loading = false
 			}

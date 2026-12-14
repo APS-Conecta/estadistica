@@ -239,8 +239,8 @@ export default {
 
 		hint() {
 			return this.columns
-				? 'Pase el cursor sobre una barra, o recórralas con el tabulador, para leer su valor.'
-				: `Pase el cursor sobre el gráfico, o enfóquelo y use las flechas, para leer ${this.labels ? 'cada punto' : 'un mes'}.`
+				? 'Pasa el cursor sobre una barra, o recórrelas con el tabulador, para leer su valor.'
+				: `Pasa el cursor sobre el gráfico, o enfócalo y usa las flechas, para leer ${this.labels ? 'cada punto' : 'un mes'}.`
 		},
 
 		scale() {
