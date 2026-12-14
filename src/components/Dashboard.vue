@@ -21,11 +21,11 @@
 			<NcEmptyContent
 				v-if="gone"
 				name="Este tablero ya no existe"
-				description="Elija otro tablero de la lista." />
+				description="Elige otro tablero de la lista." />
 
 			<section class="estadistica-dashboards__list">
 				<p v-if="tableros.length === 0" class="estadistica-dashboards__hint">
-					Todavía no hay tableros. Cree el primero y agréguele preguntas guardadas.
+					Todavía no hay tableros. Crea el primero y agrégale preguntas guardadas.
 				</p>
 				<div v-else class="estadistica-dashboards__bar">
 					<NcSelect
@@ -35,7 +35,7 @@
 						:options="tableroOptions"
 						:reduce="(option) => option.id"
 						:clearable="false"
-						placeholder="Elija un tablero"
+						placeholder="Elige un tablero"
 						@update:modelValue="open" />
 					<template v-if="tablero">
 						<span class="estadistica-dashboards__hint">de {{ tablero.autor_nombre }}</span>
@@ -56,7 +56,7 @@
 						Crear tablero
 					</NcButton>
 					<p class="estadistica-dashboards__hint">
-						Lo que guarde queda visible para todo el personal.
+						Lo que guardes queda visible para todo el personal.
 					</p>
 				</form>
 			</section>
@@ -134,7 +134,7 @@
 						inputLabel="Pregunta guardada"
 						:options="questionOptions"
 						:reduce="(option) => option.id"
-						placeholder="Elija una pregunta" />
+						placeholder="Elige una pregunta" />
 					<NcButton type="submit" :disabled="adding === null || saving">
 						Agregar una pregunta
 					</NcButton>
@@ -231,7 +231,7 @@ export default {
 			await this.openLinked()
 		} catch (error) {
 			warnError('could not read the tableros', error)
-			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer los tableros. Recargue la página.')
+			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer los tableros. Recarga la página.')
 		}
 	},
 
@@ -328,7 +328,7 @@ export default {
 			this.cards = next
 			const saved = await this.save(
 				{ tarjetas: next.map(({ pregunta, ancho }) => ({ pregunta, ancho })) },
-				'No se pudo guardar el tablero. Inténtelo de nuevo.',
+				'No se pudo guardar el tablero. Inténtalo de nuevo.',
 			)
 			if (!saved) {
 				this.cards = before
@@ -359,7 +359,7 @@ export default {
 		},
 
 		rename() {
-			return this.save({ titulo: this.title }, 'No se pudo cambiar el título. Inténtelo de nuevo.')
+			return this.save({ titulo: this.title }, 'No se pudo cambiar el título. Inténtalo de nuevo.')
 		},
 
 		async create() {
@@ -372,7 +372,7 @@ export default {
 				this.open(created.id)
 			} catch (error) {
 				warnError('could not create the tablero', error)
-				this.saveFailed = await ocsMessageFrom(error, 'No se pudo crear el tablero. Inténtelo de nuevo.')
+				this.saveFailed = await ocsMessageFrom(error, 'No se pudo crear el tablero. Inténtalo de nuevo.')
 			} finally {
 				this.saving = false
 			}
@@ -391,7 +391,7 @@ export default {
 				this.$emit('open', null)
 			} catch (error) {
 				warnError('could not delete the tablero', error)
-				this.saveFailed = await ocsMessageFrom(error, 'No se pudo eliminar el tablero. Inténtelo de nuevo.')
+				this.saveFailed = await ocsMessageFrom(error, 'No se pudo eliminar el tablero. Inténtalo de nuevo.')
 			} finally {
 				this.saving = false
 			}

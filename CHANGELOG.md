@@ -13,6 +13,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   APS-Conecta/.github opens the file above this repo's own rules, `docs/agents/` is rendered with it, and
   `.github/workflows/aps-agent-rules.yml` runs the org's agent rules check on every pull request and push to `main`.
 
+### Fixed
+
+- **The tableros and Consultar's missing-step hint speak in «tú»** (#161): the tableros view says «Elige un tablero»,
+  «Lo que guardes queda visible…» and «Inténtalo de nuevo.»; the hint says «Elige una hoja del REM.» or «Compara con…».
+
 ## [0.5.0] - 2026-12-08
 
 ### Added

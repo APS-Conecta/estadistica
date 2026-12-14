@@ -243,28 +243,28 @@ export function missing(state, configured) {
 		return 'Todavía no hay cifras REM cargadas.'
 	}
 	if (!filtrar.desde || !filtrar.hasta) {
-		return 'Elija el periodo.'
+		return 'Elige el periodo.'
 	}
 	if (filtrar.desde > filtrar.hasta) {
 		return 'El periodo termina antes de empezar.'
 	}
 	if (isArchivo(datos.fuente)) {
-		return filtrar.columnas.length === 0 ? 'Elija al menos una columna.' : ''
+		return filtrar.columnas.length === 0 ? 'Elige al menos una columna.' : ''
 	}
 	if (!filtrar.hoja) {
-		return 'Elija una hoja del REM.'
+		return 'Elige una hoja del REM.'
 	}
 	if (filtrar.seccion === null) {
-		return 'Elija una sección de la hoja.'
+		return 'Elige una sección de la hoja.'
 	}
 	if (filtrar.columnas.length === 0) {
-		return 'Elija al menos una columna.'
+		return 'Elige al menos una columna.'
 	}
 	if (resumir.agrupar.length > MAX_DIMENSIONS) {
 		return `Se agrupa por ${MAX_DIMENSIONS} dimensiones como máximo.`
 	}
 	if (seriesCount(resumir, configured) === 0) {
-		return 'Compare con el país o con pares: esta instalación no tiene su establecimiento configurado.'
+		return 'Compara con el país o con pares: esta instalación no tiene su establecimiento configurado.'
 	}
 	return ''
 }

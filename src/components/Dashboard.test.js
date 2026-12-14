@@ -277,7 +277,7 @@ describe('Dashboard — a new tablero (a22)', () => {
 		serve({ tableros: [] })
 		const wrapper = mount(Dashboard, { global: { stubs: { Visualization: true } } })
 		await flushPromises()
-		expect(wrapper.text()).toContain('Lo que guarde queda visible para todo el personal.')
+		expect(wrapper.text()).toContain('Lo que guardes queda visible para todo el personal.')
 		expect(wrapper.text()).toContain('Todavía no hay tableros.')
 
 		axios.post.mockImplementationOnce((url, body) => ok({ ...TABLERO, id: 10, titulo: body.titulo, tarjetas: [] }))
