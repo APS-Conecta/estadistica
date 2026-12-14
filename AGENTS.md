@@ -29,8 +29,8 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
   `make smoke`) against the same instance; UI behaviour in the browser check (`tools/browser-check.py`,
   `make test-browser`) in Chromium and Firefox against the instance. A PR names the seam its test lives at; a test
   at any other seam is a review finding.
-- **Names:** *Pregunta* and *Tablero* in new names and UI text, never *question* or *dashboard*. The existing
-  `Question*` and `Dashboard*` classes are this repo's established code spelling: keep them.
+- **Names:** the existing `Question*` and `Dashboard*` classes are this repo's established code spelling of
+  *Pregunta* and *Tablero*: keep them.
 - **Code style:** one per language, each language's standard tool as shipped (rule 13 of «Estándares de código»):
   `make style`, the first step of `make test`, checks it, and `make format` writes what the tools fix. aps-common's
   copies stay out. The theme check is the org's shared style check, the `style` job of `.github/workflows/ci.yml`.
@@ -38,12 +38,10 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
   `git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common` if it is missing;
   `make aps-drift`; `npm ci`; the org's shared style check at the commit the `style` job of
   `.github/workflows/ci.yml` pins; the org's agent rules check at the commit `.github/workflows/aps-agent-rules.yml` pins; `npm test`; `make bundles` (builds, then asserts every bundle,
-  its `.LICENSE.txt` and each tab's chunk, that no bundle embeds a CSS source map, and the main bundle against `MAIN_BUDGET` in the `Makefile`; never committed — the release packs them); then
+  its `.LICENSE.txt` and each tab's chunk, that no bundle embeds a CSS source map, and the main bundle against `MAIN_BUDGET` in the `Makefile`); then
   `make test`;
   `make instance-up && make smoke && make test-browser` (Playwright for Python at the version `ci.yml` pins, with Chromium and Firefox), then `make instance-clean`.
-- **`src/` changed → `npm run build`**: `js/` is build output, ignored — nothing to commit. CI and the
-  release both run `make bundles`, so a build that drops a bundle, a license file or a tab's chunk, embeds a CSS source map,
-  or outgrows the main bundle's budget, fails.
+- **`src/` changed → `npm run build`**: `js/` is build output, ignored — nothing to commit.
   Never commit `*.js.map` or `node_modules/`.
 - **Never edit** `openapi.json` (generated from `ApiController` by `scripts/openapi.sh`;
   `make smoke` fails on drift) or the aps-common copies `src/aps/`, `vendor/aps/common/src/`, `tests/stubs/OC/Hooks/Emitter.php`.
