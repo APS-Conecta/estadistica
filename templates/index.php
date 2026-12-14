@@ -5,4 +5,4 @@ declare(strict_types=1);
  * bundle never mounts (farmacia's shape).
  */
 ?>
-<div id="estadistica">Si este mensaje no desaparece, la aplicación no pudo cargar: avise al administrador.</div>
+<div id="estadistica">Si este mensaje no desaparece, la aplicación no pudo cargar: avisa al administrador.</div>

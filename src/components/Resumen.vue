@@ -142,7 +142,7 @@ export default {
 				return
 			}
 			warnError('could not read the resumen', error)
-			this.failed = await ocsMessageFrom(error, 'No se pudo leer el resumen de las metas. Revise la conexión e inténtelo de nuevo.')
+			this.failed = await ocsMessageFrom(error, 'No se pudo leer el resumen de las metas. Revisa la conexión e inténtalo de nuevo.')
 		}
 	},
 

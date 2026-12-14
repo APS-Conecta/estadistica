@@ -54,7 +54,7 @@ final class ZipDirectory {
 
 		$end = unpack('vdisk/vdirectoryDisk/vdiskEntries/ventries/Vlength/Voffset', substr($tail, $at + 4, 16));
 		if ($end['entries'] === 0xFFFF || $end['length'] === 0xFFFFFFFF || $end['offset'] === 0xFFFFFFFF) {
-			throw new RefusedException('El ZIP usa el formato ZIP64, que esta aplicación no lee. Los ZIP del DEIS no lo usan: descargue de nuevo el original.');
+			throw new RefusedException('El ZIP usa el formato ZIP64, que esta aplicación no lee. Los ZIP del DEIS no lo usan: descarga de nuevo el original.');
 		}
 		if ($end['disk'] !== 0 || $end['directoryDisk'] !== 0 || $size - $tailLength + $at < $end['offset'] + $end['length']) {
 			throw new RefusedException(self::DAMAGED);
@@ -134,7 +134,7 @@ final class ZipDirectory {
 		}
 		if ($member['method'] !== 8) {
 			throw new RefusedException(sprintf(
-				'El archivo de la Serie %s está comprimido de una forma que esta aplicación no lee. Los ZIP del DEIS usan «deflate»: descargue de nuevo el original.',
+				'El archivo de la Serie %s está comprimido de una forma que esta aplicación no lee. Los ZIP del DEIS usan «deflate»: descarga de nuevo el original.',
 				$serie,
 			));
 		}

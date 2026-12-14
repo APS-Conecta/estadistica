@@ -154,7 +154,7 @@ export default {
 
 		localText() {
 			const local = this.answer.etiquetas.local
-			return local ? `Su establecimiento es el de código DEIS ${local}, el que configuró el instalador.` : ''
+			return local ? `Tu establecimiento es el de código DEIS ${local}, el que configuró el instalador.` : ''
 		},
 
 		peersText() {

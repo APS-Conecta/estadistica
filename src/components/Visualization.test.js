@@ -34,7 +34,7 @@ describe('Visualization — one answer, drawn and told', () => {
 		expect(wrapper.findAll('tbody tr')).toHaveLength(2)
 		expect(wrapper.text()).toContain('Fuente: REM Serie A, datos públicos DEIS, con cifras hasta agosto de 2026.')
 		expect(wrapper.text()).toContain('Suma de lo informado; entre paréntesis, los establecimientos que informaron.')
-		expect(wrapper.text()).toContain('Su establecimiento es el de código DEIS 900001')
+		expect(wrapper.text()).toContain('Tu establecimiento es el de código DEIS 900001')
 		expect(wrapper.text()).toContain('Qué se contó: 1 prestación')
 		wrapper.unmount()
 	})
@@ -91,17 +91,17 @@ describe('Visualization — every series drawn by the app, named, and in its tab
 		const wrapper = shown({ answer: answer({ series: ALL }) })
 
 		const chart = wrapper.find('.estadistica-chart')
-		expect(chart.findAll('.estadistica-chart__legend li').map((key) => key.text())).toEqual(['Su establecimiento', 'Nacional', 'Pares'])
+		expect(chart.findAll('.estadistica-chart__legend li').map((key) => key.text())).toEqual(['Tu establecimiento', 'Nacional', 'Pares'])
 		const columns = chart.findAll('[role="img"][tabindex="0"]')
 		expect(columns.map((column) => column.attributes('aria-label'))).toEqual([
-			'enero de 2026: 2 Su establecimiento',
+			'enero de 2026: 2 Tu establecimiento',
 			'enero de 2026: 3,5 Nacional · 1.204 establecimientos informaron',
 			'enero de 2026: 3 Pares · 12 establecimientos informaron',
-			'febrero de 2026: 4 Su establecimiento',
+			'febrero de 2026: 4 Tu establecimiento',
 			'febrero de 2026: 5 Nacional · 1.190 establecimientos informaron',
 		])
 		expect(chart.findAll('.estadistica-chart__line--emphasis[role="img"]').map((column) => column.attributes('aria-label')), 'only ours in the primary')
-			.toEqual(['enero de 2026: 2 Su establecimiento', 'febrero de 2026: 4 Su establecimiento'])
+			.toEqual(['enero de 2026: 2 Tu establecimiento', 'febrero de 2026: 4 Tu establecimiento'])
 		wrapper.unmount()
 	})
 
@@ -122,14 +122,14 @@ describe('Visualization — every series drawn by the app, named, and in its tab
 		const wrapper = shown({ answer: answer({ series: ALL }), tipo: 'linea' })
 
 		const chart = wrapper.find('.estadistica-chart')
-		expect(chart.findAll('.estadistica-chart__legend li').map((key) => key.text())).toEqual(['Su establecimiento', 'Nacional', 'Pares'])
+		expect(chart.findAll('.estadistica-chart__legend li').map((key) => key.text())).toEqual(['Tu establecimiento', 'Nacional', 'Pares'])
 		expect(chart.findAll('svg[role="img"] circle')).toHaveLength(5)
 		const plot = chart.find('svg[role="img"]')
 		const said = () => chart.find('[aria-live="polite"]').text().replace(/\s+/g, ' ')
 		await plot.trigger('focus')
-		expect(said()).toBe('febrero de 2026: 4 Su establecimiento 5 Nacional · 1.190 establecimientos informaron — Pares')
+		expect(said()).toBe('febrero de 2026: 4 Tu establecimiento 5 Nacional · 1.190 establecimientos informaron — Pares')
 		await plot.trigger('keydown', { key: 'ArrowLeft' })
-		expect(said()).toBe('enero de 2026: 2 Su establecimiento 3,5 Nacional · 1.204 establecimientos informaron 3 Pares · 12 establecimientos informaron')
+		expect(said()).toBe('enero de 2026: 2 Tu establecimiento 3,5 Nacional · 1.204 establecimientos informaron 3 Pares · 12 establecimientos informaron')
 		wrapper.unmount()
 	})
 
@@ -151,7 +151,7 @@ describe('Visualization — every series drawn by the app, named, and in its tab
 		lone.unmount()
 
 		const wrapper = shown({ answer: answer({ series: ALL }) })
-		expect(wrapper.findAll('thead th').map((cell) => cell.text())).toEqual(['Mes', 'Su establecimiento', 'Nacional', 'Pares'])
+		expect(wrapper.findAll('thead th').map((cell) => cell.text())).toEqual(['Mes', 'Tu establecimiento', 'Nacional', 'Pares'])
 		expect(wrapper.findAll('tbody tr').map((row) => row.findAll('th, td').map((cell) => cell.text().replace(/\s+/g, ' ')))).toEqual([
 			['enero de 2026', '2', '3,5 (1.204)', '3 (12)'],
 			['febrero de 2026', '4', '5 (1.190)', '—'],

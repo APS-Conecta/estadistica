@@ -82,7 +82,7 @@ class DroppedFiles {
 	 */
 	private const STALE_AFTER = 24 * 3600;
 
-	private const NO_COPY = 'No se pudo copiar el archivo para revisarlo. Si el servidor está sin espacio, avise al administrador.';
+	private const NO_COPY = 'No se pudo copiar el archivo para revisarlo. Si el servidor está sin espacio, avisa al administrador.';
 
 	private IAppData $appData;
 
@@ -240,7 +240,7 @@ class DroppedFiles {
 				->getUserFolder((string)$this->userSession->getUser()?->getUID())
 				->get($path);
 		} catch (NotFoundException|NotPermittedException) {
-			throw new RefusedException('No se encontró ese archivo en sus archivos de Nextcloud.');
+			throw new RefusedException('No se encontró ese archivo en tus archivos de Nextcloud.');
 		}
 
 		if (!$node instanceof File) {
@@ -304,7 +304,7 @@ class DroppedFiles {
 
 		if (count(array_unique($years)) > 1) {
 			throw new RefusedException(sprintf(
-				'El ZIP mezcla años (%s). Cargue un ZIP por año, como los publica el DEIS.',
+				'El ZIP mezcla años (%s). Carga un ZIP por año, como los publica el DEIS.',
 				implode(', ', array_map(static fn (string $serie, int $year): string => "Serie $serie de $year", array_keys($years), $years)),
 			));
 		}

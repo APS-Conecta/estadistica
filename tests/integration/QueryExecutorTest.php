@@ -417,7 +417,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 			$this->executor->readOnly(fn (): array => $this->db()->executeQuery('SELECT pg_sleep(3)')->fetchAll(), 1000);
 			self::fail('the statement ran to the end');
 		} catch (RefusedException $e) {
-			self::assertSame('La consulta se canceló antes de terminar: superó el límite de 1 s, o el servidor la interrumpió. Acote el periodo, las prestaciones o la comparación.', $e->getMessage());
+			self::assertSame('La consulta se canceló antes de terminar: superó el límite de 1 s, o el servidor la interrumpió. Acota el periodo, las prestaciones o la comparación.', $e->getMessage());
 		}
 		self::assertLessThan(2.5, microtime(true) - $started, 'cancelled at the timeout, not at the end of the sleep');
 

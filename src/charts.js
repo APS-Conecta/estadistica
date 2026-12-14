@@ -18,7 +18,7 @@ import { dimensionName, groupLabel } from './query.js'
 
 /** The series, in their order in every panel, table and legend. */
 const SERIES = [
-	{ id: 'local', nombre: 'Su establecimiento' },
+	{ id: 'local', nombre: 'Tu establecimiento' },
 	{ id: 'nacional', nombre: 'Nacional' },
 	{ id: 'pares', nombre: 'Pares' },
 ]

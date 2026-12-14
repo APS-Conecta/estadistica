@@ -234,7 +234,7 @@ final class QueryCompiler {
 	public static function points(QuerySpec $spec, array $rows): array {
 		if (count($rows) > self::MAX_GROUPS) {
 			throw new RefusedException(sprintf(
-				'La consulta da más de %s grupos: acote el periodo, las prestaciones o lo que se agrupa.',
+				'La consulta da más de %s grupos: acota el periodo, las prestaciones o lo que se agrupa.',
 				number_format(self::MAX_GROUPS, 0, ',', '.'),
 			));
 		}

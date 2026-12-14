@@ -97,7 +97,7 @@ export default {
 				this.answer = await consult(this.pregunta.consulta)
 			} catch (error) {
 				warnError('could not answer a card', error)
-				this.failed = await ocsMessageFrom(error, 'No se pudo hacer esta consulta. Revise la conexión y recargue la página.')
+				this.failed = await ocsMessageFrom(error, 'No se pudo hacer esta consulta. Revisa la conexión y recarga la página.')
 			}
 		},
 	},

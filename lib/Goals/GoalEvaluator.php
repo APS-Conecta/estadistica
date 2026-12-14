@@ -540,7 +540,7 @@ class GoalEvaluator {
 		$peers = [];
 		foreach ($traits as $trait) {
 			if (($own[$trait] ?? null) === null) {
-				return [null, sprintf('La Base de Establecimientos no tiene «%s» para el establecimiento %d: elija los pares por otro rasgo.', $trait, $estab)];
+				return [null, sprintf('La Base de Establecimientos no tiene «%s» para el establecimiento %d: elige los pares por otro rasgo.', $trait, $estab)];
 			}
 			$peers[$trait] = (string)$own[$trait];
 		}

@@ -146,7 +146,7 @@ final class QuerySpec {
 		}
 		$codigos = self::codes($filtros['codigos'] ?? []);
 		if ($hoja === null && $codigos === []) {
-			throw new RefusedException('Elija una hoja o al menos una prestación: sumar toda la serie mezcla cifras que no se suman.');
+			throw new RefusedException('Elige una hoja o al menos una prestación: sumar toda la serie mezcla cifras que no se suman.');
 		}
 
 		$metrica = $raw['metrica'] ?? 'suma';
@@ -188,7 +188,7 @@ final class QuerySpec {
 		self::keys($filtros, ['dimensiones', 'columnas'], 'filtros');
 		$numericas = self::names($filtros['columnas'] ?? [], 'columnas es la lista de las columnas de números que se suman, como ["Controles"].');
 		if ($numericas === []) {
-			throw new RefusedException('Elija al menos una columna de números: cada una cuenta algo distinto.');
+			throw new RefusedException('Elige al menos una columna de números: cada una cuenta algo distinto.');
 		}
 		$kept = $filtros['dimensiones'] ?? [];
 		if (!is_array($kept) || ($kept !== [] && array_is_list($kept))) {
@@ -342,7 +342,7 @@ final class QuerySpec {
 	 */
 	private static function columns(mixed $value): array {
 		if (!is_array($value) || !array_is_list($value) || $value === []) {
-			throw new RefusedException(sprintf('Elija al menos una columna, de col01 a col%02d: cada columna del REM cuenta algo distinto.', RemReader::COLUMNS));
+			throw new RefusedException(sprintf('Elige al menos una columna, de col01 a col%02d: cada columna del REM cuenta algo distinto.', RemReader::COLUMNS));
 		}
 		$columns = [];
 		foreach ($value as $column) {
@@ -409,7 +409,7 @@ final class QuerySpec {
 			return [$nacional, []];
 		}
 		if (!is_array($pares) || $pares === []) {
-			throw new RefusedException(sprintf('Elija en qué se parecen los pares: %s.', self::either(self::TRAITS)));
+			throw new RefusedException(sprintf('Elige en qué se parecen los pares: %s.', self::either(self::TRAITS)));
 		}
 		self::keys($pares, self::TRAITS, 'comparar.pares');
 

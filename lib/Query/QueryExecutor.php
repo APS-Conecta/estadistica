@@ -192,7 +192,7 @@ class QueryExecutor {
 			// message names the limit without claiming it was the cause.
 			if ($driver !== null && method_exists($driver, 'getSQLState') && $driver->getSQLState() === self::CANCELLED) {
 				throw new RefusedException(sprintf(
-					'La consulta se canceló antes de terminar: superó el límite de %s s, o el servidor la interrumpió. Acote el periodo, las prestaciones o la comparación.',
+					'La consulta se canceló antes de terminar: superó el límite de %s s, o el servidor la interrumpió. Acota el periodo, las prestaciones o la comparación.',
 					str_replace('.', ',', (string)($timeoutMs / 1000)),
 				));
 			}

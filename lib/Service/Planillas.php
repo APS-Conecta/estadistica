@@ -93,10 +93,10 @@ class Planillas {
 		try {
 			$node = $this->rootFolder->getUserFolder($uid)->get($path);
 		} catch (NotFoundException|NotPermittedException) {
-			throw new RefusedException('No se encontró esa carpeta en sus archivos de Nextcloud.');
+			throw new RefusedException('No se encontró esa carpeta en tus archivos de Nextcloud.');
 		}
 		if (!$node instanceof Folder) {
-			throw new RefusedException('Eso es un archivo, no una carpeta: elija la carpeta donde se guardan las planillas.');
+			throw new RefusedException('Eso es un archivo, no una carpeta: elige la carpeta donde se guardan las planillas.');
 		}
 
 		$this->appConfig->setValueString(Application::APP_ID, self::KEY_OWNER, $uid);
@@ -166,7 +166,7 @@ class Planillas {
 			'folder' => $path,
 			'owner' => $owner === '' ? null : $owner,
 			'error' => $owner !== '' && $folder === null
-				? 'No se encuentra la carpeta de planillas elegida: se borró, o quien la eligió ya no tiene acceso a ella. Elija otra.'
+				? 'No se encuentra la carpeta de planillas elegida: se borró, o quien la eligió ya no tiene acceso a ella. Elige otra.'
 				: null,
 			'files' => $files,
 		];

@@ -94,7 +94,7 @@ class DeisRepository {
 
 	public const CHECK_EVERY = 24 * 3600;
 
-	private const OFFLINE = 'Esta instalación está configurada sin acceso a internet, así que no consulta el DEIS. Cargue a mano el ZIP de ese año.';
+	private const OFFLINE = 'Esta instalación está configurada sin acceso a internet, así que no consulta el DEIS. Carga a mano el ZIP de ese año.';
 
 	public function __construct(
 		private IClientService $clients,

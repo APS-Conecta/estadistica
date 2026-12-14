@@ -150,7 +150,7 @@ describe('Goals — the Metas Sanitarias month by month (a12, a22)', () => {
 		expect(axios.get).toHaveBeenCalledWith(INDICADORES, { params: { pares: 'tipo' } })
 		expect(wrapper.find('h2').text()).toBe('Metas Sanitarias 2026')
 		expect(wrapper.findAll('.estadistica-goals__meta')).toHaveLength(3)
-		expect(wrapper.text()).toContain('REM Serie A (datos públicos DEIS): cifras hasta febrero de 2026; su establecimiento informó hasta enero de 2026.')
+		expect(wrapper.text()).toContain('REM Serie A (datos públicos DEIS): cifras hasta febrero de 2026; tu establecimiento informó hasta enero de 2026.')
 		expect(wrapper.text()).toContain('Población inscrita validada (FONASA): corte al 31-12-2025.')
 		expect(wrapper.text()).not.toContain('(FONASA) (FONASA)')
 		wrapper.unmount()
@@ -197,7 +197,7 @@ describe('Goals — the Metas Sanitarias month by month (a12, a22)', () => {
 		const rows = panel.findAll('tbody tr')
 
 		expect(panel.text()).toContain('Meta nacional: 90 %. Meta comprometida: 70 %. Peso: 12,5 %.')
-		expect(cells(panel.find('thead tr'))).toEqual(['Mes', 'Numerador', 'Denominador', 'Su establecimiento', 'Frente a la meta comprometida', 'Frente a la meta nacional', 'Nacional', 'Pares'])
+		expect(cells(panel.find('thead tr'))).toEqual(['Mes', 'Numerador', 'Denominador', 'Tu establecimiento', 'Frente a la meta comprometida', 'Frente a la meta nacional', 'Nacional', 'Pares'])
 		expect(cells(rows[0])).toEqual(['enero de 2026', '3', '8', '37,5 %', '−32,5 puntos', '−52,5 puntos', '15 %', '20 %'])
 		expect(cells(rows[1])).toEqual(['febrero de 2026', '6', '8', '75 %', '+5 puntos', '−15 puntos', '45 %', '50 %'])
 		wrapper.unmount()
