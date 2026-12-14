@@ -189,7 +189,7 @@ describe('AdminSettings — the PIV (a11)', () => {
 	it('says no corte is loaded yet, and where to load one', async () => {
 		const wrapper = await section({ ingests: [], dictionaries: [], register: null, deis })
 
-		expect(wrapper.text()).toContain('Todavía no hay ningún corte de FONASA cargado. Elija el CSV en «Cargar un archivo a mano»')
+		expect(wrapper.text()).toContain('Todavía no hay ningún corte de FONASA cargado. Elige el CSV en «Cargar un archivo a mano»')
 		wrapper.unmount()
 	})
 
@@ -251,7 +251,7 @@ describe('AdminSettings — the PIV (a11)', () => {
 		await flushPromises()
 
 		expect(axios.put).not.toHaveBeenCalled()
-		expect(wrapper.text()).toContain('Hombres de 80 a más años: escriba un número entero, o deje la casilla en blanco.')
+		expect(wrapper.text()).toContain('Hombres de 80 a más años: escribe un número entero, o deja la casilla en blanco.')
 		wrapper.unmount()
 	})
 
@@ -316,7 +316,7 @@ describe('AdminSettings — the metas (a9, a10, a12)', () => {
 	})
 
 	it('says when the stored Resumen was computed, and why its last rebuild failed (docs/adr/0009)', async () => {
-		const error = 'La consulta tardó más de 10 s y se canceló: acote el periodo, las prestaciones o la comparación.'
+		const error = 'La consulta tardó más de 10 s y se canceló: acota el periodo, las prestaciones o la comparación.'
 		const wrapper = await section({ ...noMore, metas: { years: [year(2026)], local: null }, resumen: { builtAt: 1790000000, error } })
 
 		expect(wrapper.text()).toContain('El Resumen en uso se calculó el')
@@ -378,7 +378,7 @@ describe('AdminSettings — the metas (a9, a10, a12)', () => {
 		await lastSave(wrapper).trigger('click')
 		await flushPromises()
 		expect(axios.put).not.toHaveBeenCalled()
-		expect(wrapper.text()).toContain('Meta comprometida de la Meta I: escriba un número de 0 a 100, o deje la casilla en blanco.')
+		expect(wrapper.text()).toContain('Meta comprometida de la Meta I: escribe un número de 0 a 100, o deja la casilla en blanco.')
 
 		axios.put.mockRejectedValueOnce({ response: { status: 422, data: { message: 'No hay Metas Sanitarias cargadas para 2026.' } } })
 		await input(wrapper, 'Meta comprometida de la Meta I').setValue('90')
@@ -435,7 +435,7 @@ describe('AdminSettings — the planilla folder and each planilla\'s state (ADR-
 	})
 
 	it('says when the chosen folder cannot be reached', async () => {
-		const error = 'No se encuentra la carpeta de planillas elegida: se borró, o quien la eligió ya no tiene acceso a ella. Elija otra.'
+		const error = 'No se encuentra la carpeta de planillas elegida: se borró, o quien la eligió ya no tiene acceso a ella. Elige otra.'
 		const wrapper = await section({ ingests: [], dictionaries: [], register: null, deis, planillas: { ...NO_PLANILLAS, owner: 'estadistica', error } })
 
 		expect(wrapper.text()).toContain(error)

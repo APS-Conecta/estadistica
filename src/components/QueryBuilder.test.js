@@ -218,9 +218,9 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 		wrapper.unmount()
 	})
 
-	it('offers «igual que su establecimiento» only to a configured install', async () => {
+	it('offers «igual que tu establecimiento» only to a configured install', async () => {
 		const configured = await builder()
-		expect(configured.vm.traits.find((t) => t.id === 'tipo').options[0]).toStrictEqual({ id: true, label: 'Igual que su establecimiento' })
+		expect(configured.vm.traits.find((t) => t.id === 'tipo').options[0]).toStrictEqual({ id: true, label: 'Igual que tu establecimiento' })
 		expect(configured.vm.traits.map((t) => t.id)).toContain('comuna')
 		configured.unmount()
 
@@ -292,7 +292,7 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 		await wrapper.vm.ask()
 		await flushPromises()
 		const asked = axios.post.mock.calls[0][1].consulta
-		expect(wrapper.text()).toContain('Lo que guarde queda visible para todo el personal.')
+		expect(wrapper.text()).toContain('Lo que guardes queda visible para todo el personal.')
 
 		// What was asked is saved, even if a step changed since.
 		wrapper.vm.state.filtrar.columnas = ['col09']

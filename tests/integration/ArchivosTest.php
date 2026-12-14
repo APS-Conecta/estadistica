@@ -286,7 +286,7 @@ final class ArchivosTest extends IntegrationTestCase {
 		return [
 			'an empty file' => ['', 'El archivo no tiene una columna «mes», «periodo» ni «fecha» en su primera fila. Nada se guardó.'],
 			'no month column' => ["Sector;Controles\nNorte;4\n", 'El archivo no tiene una columna «mes», «periodo» ni «fecha» en su primera fila. Nada se guardó.'],
-			'two month columns' => ["Mes;Fecha;Controles\n2096-01;2096-01;4\n", 'El archivo tiene más de una columna de mes: «Mes» y «Fecha». Deje una sola. Nada se guardó.'],
+			'two month columns' => ["Mes;Fecha;Controles\n2096-01;2096-01;4\n", 'El archivo tiene más de una columna de mes: «Mes» y «Fecha». Deja una sola. Nada se guardó.'],
 			'a row with no readable month' => ["Mes;Controles\n2096-01;4\nmarzo;5\n", 'Fila 3, columna «Mes»: «marzo» no es un mes como 2096-03, una fecha como 15-03-2096 ni una fecha de Excel. Nada se guardó.'],
 			'an Excel date with a decimal comma' => ["Mes;Controles\n2096-01;4\n71630,75;5\n", 'Fila 3, columna «Mes»: «71630,75» no es un mes como 2096-03, una fecha como 15-03-2096 ni una fecha de Excel. Nada se guardó.'],
 			'a month past 2099' => ["Mes;Controles\n2096-01;4\n202601;5\n", 'Fila 3, columna «Mes»: «202601» no es un mes como 2096-03, una fecha como 15-03-2096 ni una fecha de Excel. Nada se guardó.'],
@@ -471,9 +471,9 @@ final class ArchivosTest extends IntegrationTestCase {
 	/** @return array<string, array{string, string, string}> a path, a name, and why registering them is refused */
 	public static function badRequests(): array {
 		return [
-			'no such file' => ['/' . self::FOLDER . '/no existe.csv', 'Controles', 'No se encontró ese archivo en sus archivos de Nextcloud.'],
-			'a folder' => ['/' . self::FOLDER, 'Controles', 'Eso es una carpeta: elija el archivo CSV o XLSX.'],
-			'no name' => ['/' . self::FOLDER . '/controles.csv', '  ', 'Dele a la fuente un nombre de hasta 100 caracteres.'],
+			'no such file' => ['/' . self::FOLDER . '/no existe.csv', 'Controles', 'No se encontró ese archivo en tus archivos de Nextcloud.'],
+			'a folder' => ['/' . self::FOLDER, 'Controles', 'Eso es una carpeta: elige el archivo CSV o XLSX.'],
+			'no name' => ['/' . self::FOLDER . '/controles.csv', '  ', 'Dale a la fuente un nombre de hasta 100 caracteres.'],
 		];
 	}
 

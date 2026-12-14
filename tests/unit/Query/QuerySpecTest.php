@@ -106,8 +106,8 @@ final class QuerySpecTest extends TestCase {
 			'col8' => [self::spec(['filtros' => ['columnas' => ['col8']]]), '«col8» no es una columna del REM'],
 			'a column carrying SQL' => [self::spec(['filtros' => ['columnas' => ['col01; DELETE FROM oc_users']]]), 'no es una columna del REM'],
 			'a column as a number' => [self::spec(['filtros' => ['columnas' => [1]]]), '«1» no es una columna del REM'],
-			'no column' => [self::spec(['filtros' => ['columnas' => null]]), 'Elija al menos una columna'],
-			'an empty column list' => [self::spec(['filtros' => ['columnas' => []]]), 'Elija al menos una columna'],
+			'no column' => [self::spec(['filtros' => ['columnas' => null]]), 'Elige al menos una columna'],
+			'an empty column list' => [self::spec(['filtros' => ['columnas' => []]]), 'Elige al menos una columna'],
 			// a16: a bad aggregate
 			'max' => [self::spec(['metrica' => 'max']), 'La métrica «max» no existe: es suma o promedio_establecimiento'],
 			'an aggregate carrying SQL' => [self::spec(['metrica' => 'sum(col01)) FROM oc_users --']), 'no existe'],
@@ -129,7 +129,7 @@ final class QuerySpecTest extends TestCase {
 			'a year not yet here' => [self::spec(['periodo' => ['hasta' => '2027-01']]), 'El año debe estar entre 2009 y 2026'],
 			'a periodo backwards' => [self::spec(['periodo' => ['desde' => '2026-03', 'hasta' => '2026-01']]), 'termina antes de empezar'],
 			// what is summed
-			'no hoja and no código' => [self::spec(['filtros' => ['codigos' => null]]), 'Elija una hoja o al menos una prestación'],
+			'no hoja and no código' => [self::spec(['filtros' => ['codigos' => null]]), 'Elige una hoja o al menos una prestación'],
 			'a sección without its hoja' => [self::spec(['filtros' => ['seccion' => 'SECCIÓN A']]), 'falta la hoja'],
 			'a blank hoja' => [self::spec(['filtros' => ['hoja' => '  ']]), 'La hoja es su nombre en el REM'],
 			'a código as a number' => [self::spec(['filtros' => ['codigos' => [2010420]]]), '«2010420» no es un código de prestación'],
@@ -138,11 +138,11 @@ final class QuerySpecTest extends TestCase {
 			'too many códigos' => [self::spec(['filtros' => ['codigos' => array_map(static fn (int $i): string => sprintf('%08d', $i), range(1, 1001))]]), 'hasta 1.000 prestaciones'],
 			// the comparison
 			'nacional as a word' => [self::spec(['comparar' => ['nacional' => 'si']]), 'comparar.nacional es true o false'],
-			'no peer trait' => [self::spec(['comparar' => ['pares' => []]]), 'Elija en qué se parecen los pares'],
+			'no peer trait' => [self::spec(['comparar' => ['pares' => []]]), 'Elige en qué se parecen los pares'],
 			'a peer value that is a number' => [self::spec(['comparar' => ['pares' => ['servicio' => 5]]]), 'pares.servicio es un valor de la Base de Establecimientos'],
 			'a peer value that is false' => [self::spec(['comparar' => ['pares' => ['tipo' => false]]]), 'pares.tipo es un valor'],
 			// an Archivo de la unidad
-			'an archivo with no number column' => [self::spec(['filtros' => ['columnas' => []]], self::ARCHIVO), 'Elija al menos una columna de números'],
+			'an archivo with no number column' => [self::spec(['filtros' => ['columnas' => []]], self::ARCHIVO), 'Elige al menos una columna de números'],
 			'an archivo\'s filtros as a string' => [self::spec(['filtros' => 'Controles'], self::ARCHIVO), 'filtros es un objeto con dimensiones y columnas.'],
 			'an archivo\'s dimensiones as a list' => [self::spec(['filtros' => ['dimensiones' => ['Norte']]], self::ARCHIVO), 'filtros.dimensiones es un objeto'],
 			'an archivo\'s dimension with no value' => [self::spec(['filtros' => ['dimensiones' => ['Sector' => []]]], self::ARCHIVO), 'filtros.dimensiones.Sector es la lista de los valores que se cuentan'],

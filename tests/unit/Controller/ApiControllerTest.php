@@ -145,11 +145,11 @@ final class ApiControllerTest extends TestCase {
 	}
 
 	public function testAPreguntaRefusedIsA422InSpanish(): void {
-		$this->saved->method('createQuestion')->willThrowException(new RefusedException('Póngale un título: es lo que el resto del personal verá en la lista.'));
+		$this->saved->method('createQuestion')->willThrowException(new RefusedException('Ponle un título: es lo que el resto del personal verá en la lista.'));
 
 		$response = $this->controller->crearPregunta(' ', self::SPEC);
 
-		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Póngale un título: es lo que el resto del personal verá en la lista.']], [$response->getStatus(), $response->getData()]);
+		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Ponle un título: es lo que el resto del personal verá en la lista.']], [$response->getStatus(), $response->getData()]);
 	}
 
 	public function testCreatingAPreguntaUnauthenticatedIsA403InSpanish(): void {
@@ -278,7 +278,7 @@ final class ApiControllerTest extends TestCase {
 		$this->config->method('get')->willReturn(Establishment::none());
 		$this->goals->method('evaluate')->willReturnOnConsecutiveCalls(
 			self::throwException(new DoesNotExistException('')),
-			self::throwException(new RefusedException('La consulta tardó más de 10 s y se canceló: acote el periodo, las prestaciones o la comparación.')),
+			self::throwException(new RefusedException('La consulta tardó más de 10 s y se canceló: acota el periodo, las prestaciones o la comparación.')),
 		);
 
 		$missing = $this->controller->indicadores(2025);
@@ -318,7 +318,7 @@ final class ApiControllerTest extends TestCase {
 		$this->config->method('get')->willReturn(Establishment::none());
 		$this->resumen->method('read')->willReturnOnConsecutiveCalls(
 			self::throwException(new DoesNotExistException('')),
-			self::throwException(new RefusedException('La consulta tardó más de 10 s y se canceló: acote el periodo, las prestaciones o la comparación.')),
+			self::throwException(new RefusedException('La consulta tardó más de 10 s y se canceló: acota el periodo, las prestaciones o la comparación.')),
 		);
 
 		$missing = $this->controller->resumen();

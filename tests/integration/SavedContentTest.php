@@ -201,7 +201,7 @@ final class SavedContentTest extends IntegrationTestCase {
 			$author->createQuestion('   ', self::SPEC, 'barra');
 			self::fail('a pregunta without a title was stored');
 		} catch (RefusedException $e) {
-			self::assertStringContainsString('Póngale un título', $e->getMessage());
+			self::assertStringContainsString('Ponle un título', $e->getMessage());
 		}
 	}
 

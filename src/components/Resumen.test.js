@@ -534,7 +534,7 @@ describe('Resumen — a meta\'s detail beside the cards: Evolución and Origen (
 		await plot.trigger('keydown', { key: 'ArrowLeft' })
 		expect(said()).toBe('enero: 10 % 2025 · 1 de 10 25 % 2026 (más reciente) · 1 de 4 50 % Meta comprometida')
 		await plot.trigger('blur')
-		expect(said()).toBe('Pase el cursor sobre el gráfico, o enfóquelo y use las flechas, para leer un mes.')
+		expect(said()).toBe('Pasa el cursor sobre el gráfico, o enfócalo y usa las flechas, para leer un mes.')
 		wrapper.unmount()
 	})
 

@@ -98,7 +98,7 @@ describe('tableOf — the side-by-side table (a22)', () => {
 		}), { agrupar: ['mes'] })
 
 		expect(table.columnas).toStrictEqual(['Mes'])
-		expect(table.series).toStrictEqual([{ id: 'local', nombre: 'Su establecimiento' }, { id: 'nacional', nombre: 'Nacional' }])
+		expect(table.series).toStrictEqual([{ id: 'local', nombre: 'Tu establecimiento' }, { id: 'nacional', nombre: 'Nacional' }])
 		expect(table.filas).toStrictEqual([
 			{ grupo: ['enero de 2026'], celdas: [point(['2026-01'], 2), point(['2026-01'], 3, 1204)] },
 			{ grupo: ['febrero de 2026'], celdas: [null, point(['2026-02'], 5, 1190)] },

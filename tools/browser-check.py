@@ -537,7 +537,7 @@ def unit_files(page, where, token):
         failures += says(
             section,
             where,
-            "No se pudo registrar el archivo. Revise la conexión e inténtelo de nuevo.",
+            "No se pudo registrar el archivo. Revisa la conexión e inténtalo de nuevo.",
             "a POST that never arrives",
         )
         page.unroute("**/apps/estadistica/admin/archivos")
@@ -556,7 +556,7 @@ def unit_files(page, where, token):
         failures += says(
             section,
             where,
-            "No se pudieron leer las preguntas de la fuente. Revise la conexión e inténtelo de nuevo.",
+            "No se pudieron leer las preguntas de la fuente. Revisa la conexión e inténtalo de nuevo.",
             "a GET preguntas that never arrives",
         )
         page.unroute(asking)
@@ -574,7 +574,7 @@ def unit_files(page, where, token):
         failures += says(
             section,
             where,
-            "No se pudo quitar la fuente. Revise la conexión e inténtelo de nuevo.",
+            "No se pudo quitar la fuente. Revisa la conexión e inténtalo de nuevo.",
             "a DELETE that never arrives",
         )
         page.unroute(removal)
@@ -752,7 +752,7 @@ def read_now(page, where, token, sample, sample_text, fuente):
     failures += says(
         section,
         where,
-        "No se pudo leer el archivo. Revise la conexión e inténtelo de nuevo.",
+        "No se pudo leer el archivo. Revisa la conexión e inténtalo de nuevo.",
         "a POST leer that never arrives",
     )
     page.unroute(leer)
@@ -888,7 +888,7 @@ def unit_workbook(page, where, token):
         failures += says(
             section,
             where,
-            "No se pudieron leer las hojas del archivo. Revise la conexión e inténtelo de "
+            "No se pudieron leer las hojas del archivo. Revisa la conexión e inténtalo de "
             "nuevo.",
             "sheets that never arrive",
         )
@@ -1013,7 +1013,7 @@ def archivo_in_consultar(page, where, token, fuente):
         failures += says(
             page,
             where,
-            "No se pudieron leer las columnas del archivo. Inténtelo de nuevo.",
+            "No se pudieron leer las columnas del archivo. Inténtalo de nuevo.",
             "its columns that never arrive",
         )
         page.unroute(columns)
@@ -1047,7 +1047,7 @@ def archivo_in_consultar(page, where, token, fuente):
         failures += says(
             page,
             where,
-            "No se pudo guardar la pregunta. Inténtelo de nuevo.",
+            "No se pudo guardar la pregunta. Inténtalo de nuevo.",
             "a POST preguntas that never arrives",
         )
         page.unroute(preguntas)
@@ -1370,7 +1370,7 @@ def every_filter(page):
     choose(page, "Columnas que se suman", "Total (col01)")
     choose(page, "Agrupar por (hasta 2)", "Columna")
     page.get_by_text("Todo el país", exact=True).click()
-    choose(page, "Tipo de establecimiento", "Igual que su establecimiento")
+    choose(page, "Tipo de establecimiento", "Igual que tu establecimiento")
     page.get_by_text("Líneas", exact=True).click()
 
 
@@ -1929,7 +1929,7 @@ def answer_chart(page, scope, where):
         key.strip()
         for key in chart.locator(".estadistica-chart__legend li").all_inner_texts()
     ]
-    if legend != ["Su establecimiento", "Nacional"]:
+    if legend != ["Tu establecimiento", "Nacional"]:
         failures.append(f"{where}: the chart's legend reads {legend}")
     columns = chart.locator(".estadistica-chart__column[role=img]").count() > 0
     # A column is filled; a line is its path's stroke.
@@ -1963,7 +1963,7 @@ def answer_chart(page, scope, where):
         first = chart.locator(".estadistica-chart__column[role=img]").first
         first.focus()
         said = first.get_attribute("aria-label")
-        if said != f"enero de {YEAR}: 4 Su establecimiento":
+        if said != f"enero de {YEAR}: 4 Tu establecimiento":
             failures.append(f"{where}: the first column says {said!r}")
     else:
         chart.locator("svg[role=img]").focus()
@@ -1971,7 +1971,7 @@ def answer_chart(page, scope, where):
     readout = " ".join(
         chart.locator(".estadistica-chart__readout").inner_text().split()
     )
-    if not readout.startswith(f"enero de {YEAR}: 4 Su establecimiento 3 Nacional"):
+    if not readout.startswith(f"enero de {YEAR}: 4 Tu establecimiento 3 Nacional"):
         failures.append(f"{where}: the chart's readout says {readout!r}")
     page.screenshot(
         path=str(SHOTS / f"{where.replace(' ', '-')}-grafico.png"), full_page=True
