@@ -122,19 +122,19 @@ describe('specFrom — the spec the builder emits (a7)', () => {
 describe('missing — why «Consultar» is not ready yet', () => {
 	it('says what is missing, in the order the steps ask it', () => {
 		const state = initialState(FUENTES)
-		expect(missing(state, true)).toBe('Elija una hoja del REM.')
+		expect(missing(state, true)).toBe('Elige una hoja del REM.')
 
 		state.filtrar.hoja = 'A03'
-		expect(missing(state, true)).toBe('Elija una sección de la hoja.')
+		expect(missing(state, true)).toBe('Elige una sección de la hoja.')
 
 		state.filtrar.seccion = ''
-		expect(missing(state, true)).toBe('Elija al menos una columna.')
+		expect(missing(state, true)).toBe('Elige al menos una columna.')
 
 		state.filtrar.columnas = ['col01']
 		expect(missing(state, true)).toBe('')
 
 		state.resumir.nacional = false
-		expect(missing(state, false)).toBe('Compare con el país o con pares: esta instalación no tiene su establecimiento configurado.')
+		expect(missing(state, false)).toBe('Compara con el país o con pares: esta instalación no tiene su establecimiento configurado.')
 
 		state.filtrar.desde = '2026-09'
 		expect(missing(state, true)).toBe('El periodo termina antes de empezar.')
