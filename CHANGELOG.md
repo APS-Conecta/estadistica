@@ -7,15 +7,22 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-19
+
 ### Changed
 
-- **`AGENTS.md` carries the org's shared agent rules, and CI checks them** (#159): the block rendered from
+- **`AGENTS.md` carries the org's shared agent rules, and CI checks them** (#159, #160): the block rendered from
   APS-Conecta/.github opens the file above this repo's own rules, `docs/agents/` is rendered with it, and
   `.github/workflows/aps-agent-rules.yml` runs the org's agent rules check on every pull request and push to `main`.
+- **Docs, CI and shared copies** (#163, #165, #166, #168, #170, #174): `AGENTS.md` and the agent rules workflow are
+  rendered again at APS-Conecta/.github@1aad5d0 and then @f55540f, the voice check is pinned to
+  APS-Conecta/.github@5e646ea, and `src/aps/` and `vendor/aps/common/src/` are synced with aps-common: the shared JS
+  `fold` drops only the combining marks, as the PHP `Text::fold` does, and `monthName`, `MONTHS` and `compareText` come
+  in unused.
 
 ### Fixed
 
-- **Every text a person reads speaks in «tú», and CI checks it** (#161): the views, the administration section and
+- **Every text a person reads speaks in «tú», and CI checks it** (#161, #162, #164): the views, the administration section and
   the server's refusals say «Elige…», «Revisa la conexión e inténtalo de nuevo.», «Recarga la página» and «Lo que
   guardes queda visible…», the series of the establishment is «Tu establecimiento», and
   `.github/workflows/aps-voice-check.yml` runs the org's voice check over the paths it names on every pull request
