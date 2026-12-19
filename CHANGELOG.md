@@ -7,6 +7,13 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-19
+
+### Changed
+
+- **The aps-common copies follow aps-common** (#180): in `vendor/aps/common/src/`, `RefusesOcs`, the shared 422
+  refusal for OCS controllers, comes in and nothing uses it yet, and the docblocks of `Refusal` and `Refuses` follow it.
+
 ## [0.5.1] - 2026-12-19
 
 ### Changed
