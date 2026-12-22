@@ -177,6 +177,140 @@ class DictionaryParserTest extends TestCase {
 		self::assertSame('Segunda', $parsed['entries'][1]['prestacion'], 'the new header starts over: no group carries across it');
 	}
 
+	/**
+	 * The official 2027 diccionarios (tests/fixtures/dicc27, DEIS's files
+	 * unchanged, checked by SHA256SUMS).
+	 *
+	 * @return array<string, list<array{codigo: string, hoja: string, seccion: string, prestacion: string, fila: int}>> serie → entries
+	 */
+	private static function official(string ...$series): array {
+		$directory = __DIR__ . '/../../fixtures/dicc27';
+		$sums = [];
+		foreach (file("$directory/SHA256SUMS", FILE_IGNORE_NEW_LINES) as $line) {
+			[$sum, $name] = explode('  ', $line, 2);
+			$sums[$name] = $sum;
+		}
+
+		$entries = [];
+		foreach ($series as $serie) {
+			$name = "DICCIONARIO CODIGOS S{$serie}_27_V1.0.xlsm";
+			self::assertSame($sums[$name], hash_file('sha256', "$directory/$name"), "$name is DEIS's file");
+			$entries[$serie] = DictionaryParser::parse(XlsxReader::open("$directory/$name"))['entries'];
+		}
+
+		return $entries;
+	}
+
+	/** @param array{hoja: string, seccion: string, prestacion: string} $entry what Consultar names a row by */
+	private static function label(array $entry): string {
+		return "{$entry['hoja']} | {$entry['seccion']} | {$entry['prestacion']}";
+	}
+
+	public function testTheSixIndexRowsOfA09HaveSixNames(): void {
+		$entries = array_column(self::official('A')['A'], null, 'codigo');
+
+		$names = [];
+		foreach (['09611010' => 0, '09611011' => 1, '09611012' => 2, '09611013' => 0, '09611014' => 1, '09611015' => 2] as $codigo => $indice) {
+			self::assertStringEndsWith("según código › $indice", $entries[$codigo]['prestacion']);
+			$names[] = self::label($entries[$codigo]);
+		}
+		self::assertCount(6, array_unique($names));
+	}
+
+	public function testNoTwoCodigosOfAAndPShareANameAndOnlyTheIndexRowsCarryANumber(): void {
+		$entries = array_merge(...array_values(self::official('A', 'P')));
+		$names = array_map(self::label(...), $entries);
+		$numbered = array_column(array_filter(
+			$entries,
+			static fn (array $entry): bool => array_filter(explode(DictionaryParser::SEPARATOR, $entry['prestacion']), is_numeric(...)) !== [],
+		), 'codigo');
+
+		self::assertSame([], array_diff_assoc($names, array_unique($names)));
+		// The planilla's own index rows; a «Total» row's formula zeros are none of them.
+		self::assertEqualsCanonicalizing(['09220100', '09600305', '09600100', '09611010', '09611011', '09611012', '09611013', '09611014', '09611015'], $numbered);
+	}
+
+	public function testEveryCodigoOfBmBsAndDHasAHojaAndAName(): void {
+		$series = self::official('BM', 'BS', 'D');
+
+		$hojas = [];
+		foreach ($series as $serie => $entries) {
+			$codigos = array_column($entries, 'codigo');
+			$names = array_map(self::label(...), $entries);
+			$hojas[$serie] = array_count_values(array_column($entries, 'hoja'));
+
+			self::assertSame([], array_diff_assoc($codigos, array_unique($codigos)), "Serie $serie repeats no código");
+			self::assertSame([], array_diff_assoc($names, array_unique($names)), "Serie $serie repeats no name");
+			self::assertNotContains('', array_column($entries, 'prestacion'), "Serie $serie");
+			self::assertNotContains('', array_column($entries, 'seccion'), "Serie $serie");
+		}
+		// Each hoja's rows with a código in column A and a «COL01», counted in the workbooks.
+		self::assertSame(['BM' => ['BM18' => 35, 'BM18A' => 140], 'BS' => ['B' => 2905, 'B17' => 136], 'D' => ['D15' => 38, 'D16' => 15]], $hojas);
+	}
+
+	public function testAGroupDoesNotCarryOverToTheNextOne(): void {
+		$series = self::official('BM', 'BS');
+		$labels = static fn (string $serie, string $hoja, int $first, int $last): array => array_column(array_filter(
+			$series[$serie],
+			static fn (array $entry): bool => $entry['hoja'] === $hoja && $entry['fila'] >= $first && $entry['fila'] <= $last,
+		), 'prestacion', 'fila');
+
+		self::assertSame([
+			34 => 'Ecografía de seguimiento DIU (Regulación de la Fertilidad) › Médico/a',
+			35 => 'Ecografía de seguimiento DIU (Regulación de la Fertilidad) › Matrón/a',
+			36 => 'Ecografía Transvaginal (control de Climaterio y Ginecológico) › Médico/a',
+			37 => 'Ecografía Transvaginal (control de Climaterio y Ginecológico) › Matrón/a',
+		], $labels('BM', 'BM18', 34, 37));
+		self::assertSame([
+			97 => 'IX › Orina',
+			99 => 'I. a) › Ex. Radiológicos Simples',
+			100 => 'I. b) › Ex. Radiológicos Complejos',
+			101 => 'II. › Tomografía Axial Comp.',
+			103 => 'III › Ultrasonografía › Ecotomografias ( Sin Ecografía Obstetr. Y Abdominal )',
+			104 => 'III › Ultrasonografía › Ecografías Obstétricas',
+			105 => 'III › Ultrasonografía › Ecotomografias abdominal',
+			106 => 'IV › Resonancia Magnética',
+			107 => 'Otros Exámenes de Imágenes',
+			108 => 'Toma de Muestras',
+			109 => 'Exámenes Anatomía Patológica',
+		], $labels('BS', 'B17', 97, 111));
+		// A prestación with no «COLnn» (hoja B row 1532; BM18A rows 151 and 152) names no group.
+		self::assertSame([
+			153 => 'NEUMOLOGÍA › 1707004 › Test de provocacion con ejercicio',
+			154 => 'NEUMOLOGÍA › 1707030 › Aerosolterapia (Nebulización)',
+			155 => 'NEUMOLOGÍA › 0106006 › Oxigenoterapia domiciliaria (pacientes oxígeno dependientes)',
+			156 => 'NEUMOLOGÍA › 0106020 › Administración oxigeno',
+			157 => 'NEUMOLOGÍA › 0106021 › Aspiración secreciones',
+		], $labels('BM', 'BM18A', 153, 157));
+		self::assertSame([
+			1533 => '1303011 › Rehabilitación Integral de Fonoaudiólogo',
+			1534 => '1308010 › Telerehabilitación: Evaluación Integral de Fonoaudiólogo',
+			1535 => '1308011 › Telerehabilitación: Rehabilitación Integral de Fonoaudiólogo',
+		], $labels('BS', 'B', 1533, 1535));
+	}
+
+	/** Hoja B writes no «SECCIÓN»: the row that opens a block after a «Total» row is its section. */
+	public function testHojaBsBlockTitlesAreItsSections(): void {
+		$rows = array_column(array_filter(self::official('BS')['BS'], static fn (array $entry): bool => $entry['hoja'] === 'B'), null, 'fila');
+		$pet = 'MEDICINA NUCLEAR: A.- PROCEDIMIENTOS DIAGNOSTICOS. 11.- EXAMEN Y ESTUDIO PET-CT';
+
+		self::assertSame('ATENCIÓN ABIERTA: CONSULTAS Y ATENCIÓN MEDICA', $rows[12]['seccion'], 'the first, right under the header');
+		self::assertSame($pet, $rows[999]['seccion'], 'after a «Total» row that carries markers and no código');
+		self::assertSame('OTRAS PRESTACIONES ODONTOLÓGICAS', $rows[2913]['seccion']);
+		self::assertStringStartsWith('Odontología general › ', $rows[2913]['prestacion'], 'a row that names others inside a section is a group');
+	}
+
+	/** SA 2026 A21 row 143: a 0 sits in the «TOTAL» column of a data row, left of the first marker. */
+	public function testANumberUnderATotalHeadingIsNotPartOfTheLabel(): void {
+		$parsed = DictionaryParser::parse(XlsxReader::open(XlsxFixture::workbook(['A21' => [
+			1 => ['B' => 'SECCIÓN J: PRIMERA'],
+			2 => ['B' => 'INTERVENCIONES', 'D' => 'TOTAL (Ambos sexos)', 'E' => 'Hombres'],
+			3 => ['A' => '21900249', 'B' => 'Terapia', 'C' => 1, 'D' => 0, 'E' => 'COL01'],
+		]])));
+
+		self::assertSame('Terapia › 1', $parsed['entries'][0]['prestacion']);
+	}
+
 	/** One hoja, one section: a header row, then $rows. */
 	private static function hoja(array $rows): array {
 		return [1 => ['B' => 'SECCIÓN A: PRIMERA'], 2 => ['B' => 'PRESTACIÓN', 'D' => 'Total'], ...$rows];
