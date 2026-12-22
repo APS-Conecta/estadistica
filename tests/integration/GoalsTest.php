@@ -15,6 +15,7 @@ use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Domain\Establishment;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Goals\GoalEvaluator;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Goals\Resumen;
@@ -1557,6 +1558,7 @@ class GoalsTest extends IntegrationTestCase {
 			$this->planillasFor('admin'),
 			$this->resumen(),
 			$this->archivosFor('admin'),
+			Server::get(FormCheck::class),
 		);
 	}
 }

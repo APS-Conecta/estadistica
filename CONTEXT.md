@@ -26,6 +26,9 @@ hoja, sección, fila and column header. A código the year's own dictionary lack
 readable dictionary) borrows the nearest later year's label, else the nearest earlier year's, and says so. A código no
 dictionary names shows as «sin descripción», and is counted.
 
+**Versión de formulario** — a serie, a year and DEIS's version (`SA_27_V1.0`): DEIS's blank form and its
+diccionario, kept as published once they agree (docs/adr/0012). The newest one held of a serie is the one in use.
+
 **Base de Establecimientos** — DEIS's register of establishments. It gives each code its tipo, dependencia, nivel de
 atención, servicio de salud, región and comuna, which is what a peer group chooses by.
 

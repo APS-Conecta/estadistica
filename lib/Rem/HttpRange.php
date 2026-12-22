@@ -150,6 +150,29 @@ final class HttpRange implements RangeReader {
 	}
 
 	/**
+	 * The whole file into $path, streamed.
+	 *
+	 * @throws RefusedException
+	 */
+	public function copyTo(string $path): void {
+		$size = $this->size();
+		$target = $path === '' ? false : fopen($path, 'wb');
+		if ($target === false) {
+			throw new RefusedException('No se pudo crear un archivo temporal para leerla.');
+		}
+		try {
+			$source = $this->stream(0, $size);
+			$copied = stream_copy_to_stream($source, $target, $size);
+			fclose($source);
+		} finally {
+			fclose($target);
+		}
+		if ($copied !== $size) {
+			throw new RefusedException('La descarga llegó cortada.');
+		}
+	}
+
+	/**
 	 * @param array<string, string> $headers
 	 * @throws RefusedException
 	 */

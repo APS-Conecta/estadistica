@@ -40,6 +40,9 @@ use OCA\Estadistica\Xlsx\XlsxReader;
 final class PlanillaReader {
 	private const NOT_A_FORM = 'El archivo no es un formulario REM del DEIS: su hoja NOMBRE no dice la serie (A o P), el año y la versión del formulario.';
 
+	/** How NOMBRE's A9 writes the form's version («Versión 1.2: Febrero 2026»). */
+	public const VERSION = '/^Versi[oó]n (\d+(?:\.\d+)*)/iu';
+
 	private const MONTHS = [
 		'ENERO' => 1, 'FEBRERO' => 2, 'MARZO' => 3, 'ABRIL' => 4, 'MAYO' => 5, 'JUNIO' => 6,
 		'JULIO' => 7, 'AGOSTO' => 8, 'SEPTIEMBRE' => 9, 'OCTUBRE' => 10, 'NOVIEMBRE' => 11, 'DICIEMBRE' => 12,
@@ -60,7 +63,7 @@ final class PlanillaReader {
 
 		if (preg_match('/^SERIE ([AP])$/i', $cell(17, 2), $serie) !== 1
 			|| preg_match('/^\d{4}$/', $cell(7, 2)) !== 1
-			|| preg_match('/^Versi[oó]n (\d+(?:\.\d+)*)/iu', $cell(9, 1), $version) !== 1) {
+			|| preg_match(self::VERSION, $cell(9, 1), $version) !== 1) {
 			throw new RefusedException(self::NOT_A_FORM);
 		}
 		$serie = strtoupper($serie[1]);

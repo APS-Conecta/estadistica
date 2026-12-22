@@ -10,6 +10,7 @@ use OCA\Estadistica\BackgroundJob\RemJob;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\HttpRange;
 use OCA\Estadistica\Rem\LocalRange;
@@ -46,6 +47,8 @@ class RemJobTest extends TestCase {
 
 	private LoggerInterface&MockObject $logger;
 
+	private FormCheck&MockObject $forms;
+
 	protected function setUp(): void {
 		$this->states = $this->createMock(IngestStateMapper::class);
 		$this->drops = $this->createMock(DroppedFiles::class);
@@ -54,13 +57,14 @@ class RemJobTest extends TestCase {
 		$this->planillas = $this->createMock(Planillas::class);
 		$this->archivos = $this->createMock(Archivos::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->forms = $this->createMock(FormCheck::class);
 	}
 
 	private function job(): RemJob {
 		$window = $this->createMock(YearWindow::class);
 		$window->method('firstYear')->willReturn(2023);
 
-		return new RemJob($this->createMock(ITimeFactory::class), $this->states, $this->drops, $this->importer, $this->deis, $window, $this->planillas, $this->archivos, $this->logger);
+		return new RemJob($this->createMock(ITimeFactory::class), $this->states, $this->drops, $this->importer, $this->deis, $window, $this->planillas, $this->archivos, $this->logger, $this->forms);
 	}
 
 	private function tick(): void {
@@ -103,10 +107,13 @@ class RemJobTest extends TestCase {
 		$this->deis->method('check')->willReturnCallback(function () use (&$calls): void {
 			$calls[] = 'check';
 		});
+		$this->forms->method('check')->willReturnCallback(function () use (&$calls): void {
+			$calls[] = 'forms';
+		});
 
 		$this->tick();
 
-		self::assertSame(['scan', 'catchUp', 'check'], $calls);
+		self::assertSame(['scan', 'catchUp', 'check', 'forms'], $calls);
 	}
 
 	/** The planilla folder failing is logged, and the tick's REM work still runs. */

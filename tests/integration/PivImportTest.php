@@ -10,6 +10,7 @@ use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Controller\AdminController;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
@@ -91,6 +92,7 @@ class PivImportTest extends IntegrationTestCase {
 			$this->planillasFor(self::UID),
 			Server::get(ResumenStore::class),
 			$this->archivosFor(self::UID),
+			Server::get(FormCheck::class),
 		);
 	}
 

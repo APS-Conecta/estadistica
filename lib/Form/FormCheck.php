@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 APS Conecta
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Estadistica\Form;
+
+use OCA\Estadistica\AppInfo\Application;
+use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Rem\DeisRepository;
+use OCA\Estadistica\Rem\HttpRange;
+use OCP\Http\Client\IClientService;
+use OCP\IAppConfig;
+use OCP\ITempManager;
+use Psr\Log\LoggerInterface;
+use Throwable;
+
+/**
+ * The daily look for new versiones de formulario on DEIS's REM page, run by
+ * RemJob with the DEIS check (docs/adr/0012). For each version the page links
+ * that this install does not hold, it takes the form and the diccionario of
+ * the same name and folder, and hands both to FormVersions.
+ *
+ * A version already held costs no request. One that cannot be used is
+ * remembered with the ETags of its two files, and they are downloaded again
+ * only when one of them changes; a diccionario DEIS has not published costs
+ * one HEAD. A download that fails keeps no ETag, so the next day tries again.
+ *
+ * An install configured without internet makes no call.
+ */
+class FormCheck {
+	public const PAGE = 'https://deis.minsal.cl/sistemas/';
+
+	/** A link to a form: its folder on DEIS's repository, then its name. No other host is ever asked. */
+	private const LINK = '~href="(https://repositoriodeis\.minsal\.cl/[^"<>?#]*/)(' . FormVersions::NAME . ')\.xlsm"~';
+
+	/** The page weighs ≈ 100 KB (2026-12-22). */
+	private const PAGE_MAX_BYTES = 4 * 1024 * 1024;
+
+	/** A form or a diccionario weighs under 2 MB (2027 SA). */
+	private const FILE_MAX_BYTES = 64 * 1024 * 1024;
+
+	/** name → {reason, form, dictionary}: why it is not held, and the ETags judged. */
+	public const KEY_FAILURES = 'form_failures';
+
+	/** Why the last look at the page failed, or empty. */
+	public const KEY_ERROR = 'form_check_error';
+
+	public function __construct(
+		private IClientService $clients,
+		private IAppConfig $appConfig,
+		private DeisRepository $deis,
+		private FormVersions $versions,
+		private ITempManager $tempManager,
+		private LoggerInterface $logger,
+	) {
+	}
+
+	public function check(): void {
+		if (!$this->deis->online()) {
+			return;
+		}
+
+		try {
+			$links = $this->links();
+		} catch (RefusedException $e) {
+			$this->appConfig->setValueString(Application::APP_ID, self::KEY_ERROR, $e->getMessage());
+			return;
+		}
+
+		$kept = $this->appConfig->getValueArray(Application::APP_ID, self::KEY_FAILURES);
+		$failures = [];
+		foreach ($links as $name => $folder) {
+			if (!$this->versions->holds($name)) {
+				$failure = $this->take($name, $folder, $kept[$name] ?? []);
+				if ($failure !== null) {
+					$failures[$name] = $failure;
+				}
+			}
+		}
+
+		$this->appConfig->setValueArray(Application::APP_ID, self::KEY_FAILURES, $failures);
+		$this->appConfig->setValueString(Application::APP_ID, self::KEY_ERROR, '');
+	}
+
+	/**
+	 * What the admin section shows: the version in use per serie, and what
+	 * failed among the versions newer than that one.
+	 *
+	 * @return array{inUse: list<array{serie: string, name: ?string, since: ?int}>, failures: list<array{name: string, reason: string}>, error: ?string}
+	 */
+	public function status(): array {
+		$inUse = $this->versions->inUse();
+		$names = array_column($inUse, 'name', 'serie');
+		$failures = [];
+		foreach ($this->appConfig->getValueArray(Application::APP_ID, self::KEY_FAILURES) as $name => $failure) {
+			$used = $names[FormVersions::identity((string)$name)['serie']] ?? null;
+			if ($used === null || FormVersions::newer((string)$name, $used)) {
+				$failures[] = ['name' => (string)$name, 'reason' => (string)$failure['reason']];
+			}
+		}
+		$error = $this->appConfig->getValueString(Application::APP_ID, self::KEY_ERROR);
+
+		return ['inUse' => $inUse, 'failures' => $failures, 'error' => $error === '' ? null : $error];
+	}
+
+	/**
+	 * @return array<string, string> version name → the folder its link points into
+	 * @throws RefusedException
+	 */
+	private function links(): array {
+		try {
+			$body = $this->clients->newClient()->get(self::PAGE, [
+				'timeout' => 30,
+				'stream' => true,
+				'headers' => ['User-Agent' => DeisRepository::USER_AGENT],
+			])->getBody();
+			$page = (string)stream_get_contents($body, self::PAGE_MAX_BYTES);
+		} catch (Throwable $e) {
+			$this->logger->warning('Reading DEIS\'s REM page failed', ['exception' => $e]);
+			throw new RefusedException('No se pudo leer la página del REM del DEIS. Se volverá a intentar.', 0, $e);
+		}
+
+		if (preg_match_all(self::LINK, $page, $matches, PREG_SET_ORDER) === 0) {
+			throw new RefusedException('La página del REM del DEIS no trae enlaces a formularios. Puede que el DEIS la haya cambiado.');
+		}
+
+		return array_column($matches, 1, 2);
+	}
+
+	/**
+	 * @param array{form?: string, dictionary?: string, reason?: string} $kept
+	 * @return ?array{reason: string, form: string, dictionary: string} null when it came into use
+	 */
+	private function take(string $name, string $folder, array $kept): ?array {
+		$form = $this->range($folder . rawurlencode(FormVersions::formFile($name)));
+		$dictionary = $this->range($folder . rawurlencode(FormVersions::dictionaryFile($name)));
+		$paths = [];
+		$etags = ['form' => '', 'dictionary' => ''];
+
+		try {
+			// The diccionario first: it is the one DEIS may not have out yet.
+			$dictionaryChanged = $dictionary->changedSince($kept['dictionary'] ?? '');
+			$formChanged = $form->changedSince($kept['form'] ?? '');
+			if (!$dictionaryChanged && !$formChanged) {
+				return $kept;
+			}
+			foreach (['form' => $form, 'dictionary' => $dictionary] as $key => $file) {
+				if ($file->size() > self::FILE_MAX_BYTES) {
+					throw new RefusedException('El archivo pesa más de 64 MB: un formulario REM pesa menos de 2 MB.');
+				}
+				$paths[$key] = (string)$this->tempManager->getTemporaryFile('.xlsm');
+				$file->copyTo($paths[$key]);
+			}
+			// Both are here whole: what is refused from now on is their content.
+			$etags = ['form' => $form->etag(), 'dictionary' => $dictionary->etag()];
+			$this->versions->add($name, $paths['form'], $paths['dictionary']);
+
+			return null;
+		} catch (RefusedException $e) {
+			$this->logger->warning('The REM form version {name} is not in use', ['name' => $name, 'exception' => $e]);
+
+			return ['reason' => $e->getMessage(), ...$etags];
+		} finally {
+			array_map('unlink', array_filter($paths, 'is_file'));
+		}
+	}
+
+	private function range(string $url): HttpRange {
+		return new HttpRange($this->clients->newClient(), $url, DeisRepository::USER_AGENT, $this->logger);
+	}
+}

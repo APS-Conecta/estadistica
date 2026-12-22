@@ -2,7 +2,7 @@
 
 - **Status:** accepted (2026-09-28)
 - **Affects:** `lib/Rem/HttpRange.php`, `lib/Rem/DeisRepository.php`, `lib/BackgroundJob/RemJob.php`,
-  `lib/Controller/AdminController.php`
+  `lib/Controller/AdminController.php`, `lib/Form/FormCheck.php`
 
 ## Context
 
@@ -72,3 +72,8 @@
   - A dictionary republished alone costs a full re-read of its serie (up to ≈ 3.4 min). That is rare, and it keeps
     the labels the zip's own.
   - A register DEIS stops publishing is said in the admin section, and the one loaded keeps serving.
+
+## Amendment (2026-12-22): the REM page and the blank forms
+
+- **Decision.** The daily pass also reads `https://deis.minsal.cl/sistemas/`, DEIS's REM page, and takes from
+  `repositoriodeis.minsal.cl` each blank form it links with its diccionario (ADR-0012). Every request names the app.

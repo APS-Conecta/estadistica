@@ -11,6 +11,7 @@ use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
+use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
@@ -57,6 +58,7 @@ class AdminController extends Controller {
 		private Planillas $planillas,
 		private ResumenStore $resumen,
 		private Archivos $archivos,
+		private FormCheck $forms,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -105,6 +107,7 @@ class AdminController extends Controller {
 	 * establishment's figures, FONASA's beside the ones typed here. And the
 	 * metas: each year's, and this establishment's commitments. And the
 	 * planilla folder, with each file's state, and the Archivos de la unidad.
+	 * And the version de formulario in use per serie, with what failed.
 	 */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function ingests(): JSONResponse {
@@ -118,6 +121,7 @@ class AdminController extends Controller {
 			'planillas' => $this->planillas->status(),
 			'archivos' => $this->archivos->status(),
 			'resumen' => $this->resumen->status(),
+			'forms' => $this->forms->status(),
 		]);
 	}
 
