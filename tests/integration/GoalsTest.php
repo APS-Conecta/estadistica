@@ -58,6 +58,7 @@ use OCP\TaskProcessing\IManager;
 use OCP\TaskProcessing\Task;
 use Psr\Log\LoggerInterface;
 use RuntimeException;
+use ZipArchive;
 
 /**
  * The Metas Sanitarias against the instance's real PostgreSQL (acceptance a9–a13).
@@ -118,6 +119,9 @@ class GoalsTest extends IntegrationTestCase {
 	private const CESFAM = 'Centro de Salud Familiar (CESFAM)';
 
 	private const DROPPED = 'estadistica-metas-test.json';
+
+	/** DEIS's own blank 2027 forms and diccionarios, unchanged (SHA256SUMS). */
+	private const FORMS = __DIR__ . '/../fixtures/deis-2027';
 
 	/** Serie A's diccionario: each route código's prestación. */
 	private const LABELS_A = [
@@ -349,15 +353,21 @@ class GoalsTest extends IntegrationTestCase {
 	 * @param array<string, int|string> $nombre NOMBRE's cells to change
 	 */
 	private function planilla(string $name, string $mes, array $figures, int $mtime, array $nombre = []): File {
-		if ($this->planillas === null) {
-			$this->planillas = Server::get(IRootFolder::class)->getUserFolder('admin')->newFolder(self::PLANILLAS);
-			$this->planillasFor('admin')->choose('/' . self::PLANILLAS);
-		}
-		$file = $this->planillas->newFile($name);
+		$file = $this->planillaFolder()->newFile($name);
 		$file->putContent((string)file_get_contents(XlsxFixture::form('A', self::hoja('A', self::LABELS_A), $figures, ['B6' => $mes, 'B7' => 2099, 'A9' => 'Versión 1.0', ...$nombre])));
 		$file->touch($mtime);
 
 		return $file;
+	}
+
+	/** This test's planilla folder, made and chosen on first use. */
+	private function planillaFolder(): Folder {
+		if ($this->planillas === null) {
+			$this->planillas = Server::get(IRootFolder::class)->getUserFolder('admin')->newFolder(self::PLANILLAS);
+			$this->planillasFor('admin')->choose('/' . self::PLANILLAS);
+		}
+
+		return $this->planillas;
 	}
 
 	/** The planilla folder read the way the job reads it. */
@@ -694,7 +704,7 @@ class GoalsTest extends IntegrationTestCase {
 		self::assertSame(['2099-12', 45.0, 350.0, 12.86, false, null], self::card($cards['T']));
 		self::assertSame([null, null, null, null, null, 'falta el denominador oficial de 2099'], self::card($cards['II']));
 		self::assertSame([null, null, null, 100.0, true, null], self::card($cards['VIII']));
-		self::assertSame([null, null, null, null, null, null], self::card($cards['C']), 'no commitment typed, so no denominador');
+		self::assertSame([null, null, null, null, null, 'falta el denominador oficial de 2099'], self::card($cards['C']), 'no commitment typed, so no denominador');
 		self::assertSame(['I' => '2099-10', 'II' => '2099-12', 'T' => '2099-12', 'C' => '2099-10', 'VIII' => null], array_column($resumen['metas'], 'datos_al', 'codigo'));
 
 		$indicadores = array_column($this->api()->indicadores(null, '')->getData()['indicadores'], null, 'codigo');
@@ -707,24 +717,6 @@ class GoalsTest extends IntegrationTestCase {
 			}
 			self::assertSame($figures($meses[$card['mes']]), $figures($card), "Meta {$card['codigo']}: the card is GET indicadores' local {$card['mes']}");
 		}
-	}
-
-	/**
-	 * docs/adr/0009: a meta with a ruta the OOTT have not confirmed shows
-	 * «esperando ruta oficial» and no figure; a ruta marked oficial reads as
-	 * one without the key.
-	 */
-	public function testAMetaWhoseRutaIsNotOficialShowsNoFigure(): void {
-		$seed = self::seed();
-		$seed['indicadores'][0]['denominador']['oficial'] = false;
-		$seed['indicadores'][2]['numerador']['oficial'] = true;
-		$this->goals()->store($seed);
-		$this->fonasa('31-12-2098');
-
-		$cards = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo');
-
-		self::assertSame([null, null, null, null, null, 'esperando ruta oficial'], self::card($cards['I']));
-		self::assertSame(['2099-12', 45.0, 350.0, 12.86, false, null], self::card($cards['T']));
 	}
 
 	/**
@@ -841,7 +833,8 @@ class GoalsTest extends IntegrationTestCase {
 
 		$before = $estados();
 		self::assertSame([2096 => $none, 2097 => $none, 2098 => null, 2099 => null], $before['I']);
-		self::assertSame([2096 => null, 2097 => $none, 2098 => null, 2099 => null], $before['C']);
+		$missing = static fn (int $anio): string => "falta el denominador oficial de $anio";
+		self::assertSame([2096 => $missing(2096), 2097 => $none, 2098 => $missing(2098), 2099 => $missing(2099)], $before['C']);
 		$i2096 = self::historico(array_column($this->api()->resumen()->getData()['metas'], null, 'codigo')['I'])[2096];
 		self::assertSame([[], null], [$i2096['meses'], $i2096['cierre']], 'nothing is shown for a year that does not compare');
 
@@ -850,7 +843,7 @@ class GoalsTest extends IntegrationTestCase {
 
 		$after = $estados();
 		self::assertSame($none, $after['I'][2098]);
-		self::assertNull($after['C'][2098], 'Meta C names no relabelled código');
+		self::assertSame($missing(2098), $after['C'][2098], 'Meta C names no relabelled código');
 	}
 
 	/**
@@ -902,34 +895,119 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * #50: the shipped 2027 metas (Res. Exenta 732), as the newest, are the
-	 * Resumen's «Meta … 2027» cards, counted over 2026, the latest year with
-	 * figures: Meta I's datos al is 900001's own October 2026. Every REM meta
-	 * waits for its ruta oficial, the OOTT 2027's, and shows no figure and
-	 * no histórico; Meta VIII is its cumplimiento informado.
+	 * #188: the shipped 2027 metas, counted by Res. Exenta 732's formulas over
+	 * temporary copies of DEIS's own blank 2027 forms that this test fills,
+	 * read through DEIS's own 2027 diccionarios. Every expected number is
+	 * summed by hand from the cells below; the cells a formula leaves out
+	 * carry figures that would change it.
+	 *
+	 * Serie A, January and October 2027 (A03 J:M are col08–col11, A09 G:L
+	 * col04–col09 and S:T col16–col17):
+	 *
+	 *     I    numerador J26=3 M26=1 K28=2, October J26=5: 11; denominador J23=10
+	 *          M23=2 over DEIS's October 2026 4+1: 17. J37 and J40 (derivados,
+	 *          traslados) are not subtracted; October's J23=100 is past September
+	 *     III  G55=4 L55=2, October G55=1: 7. M55 (3 años) is not counted
+	 *     IV   S55=3 T55=1, October S55=2: 6
+	 *
+	 * Serie P, June 2027: II P12 B12=10 B19=5 (C12, column 2, is not counted):
+	 * 15. V (C31=6 + C32=2) / C17=20. VI (C29=9 + C30=3) / C16=30. VII (H65=4
+	 * + AM65=1 + C69=3) / (H15=6 + AM17=2 + C18=1 + C19=1). II, III and IV
+	 * have no denominador until the centre types 50, 20 and 12.
 	 */
-	public function testTheShipped2027MetasWaitForTheirRutasOficiales(): void {
+	public function testTheShipped2027MetasAreRes732sOverDeisOwnForms(): void {
 		$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_goal WHERE anio = 2099');
 		$this->goals()->store(self::shipped(2027));
 		$this->goals()->commit(2027, [['codigo' => 'VIII', 'cumplimiento' => 100]]);
-		$this->load(2026, 'A', ZipFixture::row(2026, 10, '900001', '02010420', [8 => '1']), null);
 
 		try {
-			$resumen = $this->api()->resumen()->getData();
+			$this->load(2026, 'A', ZipFixture::row(2026, 10, '900001', '02010321', [8 => '4', 9 => '1']), null);
+			// DEIS's 2027: another establishment's row, so 2027 is the current year and every figure of ours is a planilla's.
+			foreach (['A' => 1, 'P' => 6] as $serie => $mes) {
+				$name = "DICCIONARIO CODIGOS S{$serie}_27_V1.0.xlsm";
+				Server::get(RemImporter::class)->import(new LocalRange(ZipFixture::zip([
+					"Serie{$serie}2027.csv" => ZipFixture::header() . ZipFixture::row(2027, $mes, '900002', '01010101', [1 => '1']),
+					"Diccionarios/$name" => (string)file_get_contents(self::FORMS . "/$name"),
+				])), 2027, $serie, IngestState::ORIGIN_FILE);
+			}
+			$this->filled('SA_27_V1.0.xlsm', 'ENERO', [
+				'A03' => ['J26' => 3, 'M26' => 1, 'K28' => 2, 'J23' => 10, 'M23' => 2, 'J37' => 5, 'J40' => 1],
+				'A09' => ['G55' => 4, 'L55' => 2, 'M55' => 50, 'S55' => 3, 'T55' => 1],
+			]);
+			$this->filled('SA_27_V1.0.xlsm', 'OCTUBRE', ['A03' => ['J26' => 5, 'J23' => 100], 'A09' => ['G55' => 1, 'S55' => 2]]);
+			$this->filled('SP_27_V1.0.xlsm', 'JUNIO', [
+				'P12' => ['B12' => 10, 'B19' => 5, 'C12' => 7],
+				'P4' => ['C31' => 6, 'C32' => 2, 'C17' => 20, 'C29' => 9, 'C30' => 3, 'C16' => 30],
+				'P3' => ['H65' => 4, 'AM65' => 1, 'C69' => 3, 'H15' => 6, 'AM17' => 2, 'C18' => 1, 'C19' => 1],
+			]);
+			$this->scan();
+
+			$before = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo');
+			$this->goals()->commit(2027, [
+				['codigo' => 'II', 'denominador' => 50],
+				['codigo' => 'III', 'denominador' => 20],
+				['codigo' => 'IV', 'denominador' => 12],
+				['codigo' => 'VIII', 'cumplimiento' => 100],
+			]);
+			$after = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo');
 		} finally {
-			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
-				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = 2026 AND serie = 'A'");
+			foreach ([2026, 2027] as $anio) {
+				foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
+					$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ? AND serie IN ('A', 'P')", [$anio]);
+				}
 			}
 		}
 
-		self::assertSame([2027, 'Metas Sanitarias de Atención Primaria 2027 (Ley 19.813)'], [$resumen['anio'], $resumen['nombre']]);
-		$cards = array_column($resumen['metas'], null, 'codigo');
-		self::assertSame(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'], array_keys($cards));
-		self::assertSame('2026-10', $cards['I']['datos_al'], 'counted over 2026, the latest year with figures');
-		foreach (['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'] as $codigo) {
-			self::assertSame([null, null, null, null, null, 'esperando ruta oficial', []], [...self::card($cards[$codigo]), $cards[$codigo]['historico']], "Meta $codigo 2027");
+		$counted = static fn (array $card): ?float => array_values(array_filter(array_column($card['historico'][array_key_last($card['historico'])]['meses'], 'numerador'), 'is_float'))[0] ?? null;
+		foreach (['II' => 15.0, 'III' => 6.0, 'IV' => 4.0] as $codigo => $first) {
+			self::assertSame([null, null, null, null, null, 'falta el denominador oficial de 2027'], self::card($before[$codigo]), "Meta $codigo without its denominador");
+			self::assertSame($first, $counted($before[$codigo]), "Meta $codigo shows its numerador");
 		}
-		self::assertSame([true, null, null, null, 100.0, true, null], [$cards['VIII']['manual'], ...self::card($cards['VIII'])]);
+		self::assertSame([
+			'I' => ['2027-10', 11.0, 17.0, 64.71, false, null],
+			'II' => ['2027-12', 15.0, 50.0, 30.0, false, null],
+			'III' => ['2027-10', 7.0, 20.0, 35.0, false, null],
+			'IV' => ['2027-10', 6.0, 12.0, 50.0, true, null],
+			'V' => ['2027-12', 8.0, 20.0, 40.0, false, null],
+			'VI' => ['2027-12', 12.0, 30.0, 40.0, false, null],
+			'VII' => ['2027-12', 8.0, 10.0, 80.0, true, null],
+		], array_map(self::card(...), array_diff_key($after, ['VIII' => null])));
+	}
+
+	/**
+	 * DEIS's blank $form of 2027, copied, filled with this establishment's
+	 * code, $mes and $figures (hoja → cell → number), and saved in the planilla
+	 * folder.
+	 *
+	 * @param array<string, array<string, int>> $figures
+	 */
+	private function filled(string $form, string $mes, array $figures): void {
+		$path = ZipFixture::file((string)file_get_contents(self::FORMS . "/$form"));
+		$zip = new ZipArchive();
+		self::assertTrue($zip->open($path));
+		$book = (string)$zip->getFromName('xl/workbook.xml');
+		$rels = (string)$zip->getFromName('xl/_rels/workbook.xml.rels');
+		$figures['NOMBRE'] = ['B6' => $mes, 'B7' => 2027, ...array_combine(['C3', 'D3', 'E3', 'F3', 'G3', 'H3'], str_split('900001'))];
+		foreach ($figures as $hoja => $cells) {
+			self::assertSame(1, preg_match('/<sheet name="' . $hoja . '"[^>]*r:id="([^"]+)"/', $book, $sheet), $hoja);
+			self::assertSame(1, preg_match('/<Relationship(?=[^>]*Id="' . $sheet[1] . '")[^>]*Target="\/?(?:xl\/)?([^"]+)"/', $rels, $target), $hoja);
+			$xml = (string)$zip->getFromName("xl/$target[1]");
+			foreach ($cells as $cell => $value) {
+				// The cell keeps its style and its formula; only its value is written, as Excel saves it.
+				$xml = (string)preg_replace_callback(
+					'/<c r="' . $cell . '"((?: s="\d+")?)(?: t="\w+")?(?:\/>|>(<f[^>]*?(?:\/>|>[^<]*<\/f>))?(?:<v>[^<]*<\/v>)?<\/c>)/',
+					static fn (array $c): string => sprintf('<c r="%s"%s%s>%s<v>%s</v></c>', $cell, $c[1], is_int($value) || ctype_digit($value) ? '' : ' t="str"', $c[2] ?? '', $value),
+					$xml,
+					count: $written,
+				);
+				self::assertSame(1, $written, "$hoja!$cell is a cell of DEIS's form");
+			}
+			$zip->addFromString("xl/$target[1]", $xml);
+		}
+		$zip->close();
+
+		$file = $this->planillaFolder()->newFile("$mes $form");
+		$file->putContent((string)file_get_contents($path));
 	}
 
 	/**

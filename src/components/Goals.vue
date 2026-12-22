@@ -357,6 +357,9 @@ export default {
 				return `Denominador: ${this.figure(meta.denominador_comprometido)} personas, comprometidas por el establecimiento.`
 			}
 			// Every figure is official (ADR-0007, amendment): no FONASA figure gives a range that cuts a band.
+			if (poblacion.falta_oficial && meta.denominador?.comprometido) {
+				return `Sin porcentaje: falta el denominador oficial de ${this.metas.anio}. Es la cifra que escribe el centro: quien administra Estadística ingresa el denominador comprometido.`
+			}
 			if (poblacion.falta_oficial) {
 				return `Sin porcentaje: falta el denominador oficial de ${this.metas.anio}. Las edades de esta meta no coinciden con los tramos de FONASA: quien administra Estadística ingresa el denominador comprometido.`
 			}

@@ -396,8 +396,9 @@ class ApiController extends OCSController {
 	 * them, the country's % and the peer group's, wherever the denominator is
 	 * nationally computable: REM, or FONASA's inscritos when a corte serves the
 	 * year and the meta's ages are whole bands. poblacion.falta_oficial marks a
-	 * meta whose ages cut a band: no denominador until its denominador
-	 * comprometido, which serves the local % only (docs/adr/0007). Percentages
+	 * meta whose ages cut a band, or whose denominador only the establishment
+	 * gives: no denominador until its denominador comprometido, which serves
+	 * the local % only (docs/adr/0007). Percentages
 	 * are percentages: 90 is 90 %.
 	 *
 	 * A Serie A month adds up to that month; a Serie P month is the
@@ -467,10 +468,9 @@ class ApiController extends OCSController {
 	 * datos_al (YYYY-MM) is the establishment's own last month in the meta's
 	 * serie, the fecha_corte_local GET indicadores serves for its fuente: a
 	 * Serie P mes shows its latest corte, so the two can differ. None for a
-	 * manual meta. estado says why a meta shows none: «esperando ruta oficial» while its
-	 * seed marks a ruta "oficial": false, or «falta el denominador oficial de
-	 * <año>» while its ages cut a PIV band and no denominador comprometido is
-	 * typed. Only the establishment's own figures are asked: no country, no
+	 * manual meta. estado says why a meta shows none: «falta el denominador oficial de
+	 * <año>» while no denominador comprometido is typed and only one gives it,
+	 * or its ages cut a PIV band. Only the establishment's own figures are asked: no country, no
 	 * peers.
 	 *
 	 * The card's year is the latest with REM figures, never past the metas'
@@ -483,7 +483,7 @@ class ApiController extends OCSController {
 	 * comparables» for a year whose own diccionario labels a código × columna
 	 * of the ruta otherwise (case, accents and plurals aside), borrows its
 	 * diccionario, or whose periodos reach before the ventana; such a year has
-	 * no months. A manual meta, or one waiting for its ruta oficial, has none.
+	 * no months. A manual meta has none.
 	 *
 	 * What a figure's source panel shows (docs/adr/0009): origen and
 	 * fecha_corte, on the card for its mes and on each month of historico,
@@ -505,7 +505,7 @@ class ApiController extends OCSController {
 	 * to one decimal, from the cierre of base, the last year of historico
 	 * that is over and whose December is published, and for Meta II that
 	 * year's meta comprometida. motivo says why there is no porcentaje
-	 * («esperando ruta oficial», «falta el denominador oficial de <año>», «no
+	 * («falta el denominador oficial de <año>», «no
 	 * hay cierre comparable de <año>», «no hay cierre comparable» when the
 	 * ventana holds no complete year), or why Meta II applies its stricter
 	 * branch. A manual meta's is its fixed minimum, with no base. Null when

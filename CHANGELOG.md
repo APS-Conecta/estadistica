@@ -7,6 +7,13 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **The 2027 metas are calculated by Res. 732's own formulas** (#188): the 2027 seed is at version 2, on the
+  `SA_27_V1.0` and `SP_27_V1.0` diccionarios. Meta I's denominador subtracts no derivados nor traslados, Meta II
+  counts «Mujeres» alone, and Metas II, III and IV take the denominador the center types, showing their numerador
+  until it is typed. No meta waits for a ruta of the Orientaciones Técnicas.
+
 ## [0.5.2] - 2026-12-19
 
 ### Changed

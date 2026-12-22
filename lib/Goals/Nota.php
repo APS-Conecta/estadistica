@@ -142,7 +142,7 @@ class Nota {
 
 	/**
 	 * A card's figures by name, as Resumen.vue writes them: what a meta
-	 * waiting for its ruta or its denominador shows none of.
+	 * without its denominador shows none of.
 	 *
 	 * @param Tarjeta $meta
 	 * @return array<string, string>

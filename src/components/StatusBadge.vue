@@ -59,7 +59,6 @@ export default {
 	color: var(--color-warning-text);
 }
 
-.estadistica-estado--waiting,
 .estadistica-estado--pending {
 	background-color: var(--color-background-dark);
 	color: var(--color-text-maxcontrast);

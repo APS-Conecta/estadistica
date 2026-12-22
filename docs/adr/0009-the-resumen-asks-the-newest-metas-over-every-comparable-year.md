@@ -1,6 +1,6 @@
 # ADR-0009 — The Resumen asks the newest metas over every comparable year, once per change
 
-- **Status:** accepted (2026-11-05, owner grill)
+- **Status:** accepted (2026-11-05, owner grill), amended (2026-12-22, APS-Conecta/estadistica#187)
 - **Affects:** the Resumen view, the 2027 metas seed, `lib/Goals/`, a new OCS `resumen` route, `lib/BackgroundJob/`
 
 ## Context
@@ -22,8 +22,9 @@
   result of each past year stays in the metas view, under its own year's seed (ADR-0008, unchanged).
 - **The histórico shifts periodos by whole years.** A ruta asked over an earlier year moves each periodo by the same
   number of years. Meta I's October-to-September window moves with it.
-- **Only official rutas.** A meta shows once its ruta is oficial, from that year's OOTT (Anexo 3). Until then a
-  prepared ruta may ship in the seed, but the meta shows «esperando ruta oficial».
+- **The resolución's formulas.** Each ruta counts what the resolución's numerador and denominador say, on the
+  codes of the year's diccionario; no meta waits for the OOTT. If the OOTT later fix another route, it arrives as a
+  newer seed (ADR-0008).
 - **Only comparable years.** A year counts only when every código × columna of the ruta carries the same label in
   that year's diccionario as in the metas year's. Labels are compared after folding case, accents and plurals. No
   mapping of ours stands in. Any other year shows «sin datos comparables», with nothing estimated.
@@ -36,8 +37,9 @@
 - **Each meta shows:** its percentage and «N de D» for the last month with a figure, whether it cumple, one line per
   comparable year with the meta as a line, and the table under the chart. Clicking a number shows its hoja, códigos,
   columnas, ruta and the date of its fuente. Sin informar is shown as a gap, never as 0.
-- **People are counted only from official figures** (ADR-0007 amendment). A meta whose age range cuts a PIV band
-  shows a percentage only where the admin typed that year's denominador comprometido.
+- **People are counted only from official figures** (ADR-0007 amendment). A meta whose denominador is the figure
+  the center types (2027's II, III and IV), or whose age range cuts a PIV band, shows a percentage only where the
+  admin typed that year's denominador comprometido.
 - **Meta mínima from the last cierre.** The minimum each meta's rule allows is computed from the last complete
   year's cierre, under the newest metas, and is shown as a reference. Meta II's rule depends on whether the center
   reached its previous meta comprometida. Without one typed, the Resumen applies the stricter branch and says why.
@@ -48,8 +50,6 @@
   its metas year («Meta V 2027»).
 - ADR-0008's ruling of a table and no chart stays for the metas view. The Resumen draws charts.
 - A figure changes only when DEIS or a planilla changes, and it changes for every reader at once.
-- Until MINSAL publishes the 2027 OOTT, the 2027 metas wait. Once they are published, each prepared ruta is checked
-  against Anexo 3 and marked oficial in a seed with a higher version (ADR-0008).
 - Metas II–IV stay empty in the Resumen, past years and meta mínima included, until the admin types those years'
   official denominators. The Resumen names the year and meta each one is missing.
 - A past year drops out as «sin datos comparables» whenever DEIS relabels a código of the ruta, even cosmetically

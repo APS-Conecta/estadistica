@@ -45,7 +45,7 @@
 						cifras nacionales y de pares, pero no las propias.
 					</NcNoteCard>
 
-					<EstadisticaResumen v-if="view === 'resumen'" @metas="(anio) => show('metas', anio)" />
+					<EstadisticaResumen v-if="view === 'resumen'" />
 					<!-- The builder mounts when Consultar first opens and then stays mounted,
 					     so a consulta half-built survives a look at the tableros; the lists
 					     are read afresh each time they open. -->
