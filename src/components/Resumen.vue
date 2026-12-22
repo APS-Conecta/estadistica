@@ -1,10 +1,8 @@
 <!--
 	Resumen (docs/adr/0009, #83): the view that opens first. One card per meta
 	of the newest metas, for this install's establishment (MetaCard). At the
-	top, once for the page, up to which month each REM series has data; the
-	nota a model wrote about what changed, when there is one, labelled as a
-	model's; and the counts of each status, which filter the cards, with a
-	polite line saying how many are shown. Read from GET resumen alone, so the page shows what
+	top, once for the page, up to which month each REM series has data; and the
+	counts of each status, which filter the cards, with a polite line saying how many are shown. Read from GET resumen alone, so the page shows what
 	the API answers. A card's title opens its detail beside the cards on
 	Evolución, and its figure on Origen (#86); closing it gives the focus back.
 -->
@@ -28,14 +26,6 @@
 			<p class="estadistica-resumen__hint">
 				{{ freshness }}
 			</p>
-
-			<!-- A model's text (CONTEXT.md, nota): untrusted, so plain text only, never v-html. -->
-			<aside v-if="resumen.nota" class="estadistica-resumen__nota">
-				<p>{{ resumen.nota }}</p>
-				<p class="estadistica-resumen__hint">
-					Escrita por un modelo de IA a partir de las cifras
-				</p>
-			</aside>
 
 			<FilterTiles v-model="filtro" :counts="counts" />
 			<p class="estadistica-resumen__hint" role="status">
@@ -161,13 +151,6 @@ export default {
 
 .estadistica-resumen__hint {
 	color: var(--color-text-maxcontrast);
-}
-
-.estadistica-resumen__nota {
-	padding: 8px 12px;
-	border-inline-start: 4px solid var(--color-primary-element);
-	border-radius: var(--border-radius-container);
-	background-color: var(--color-primary-element-light);
 }
 
 /* As many cards as fit, one per row on a phone. */

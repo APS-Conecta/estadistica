@@ -41,7 +41,7 @@ const SIN_INFORMAR = { kind: 'pending', filter: 'sin', label: 'Sin informar' }
 /**
  * A meta's status. The engine's estado wins, as it says why there is no
  * percentage; a meta with neither is sin informar, never a figure. Else
- * the engine's cumple decides, the verdict the Nota reads too. A manual
+ * the engine's cumple decides. A manual
  * meta's porcentaje is its cumplimiento informado.
  *
  * @param {object} meta one of GET resumen's metas

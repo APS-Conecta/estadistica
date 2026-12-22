@@ -7,6 +7,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **The Resumen has no note written by a model** (#190): the app asks Nextcloud TaskProcessing for no text, and the
+  `nota` field of `GET /api/v1/resumen` stays published and is always null.
+
 ### Changed
 
 - **The 2027 metas are calculated by Res. 732's own formulas** (#188): the 2027 seed reads the
