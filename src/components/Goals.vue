@@ -181,9 +181,10 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import GoalSparkline from './GoalSparkline.vue'
 import StatusBadge from './StatusBadge.vue'
 import { ocsGet, ocsMessageFrom, warnError } from '../api.js'
+import { monthName } from '../aps/dates.js'
 import { formatValue } from '../charts.js'
 import { mdiChevronRight } from '../icons.js'
-import { dimensionName, monthName, TRAITS } from '../query.js'
+import { dimensionName, TRAITS } from '../query.js'
 import { indicadorStatus, lastPercentOf, targetNameOf, targetOf } from '../status.js'
 
 export default {

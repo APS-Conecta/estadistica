@@ -54,7 +54,7 @@
 </template>
 
 <script>
-import { monthName } from '../query.js'
+import { monthName } from '../aps/dates.js'
 
 export default {
 	name: 'RouteList',

@@ -99,8 +99,9 @@
 import NcEmptyContent from '@nextcloud/vue/components/NcEmptyContent'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import MetricChart from './MetricChart.vue'
+import { monthName } from '../aps/dates.js'
 import { formatValue, linesOf, MAX_PANELS, panelsOf, tableOf } from '../charts.js'
-import { dimensionName, monthName } from '../query.js'
+import { dimensionName } from '../query.js'
 
 export default {
 	name: 'QueryVisualization',

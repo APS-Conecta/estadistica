@@ -1,13 +1,13 @@
 import axios from '@nextcloud/axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ocsMessageFrom } from './api.js'
+import { monthName } from './aps/dates.js'
 import {
 	consult,
 	groupLabel,
 	initialState,
 	metricFor,
 	missing,
-	monthName,
 	monthsOf,
 	specFrom,
 } from './query.js'

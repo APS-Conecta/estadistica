@@ -79,7 +79,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import FilterTiles from './FilterTiles.vue'
 import MetaCard from './MetaCard.vue'
 import { ocsGet, ocsMessageFrom, warnError } from '../api.js'
-import { monthName } from '../query.js'
+import { monthName } from '../aps/dates.js'
 import { countByFilter, FILTERS, statusOf } from '../status.js'
 
 // The detail, its chart and the app sidebar are their own chunk, fetched on the first click (#43's way).

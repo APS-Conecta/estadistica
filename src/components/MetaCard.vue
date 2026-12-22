@@ -67,8 +67,8 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import GoalMeter from './GoalMeter.vue'
 import StatusBadge from './StatusBadge.vue'
+import { monthName } from '../aps/dates.js'
 import { formatValue } from '../charts.js'
-import { monthName } from '../query.js'
 import { statusOf, targetNameOf, targetOf } from '../status.js'
 
 export default {

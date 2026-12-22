@@ -51,8 +51,9 @@
 
 <script>
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import { monthName } from '../aps/dates.js'
 import { formatValue } from '../charts.js'
-import { monthName, refusalText } from '../query.js'
+import { refusalText } from '../query.js'
 
 export default {
 	name: 'SourcesPanel',

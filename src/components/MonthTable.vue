@@ -43,8 +43,8 @@
 </template>
 
 <script>
+import { MONTHS } from '../aps/dates.js'
 import { formatValue } from '../charts.js'
-import { MONTHS } from '../query.js'
 
 export default {
 	name: 'MonthTable',
