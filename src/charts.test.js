@@ -90,6 +90,16 @@ describe('tableOf — equivalence pinning', () => {
 	})
 })
 
+describe('tableOf — text order', () => {
+	it('ties labels that differ only by accent or case, and sorts «Ñuñoa» after «Norte»', () => {
+		const table = tableOf(answer({
+			nacional: [point(['Ñuñoa'], 1), point(['Maipú'], 2), point(['maipu'], 3), point(['Norte'], 4)],
+		}), { agrupar: ['tipo'] })
+
+		expect(table.filas.map((fila) => fila.grupo[0])).toStrictEqual(['Maipú', 'maipu', 'Norte', 'Ñuñoa'])
+	})
+})
+
 describe('tableOf — the side-by-side table (a22)', () => {
 	it('has one row per grupo and one column per series, with an empty cell where a series has no point', () => {
 		const table = tableOf(answer({
