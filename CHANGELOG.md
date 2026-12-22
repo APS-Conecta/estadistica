@@ -9,13 +9,15 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **The 2027 metas are calculated by Res. 732's own formulas** (#188): the 2027 seed is at version 2, on the
+- **The 2027 metas are calculated by Res. 732's own formulas** (#188): the 2027 seed reads the
   `SA_27_V1.0` and `SP_27_V1.0` diccionarios. Meta I's denominador subtracts no derivados nor traslados, Meta II
   counts «Mujeres» alone, and Metas II, III and IV take the denominador the center types, showing their numerador
   until it is typed. No meta waits for a ruta of the Orientaciones Técnicas.
 
 ### Fixed
 
+- **The minimums of Metas II and VII follow the resolution** (#189): a Meta II base of 40 % or less gives a meta
+  mínima of 50 %, and Meta VII gives 80 % from any base. The 2027 seed is at version 3.
 - **The diccionarios of the five series are read, and numbered rows keep their label** (#191): the reader takes the
   hojas B, B17, BM18, BM18A, D15 and D16, with B's block titles as its sections; a number that labels a row stays in
   its label (A09's index rows «0», «1», «2»; the FONASA code of BS and BM), except under a «TOTAL» heading; and a group

@@ -45,10 +45,10 @@ use OCA\Estadistica\Service\YearWindow;
  * - "meta_minima" is the meta's rule for its meta mínima (Res. Exenta 732,
  *   docs/adr/0009), in whole percents: close "brecha" % of the gap to the
  *   meta nacional, "brecha_si_cumplio" % instead when the base year reached
- *   its meta comprometida, never under "piso"; or a "fija" minimum. Without
- *   it the meta shows no meta mínima. Meta II's «a base ≤ 40 % commits to at
- *   least 50 %» is "piso": 50, since closing 30 % from above 40 already
- *   passes 52.
+ *   its meta comprometida, never under "piso"; or a "fija" minimum, the same
+ *   for every base. With "piso_hasta", a base up to it takes the piso itself:
+ *   Meta II's «a base ≤ 40 % commits to at least 50 %» is "piso": 50 and
+ *   "piso_hasta": 40. Without a rule the meta shows no meta mínima.
  * - Percentages are written as percentages: meta_nacional 90 is 90 %, peso
  *   12.5 is 12.5 %, prevalencia 1.8 is 1.8 %. A meta without peso has none:
  *   the resolución de metas fixes none (2027).
@@ -58,7 +58,7 @@ use OCA\Estadistica\Service\YearWindow;
  *
  * @psalm-type Parte = array{fuente: string, serie: string, desde: int, hasta: int, sumar: non-empty-list<QuerySpec>, restar: list<QuerySpec>}
  * @psalm-type Grupo = array{desde: int, hasta: ?int, sexo: ?string, prevalencia: float}
- * @psalm-type Regla = array{brecha: ?int, brecha_si_cumplio: ?int, piso: ?int, fija: ?int}
+ * @psalm-type Regla = array{brecha: ?int, brecha_si_cumplio: ?int, piso: ?int, piso_hasta: ?int, fija: ?int}
  * @psalm-type Indicador = array{codigo: string, nombre: string, indicador: string, meta_nacional: float, peso: ?float, nota: ?string, manual: bool, base: ?string, numerador: ?Parte, denominador: ?Parte, poblacion: list<Grupo>, ruta: array{numerador: ?array<string, mixed>, denominador: ?array<string, mixed>}, meta_minima: ?Regla}
  * @psalm-type Metas = array{anio: int, version: int, nombre: string, referencia: string, nota: ?string, diccionarios: array<string, string>, indicadores: non-empty-list<Indicador>}
  */
@@ -307,7 +307,7 @@ final class GoalSeed {
 			return null;
 		}
 		$what = $meta . ': meta_minima';
-		$keys = ['brecha', 'brecha_si_cumplio', 'piso', 'fija'];
+		$keys = ['brecha', 'brecha_si_cumplio', 'piso', 'piso_hasta', 'fija'];
 		if (!is_array($raw) || array_is_list($raw)) {
 			throw new RefusedException(sprintf('%s es un objeto, como {"brecha": 30, "piso": 60} o {"fija": 80}.', $what));
 		}
@@ -322,6 +322,9 @@ final class GoalSeed {
 		}
 		if (($rule['brecha'] === null) === ($rule['fija'] === null) || ($rule['brecha_si_cumplio'] !== null && $rule['brecha'] === null)) {
 			throw new RefusedException(sprintf('%s lleva brecha, el porcentaje de la brecha a la meta nacional que se cierra (con brecha_si_cumplio, si hace falta), o fija; no ambas.', $what));
+		}
+		if ($rule['piso_hasta'] !== null && $rule['piso'] === null) {
+			throw new RefusedException(sprintf('%s lleva piso_hasta solo con piso, el mínimo de una base hasta ese porcentaje.', $what));
 		}
 
 		return $rule;

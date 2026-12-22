@@ -1,6 +1,6 @@
 {
     "anio": 2027,
-    "version": 2,
+    "version": 3,
     "nombre": "Metas Sanitarias de Atención Primaria 2027 (Ley 19.813)",
     "referencia": "MINSAL, Res. Exenta N° 732 (8 de septiembre de 2026; Diario Oficial N° 44.568, 7 de octubre de 2026, CVE 2880888), que fija las metas sanitarias de atención primaria para 2027 (Ley 19.813): nombres, indicadores y metas nacionales.",
     "nota": "Numeradores y denominadores como los escribe la Res. Exenta 732, contados sobre los formularios REM 2027 del DEIS. En las Metas II, III y IV el denominador es la cifra de inscritos validados por FONASA que escribe el centro. La resolución no fija pesos.",
@@ -36,7 +36,7 @@
             "nombre": "Cobertura de tamizaje vigente para cáncer cervicouterino en personas de 25 a 64 años",
             "indicador": "Porcentaje de personas de 25 a 64 años con tamizaje vigente para cáncer cervicouterino",
             "meta_nacional": 80,
-            "meta_minima": {"brecha": 40, "brecha_si_cumplio": 30, "piso": 50},
+            "meta_minima": {"brecha": 40, "brecha_si_cumplio": 30, "piso": 50, "piso_hasta": 40},
             "nota": "Cuenta, del REM P12, las mujeres de 25 a 64 años con tamizaje vigente (la columna «Mujeres» ya incluye a las personas transmasculinas). El denominador es la cifra que escribe el centro: sus personas de 25 a 64 años inscritas validadas por FONASA. Además, la cobertura no puede bajar de la de diciembre de 2026 ni disminuir el número de personas con tamizaje vigente.",
             "numerador": {
                 "fuente": "rem-p",

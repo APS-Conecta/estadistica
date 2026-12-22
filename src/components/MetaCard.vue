@@ -3,7 +3,7 @@
 	its figure (the % and «N de D») with a meter against its target, its
 	status as an icon and a word, and the gap to the target, or why it has no
 	percentage, with the numerador already counted. Its meta mínima is a
-	reference from its base year's cierre (#51). The title opens its detail on
+	reference, with its base year when it starts from a cierre (#51). The title opens its detail on
 	Evolución, and the figure on Origen (#86).
 -->
 <template>

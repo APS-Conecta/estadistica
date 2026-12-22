@@ -1022,6 +1022,8 @@ class GoalsTest extends IntegrationTestCase {
 	 * says so; 30 %, 31 %, once 2098's 10 % reached the typed one; 40 % again
 	 * once it did not. Meta II has no 2098 figure, so no minimum, and says
 	 * why. Meta VIII is 100 %; Meta C's seed writes no rule, so it has none.
+	 * A base up to the rule's piso_hasta takes its piso, and a fija minimum is
+	 * that figure from any base.
 	 */
 	public function testTheMetaMinimaStartsFromItsBaseYearsCierre(): void {
 		$this->fonasa('31-12-2097');
@@ -1042,6 +1044,11 @@ class GoalsTest extends IntegrationTestCase {
 		self::assertSame($shown(31.0, 2098), $this->minima()['T'], '2098\'s 10 % reached the 10 % committed');
 		$this->goals()->commit(2098, [['codigo' => 'T', 'meta' => 10.01]]);
 		self::assertSame($shown(38.0, 2098), $this->minima()['T'], 'and not 10.01 %');
+
+		$this->goals()->store(self::ruled(['I' => ['fija' => 80], 'T' => ['brecha' => 40, 'brecha_si_cumplio' => 30, 'piso' => 50, 'piso_hasta' => 40]]));
+		$minima = $this->minima();
+		self::assertSame($shown(80.0, null), $minima['I'], 'fija, from a base of 50 %');
+		self::assertSame($shown(50.0, 2098), $minima['T'], '10 % is at most piso_hasta');
 	}
 
 	/**
