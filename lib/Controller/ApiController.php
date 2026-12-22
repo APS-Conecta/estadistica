@@ -473,8 +473,10 @@ class ApiController extends OCSController {
 	 * or its ages cut a PIV band. Only the establishment's own figures are asked: no country, no
 	 * peers.
 	 *
-	 * The card's year is the latest with REM figures, never past the metas'
-	 * own: next year's metas, loaded in October, are counted over this year.
+	 * The card's year is the latest with a figure of the establishment, from
+	 * a planilla or from DEIS, and never past the metas' own, which it is with
+	 * no figure at all: next year's metas, loaded in October, are counted over
+	 * this year.
 	 * historico is the meta over each year of the ventana up to that one,
 	 * oldest first, its periodos moved by whole years: each month's mes,
 	 * numerador, denominador and % (Serie P at its June and December cortes,

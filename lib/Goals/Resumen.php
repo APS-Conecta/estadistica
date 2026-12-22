@@ -23,9 +23,10 @@ use OCP\AppFramework\Db\DoesNotExistException;
  * D» of the meta's last month with a figure in the current year, whether it
  * cumple, and its histórico.
  *
- * - **The current year** is the latest with REM figures, and never past the
- *   metas' own: October's metas of next year are counted over this year's
- *   figures, their rutas moved back a year (GoalEvaluator::history).
+ * - **The current year** is the latest with a figure of the establishment,
+ *   from a planilla or from DEIS, and never past the metas' own: October's
+ *   metas of next year are counted over this year's figures, their rutas
+ *   moved back a year (GoalEvaluator::history).
  * - **Datos al** is the establishment's own last month in the meta's serie
  *   (GoalEvaluator's fecha_corte_local, #25), not the month of the figure: a
  *   Serie P meta's November shows its June corte. None for a manual meta or

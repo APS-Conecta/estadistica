@@ -86,8 +86,9 @@ nacionales and the rule each meta comprometida follows (2027: Res. Exenta 732). 
 (OOTT) follow; if their Anexo 3 gives a route the seed does not, it arrives as a newer seed.
 
 **Resumen** — the view that opens first: the metas of the newest resolución de metas for the establishment, in the
-current year and in each comparable year before it. Its current year is the latest with figures: next year's metas
-are counted over this year's until their own year has some. _Avoid_: tablero; nobody lays it out.
+current year and in each comparable year before it. Its current year is the latest with a figure of the
+establishment, from a planilla or from DEIS, and never past the metas' own: next year's metas are counted over this
+year's until their own year has some. _Avoid_: tablero; nobody lays it out.
 
 **Histórico** — a meta's ruta asked over an earlier year's figures. A year is **comparable** when every código ×
 columna of the ruta carries the same label in that year's diccionario, and its periodos lie whole in the ventana;

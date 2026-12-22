@@ -108,9 +108,10 @@ class GoalEvaluator {
 	 * The Resumen's histórico (docs/adr/0009): the newest metas counted for
 	 * the establishment alone, no country and no peers, over each year from
 	 * $firstYear to the current year, every periodo moved by whole years
-	 * (GoalSeed::shift). The current year is the latest with REM figures,
-	 * and never past the metas' own: October's metas of next year are counted
-	 * over this year's figures. Every year is asked in one read-only snapshot.
+	 * (GoalSeed::shift). The current year is the latest with a figure of
+	 * the establishment, from a planilla or from DEIS, and never past the
+	 * metas' own, which it is with no figure at all: October's metas of next
+	 * year are counted over this year's figures. Every year is asked in one read-only snapshot.
 	 * Each year reads its own denominador comprometido, the official figure
 	 * of that year; the meta comprometida and the cumplimiento informado stay
 	 * the metas year's. Beside each meta, the months its local Serie P
@@ -124,17 +125,8 @@ class GoalEvaluator {
 	 */
 	public function history(array $metas, int $firstYear, Establishment $local): array {
 		$fuentes = array_column($this->sources->all(), null, 'id');
-		$loaded = [];
-		foreach (array_keys(Sources::REM) as $fuente) {
-			foreach ($fuentes[$fuente]['anios'] as $year) {
-				if ($year['filas'] > 0 && $year['anio'] <= $metas['anio']) {
-					$loaded[] = $year['anio'];
-				}
-			}
-		}
-		$current = $loaded === [] ? $metas['anio'] : max($loaded);
-
 		$estab = $local->isConfigured() ? (int)$local->deisCode : null;
+		$current = ($estab === null ? null : $this->executor->readOnly(fn (): ?int => $this->executor->lastYear($estab, $metas['anio']))) ?? $metas['anio'];
 		$newest = $estab === null ? [] : $this->goals->commitments($metas['anio'], $estab);
 		$years = [];
 		foreach (range(min($firstYear, $current), $current) as $year) {
