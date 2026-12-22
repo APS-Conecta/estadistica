@@ -6,6 +6,7 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Controller;
 
+use APS\Common\RefusesOcs;
 use Closure;
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Domain\Establishment;
@@ -49,6 +50,8 @@ use OCP\IRequest;
  */
 #[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
 class ApiController extends OCSController {
+	use RefusesOcs;
+
 	/**
 	 * Reads: a ceiling against a runaway consumer, not a quota (farmacia's
 	 * and epi's words). A page of the builder spends one or two, and a
@@ -580,13 +583,5 @@ class ApiController extends OCSController {
 		} catch (RefusedException $e) {
 			return $this->refuse($e->getMessage());
 		}
-	}
-
-	/**
-	 * Understood and refused: the app's 422, the OCS half of aps-common's
-	 * Refuses, which answers the internal routes (farmacia's refuse()).
-	 */
-	private function refuse(string $message): DataResponse {
-		return new DataResponse(['message' => $message], Http::STATUS_UNPROCESSABLE_ENTITY);
 	}
 }
