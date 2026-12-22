@@ -81,9 +81,9 @@ _Avoid_: reporte, dashboard: the UI says tablero.
 ## Metas
 
 **Metas Sanitarias** — the yearly goals of Atención Primaria under the Ley 19.813, Metas I–VIII. A **resolución de
-metas** in the Diario Oficial fixes each year's set: the indicators, the metas nacionales and the rule each meta
-comprometida follows (2027: Res. Exenta 732). MINSAL's **Orientaciones Técnicas** (OOTT) follow, and their Anexo 3
-gives each meta's route in the REM.
+metas** in the Diario Oficial fixes each year's set: the indicators, their numeradores and denominadores, the metas
+nacionales and the rule each meta comprometida follows (2027: Res. Exenta 732). MINSAL's **Orientaciones Técnicas**
+(OOTT) follow; if their Anexo 3 gives a route the seed does not, it arrives as a newer seed.
 
 **Resumen** — the view that opens first: the metas of the newest resolución de metas for the establishment, in the
 current year and in each comparable year before it. Its current year is the latest with figures: next year's metas
@@ -94,8 +94,7 @@ columna of the ruta carries the same label in that year's diccionario, and its p
 otherwise it shows «sin datos comparables».
 
 **Ruta** — how a meta's numerador or denominador is counted: a fuente, a periodo, and the códigos × columnas to add
-(`sumar`) and to subtract (`restar`). Every term is a consulta. A ruta is **oficial** once the year's OOTT give it;
-until then its meta shows «esperando ruta oficial».
+(`sumar`) and to subtract (`restar`). Every term is a consulta.
 
 **Meta nacional** — the percentage the resolución de metas sets for the country. **Meta comprometida** — the
 percentage this establishment committed to. The metas view shows the gap to each in points. **Peso** — the meta's
@@ -114,8 +113,9 @@ only when every number in it is one of them, and it says a model wrote it.
 **Cumplimiento informado** — a meta with no figures (Meta VIII) is a percentage an admin types.
 
 **PIV** — FONASA's Población Inscrita Validada, the people registered at each center, by age band and sex, at a
-**corte** (31 December). It is the denominador of the metas that count people. A year with no corte of its own reads
-the latest earlier one × 1.03, as the OOTT prescribe. A meta whose age range cuts a band has no denominador from the
+**corte** (31 December). It is the denominador of the metas whose seed counts people from it; in 2027, Metas II, III
+and IV take the figure the center types instead. A year with no corte of its own reads the latest earlier one × 1.03,
+as the OOTT prescribe. A meta whose age range cuts a band has no denominador from the
 PIV. A **denominador comprometido** is the official one the center typed instead; it wins, for the local series only.
 _Avoid_: prorrateado; no band is split.
 

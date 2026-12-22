@@ -6,8 +6,10 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Unit\Goals;
 
+use OCA\Estadistica\Catalog\DictionaryParser;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Goals\GoalSeed;
+use OCA\Estadistica\Xlsx\XlsxReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -137,19 +139,20 @@ final class GoalSeedTest extends TestCase {
 	}
 
 	/**
-	 * #50: the 2027 file is Res. Exenta 732's Metas I–VIII, with its metas
-	 * nacionales and no pesos. Every REM ruta is prepared, not yet the OOTT
-	 * 2027's, and II, III and IV count FONASA's inscritos.
+	 * #50, #188: the 2027 file is Res. Exenta 732's Metas I–VIII, with its
+	 * metas nacionales and no pesos, counted by the resolution's formulas:
+	 * II, III and IV over the figure the centre types.
 	 */
 	public function testTheShipped2027SeedIsRes732sMetasIToViii(): void {
 		$metas = GoalSeed::parse(self::shipped(2027), 2026);
 
-		self::assertSame([2027, 1], [$metas['anio'], $metas['version']]);
+		self::assertSame([2027, 2], [$metas['anio'], $metas['version']]);
+		self::assertSame(['rem-a' => 'SA_27_V1.0', 'rem-p' => 'SP_27_V1.0'], $metas['diccionarios']);
 		self::assertStringContainsString('Res. Exenta N° 732', $metas['referencia']);
 		self::assertSame(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'], array_column($metas['indicadores'], 'codigo'));
 		self::assertSame([90.0, 80.0, 65.0, 26.0, 50.0, 72.0, 80.0, 100.0], array_column($metas['indicadores'], 'meta_nacional'));
 		self::assertSame(array_fill(0, 8, null), array_column($metas['indicadores'], 'peso'), 'Res. 732 fixes no pesos');
-		self::assertSame(['rem', 'poblacion', 'poblacion', 'poblacion', 'rem', 'rem', 'rem', null], array_column($metas['indicadores'], 'base'));
+		self::assertSame(['rem', 'comprometido', 'comprometido', 'comprometido', 'rem', 'rem', 'rem', null], array_column($metas['indicadores'], 'base'));
 		self::assertTrue($metas['indicadores'][7]['manual']);
 		$rule = static fn (?int $brecha, ?int $siCumplio, ?int $piso, ?int $fija): array => ['brecha' => $brecha, 'brecha_si_cumplio' => $siCumplio, 'piso' => $piso, 'fija' => $fija];
 		self::assertSame([
@@ -166,51 +169,37 @@ final class GoalSeedTest extends TestCase {
 
 		$byCode = array_column($metas['indicadores'], null, 'codigo');
 		self::assertSame([202701, 202712, 202610, 202709], [$byCode['I']['numerador']['desde'], $byCode['I']['numerador']['hasta'], $byCode['I']['denominador']['desde'], $byCode['I']['denominador']['hasta']]);
-		self::assertSame([['desde' => 25, 'hasta' => 64, 'sexo' => 'M', 'prevalencia' => 100.0]], $byCode['II']['poblacion']);
-		self::assertSame([['desde' => 0, 'hasta' => 2, 'sexo' => null, 'prevalencia' => 100.0]], $byCode['III']['poblacion'], 'menores de 3 años');
-		self::assertSame([['desde' => 6, 'hasta' => 6, 'sexo' => null, 'prevalencia' => 100.0]], $byCode['IV']['poblacion']);
-
-		foreach ($metas['indicadores'] as $meta) {
-			foreach (array_filter($meta['ruta']) as $side => $ruta) {
-				if (!array_key_exists('poblacion', $ruta)) {
-					self::assertFalse($ruta['oficial'] ?? true, "Meta {$meta['codigo']}, $side: prepared, not yet oficial");
-				}
-			}
-		}
+		self::assertSame([], $byCode['I']['denominador']['restar'], 'Res. 732 subtracts no derivados nor traslados');
+		self::assertSame([1], $byCode['II']['numerador']['sumar'][0]->columnas, '«Mujeres» already includes the trans masculine');
 	}
 
-	/**
-	 * #50: every código × columna a 2027 ruta prepares is in the 2026
-	 * diccionario, and its meta's nota cites the labels it reads: each
-	 * código's prestación, and its columnas as the span from the first one's
-	 * label to the last one's. The fixture holds only the rows the rutas
-	 * cite, as DictionaryParser reads them from DEIS's DICCIONARIO CODIGOS
-	 * SA_26_V1.2 and SP_26_V1.2.
-	 */
-	public function testEvery2027RutaReadsThe2026DiccionarioAsItsNotaCites(): void {
-		$metas = GoalSeed::parse(self::shipped(2027), 2026);
-		$diccionario = json_decode((string)file_get_contents(__DIR__ . '/diccionario-2026.json'), true, 512, JSON_THROW_ON_ERROR);
-		self::assertSame($metas['diccionarios'], array_column($diccionario, 'diccionario', 'fuente'));
-		$rows = array_column($diccionario, 'codigos', 'fuente');
+	/** #188: every código × columna of the 2027 seed is in DEIS's own 2027 diccionarios, whose bytes are DEIS's. */
+	public function testEveryCodigoAndColumnaOfThe2027SeedIsInDeis2027Diccionarios(): void {
+		$dicc = __DIR__ . '/../../fixtures/dicc27';
+		foreach ([__DIR__ . '/../../fixtures/deis-2027', $dicc] as $dir) {
+			foreach (file("$dir/SHA256SUMS", FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+				[$sum, $name] = explode('  ', $line, 2);
+				self::assertSame($sum, hash_file('sha256', "$dir/$name"), "$name is DEIS's file, unchanged");
+			}
+		}
+		$cells = [];
+		foreach (['rem-a' => 'SA', 'rem-p' => 'SP'] as $fuente => $serie) {
+			foreach (DictionaryParser::parse(XlsxReader::open("$dicc/DICCIONARIO CODIGOS {$serie}_27_V1.0.xlsm"))['entries'] as $entry) {
+				$cells[$fuente][$entry['codigo']] = $entry['celdas'];
+			}
+		}
 
 		$cited = 0;
-		foreach ($metas['indicadores'] as $meta) {
+		foreach (GoalSeed::parse(self::shipped(2027), 2026)['indicadores'] as $meta) {
 			foreach (GoalSeed::terms($meta) as $term) {
-				$first = min($term->columnas);
-				$last = max($term->columnas);
-				self::assertSame(range($first, $last), $term->columnas, "Meta {$meta['codigo']}: its columnas are one span");
 				foreach ($term->codigos as $codigo) {
-					$row = $rows[$term->fuente][$codigo] ?? null;
-					self::assertIsArray($row, "Meta {$meta['codigo']}: $codigo is in the 2026 diccionario");
-					self::assertSame([], array_diff($term->columnas, array_keys($row['columnas'])), "Meta {$meta['codigo']}: $codigo has every columna");
-					foreach ([$row['prestacion'], $row['columnas'][$first], $row['columnas'][$last]] as $label) {
-						self::assertStringContainsString("«{$label}»", (string)$meta['nota'], "Meta {$meta['codigo']} cites what $codigo reads");
-					}
-					$cited++;
+					self::assertArrayHasKey($codigo, $cells[$term->fuente], "Meta {$meta['codigo']}: $codigo is in the 2027 diccionario");
+					self::assertSame([], array_diff($term->columnas, array_keys($cells[$term->fuente][$codigo])), "Meta {$meta['codigo']}: $codigo has every columna");
+					$cited += count($term->columnas);
 				}
 			}
 		}
-		self::assertSame(28, $cited, 'every código of every term');
+		self::assertSame(165, $cited, 'every código × columna of every term');
 	}
 
 	/** a9: a later year is another file. It may arrive in the year before, when the metas are fixed. */
@@ -231,15 +220,18 @@ final class GoalSeedTest extends TestCase {
 		GoalSeed::parse($next, 2026);
 	}
 
-	/** docs/adr/0009: a REM ruta may say whether it is oficial; every other test reads seeds without the key (docs/adr/0006: keys are only added). */
-	public function testARutaMaySayWhetherItIsOficial(): void {
+	/** A year's seed stored before #188 may mark its rutas «oficial»: it is still read, and the mark changes nothing. */
+	public function testASeedThatStillWritesOficialIsRead(): void {
 		$seed = self::minimal();
 		$seed['indicadores'][0]['numerador']['oficial'] = false;
-		$seed['indicadores'][0]['denominador']['oficial'] = true;
 
-		$ruta = GoalSeed::parse($seed, 2026)['indicadores'][0]['ruta'];
+		$plain = GoalSeed::parse(self::minimal(), 2026)['indicadores'][0];
+		$marked = GoalSeed::parse($seed, 2026)['indicadores'][0];
+		// `ruta` keeps the file as written, mark and all.
+		unset($plain['ruta'], $marked['ruta']);
 
-		self::assertSame([false, true], [$ruta['numerador']['oficial'], $ruta['denominador']['oficial']], 'the ruta keeps the key as the file writes it');
+		// Equals, not same: each parse builds its own QuerySpec objects.
+		self::assertEquals($plain, $marked);
 	}
 
 	public function testACommittedDenominatorAndAnOptionalNote(): void {
@@ -280,7 +272,6 @@ final class GoalSeedTest extends TestCase {
 		yield 'an age range backwards' => [fn (array $s): array => $meta($s, ['denominador' => ['poblacion' => [['desde' => 64, 'hasta' => 25]]]]), 'un grupo va desde una edad hasta otra igual o mayor'];
 		yield 'a prevalence of 0' => [fn (array $s): array => $meta($s, ['denominador' => ['poblacion' => [['desde' => 15, 'prevalencia' => 0]]]]), 'prevalencia es un porcentaje mayor que 0'];
 		yield 'a population with a fuente too' => [fn (array $s): array => $meta($s, ['denominador' => ['poblacion' => [['desde' => 0]], 'fuente' => 'rem-a']]), 'Meta I, denominador no admite «fuente»'];
-		yield 'oficial as text' => [fn (array $s): array => $meta($s, ['numerador' => ['oficial' => 'no'] + $s['indicadores'][0]['numerador']]), 'Meta I, numerador: oficial es true o false'];
 		yield 'a meta mínima of a decimal percent' => [fn (array $s): array => $meta($s, ['meta_minima' => ['brecha' => 30.5]]), 'Meta I: meta_minima: brecha es un porcentaje entero de 0 a 100.'];
 		yield 'a meta mínima both closing and fixed' => [fn (array $s): array => $meta($s, ['meta_minima' => ['brecha' => 30, 'fija' => 80]]), 'Meta I: meta_minima lleva brecha'];
 		yield 'a meta mínima with an unknown key' => [fn (array $s): array => $meta($s, ['meta_minima' => ['techo' => 90]]), 'Meta I: meta_minima no admite «techo»'];

@@ -25,9 +25,8 @@ describe('statusOf — a meta of GET resumen', () => {
 	})
 
 	it('lets the engine\'s estado win: it says why there is no percentage', () => {
-		expect(statusOf(meta({ estado: 'esperando ruta oficial' }))).toEqual({ kind: 'waiting', filter: 'ruta', label: 'Esperando ruta oficial' })
 		expect(statusOf(meta({ estado: 'falta el denominador oficial de 2026' }))).toEqual({ kind: 'warning', filter: 'denominador', label: 'Falta el denominador oficial' })
-		expect(statusOf(meta({ estado: 'esperando ruta oficial', porcentaje: 95, cumple: true })).kind).toBe('waiting')
+		expect(statusOf(meta({ estado: 'falta el denominador oficial de 2026', porcentaje: 95, cumple: true })).kind).toBe('warning')
 	})
 
 	it('never turns sin informar into a figure', () => {
@@ -61,14 +60,6 @@ describe('indicadorStatus — a meta of GET indicadores, in the Resumen\'s words
 		expect(indicadorStatus(indicador({ poblacion, meses: meses(null) }))).toEqual({ kind: 'warning', filter: 'denominador', label: 'Falta el denominador oficial' })
 	})
 
-	it('says a meta whose ruta is not yet oficial waits for it, whatever its months carry, as the engine does', () => {
-		const waiting = { kind: 'waiting', filter: 'ruta', label: 'Esperando ruta oficial' }
-		const poblacion = { comprometida: false, corte: null, factor: null, falta_oficial: true }
-		expect(indicadorStatus(indicador({ numerador: { oficial: false }, denominador: {}, meses: meses(95) }))).toEqual(waiting)
-		expect(indicadorStatus(indicador({ numerador: {}, denominador: { oficial: false }, poblacion, meses: meses(95) }))).toEqual(waiting)
-		expect(indicadorStatus(indicador({ numerador: {}, denominador: {}, meses: meses(95) })).kind, 'a ruta with no oficial key is oficial').toBe('success')
-	})
-
 	it('never turns a year with no figure into one, and judges a manual meta by its cumplimiento informado', () => {
 		const sinInformar = { kind: 'pending', filter: 'sin', label: 'Sin informar' }
 		expect(lastPercentOf(indicador({ meses: meses(null) }))).toBeNull()
@@ -82,7 +73,7 @@ describe('indicadorStatus — a meta of GET indicadores, in the Resumen\'s words
 
 describe('countByFilter', () => {
 	it('counts every meta once, under its own status and under todas', () => {
-		const metas = [meta({ porcentaje: 95, cumple: true }), meta({ porcentaje: 10, cumple: false }), meta({ porcentaje: 12, cumple: false }), meta({}), meta({ estado: 'esperando ruta oficial' })]
-		expect(countByFilter(metas)).toEqual({ todas: 5, cumple: 1, 'no-cumple': 2, sin: 1, ruta: 1 })
+		const metas = [meta({ porcentaje: 95, cumple: true }), meta({ porcentaje: 10, cumple: false }), meta({ porcentaje: 12, cumple: false }), meta({}), meta({ estado: 'falta el denominador oficial de 2026' })]
+		expect(countByFilter(metas)).toEqual({ todas: 5, cumple: 1, 'no-cumple': 2, sin: 1, denominador: 1 })
 	})
 })

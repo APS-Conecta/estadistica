@@ -225,6 +225,17 @@ describe('Goals — the Metas Sanitarias month by month (a12, a22)', () => {
 		wrapper.unmount()
 	})
 
+	it('says a meta counted over the figure the centre types lacks it, never naming FONASA\'s bands (#188)', async () => {
+		const missing = answer()
+		Object.assign(missing.indicadores[1], { denominador: { comprometido: true }, poblacion: { comprometida: false, corte: null, factor: null, falta_oficial: true } })
+		const wrapper = await shown(ok(missing))
+		const panel = await opened(wrapper, 1)
+
+		expect(panel.text()).toContain('Sin porcentaje: falta el denominador oficial de 2026. Es la cifra que escribe el centro')
+		expect(panel.text()).not.toContain('tramos de FONASA')
+		wrapper.unmount()
+	})
+
 	it('says a committed denominator is the establishment\'s, and a manual meta is its cumplimiento', async () => {
 		const committed = answer()
 		committed.indicadores[1].poblacion = { comprometida: true, corte: null, factor: null, falta_oficial: false }
@@ -238,7 +249,7 @@ describe('Goals — the Metas Sanitarias month by month (a12, a22)', () => {
 		wrapper.unmount()
 	})
 
-	it('asks for the year it opens on, when the Resumen offers one (#85)', async () => {
+	it('asks for the year it opens on, the one the address (`#/metas/<año>`) names (#85)', async () => {
 		axios.get.mockReturnValueOnce(ok(answer()))
 		const wrapper = mount(Goals, { props: { establishment: { configured: true }, year: 2025 } })
 		await flushPromises()

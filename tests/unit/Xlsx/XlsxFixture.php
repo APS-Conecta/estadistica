@@ -10,9 +10,10 @@ use OCA\Estadistica\Register\RegisterParser;
 use ZipArchive;
 
 /**
- * Synthetic workbooks, written to sys_get_temp_dir() at test time. No DEIS
- * dictionary or register ships in the repo (acceptance a2). The shapes are
- * DEIS's, as measured on the real files (design, 2026-09-28), but every label
+ * Synthetic workbooks, written to sys_get_temp_dir() at test time. These
+ * fixtures are synthetic; DEIS's blank 2027 files are in
+ * tests/fixtures/deis-2027 (forms) and tests/fixtures/dicc27 (diccionarios).
+ * The shapes are DEIS's, as measured on the real files (design, 2026-09-28), but every label
  * is invented, and every establishment is fabricated (900001 and up, in an
  * invented región 99).
  */

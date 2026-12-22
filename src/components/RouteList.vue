@@ -3,7 +3,7 @@
 	fecha de corte, each part's ruta (its fuente's name, periodo, and the
 	códigos × columnas added and taken away, labelled by that year's
 	diccionario, as GET resumen answers them), and the metas' referencia. A
-	manual meta says who reports it; a meta with no ruta yet says it waits.
+	manual meta says who reports it.
 -->
 <template>
 	<div class="estadistica-route">
@@ -17,7 +17,7 @@
 			<section v-for="parte in partes" :key="parte.label" class="estadistica-route__parte">
 				<h3>{{ parte.label }}</h3>
 				<p v-if="!parte.ruta">
-					Lo comprometió el establecimiento.
+					Es la cifra que escribe el establecimiento.
 				</p>
 				<template v-else>
 					<!-- eslint-disable-next-line vue/singleline-html-element-content-newline -->
@@ -43,9 +43,6 @@
 				</template>
 			</section>
 		</template>
-		<p v-else>
-			La ruta REM de esta meta se mostrará aquí cuando MINSAL la confirme. Estadística no la deduce.
-		</p>
 
 		<p class="estadistica-route__hint">
 			Referencia: {{ referencia }}
@@ -60,7 +57,7 @@ export default {
 	name: 'RouteList',
 
 	props: {
-		/** GET resumen's ruta of a year ({ numerador, denominador }), or null while it is not official. */
+		/** GET resumen's ruta of a year ({ numerador, denominador }), or null for a manual meta. */
 		ruta: { type: Object, default: null },
 		manual: { type: Boolean, default: false },
 		/** Where the figure comes from, as originText says it; empty when it has none. */

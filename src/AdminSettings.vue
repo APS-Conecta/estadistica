@@ -387,8 +387,9 @@
 					<p class="estadistica-admin__hint">
 						Lo que comprometió tu establecimiento (código DEIS {{ metas.local.deisCode }}) para
 						{{ metasYear }}: la meta comprometida de cada una, en porcentaje; el denominador de las que
-						se cuentan sobre población, cuando se comprometió otro que la población inscrita de FONASA o
-						cuando su rango de edad corta los tramos de FONASA, que solo así tiene denominador; y el
+						cuentan personas: en las que lo escribe el centro (Metas II, III y IV de 2027) y en las de
+						rango de edad que corta los tramos de FONASA, solo así tienen denominador; en las demás, cuando
+						se comprometió otro que la población inscrita de FONASA; y el
 						cumplimiento de las que se informan a mano. Una casilla en blanco no compromete nada.
 					</p>
 

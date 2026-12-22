@@ -37,10 +37,9 @@ use OCP\AppFramework\Db\DoesNotExistException;
  *   snapshot (docs/adr/0006 amendment).
  * - **Cumple** against the meta comprometida when one is typed, else the
  *   meta nacional. A manual meta (VIII) is its cumplimiento informado.
- * - **Estado** says why a meta shows no figure: «esperando ruta oficial»
- *   when its seed marks a ruta "oficial": false (absent means oficial), or
- *   «falta el denominador oficial de <año>» when its ages cut a PIV band and
- *   no denominador comprometido is typed for that year (GoalEvaluator's
+ * - **Estado** says why a meta shows no figure: «falta el denominador oficial
+ *   de <año>» when no denominador comprometido is typed for that year and
+ *   only one gives it, or its ages cut a PIV band (GoalEvaluator's
  *   falta_oficial).
  * - **Histórico.** The newest metas over every year of the ventana up to the
  *   current one, oldest first, each periodo moved by whole years. A past
@@ -83,8 +82,6 @@ use OCP\AppFramework\Db\DoesNotExistException;
  */
 class Resumen {
 	public const NOT_COMPARABLE = 'sin datos comparables';
-
-	private const WAITING = 'esperando ruta oficial';
 
 	public function __construct(
 		private Goals $goals,
@@ -173,9 +170,8 @@ class Resumen {
 	 * @return Tarjeta
 	 */
 	public static function card(array $meta, int $anio, ?array $fechaCorteLocal, array $historico, ?array $fuente, array $planillas, ?array $minima): array {
-		$waiting = self::waiting($meta);
 		$last = null;
-		foreach ($waiting ? [] : $meta['meses'] as $mes) {
+		foreach ($meta['meses'] as $mes) {
 			$last = $mes['porcentaje'] === null ? $last : $mes;
 		}
 		$porcentaje = $meta['manual'] ? $meta['cumplimiento'] : $last['porcentaje'] ?? null;
@@ -187,14 +183,14 @@ class Resumen {
 			'meta_nacional' => $meta['meta_nacional'],
 			'meta_comprometida' => $meta['meta_comprometida'],
 			'manual' => $meta['manual'],
-			'estado' => $waiting ? self::WAITING : self::missing($meta, $anio),
+			'estado' => self::missing($meta, $anio),
 			'mes' => $last['mes'] ?? null,
 			'datos_al' => $fechaCorteLocal[$meta['numerador']['fuente'] ?? ''] ?? null,
 			'numerador' => $last['numerador'] ?? null,
 			'denominador' => $last['denominador'] ?? null,
 			'porcentaje' => $porcentaje,
 			'cumple' => $porcentaje === null ? null : $porcentaje >= ($meta['meta_comprometida'] ?? $meta['meta_nacional']),
-			'historico' => $waiting || $meta['manual'] ? [] : $historico,
+			'historico' => $meta['manual'] ? [] : $historico,
 			...self::origin($fuente, $last['mes'] ?? null, $planillas),
 			'meta_minima' => $minima,
 		];
@@ -226,9 +222,6 @@ class Resumen {
 			return ['porcentaje' => (float)$rule['fija'], 'base' => null, 'motivo' => null];
 		}
 		$none = static fn (?int $anio, string $motivo): array => ['porcentaje' => null, 'base' => $anio, 'motivo' => $motivo];
-		if (self::waiting($meta)) {
-			return $none(null, self::WAITING);
-		}
 		if ($base === null) {
 			return $none(null, 'no hay cierre comparable');
 		}
@@ -274,16 +267,6 @@ class Resumen {
 		}
 
 		return $base;
-	}
-
-	/**
-	 * Whether a meta waits for its ruta oficial: its seed marks a ruta
-	 * "oficial": false; absent means oficial.
-	 *
-	 * @param Meta $meta
-	 */
-	private static function waiting(array $meta): bool {
-		return ($meta['numerador']['oficial'] ?? true) === false || ($meta['denominador']['oficial'] ?? true) === false;
 	}
 
 	/**

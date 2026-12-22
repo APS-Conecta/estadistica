@@ -3,14 +3,13 @@
  * (#83): pure, so every view reads a meta the same way. A status is one word and one icon, never
  * colour alone; its kind picks Nextcloud's status pair.
  */
-import { mdiAlertCircleOutline, mdiCheck, mdiClockOutline, mdiClose, mdiMinusCircleOutline } from './icons.js'
+import { mdiAlertCircleOutline, mdiCheck, mdiClose, mdiMinusCircleOutline } from './icons.js'
 
 /** One icon per kind of status. */
 export const ICONS = {
 	success: mdiCheck,
 	error: mdiClose,
 	warning: mdiAlertCircleOutline,
-	waiting: mdiClockOutline,
 	pending: mdiMinusCircleOutline,
 }
 
@@ -20,7 +19,6 @@ export const FILTERS = [
 	{ id: 'cumple', label: 'Cumplen', kind: 'success' },
 	{ id: 'no-cumple', label: 'No cumplen', kind: 'error' },
 	{ id: 'denominador', label: 'Falta el denominador', kind: 'warning' },
-	{ id: 'ruta', label: 'Esperando ruta oficial', kind: 'waiting' },
 	{ id: 'sin', label: 'Sin informar', kind: 'pending' },
 ]
 
@@ -50,9 +48,6 @@ const SIN_INFORMAR = { kind: 'pending', filter: 'sin', label: 'Sin informar' }
  * @return {{kind: string, filter: string, label: string}}
  */
 export function statusOf(meta) {
-	if (meta.estado?.startsWith('esperando ruta oficial')) {
-		return { kind: 'waiting', filter: 'ruta', label: 'Esperando ruta oficial' }
-	}
 	if (meta.estado) {
 		return { kind: 'warning', filter: 'denominador', label: 'Falta el denominador oficial' }
 	}
@@ -77,18 +72,13 @@ export function lastPercentOf(indicador) {
 
 /**
  * A GET indicadores meta's status, in statusOf's words: its last figure
- * against its target (CONTEXT.md, cumple), after the engine's rules for a
- * meta whose ruta is not yet oficial, a seed "oficial": false with absent
- * meaning oficial (Resumen::waiting), and for one whose ages cut a FONASA
- * band (Resumen::missing).
+ * against its target (CONTEXT.md, cumple), after the engine's rule for a
+ * meta that lacks its denominador oficial (Resumen::missing).
  *
  * @param {object} indicador one of GET indicadores' indicadores
  * @return {{kind: string, filter: string, label: string}}
  */
 export function indicadorStatus(indicador) {
-	if (indicador.numerador?.oficial === false || indicador.denominador?.oficial === false) {
-		return statusOf({ estado: 'esperando ruta oficial' })
-	}
 	const porcentaje = lastPercentOf(indicador)
 	return statusOf({
 		estado: indicador.poblacion?.falta_oficial ? 'falta el denominador oficial' : null,
