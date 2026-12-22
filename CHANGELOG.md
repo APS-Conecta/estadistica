@@ -7,6 +7,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **DEIS's new form versions arrive by themselves** (#199): the daily check reads DEIS's REM page and keeps each blank
+  form of the five series with its diccionario, once the two agree. The administration section lists the version in
+  use per serie and why a newer one is not.
+
 ### Removed
 
 - **The Resumen has no note written by a model** (#190): the app asks Nextcloud TaskProcessing for no text, and the

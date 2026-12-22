@@ -433,12 +433,12 @@ final class DictionaryParser {
 	}
 
 	/** A label, not a figure: the dictionaries' «Total» rows carry formula zeros. */
-	private static function isText(string $value): bool {
+	public static function isText(string $value): bool {
 		return $value !== '' && !is_numeric($value);
 	}
 
 	/** Line breaks and runs of spaces inside a cell are layout, not meaning. */
-	private static function clean(string $value): string {
+	public static function clean(string $value): string {
 		return trim((string)preg_replace('/\s+/u', ' ', $value));
 	}
 }

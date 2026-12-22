@@ -9,6 +9,7 @@ namespace OCA\Estadistica\BackgroundJob;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
@@ -42,7 +43,8 @@ use Throwable;
  *    (docs/adr/0005). The largest member takes ≈ 3.4 min (2024 Serie A, 6.56M
  *    rows at the measured 32k rows/s), inside one cron invocation.
  * 3. **Check DEIS, once a day** (DeisRepository::check). The check queues what
- *    changed, and the next ticks load it.
+ *    changed, and the next ticks load it. The same tick takes the new versiones
+ *    de formulario (FormCheck, docs/adr/0012).
  *
  * Otherwise the tick touches no network, only two indexed queries.
  *
@@ -62,6 +64,7 @@ class RemJob extends TimedJob {
 		private Planillas $planillas,
 		private Archivos $archivos,
 		private LoggerInterface $logger,
+		private FormCheck $forms,
 	) {
 		parent::__construct($time);
 
@@ -111,6 +114,7 @@ class RemJob extends TimedJob {
 		$this->drops->removeStale();
 		if ($this->deis->checkDue()) {
 			$this->deis->check();
+			$this->forms->check();
 		}
 	}
 

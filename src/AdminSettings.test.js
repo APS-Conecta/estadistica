@@ -51,6 +51,26 @@ async function section(data) {
 
 const deis = { online: true, checkedAt: 1790000000, errors: null }
 
+describe('AdminSettings — the formularios del DEIS', () => {
+	it('lists the version in use per serie and what failed', async () => {
+		const wrapper = await section({
+			ingests: [],
+			dictionaries: [],
+			register: { origin: null, year: null, loadedAt: null, rows: 0 },
+			deis,
+			forms: {
+				inUse: [{ serie: 'A', name: 'SA_27_V1.0', since: 1790000000 }, { serie: 'BM', name: null, since: null }],
+				failures: [{ name: 'SA_27_V1.1', reason: 'El DEIS no publica su diccionario.' }],
+				error: null,
+			},
+		})
+
+		expect(wrapper.text()).toContain('Serie A, SA_27_V1.0; Serie BM, ninguno.')
+		expect(wrapper.text()).toContain('SA_27_V1.1 no está en uso. El DEIS no publica su diccionario.')
+		wrapper.unmount()
+	})
+})
+
 describe('AdminSettings — what the ingest state says (a6)', () => {
 	it('shows each row\'s códigos «sin descripción» and whose labels a year borrows', async () => {
 		const wrapper = await section({

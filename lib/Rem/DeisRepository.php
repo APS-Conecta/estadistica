@@ -299,20 +299,7 @@ class DeisRepository {
 		}
 
 		try {
-			$target = fopen($path, 'wb');
-			if ($target === false) {
-				throw new RefusedException('No se pudo crear un archivo temporal para leerla.');
-			}
-			try {
-				$source = $file->stream(0, $size);
-				$copied = stream_copy_to_stream($source, $target, $size);
-				fclose($source);
-			} finally {
-				fclose($target);
-			}
-			if ($copied !== $size) {
-				throw new RefusedException('La descarga llegó cortada.');
-			}
+			$file->copyTo($path);
 
 			return RegisterParser::parse(XlsxReader::open($path))['rows'];
 		} finally {

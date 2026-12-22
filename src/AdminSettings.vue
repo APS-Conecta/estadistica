@@ -49,6 +49,20 @@
 				</p>
 			</NcNoteCard>
 
+			<template v-if="forms">
+				<p class="estadistica-admin__hint">
+					Formularios del DEIS en uso: {{ formsText }}.
+				</p>
+				<NcNoteCard v-if="forms.error || forms.failures.length" type="warning">
+					<p v-if="forms.error">
+						{{ forms.error }}
+					</p>
+					<p v-for="failure in forms.failures" :key="failure.name" class="estadistica-admin__detail">
+						{{ failure.name }} no está en uso. {{ failure.reason }}
+					</p>
+				</NcNoteCard>
+			</template>
+
 			<NcNoteCard v-if="ingestsFailed" type="error">
 				{{ ingestsFailed }}
 			</NcNoteCard>
@@ -580,6 +594,7 @@ export default {
 			dictionaries: [],
 			register: null,
 			deis: null,
+			forms: null,
 			ingestsLoading: true,
 			ingestsFailed: '',
 			dropping: false,
@@ -662,6 +677,12 @@ export default {
 			return this.deis.checkedAt
 				? `Última revisión del DEIS: ${this.when(this.deis.checkedAt)}. ${cadence}`
 				: `El DEIS se revisará dentro de la próxima hora. ${cadence}`
+		},
+
+		formsText() {
+			return this.forms.inUse
+				.map(({ serie, name }) => `Serie ${serie}, ${name ?? 'ninguno'}`)
+				.join('; ')
 		},
 
 		/** The metas the commitments grid shows. */
@@ -762,6 +783,7 @@ export default {
 				this.dictionaries = data.dictionaries
 				this.register = data.register
 				this.deis = data.deis
+				this.forms = data.forms
 				this.planillas = data.planillas
 				this.archivos = data.archivos
 				this.piv = data.piv
