@@ -20,6 +20,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A new left menu and letters of a normal size** (#193): Consultar, Preguntas and Tableros sit under «Análisis»;
+  every view writes 15 px text, 22 px page titles, 17 px section titles and 13 px secondary text. The page is told
+  whether the viewer administers Estadística.
 - **A serie code takes two letters** (#192): the six tables that store a serie hold two, so BM and BS fit. An
   upgrade keeps every row and rewrites no table.
 - **The 2027 metas are calculated by Res. 732's own formulas** (#188): the 2027 seed reads the

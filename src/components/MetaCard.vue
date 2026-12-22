@@ -173,7 +173,6 @@ export default {
 }
 
 .estadistica-meta__titulo {
-	font-size: 1.1rem;
 	line-height: 1.35;
 }
 
@@ -189,7 +188,7 @@ export default {
 }
 
 .estadistica-meta__porcentaje {
-	font-size: 2em;
+	font-size: var(--estadistica-title);
 	font-weight: bold;
 	line-height: 1.2;
 }
@@ -205,7 +204,7 @@ export default {
 
 .estadistica-meta__contado {
 	color: var(--color-main-text);
-	font-size: 1.4em;
+	font-size: var(--estadistica-title);
 }
 
 .estadistica-meta__minima {

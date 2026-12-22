@@ -125,7 +125,6 @@ export default {
 .estadistica-card__head h3 {
 	flex: 1;
 	margin: 0;
-	font-size: 1.05em;
 }
 
 .estadistica-card__hint {

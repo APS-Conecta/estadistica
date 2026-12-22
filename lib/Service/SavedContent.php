@@ -31,8 +31,8 @@ use OCP\Settings\IManager;
  *   the section is delegated to. The app names no group: it asks core the
  *   same two questions core's SecurityMiddleware asks before an admin write.
  *   Core builds every app's admin-settings class to answer the second one, so
- *   it is asked at most once per request, and only about content that is not
- *   the person's own.
+ *   it is asked at most once per request: for content that is not the
+ *   person's own, and for the page's `administers` initial state.
  * - **A pregunta keeps its consulta as sent** (docs/adr/0006 amendment).
  *   QuerySpec::from() must accept it when it is saved. The JSON it came in is
  *   what is stored and served: never a normalized copy, which would rewrite

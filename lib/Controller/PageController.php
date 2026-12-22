@@ -8,6 +8,7 @@ namespace OCA\Estadistica\Controller;
 
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Service\EstablishmentConfig;
+use OCA\Estadistica\Service\SavedContent;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -21,6 +22,7 @@ class PageController extends Controller {
 		IRequest $request,
 		private IInitialState $initialState,
 		private EstablishmentConfig $establishment,
+		private SavedContent $saved,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -31,6 +33,7 @@ class PageController extends Controller {
 	#[NoCSRFRequired]
 	public function index(): TemplateResponse {
 		$this->initialState->provideInitialState('establishment', $this->establishment->get()->jsonSerialize());
+		$this->initialState->provideInitialState('administers', $this->saved->moderates());
 
 		Util::addScript(Application::APP_ID, Application::APP_ID . '-main');
 		return new TemplateResponse(Application::APP_ID, 'index');
