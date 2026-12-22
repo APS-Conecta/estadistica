@@ -38,7 +38,9 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  *   04021101 and 04021102 read «Horario continuado › Médico/a» and «Sábado,
  *   Domingo o festivo › Médico/a». A «Total» row closes the group, so does the
  *   end of the group's own merged cell (B17 «III» over its ecografías), and
- *   text to the right of the markers is a note.
+ *   text to the right of the markers is a note. A row with a number left of
+ *   the markers and no «COLnn» is a prestación, not a group: the group above
+ *   it holds (BM18A «NEUMOLOGÍA»).
  * - **A column's label** is the header text above its marker, one level per
  *   header row: «RANGO ETARIO Y SEXO › Menos de 7 meses › Hombres».
  * - **A código typed as a number** lost its leading zero in Excel (2026 SA:
@@ -193,6 +195,9 @@ final class DictionaryParser {
 						$header = [$row];
 						$collecting = true;
 						$group = '';
+					} elseif (self::isPrestacion($values, min(array_keys($markerColumns)))) {
+						// A prestación DEIS gives no column to report: not a group.
+						continue;
 					} else {
 						// Text only to the left of the markers names the rows
 						// that follow («Sábado, Domingo o festivo»); a «Total»
@@ -321,6 +326,20 @@ final class DictionaryParser {
 		ksort($texts);
 
 		return [$markers, $texts];
+	}
+
+	/**
+	 * A number left of the markers, which split() keeps out of the texts, is a
+	 * prestación's own. A «Total» row's formula zeros are not.
+	 *
+	 * @param array<int, string> $values
+	 */
+	private static function isPrestacion(array $values, int $firstMarker): bool {
+		return !self::isTotal(self::split($values)[1]) && array_filter(
+			$values,
+			static fn (string $value, int $column): bool => $column > 1 && $column < $firstMarker && is_numeric(self::clean($value)),
+			ARRAY_FILTER_USE_BOTH,
+		) !== [];
 	}
 
 	/** @param array<int, string> $texts */

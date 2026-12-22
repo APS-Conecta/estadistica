@@ -274,6 +274,19 @@ class DictionaryParserTest extends TestCase {
 			108 => 'Toma de Muestras',
 			109 => 'Exámenes Anatomía Patológica',
 		], $labels('BS', 'B17', 97, 111));
+		// A prestación with no «COLnn» (hoja B row 1532; BM18A rows 151 and 152) names no group.
+		self::assertSame([
+			153 => 'NEUMOLOGÍA › 1707004 › Test de provocacion con ejercicio',
+			154 => 'NEUMOLOGÍA › 1707030 › Aerosolterapia (Nebulización)',
+			155 => 'NEUMOLOGÍA › 0106006 › Oxigenoterapia domiciliaria (pacientes oxígeno dependientes)',
+			156 => 'NEUMOLOGÍA › 0106020 › Administración oxigeno',
+			157 => 'NEUMOLOGÍA › 0106021 › Aspiración secreciones',
+		], $labels('BM', 'BM18A', 153, 157));
+		self::assertSame([
+			1533 => '1303011 › Rehabilitación Integral de Fonoaudiólogo',
+			1534 => '1308010 › Telerehabilitación: Evaluación Integral de Fonoaudiólogo',
+			1535 => '1308011 › Telerehabilitación: Rehabilitación Integral de Fonoaudiólogo',
+		], $labels('BS', 'B', 1533, 1535));
 	}
 
 	/** Hoja B writes no «SECCIÓN»: the row that opens a block after a «Total» row is its section. */
