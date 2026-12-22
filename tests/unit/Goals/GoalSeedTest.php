@@ -146,7 +146,7 @@ final class GoalSeedTest extends TestCase {
 	public function testTheShipped2027SeedIsRes732sMetasIToViii(): void {
 		$metas = GoalSeed::parse(self::shipped(2027), 2026);
 
-		self::assertSame([2027, 2], [$metas['anio'], $metas['version']]);
+		self::assertSame([2027, 3], [$metas['anio'], $metas['version']]);
 		self::assertSame(['rem-a' => 'SA_27_V1.0', 'rem-p' => 'SP_27_V1.0'], $metas['diccionarios']);
 		self::assertStringContainsString('Res. Exenta N° 732', $metas['referencia']);
 		self::assertSame(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'], array_column($metas['indicadores'], 'codigo'));
@@ -154,10 +154,10 @@ final class GoalSeedTest extends TestCase {
 		self::assertSame(array_fill(0, 8, null), array_column($metas['indicadores'], 'peso'), 'Res. 732 fixes no pesos');
 		self::assertSame(['rem', 'comprometido', 'comprometido', 'comprometido', 'rem', 'rem', 'rem', null], array_column($metas['indicadores'], 'base'));
 		self::assertTrue($metas['indicadores'][7]['manual']);
-		$rule = static fn (?int $brecha, ?int $siCumplio, ?int $piso, ?int $fija): array => ['brecha' => $brecha, 'brecha_si_cumplio' => $siCumplio, 'piso' => $piso, 'fija' => $fija];
+		$rule = static fn (?int $brecha, ?int $siCumplio, ?int $piso, ?int $fija, ?int $pisoHasta = null): array => ['brecha' => $brecha, 'brecha_si_cumplio' => $siCumplio, 'piso' => $piso, 'piso_hasta' => $pisoHasta, 'fija' => $fija];
 		self::assertSame([
 			$rule(30, null, 60, null),
-			$rule(40, 30, 50, null),
+			$rule(40, 30, 50, null, 40),
 			$rule(50, null, null, null),
 			$rule(50, null, null, null),
 			$rule(50, null, null, null),
@@ -274,6 +274,7 @@ final class GoalSeedTest extends TestCase {
 		yield 'a population with a fuente too' => [fn (array $s): array => $meta($s, ['denominador' => ['poblacion' => [['desde' => 0]], 'fuente' => 'rem-a']]), 'Meta I, denominador no admite «fuente»'];
 		yield 'a meta mínima of a decimal percent' => [fn (array $s): array => $meta($s, ['meta_minima' => ['brecha' => 30.5]]), 'Meta I: meta_minima: brecha es un porcentaje entero de 0 a 100.'];
 		yield 'a meta mínima both closing and fixed' => [fn (array $s): array => $meta($s, ['meta_minima' => ['brecha' => 30, 'fija' => 80]]), 'Meta I: meta_minima lleva brecha'];
+		yield 'a meta mínima with a piso_hasta and no piso' => [fn (array $s): array => $meta($s, ['meta_minima' => ['brecha' => 40, 'piso_hasta' => 40]]), 'Meta I: meta_minima lleva piso_hasta solo con piso'];
 		yield 'a meta mínima with an unknown key' => [fn (array $s): array => $meta($s, ['meta_minima' => ['techo' => 90]]), 'Meta I: meta_minima no admite «techo»'];
 		yield 'comprometido false' => [fn (array $s): array => $meta($s, ['denominador' => ['comprometido' => false]]), '"comprometido" solo puede ser true'];
 	}

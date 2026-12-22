@@ -41,8 +41,10 @@
   the center types (2027's II, III and IV), or whose age range cuts a PIV band, shows a percentage only where the
   admin typed that year's denominador comprometido.
 - **Meta mínima from the last cierre.** The minimum each meta's rule allows is computed from the last complete
-  year's cierre, under the newest metas, and is shown as a reference. Meta II's rule depends on whether the center
-  reached its previous meta comprometida. Without one typed, the Resumen applies the stricter branch and says why.
+  year's cierre, under the newest metas, and is shown as a reference. A rule with a fixed minimum (Metas VII and
+  VIII) needs no cierre. Meta II's rule asks 50 % from a base of 40 % or less; above it, it depends on whether the
+  center reached its previous meta comprometida. Without one typed, the Resumen applies the stricter branch and
+  says why.
 
 ## Consequences
 

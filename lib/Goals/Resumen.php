@@ -58,9 +58,9 @@ use OCP\AppFramework\Db\DoesNotExistException;
  *   by that year's diccionario as POST consultas labels it
  *   (QueryExecutor::label), and the metas' referencia.
  * - **Meta mínima** (Res. Exenta 732): the lowest meta comprometida the
- *   meta's seed rule allows, from the cierre of its base year, the last
- *   complete one of the histórico (base()), and for Meta II that year's
- *   meta comprometida (minimum()).
+ *   meta's seed rule allows: a fixed figure, or one from the cierre of its
+ *   base year, the last complete one of the histórico (base()), and for
+ *   Meta II that year's meta comprometida (minimum()).
  *
  * Built here, the one way; ResumenStore keeps the configured
  * establishment's once per change.
@@ -198,12 +198,13 @@ class Resumen {
 
 	/**
 	 * A meta's meta mínima (Res. Exenta 732): the lowest meta comprometida
-	 * its seed's rule allows, from $base's cierre. A base at or above the
-	 * meta nacional is kept. Else it closes the rule's brecha of the gap:
+	 * its seed's rule allows. A fija minimum is that figure, from no base year
+	 * (VII, VIII). Else it starts from $base's cierre: a base at or above the
+	 * meta nacional is kept, one up to the rule's piso_hasta takes its piso,
+	 * and any other closes the rule's brecha of the gap:
 	 * brecha_si_cumplio when the base reached $previous, brecha when not, and
-	 * when none is typed brecha too, saying why; never under its piso. A fija
-	 * minimum needs a base only to keep it (VII); a manual meta has no cierre,
-	 * so only its fija (VIII). Computed exactly in ten-thousandths of a point,
+	 * when none is typed brecha too, saying why; never under its piso.
+	 * Computed exactly in ten-thousandths of a point,
 	 * as the cierre has two decimals (GoalEvaluator) and the rule whole
 	 * percents, then half up to one decimal. No figure, no minimum: the
 	 * motivo says why. Null when the seed writes no rule.
@@ -218,7 +219,7 @@ class Resumen {
 		if ($rule === null) {
 			return null;
 		}
-		if ($meta['manual'] && $rule['fija'] !== null) {
+		if ($rule['fija'] !== null) {
 			return ['porcentaje' => (float)$rule['fija'], 'base' => null, 'motivo' => null];
 		}
 		$none = static fn (?int $anio, string $motivo): array => ['porcentaje' => null, 'base' => $anio, 'motivo' => $motivo];
@@ -234,13 +235,14 @@ class Resumen {
 		$cierre = (int)round($base['cierre'] * 100) * 100;
 		$nacional = (int)round($meta['meta_nacional'] * 100) * 100;
 		$brecha = $previous !== null && $base['cierre'] >= $previous ? $rule['brecha_si_cumplio'] ?? $rule['brecha'] : $rule['brecha'];
+		$fixed = $rule['piso_hasta'] !== null && $cierre <= $rule['piso_hasta'] * 10000;
 		$minimum = match (true) {
 			$cierre >= $nacional => $cierre,
-			$rule['fija'] !== null => $rule['fija'] * 10000,
+			$fixed => (int)$rule['piso'] * 10000,
 			default => $cierre + intdiv(($nacional - $cierre) * (int)$brecha, 100),
 		};
 		$minimum = max($minimum, ($rule['piso'] ?? 0) * 10000);
-		$why = $rule['brecha_si_cumplio'] !== null && $previous === null && $cierre < $nacional
+		$why = $rule['brecha_si_cumplio'] !== null && $previous === null && !$fixed && $cierre < $nacional
 			? sprintf('sin la meta comprometida %d, se cierra el %d %% de la brecha', $base['anio'], (int)$rule['brecha'])
 			: null;
 

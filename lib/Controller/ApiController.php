@@ -503,13 +503,14 @@ class ApiController extends OCSController {
 	 * meta_minima (Res. Exenta 732) is the lowest meta comprometida the
 	 * meta's seed rule allows, a reference only: porcentaje, rounded half up
 	 * to one decimal, from the cierre of base, the last year of historico
-	 * that is over and whose December is published, and for Meta II that
-	 * year's meta comprometida. motivo says why there is no porcentaje
-	 * («falta el denominador oficial de <año>», «no
+	 * that is over and whose December is published, and for Meta II, from a
+	 * cierre over 40 %, that year's meta comprometida. motivo says why there
+	 * is no porcentaje («falta el denominador oficial de <año>», «no
 	 * hay cierre comparable de <año>», «no hay cierre comparable» when the
 	 * ventana holds no complete year), or why Meta II applies its stricter
-	 * branch. A manual meta's is its fixed minimum, with no base. Null when
-	 * the seed writes no rule. referencia cites the metas' resolución
+	 * branch. A fixed minimum (Metas VII and VIII) is the same from any
+	 * cierre, with base null. Null when the seed writes no rule. referencia
+	 * cites the metas' resolución
 	 * and OOTT.
 	 *
 	 * The establishment is this install's (app config), unless the request

@@ -105,7 +105,8 @@ weight in the SEREMI's evaluation. No global cumplimiento is computed here.
 **Cierre** — a meta's value for a complete year: December's running sum for Serie A, the December corte for Serie P.
 
 **Meta mínima** — the lowest meta comprometida the resolución de metas allows the establishment, from its last
-cierre and the meta nacional. It is a reference: the Servicio de Salud fixes the meta comprometida.
+cierre and the meta nacional, or the figure it fixes for every center (Metas VII and VIII). It is a reference: the
+Servicio de Salud fixes the meta comprometida.
 
 **Nota** — a short Spanish text a model writes about what changed, from the figures already computed. It is shown
 only when every number in it is one of them, and it says a model wrote it.
