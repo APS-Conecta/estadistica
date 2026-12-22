@@ -507,7 +507,8 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { messageFrom, warnError } from './api.js'
-import { monthName, refusalText } from './query.js'
+import { monthName } from './aps/dates.js'
+import { refusalText } from './query.js'
 
 /**
  * Upper bound per year of national Serie A + P in the lean typed table
@@ -965,7 +966,7 @@ export default {
 			if (file.state === 'rechazado') {
 				return `Rechazada: ${file.error}`
 			}
-			const month = `Serie ${file.serie}, ${monthName(`${file.anio}-${file.mes}`)}`
+			const month = `Serie ${file.serie}, ${monthName(`${file.anio}-${String(file.mes).padStart(2, '0')}`)}`
 			return file.state === 'leido' ? `Leída: ${month}` : `Reemplazada por una más reciente de la ${month}`
 		},
 

@@ -170,9 +170,9 @@
 
 <script>
 import { ref } from 'vue'
+import { MONTHS } from '../aps/dates.js'
 import { formatValue } from '../charts.js'
 import { useWidth } from '../composables/useWidth.js'
-import { MONTHS } from '../query.js'
 
 const HEIGHT = 220
 const LEFT = 36

@@ -12,6 +12,7 @@
  * would refuse.
  */
 import { ocsGet, ocsPost } from './api.js'
+import { monthName } from './aps/dates.js'
 
 /** Mirrors QuerySpec::MAX_DIMENSIONS. */
 export const MAX_DIMENSIONS = 2
@@ -56,18 +57,6 @@ export const CHART_TYPES = [
 
 /** A pregunta's or a tablero's title, at most (SavedContent::MAX_TITLE). */
 export const MAX_TITLE = 200
-
-export const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
-
-/**
- * 'AAAA-MM' as a person reads it: «agosto de 2026».
- *
- * @param yearMonth
- */
-export function monthName(yearMonth) {
-	const [year, month] = String(yearMonth).split('-')
-	return `${MONTHS[Number(month) - 1] ?? month} de ${year}`
-}
 
 /**
  * An Archivo de la unidad's refused read (GET fuentes' archivo), with when it was refused.
