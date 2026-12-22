@@ -929,6 +929,18 @@ class GoalsTest extends IntegrationTestCase {
 		$metas = $this->api()->indicadores(null, '')->getData();
 		$i = array_column($metas['indicadores'], null, 'codigo')['I']['meses'][0];
 		self::assertSame([2099, '2099-01', 2.0], [$metas['anio'], $i['mes'], $i['numerador']]);
+
+		// With no figure of its own (900003), or no establishment, the metas' year.
+		$year = fn (?string $estab = null): int => array_key_last(self::historico($this->api()->resumen($estab)->getData()['metas'][0]));
+		self::assertSame(2099, $year('900003'));
+		$this->provision(EstablishmentConfig::KEY_DEIS, '');
+		self::assertSame(2099, $year());
+
+		// Never past the metas' own, though 900001 has a 2099 planilla.
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
+		$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_goal WHERE anio = 2099');
+		$this->goals()->store(self::seed(2098));
+		self::assertSame(2098, $current());
 	}
 
 	/**
