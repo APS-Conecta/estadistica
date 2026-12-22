@@ -109,9 +109,6 @@ weight in the SEREMI's evaluation. No global cumplimiento is computed here.
 cierre and the meta nacional, or the figure it fixes for every center (Metas VII and VIII). It is a reference: the
 Servicio de Salud fixes the meta comprometida.
 
-**Nota** — a short Spanish text a model writes about what changed, from the figures already computed. It is shown
-only when every number in it is one of them, and it says a model wrote it.
-
 **Cumplimiento informado** — a meta with no figures (Meta VIII) is a percentage an admin types.
 
 **PIV** — FONASA's Población Inscrita Validada, the people registered at each center, by age band and sex, at a

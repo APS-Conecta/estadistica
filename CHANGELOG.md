@@ -7,6 +7,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- **The Resumen has no note written by a model** (#190): the app asks Nextcloud TaskProcessing for no text, and the
+  `nota` field of `GET /api/v1/resumen` stays published and is always null.
+
 ### Changed
 
 - **A new left menu and letters of a normal size** (#193): Consultar, Preguntas and Tableros sit under «Análisis»;
