@@ -298,15 +298,37 @@ class QueryExecutor {
 	 * Like series(), it runs only inside readOnly().
 	 */
 	public function lastReported(string $serie, int $anio, int $estab): ?string {
-		$cells = implode(', ', array_map(static fn (int $i): string => sprintf('col%02d', $i), range(1, RemReader::COLUMNS)));
 		$result = $this->db->executeQuery(
-			'SELECT max(mes) FROM ' . QueryCompiler::local() . " r WHERE estab = ? AND anio = ? AND serie = ? AND COALESCE($cells) IS NOT NULL",
+			'SELECT max(mes) FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio = ? AND serie = ? AND ' . self::written(),
 			[$estab, $anio, $serie],
 		);
 		$mes = $result->fetchOne();
 		$result->closeCursor();
 
 		return $mes === null || $mes === false ? null : sprintf('%04d-%02d', $anio, (int)$mes);
+	}
+
+	/**
+	 * The latest year, up to $hasta, with a written number in the
+	 * establishment's local series of any serie, from a planilla or from DEIS;
+	 * null with none. Like series(), it runs only inside readOnly().
+	 */
+	public function lastYear(int $estab, int $hasta): ?int {
+		$result = $this->db->executeQuery(
+			'SELECT max(anio) FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio <= ? AND ' . self::written(),
+			[$estab, $hasta],
+		);
+		$anio = $result->fetchOne();
+		$result->closeCursor();
+
+		return $anio === null || $anio === false ? null : (int)$anio;
+	}
+
+	/** The SQL test that a row has a written number in some column. */
+	private static function written(): string {
+		$cells = implode(', ', array_map(static fn (int $i): string => sprintf('col%02d', $i), range(1, RemReader::COLUMNS)));
+
+		return "COALESCE($cells) IS NOT NULL";
 	}
 
 	/**

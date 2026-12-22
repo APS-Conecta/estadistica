@@ -883,7 +883,7 @@ class GoalsTest extends IntegrationTestCase {
 	/**
 	 * docs/adr/0009: the newest metas may come before any figures of their
 	 * year (2100's, in October). The Resumen's current year is then the
-	 * latest year with figures, 2099, with the 2100 rutas moved onto it.
+	 * latest year with a figure of 900001, 2099, with the 2100 rutas moved onto it.
 	 */
 	public function testNewerMetasAreCountedOverTheLatestYearWithFigures(): void {
 		$this->goals()->store(self::seed(2100));
@@ -895,6 +895,52 @@ class GoalsTest extends IntegrationTestCase {
 		self::assertSame(['2099-10', 7.0, 12.0, 58.33, false, null], self::card($i));
 		self::assertSame([2096, 2097, 2098, 2099], array_keys(self::historico($i)));
 		self::assertSame('falta el denominador oficial de 2099', array_column($resumen['metas'], null, 'codigo')['II']['estado']);
+	}
+
+	/**
+	 * #215: the current year is the latest with a figure of 900001, so its own
+	 * planilla of 2099 moves it before DEIS publishes a row of 2099. A refused
+	 * planilla or one with no figure does not. Meta T is Serie P, which has no
+	 * 2099 figure: sin informar, never 2098's.
+	 */
+	public function testTheCentresOwnPlanillaMovesTheCurrentYear(): void {
+		$this->fonasa('31-12-2098');
+		// DEIS has published 2098; of 2099 there is only the diccionario.
+		foreach (['estadistica_rem', 'estadistica_ingest'] as $table) {
+			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = 2099");
+		}
+		$current = function (): int {
+			$cards = $this->api()->resumen()->getData()['metas'];
+
+			return array_key_last(self::historico($cards[0]));
+		};
+		$this->planilla('refused.xlsm', 'ENERO', ['02010420' => [8 => 2]], self::SAVED, ['C3' => '8']);
+		$this->planilla('empty.xlsm', 'FEBRERO', [], self::SAVED);
+		$this->scan();
+		self::assertSame(2098, $current());
+
+		$this->planilla('2099-01.xlsm', 'ENERO', ['02010420' => [8 => 2]], self::SAVED);
+		$this->scan();
+
+		self::assertSame(2099, $current());
+		$cards = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo');
+		self::assertSame('2099-01', $cards['I']['mes']);
+		self::assertSame([null, null, null, null, null, null], self::card($cards['T']));
+		$metas = $this->api()->indicadores(null, '')->getData();
+		$i = array_column($metas['indicadores'], null, 'codigo')['I']['meses'][0];
+		self::assertSame([2099, '2099-01', 2.0], [$metas['anio'], $i['mes'], $i['numerador']]);
+
+		// With no figure of its own (900003), or no establishment, the metas' year.
+		$year = fn (?string $estab = null): int => array_key_last(self::historico($this->api()->resumen($estab)->getData()['metas'][0]));
+		self::assertSame(2099, $year('900003'));
+		$this->provision(EstablishmentConfig::KEY_DEIS, '');
+		self::assertSame(2099, $year());
+
+		// Never past the metas' own, though 900001 has a 2099 planilla.
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
+		$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_goal WHERE anio = 2099');
+		$this->goals()->store(self::seed(2098));
+		self::assertSame(2098, $current());
 	}
 
 	/**
@@ -925,7 +971,7 @@ class GoalsTest extends IntegrationTestCase {
 
 		try {
 			$this->load(2026, 'A', ZipFixture::row(2026, 10, '900001', '02010321', [8 => '4', 9 => '1']), null);
-			// DEIS's 2027: another establishment's row, so 2027 is the current year and every figure of ours is a planilla's.
+			// DEIS's 2027 brings its diccionarios; its one row is another establishment's, so every figure of ours is a planilla's.
 			foreach (['A' => 1, 'P' => 6] as $serie => $mes) {
 				$name = "DICCIONARIO CODIGOS S{$serie}_27_V1.0.xlsm";
 				Server::get(RemImporter::class)->import(new LocalRange(ZipFixture::zip([
