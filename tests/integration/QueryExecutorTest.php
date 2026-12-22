@@ -6,8 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
-use OC\DB\Connection;
-use OC\DB\MigrationService;
 use OCA\Estadistica\Controller\ApiController;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Domain\Establishment;
@@ -310,7 +308,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 		$answer = fn (): array => $this->executor->answer(self::spec(['comparar' => ['nacional' => true]]), $this->local())['series'];
 		$before = [$files(), $answer()];
 
-		(new MigrationService('estadistica', Server::get(Connection::class)))->executeStep('000018Date20261222000000');
+		$this->runStep('000018Date20261222000000');
 
 		self::assertSame($before, [$files(), $answer()]);
 		foreach (self::serieTables() as [$table]) {

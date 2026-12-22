@@ -6,11 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
-use OC\DB\Connection;
-use OC\DB\MigrationService;
-use OCP\IConfig;
-use OCP\Server;
-
 /**
  * The lookups that read a table that grows have an index behind them
  * (Version000010). What only the migrated database can show: the index
@@ -33,7 +28,7 @@ final class SchemaTest extends IntegrationTestCase {
 	public function testTheLookupHasItsIndex(string $table, string $index, string $columns): void {
 		$definition = $this->db()->executeQuery(
 			'SELECT indexdef FROM pg_indexes WHERE tablename = ? AND indexname = ?',
-			[Server::get(IConfig::class)->getSystemValueString('dbtableprefix', 'oc_') . $table, $index],
+			[$this->prefixedTable($table), $index],
 		)->fetchOne();
 
 		self::assertIsString($definition, "$table has no $index");
@@ -44,7 +39,7 @@ final class SchemaTest extends IntegrationTestCase {
 	private function archivoColumns(): array {
 		return $this->db()->executeQuery(
 			'SELECT column_name FROM information_schema.columns WHERE table_name = ?',
-			[Server::get(IConfig::class)->getSystemValueString('dbtableprefix', 'oc_') . 'estadistica_archivo'],
+			[$this->prefixedTable('estadistica_archivo')],
 		)->fetchFirstColumn();
 	}
 
@@ -66,7 +61,7 @@ final class SchemaTest extends IntegrationTestCase {
 		self::assertContains($column, $this->archivoColumns());
 
 		$this->db()->executeStatement('ALTER TABLE *PREFIX*estadistica_archivo DROP COLUMN ' . $column);
-		(new MigrationService('estadistica', Server::get(Connection::class)))->executeStep($step);
+		$this->runStep($step);
 
 		self::assertContains($column, $this->archivoColumns());
 	}
