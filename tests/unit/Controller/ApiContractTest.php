@@ -184,7 +184,7 @@ final class ApiContractTest extends TestCase {
 		);
 		$fuente = Sources::rem('rem-a', [], []);
 
-		$answer = QueryExecutor::response([$point], [$point], null, '900001', null, [$label], $fuente);
+		$answer = QueryExecutor::response([$point], '900001', [$label], $fuente);
 
 		self::assertSame(self::RESPUESTA, array_keys($answer), 'the served key set moved — update the @return docblock and regenerate the spec');
 		self::assertSame(self::SERIES, array_keys($answer['series']));
@@ -202,7 +202,7 @@ final class ApiContractTest extends TestCase {
 		self::assertSame(self::SERIES, array_keys($series));
 		foreach (self::SERIES as $name) {
 			self::assertSame(self::PUNTO, array_keys($series[$name]['items']['properties']), "series.$name");
-			self::assertTrue($series[$name]['nullable'] ?? false, "series.$name is null when it was not asked for");
+			self::assertTrue($series[$name]['nullable'] ?? false, "series.$name is a published field that may be null");
 		}
 
 		$etiquetas = $data['properties']['etiquetas']['properties'];

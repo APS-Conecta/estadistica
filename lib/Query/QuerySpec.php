@@ -21,8 +21,7 @@ use OCA\Estadistica\Service\YearWindow;
  *       "periodo":  {"desde": "2025-10", "hasta": "2026-09"},
  *       "filtros":  {"hoja": "A03", "seccion": "…", "codigos": ["02010420"], "columnas": ["col08", "col09"]},
  *       "agrupar":  ["mes"],
- *       "metrica":  "promedio_establecimiento",
- *       "comparar": {"nacional": true, "pares": {"tipo": true, "servicio": "…"}}
+ *       "metrica":  "promedio_establecimiento"
  *     }
  *
  * - fuente is a fuente id from GET fuentes (rem-a, rem-p). It is the
@@ -37,9 +36,8 @@ use OCA\Estadistica\Service\YearWindow;
  *   (YYYY-MM), so a cross-year series stays in order.
  * - metrica is suma, or promedio_establecimiento: the suma ÷ the
  *   establishments that reported (a7). It defaults to suma.
- * - comparar adds the national series and a peer group's. A peer trait is a
- *   value from the Base de Establecimientos, or true for the local
- *   establishment's own.
+ * - comparar is accepted and ignored: the answer is our centre's series
+ *   alone, so a saved consulta that asks to compare keeps opening.
  *
  * Over an Archivo de la unidad (docs/adr/0011), fuente is `archivo-<id>`:
  *
@@ -53,8 +51,8 @@ use OCA\Estadistica\Service\YearWindow;
  * - filtros name the number columns summed (at least one), and, for any of
  *   the file's dimensions, the values kept.
  * - agrupar takes anio, mes and the file's dimensions, at most two.
- * - metrica is suma. comparar and promedio_establecimiento are refused: the
- *   file is one unit's.
+ * - metrica is suma. promedio_establecimiento is refused: the file is one
+ *   unit's.
  * - The names are checked against the file's own columns by
  *   QueryCompiler::archivo(), which knows them; here they are only names.
  *
@@ -71,8 +69,8 @@ final class QuerySpec {
 	public const METRICS = ['suma', 'promedio_establecimiento'];
 
 	/**
-	 * The establishment traits a peer group is chosen by, and a series is
-	 * grouped by. They are estadistica_establishment's own column names.
+	 * The establishment traits a peer group of the metas is chosen by, and a
+	 * series is grouped by. They are estadistica_establishment's own column names.
 	 */
 	public const TRAITS = ['tipo', 'dependencia', 'nivel', 'servicio', 'region', 'comuna'];
 
@@ -95,7 +93,6 @@ final class QuerySpec {
 	 * @param list<string> $codigos
 	 * @param list<int> $columnas 1–50, ascending
 	 * @param list<string> $agrupar
-	 * @param array<string, string|true> $pares trait → value, in TRAITS order
 	 * @param array<string, list<string>> $dimensiones an Archivo de la unidad's dimension → the values kept
 	 * @param list<string> $numericas an Archivo de la unidad's number columns summed; [] over REM
 	 */
@@ -110,8 +107,6 @@ final class QuerySpec {
 		public readonly array $columnas,
 		public readonly array $agrupar,
 		public readonly string $metrica,
-		public readonly bool $nacional,
-		public readonly array $pares,
 		public readonly array $dimensiones = [],
 		public readonly array $numericas = [],
 	) {
@@ -154,8 +149,6 @@ final class QuerySpec {
 			throw new RefusedException(sprintf('La métrica %s no existe: es %s.', self::quote($metrica), self::either(self::METRICS)));
 		}
 
-		[$nacional, $pares] = self::comparison($raw['comparar'] ?? []);
-
 		return new self(
 			$fuente,
 			Sources::REM[$fuente],
@@ -167,8 +160,6 @@ final class QuerySpec {
 			self::columns($filtros['columnas'] ?? []),
 			self::dimensions($raw['agrupar'] ?? []),
 			$metrica,
-			$nacional,
-			$pares,
 		);
 	}
 
@@ -210,11 +201,7 @@ final class QuerySpec {
 		if (($raw['metrica'] ?? 'suma') !== 'suma') {
 			throw new RefusedException('Un Archivo de la unidad se resume solo con suma: el promedio por establecimiento divide por establecimientos, y el archivo es de una unidad.');
 		}
-		if (($raw['comparar'] ?? []) !== []) {
-			throw new RefusedException('Un Archivo de la unidad no se compara con el país ni con pares: sus cifras son solo de la unidad.');
-		}
-
-		return new self($fuente, '', $desde, $hasta, null, null, [], [], $agrupar, 'suma', false, [], $dimensiones, $numericas);
+		return new self($fuente, '', $desde, $hasta, null, null, [], [], $agrupar, 'suma', $dimensiones, $numericas);
 	}
 
 	public function firstYear(): int {
@@ -232,7 +219,7 @@ final class QuerySpec {
 	 */
 	public function shift(int $years): self {
 		return new self($this->fuente, $this->serie, $this->desde + 100 * $years, $this->hasta + 100 * $years, $this->hoja,
-			$this->seccion, $this->codigos, $this->columnas, $this->agrupar, $this->metrica, $this->nacional, $this->pares,
+			$this->seccion, $this->codigos, $this->columnas, $this->agrupar, $this->metrica,
 			$this->dimensiones, $this->numericas);
 	}
 
@@ -387,45 +374,6 @@ final class QuerySpec {
 		}
 
 		return $agrupar;
-	}
-
-	/**
-	 * @return array{bool, array<string, string|true>}
-	 * @throws RefusedException
-	 */
-	private static function comparison(mixed $value): array {
-		if (!is_array($value)) {
-			throw new RefusedException('comparar es un objeto con nacional y pares.');
-		}
-		self::keys($value, ['nacional', 'pares'], 'comparar');
-
-		$nacional = $value['nacional'] ?? false;
-		if (!is_bool($nacional)) {
-			throw new RefusedException('comparar.nacional es true o false.');
-		}
-
-		$pares = $value['pares'] ?? null;
-		if ($pares === null) {
-			return [$nacional, []];
-		}
-		if (!is_array($pares) || $pares === []) {
-			throw new RefusedException(sprintf('Elige en qué se parecen los pares: %s.', self::either(self::TRAITS)));
-		}
-		self::keys($pares, self::TRAITS, 'comparar.pares');
-
-		$chosen = [];
-		foreach (self::TRAITS as $trait) {
-			if (!array_key_exists($trait, $pares)) {
-				continue;
-			}
-			$like = $pares[$trait];
-			if ($like !== true && (!is_string($like) || trim($like) === '' || mb_strlen($like) > 200)) {
-				throw new RefusedException(sprintf('pares.%s es un valor de la Base de Establecimientos, o true para el del propio establecimiento.', $trait));
-			}
-			$chosen[$trait] = $like === true ? true : trim($like);
-		}
-
-		return [$nacional, $chosen];
 	}
 
 	/** @param list<string> $options */

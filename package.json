@@ -2,7 +2,7 @@
     "name": "estadistica",
     "version": "0.5.2",
     "private": true,
-    "description": "Cifras REM del establecimiento junto al promedio nacional y de pares, y el avance de las Metas Sanitarias",
+    "description": "Cifras REM del establecimiento y el avance de las Metas Sanitarias",
     "license": "AGPL-3.0-or-later",
     "scripts": {
         "build": "webpack --node-env production --progress",

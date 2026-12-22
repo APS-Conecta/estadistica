@@ -145,10 +145,9 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * Answers one consulta: the local establishment's series and, when the
-	 * spec asks to compare, the national and the peer group's. Each is summed
-	 * and grouped as the spec says, and comes with the labels of what was
-	 * summed and the fuente it came from. The builder and the tableros ask
+	 * Answers one consulta: our centre's series, summed and grouped as the
+	 * spec says, with the labels of what was summed and the fuente it came
+	 * from. The builder and the tableros ask
 	 * through here, so the API returns the UI's numbers (a15). The metas'
 	 * routes are the same specs, asked on the server for GET indicadores
 	 * (docs/adr/0006 amendment).
@@ -158,22 +157,21 @@ class ApiController extends OCSController {
 	 * is not suma or promedio_establecimiento (a16). A consulta that runs past
 	 * 10 s is cancelled and refused the same way.
 	 *
-	 * The local series is this install's establishment (app config), unless
-	 * the request names another DEIS code: a parameter, not an implicit
-	 * «ours» (suite ADR-0009). The app's own pages never send one, because a
-	 * clinic selector is a governance decision nobody has taken. For each
-	 * serie and month an establishment's planilla covers, its local series
-	 * is the newest planilla's figures, a blank cell sin informar; the
-	 * national and the peer series are DEIS's alone (docs/adr/0010).
+	 * The answer is our centre's series alone, the establishment in app
+	 * config: comparar is accepted and ignored, and the nacional and pares
+	 * fields are null. A request that names another DEIS code is refused.
+	 * For each serie and month the establishment's planilla covers, its
+	 * series is the newest planilla's figures, a blank cell sin informar
+	 * (docs/adr/0010).
 	 *
 	 * It is a POST because the spec is a JSON document, and it spends the read
 	 * limit because it writes nothing.
 	 *
 	 * @param array<string, mixed> $consulta the spec: fuente, periodo, filtros, agrupar, metrica and comparar (docs/adr/0006)
-	 * @param ?string $establecimiento the six-digit DEIS code of the local series; this install's when omitted
+	 * @param ?string $establecimiento the configured establishment's DEIS code, the one answered when omitted
 	 * @return DataResponse<Http::STATUS_OK, array{series: array{local: ?list<array{grupo: list<int|string|null>, valor: float, informantes: int}>, nacional: ?list<array{grupo: list<int|string|null>, valor: float, informantes: int}>, pares: ?list<array{grupo: list<int|string|null>, valor: float, informantes: int}>}, etiquetas: array{local: ?string, pares: ?array<string, string>, codigos: list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>}, fuente: array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, tipo: string, archivo: ?array{rechazo: ?string, rechazado_el: ?int, dimensiones: list<string>, numericas: list<string>}}}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
-	 * 200: The series (null where not asked for, or no establishment is configured), their labels and their fuente
+	 * 200: Our centre's series, its labels and its fuente
 	 * 422: Understood and refused — {message: the Spanish sentence}
 	 */
 	#[NoAdminRequired]
@@ -181,7 +179,10 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/consultas')]
 	public function consultas(array $consulta, ?string $establecimiento = null): DataResponse {
 		try {
-			$local = $this->local($establecimiento);
+			$local = $this->establishment->get();
+			if ($establecimiento !== null && trim($establecimiento) !== $local->deisCode) {
+				throw new RefusedException('Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.');
+			}
 
 			return new DataResponse($this->executor->answer(QuerySpec::from($consulta, $this->window->currentYear()), $local));
 		} catch (RefusedException $e) {

@@ -1,5 +1,5 @@
 <!--
-	One consulta's answer: the charts, the side-by-side table under them, and
+	One consulta's answer: the charts, the table under them, and
 	what was counted and where it came from. It draws what it is given and asks
 	nothing, so the builder and a tablero card (Slice 7) render an answer the
 	same way.
@@ -41,7 +41,7 @@
 			</div>
 
 			<table class="estadistica-answer__table">
-				<caption>{{ metricText }}</caption>
+				<caption>Suma de lo informado.</caption>
 				<thead>
 					<tr>
 						<th v-for="columna in table.columnas" :key="columna" scope="col">
@@ -60,9 +60,6 @@
 						<td v-for="(celda, i) in fila.celdas" :key="table.series[i].id">
 							<template v-if="celda">
 								{{ formatValue(celda.valor) }}
-								<span v-if="table.series[i].id !== 'local'" class="estadistica-answer__who">
-									({{ formatValue(celda.informantes) }})
-								</span>
 							</template>
 							<template v-else>
 								—
@@ -75,9 +72,6 @@
 
 		<p v-if="localText" class="estadistica-answer__about">
 			{{ localText }}
-		</p>
-		<p v-if="peersText" class="estadistica-answer__about">
-			{{ peersText }}
 		</p>
 
 		<p v-if="answer.fuente.tipo === 'archivo'" class="estadistica-answer__about">
@@ -111,7 +105,7 @@ export default {
 	props: {
 		/** POST consultas' answer: series, etiquetas, fuente (QueryExecutor::response). */
 		answer: { type: Object, required: true },
-		/** The spec that was asked, for its agrupar and metrica. */
+		/** The spec that was asked, for its agrupar and filtros. */
 		spec: { type: Object, required: true },
 		/** barra, linea or tabla (query.js CHART_TYPES). */
 		tipo: { type: String, default: 'barra' },
@@ -147,24 +141,9 @@ export default {
 			return `Fuente: ${nombre}, ${origen}${corte ? `, con cifras hasta ${monthName(corte)}` : ''}.`
 		},
 
-		metricText() {
-			return this.spec.metrica === 'promedio_establecimiento'
-				? 'Promedio por establecimiento: la suma dividida por los establecimientos que informaron, entre paréntesis.'
-				: 'Suma de lo informado; entre paréntesis, los establecimientos que informaron.'
-		},
-
 		localText() {
 			const local = this.answer.etiquetas.local
 			return local ? `Tu establecimiento es el de código DEIS ${local}, el que configuró el instalador.` : ''
-		},
-
-		peersText() {
-			const pares = this.answer.etiquetas.pares
-			if (!pares) {
-				return ''
-			}
-			const traits = Object.entries(pares).map(([trait, value]) => `${dimensionName(trait).toLowerCase()} «${value}»`)
-			return `Pares: los establecimientos con ${traits.join(' y ')}.`
 		},
 
 		countedText() {
@@ -224,9 +203,5 @@ export default {
 
 .estadistica-answer__table td {
 	text-align: end;
-}
-
-.estadistica-answer__who {
-	color: var(--color-text-maxcontrast);
 }
 </style>

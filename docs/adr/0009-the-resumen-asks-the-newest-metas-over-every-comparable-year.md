@@ -33,7 +33,7 @@
   It stores the results with their sources. The view and `GET /api/v1/resumen` read only what was stored, so every
   reader sees the same numbers until the next change.
 - **Only the establishment.** The Resumen sets each meta beside the establishment's own past years only. The
-  nacional and the pares stay in the metas view and the builder.
+  nacional and the pares stay in the metas view.
 - **Each meta shows:** its percentage and «N de D» for the last month with a figure, whether it cumple, one line per
   comparable year with the meta as a line, and the table under the chart. Clicking a number shows its hoja, códigos,
   columnas, ruta and the date of its fuente. Sin informar is shown as a gap, never as 0.

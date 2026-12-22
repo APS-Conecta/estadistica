@@ -156,8 +156,7 @@ READER_PASSWORD = secrets.token_urlsafe(18) + "Aa1!"
 
 # The local establishment and two others, all fabricated (acceptance a2).
 LOCAL = "900001"
-# (estab, mes, col01): the third establishment reports January only, so
-# February's national promedio divides by the two that reported.
+# (estab, mes, col01): the other two establishments' rows must never reach a screen.
 ROWS = [(900001, 1, 4), (900001, 2, 6), (900002, 1, 3), (900002, 2, 5), (900003, 1, 2)]
 
 # The metas rows sit in 2026, the year whose shipped seed names their códigos:
@@ -1290,7 +1289,7 @@ def search_the_prestacion(page):
 
 
 # What Consultar's answer shows beside the sizes every view has.
-ANSWERED = (".estadistica-builder__step > legend", ".estadistica-answer__who")
+ANSWERED = (".estadistica-builder__step > legend", ".estadistica-answer__table td")
 
 
 def ask_in_consultar(page, where):
@@ -1338,6 +1337,10 @@ def steps_beside_the_answer(page, where, beside):
     return failures
 
 
+UNCONFIGURED = (
+    "Falta configurar el establecimiento de esta instalación: "
+    "sin él no hay cifras REM que mostrar."
+)
 UNSHOWABLE = "Esta pregunta pide algo que Consultar no puede mostrar"
 
 
@@ -1369,23 +1372,18 @@ def fresh_builder(page, address):
 
 def every_filter(page):
     """Every step away from a fresh builder's: from February, the prestación found by the search with its column,
-    grouped by month and column, compared with pares like the establishment and not with the country, as lines."""
+    grouped by month and column, as lines."""
     choose(page, "Desde", f"febrero de {YEAR}")
     search_the_prestacion(page)
     choose(page, "Columnas que se suman", "Total (col01)")
     choose(page, "Agrupar por (hasta 2)", "Columna")
-    page.get_by_text("Todo el país", exact=True).click()
-    choose(page, "Tipo de establecimiento", "Igual que tu establecimiento")
     page.get_by_text("Líneas", exact=True).click()
 
 
-def one_series(page):
-    """The métrica, which a person chooses only for one series: the establishment's alone, as its promedio por
-    establecimiento, as a table."""
+def as_a_table(page):
+    """The prestación's column summed, as a table."""
     search_the_prestacion(page)
     choose(page, "Columnas que se suman", "Total (col01)")
-    page.get_by_text("Todo el país", exact=True).click()
-    page.get_by_text("Promedio por establecimiento", exact=True).click()
     page.get_by_text("Solo tabla", exact=True).click()
 
 
@@ -1428,38 +1426,17 @@ def unconfigured(route):
     )
 
 
-def peers_from_the_country(route):
-    """POST consultas comparing with pares, which this instance can't answer: its Base de Establecimientos is empty.
-    The country's answer to the same consulta stands in as the pares' series."""
-    body = route.request.post_data_json
-    pares = body["consulta"].get("comparar", {}).get("pares")
-    if not pares:
-        route.continue_()
-        return
-    body["consulta"]["comparar"] = {"nacional": True}
-    response = route.fetch(post_data=json.dumps(body))
-    answer = response.json()
-    data = answer["ocs"]["data"]
-    data["series"]["pares"], data["series"]["nacional"] = (
-        data["series"]["nacional"],
-        None,
-    )
-    data["etiquetas"]["pares"] = dict.fromkeys(pares, "igual")
-    route.fulfill(response=response, json=answer)
-
-
 def reopen(page, where, token, unshowable):
     """Reopening a pregunta (#129): one the builder saved reopens at #/preguntas/<id>/editar in the four steps it was
     built from, every control as it was and its title in the save form, and a reload reopens it, a nameless sección's
     too; «Guardar como nueva» adds a pregunta and leaves the original. `unshowable`, made through the API with no hoja,
-    and one comparing with a comuna by name have «Editar consulta» disabled with the reason in Preguntas, as pares
-    like the establishment's have where it is not configured; at their addresses, they and preguntas naming a
-    prestación their sección lacks, pares a value the Base de Establecimientos lacks, or a month with no figures show
-    the reason over a fresh builder."""
+    has «Editar consulta» disabled with the reason in Preguntas; at their addresses, it and preguntas naming a
+    prestación their sección lacks or a month with no figures show the reason over a fresh builder. One saved while
+    the app compared with the country and the pares reopens. Where no establishment is configured, Consultar says
+    what is missing."""
     failures = []
-    page.route("**/api/v1/consultas*", peers_from_the_country)
     for n, (build, catalogo) in enumerate(
-        ((every_filter, None), (whole_seccion, nameless_seccion), (one_series, None))
+        ((every_filter, None), (whole_seccion, nameless_seccion), (as_a_table, None))
     ):
         if catalogo:
             page.route(CATALOGO, catalogo)
@@ -1520,8 +1497,6 @@ def reopen(page, where, token, unshowable):
         failures.append(
             f"{where}: «Guardar como nueva» changed the original pregunta from {before} to {after}"
         )
-    page.unroute("**/api/v1/consultas*", peers_from_the_country)
-
     consulta = {
         **SPEC,
         "filtros": {
@@ -1531,7 +1506,7 @@ def reopen(page, where, token, unshowable):
             "columnas": ["col01"],
         },
     }
-    lacking, peers, comuna, late = (
+    lacking, compared, late = (
         ocs(
             "POST",
             "preguntas",
@@ -1548,11 +1523,7 @@ def reopen(page, where, token, unshowable):
                 {"filtros": {**consulta["filtros"], "codigos": [f"ZZ{RUN}"]}},
             ),
             (
-                "Pares fuera de la Base",
-                {"comparar": {"nacional": True, "pares": {"region": "Los Ríos"}}},
-            ),
-            (
-                "Comuna por nombre",
+                "Comparada",
                 {"comparar": {"nacional": True, "pares": {"comuna": "Valdivia"}}},
             ),
             (
@@ -1562,28 +1533,37 @@ def reopen(page, where, token, unshowable):
         )
     )
     navigation_entry(page, "Preguntas").click()
-    for pregunta in (unshowable, comuna):
+    for pregunta, disabled in ((unshowable, True), (compared, False)):
         button = page.get_by_role(
             "button", name=f"Editar la consulta de «{pregunta['titulo']}»"
         )
         item = page.locator(".estadistica-questions__item").filter(has=button)
-        if not button.is_disabled() or UNSHOWABLE not in item.inner_text():
+        if (button.is_disabled(), UNSHOWABLE in item.inner_text()) != (
+            disabled,
+            disabled,
+        ):
             failures.append(
-                f"{where}: «Editar consulta» of «{pregunta['titulo']}» is not disabled with «{UNSHOWABLE}»"
+                f"{where}: «Editar consulta» of «{pregunta['titulo']}» is not {'disabled' if disabled else 'offered'}"
             )
-    # Pares like the establishment's have no option where it is not configured.
+    open_address(page, f"#/preguntas/{compared['id']}/editar")
+    try:
+        page.get_by_role("button", name="Guardar como nueva").wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: a pregunta saved with a comparison does not reopen")
     page.route(APP, unconfigured)
-    open_address(page, "#/preguntas")
-    if not page.get_by_role(
-        "button", name=f"Editar la consulta de «Reabierta {where} {RUN} 0»"
-    ).is_disabled():
+    fresh_builder(page, "#/consultar")
+    try:
+        page.get_by_text(UNCONFIGURED).wait_for(timeout=30_000)
+    except PlaywrightTimeout:
         failures.append(
-            f"{where}: with no establishment, «Editar consulta» of «Reabierta {where} {RUN} 0» is not disabled"
+            f"{where}: with no establishment, Consultar does not say «{UNCONFIGURED}»"
         )
+    if page.get_by_text("Todo el país").count():
+        failures.append(f"{where}: with no establishment, Consultar offers the country")
     page.unroute(APP, unconfigured)
     fresh_builder(page, "#/consultar")
     fresh = builder_controls(page)
-    for pregunta in (unshowable, lacking, peers, comuna, late):
+    for pregunta in (unshowable, lacking, late):
         open_address(page, f"#/preguntas/{pregunta['id']}/editar")
         try:
             page.get_by_text(UNSHOWABLE).wait_for(timeout=30_000)
@@ -1607,7 +1587,7 @@ def replace(page, where, token):
     failures = []
     title = f"Por reemplazar {where} {RUN}"
     fresh_builder(page, "#/consultar")
-    one_series(page)
+    as_a_table(page)
     page.get_by_role("button", name="Consultar", exact=True).click()
     page.get_by_label("Título de la pregunta").fill(title)
     page.get_by_role("button", name="Guardar como pregunta").click()
@@ -1917,8 +1897,8 @@ def arrange_the_card(page, pregunta):
 
 
 def answer_chart(page, scope, where):
-    """The answer's chart in `scope` (#91): SVG at its container's width, ours in the theme's primary and the country
-    in its muted text colour, a legend naming both, and its first value read by keyboard above the plot."""
+    """The answer's chart in `scope` (#91): SVG at its container's width, ours alone in the theme's primary, named in
+    its legend, and its first value read by keyboard above the plot."""
     chart = page.locator(f"{scope} .estadistica-chart").first
     try:
         chart.locator(".estadistica-chart__plot svg").wait_for(timeout=30_000)
@@ -1934,35 +1914,27 @@ def answer_chart(page, scope, where):
         key.strip()
         for key in chart.locator(".estadistica-chart__legend li").all_inner_texts()
     ]
-    if legend != ["Tu establecimiento", "Nacional"]:
+    if legend != ["Tu establecimiento"]:
         failures.append(f"{where}: the chart's legend reads {legend}")
     columns = chart.locator(".estadistica-chart__column[role=img]").count() > 0
     # A column is filled; a line is its path's stroke.
-    ours, country = (
-        (
-            ".estadistica-chart__column.estadistica-chart__line--emphasis",
-            ".estadistica-chart__column.estadistica-chart__line--context",
-        )
+    ours = (
+        ".estadistica-chart__column.estadistica-chart__line--emphasis"
         if columns
-        else (
-            ".estadistica-chart__line--emphasis path",
-            ".estadistica-chart__line--context path",
-        )
+        else ".estadistica-chart__line--emphasis path"
     )
     painted = chart.evaluate(
-        """(figure, [ours, country]) => {
-        const tone = (name) => { const probe = document.createElement('span'); probe.style.color = `var(${name})`;
-            figure.append(probe); const color = getComputedStyle(probe).color; probe.remove(); return color }
-        const paint = (selector) => { const style = getComputedStyle(figure.querySelector(`.estadistica-chart__plot ${selector}`));
-            return style.fill === 'none' ? style.stroke : style.fill }
-        return { primary: tone('--color-primary-element'), muted: tone('--color-text-maxcontrast'), ours: paint(ours), country: paint(country) }
+        """(figure, ours) => {
+        const probe = document.createElement('span'); probe.style.color = 'var(--color-primary-element)';
+        figure.append(probe); const primary = getComputedStyle(probe).color; probe.remove()
+        const style = getComputedStyle(figure.querySelector(`.estadistica-chart__plot ${ours}`))
+        return { primary, ours: style.fill === 'none' ? style.stroke : style.fill }
     }""",
-        [ours, country],
+        ours,
     )
-    if painted["ours"] != painted["primary"] or painted["country"] != painted["muted"]:
+    if painted["ours"] != painted["primary"]:
         failures.append(
-            f"{where}: ours is painted {painted['ours']} and the country {painted['country']}, "
-            f"not the primary {painted['primary']} and the muted {painted['muted']}"
+            f"{where}: ours is painted {painted['ours']}, not the primary {painted['primary']}"
         )
     if columns:
         first = chart.locator(".estadistica-chart__column[role=img]").first
@@ -1976,7 +1948,7 @@ def answer_chart(page, scope, where):
     readout = " ".join(
         chart.locator(".estadistica-chart__readout").inner_text().split()
     )
-    if not readout.startswith(f"enero de {YEAR}: 4 Tu establecimiento 3 Nacional"):
+    if readout != f"enero de {YEAR}: 4 Tu establecimiento":
         failures.append(f"{where}: the chart's readout says {readout!r}")
     page.screenshot(
         path=str(SHOTS / f"{where.replace(' ', '-')}-grafico.png"), full_page=True
@@ -1992,13 +1964,12 @@ def open_the_pregunta(page, title, where):
 
 
 def card_figures(rows):
-    """{grupo: (local, nacional)} as the card's table shows them, a grupo of two dimensions as «month · value»; a
-    series' informantes stay out."""
+    """{grupo: (local,)} as the card's table shows them, a grupo of two dimensions as «month · value»."""
     figures = {}
     for i in range(rows.count()):
         row = rows.nth(i)
         cells = [
-            row.locator("td").nth(j).inner_text().split(" (")[0].strip()
+            row.locator("td").nth(j).inner_text().strip()
             for j in range(row.locator("td").count())
         ]
         figures[
@@ -2008,17 +1979,10 @@ def card_figures(rows):
 
 
 def api_figures(answer):
-    """The same, from POST consultas: month → (local, nacional), formatted as the card formats them."""
-    local = {point["grupo"][0]: point["valor"] for point in answer["series"]["local"]}
-    nacional = {
-        point["grupo"][0]: point["valor"] for point in answer["series"]["nacional"]
-    }
+    """The same, from POST consultas: month → (local,), formatted as the card formats them."""
     return {
-        month_name(month): (
-            es_cl(local[month]) if month in local else "—",
-            es_cl(value),
-        )
-        for month, value in sorted(nacional.items())
+        month_name(point["grupo"][0]): (es_cl(point["valor"]),)
+        for point in answer["series"]["local"]
     }
 
 
@@ -2613,6 +2577,10 @@ def main():
         made["reader"] = True
 
         expected = api_figures(answer)
+        if (answer["series"]["nacional"], len(expected)) != (None, 2):
+            failures.append(
+                f"the comparing consulta was not answered with our two months alone: {answer['series']}"
+            )
         meta_vi = next(
             meta
             for meta in ocs("GET", f"indicadores?anio={METAS_YEAR}&pares=", token)[

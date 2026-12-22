@@ -22,8 +22,8 @@ $establishment = $_['establishment'];
 	<?php else: ?>
 		<p role="status">
 			<strong>Todavía no se ha configurado el establecimiento de esta instalación</strong>, o su
-			código DEIS no es válido. Las cifras nacionales y de pares se muestran igual; las propias
-			aparecerán cuando el instalador configure el establecimiento.
+			código DEIS no es válido. Las cifras REM propias aparecerán cuando el instalador configure
+			el establecimiento.
 		</p>
 	<?php endif; ?>
 </div>

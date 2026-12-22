@@ -34,19 +34,8 @@ export const DIMENSIONS = [
 	{ id: 'comuna', nombre: 'Comuna' },
 ]
 
-/**
- * The traits a peer group is chosen by (QuerySpec::TRAITS), each with the key
- * its values carry in the establecimientos catálogo (Register::dimensions).
- * comuna has no values list: it is offered only as the establishment's own.
- */
-export const TRAITS = [
-	{ id: 'tipo', valores: 'tipos' },
-	{ id: 'dependencia', valores: 'dependencias' },
-	{ id: 'nivel', valores: 'niveles' },
-	{ id: 'servicio', valores: 'servicios' },
-	{ id: 'region', valores: 'regiones' },
-	{ id: 'comuna', valores: null },
-]
+/** The traits a meta's pares are chosen by (QuerySpec::TRAITS), in the metas view alone. */
+export const TRAITS = ['tipo', 'dependencia', 'nivel', 'servicio', 'region', 'comuna'].map((id) => ({ id }))
 
 /** How an answer is drawn, which a pregunta keeps beside its spec (SavedContent::CHART_TYPES). */
 export const CHART_TYPES = [
@@ -162,8 +151,7 @@ export function freshFilters(fuente) {
 
 /**
  * A fresh builder over the fuentes: the first REM fuente holding figures, else
- * the first Archivo de la unidad with one, grouped by month and compared with
- * the country.
+ * the first Archivo de la unidad with one, grouped by month.
  *
  * @param fuentes
  */
@@ -173,50 +161,9 @@ export function initialState(fuentes) {
 	return {
 		datos: { fuente: fuente?.id ?? null },
 		filtrar: freshFilters(fuente),
-		resumir: { agrupar: ['mes'], metrica: 'suma', nacional: true, pares: {} },
+		resumir: { agrupar: ['mes'] },
 		visualizar: { tipo: 'barra' },
 	}
-}
-
-/**
- * The peer traits actually chosen, in QuerySpec::TRAITS order.
- *
- * @param pares
- */
-function chosenPeers(pares) {
-	const chosen = {}
-	for (const { id } of TRAITS) {
-		const value = pares?.[id]
-		if (value === true || (typeof value === 'string' && value.trim() !== '')) {
-			chosen[id] = value === true ? true : value.trim()
-		}
-	}
-	return chosen
-}
-
-/**
- * How many series the consulta will answer: the local one when the install
- * has its establishment, the national one, the peers'.
- *
- * @param resumir
- * @param configured
- */
-export function seriesCount(resumir, configured) {
-	return (configured ? 1 : 0) + (resumir.nacional ? 1 : 0) + (Object.keys(chosenPeers(resumir.pares)).length > 0 ? 1 : 0)
-}
-
-/**
- * Two or more series share one axis, so they compare as promedio por
- * establecimiento: the local promedio IS its suma (one establishment), and
- * the country's suma would sit thousands of times above it (design, Slice 6).
- * One series may be summed. The API still accepts suma with comparar; the
- * builder only never asks for it.
- *
- * @param resumir
- * @param configured
- */
-export function metricFor(resumir, configured) {
-	return seriesCount(resumir, configured) >= 2 ? 'promedio_establecimiento' : resumir.metrica
 }
 
 /**
@@ -230,6 +177,9 @@ export function missing(state, configured) {
 	const { datos, filtrar, resumir } = state
 	if (!datos.fuente) {
 		return 'Todavía no hay cifras REM cargadas.'
+	}
+	if (!isArchivo(datos.fuente) && !configured) {
+		return 'Falta configurar el establecimiento de esta instalación: sin él no hay cifras REM que mostrar.'
 	}
 	if (!filtrar.desde || !filtrar.hasta) {
 		return 'Elige el periodo.'
@@ -252,9 +202,6 @@ export function missing(state, configured) {
 	if (resumir.agrupar.length > MAX_DIMENSIONS) {
 		return `Se agrupa por ${MAX_DIMENSIONS} dimensiones como máximo.`
 	}
-	if (seriesCount(resumir, configured) === 0) {
-		return 'Compara con el país o con pares: esta instalación no tiene su establecimiento configurado.'
-	}
 	return ''
 }
 
@@ -265,14 +212,13 @@ export function missing(state, configured) {
  * Visualizar step never enters the spec — a chart type is how an answer is
  * drawn, not what is asked, and QuerySpec refuses a key it does not know.
  * Over an Archivo de la unidad, the filtros are the dimension values chosen
- * and the number columns, summed, never compared.
+ * and the number columns. Every consulta is a suma of our centre's figures.
  *
  * @param state
  * @param root0
- * @param root0.configured
  * @param root0.catalogo
  */
-export function specFrom(state, { configured, catalogo }) {
+export function specFrom(state, { catalogo }) {
 	const { datos, filtrar, resumir } = state
 	if (isArchivo(datos.fuente)) {
 		const kept = Object.entries(filtrar.dimensiones ?? {}).filter(([, values]) => values.length > 0)
@@ -298,21 +244,13 @@ export function specFrom(state, { configured, catalogo }) {
 	}
 	filtros.columnas = [...filtrar.columnas].sort()
 
-	const spec = {
+	return {
 		fuente: datos.fuente,
 		periodo: { desde: filtrar.desde, hasta: filtrar.hasta },
 		filtros,
 		agrupar: [...resumir.agrupar],
-		metrica: metricFor(resumir, configured),
+		metrica: 'suma',
 	}
-	const pares = chosenPeers(resumir.pares)
-	if (resumir.nacional || Object.keys(pares).length > 0) {
-		spec.comparar = { nacional: resumir.nacional }
-		if (Object.keys(pares).length > 0) {
-			spec.comparar.pares = pares
-		}
-	}
-	return spec
 }
 
 /** Why a pregunta does not reopen in the four steps (stepsFrom). */
@@ -332,30 +270,37 @@ export function sameConsulta(one, other) {
 }
 
 /**
+ * A saved consulta as the builder asks it: the same figures of our centre,
+ * without what a comparison added. A promedio of one establishment is its suma.
+ *
+ * @param consulta
+ */
+export function ours(consulta) {
+	const asked = { ...consulta, metrica: 'suma' }
+	delete asked.comparar
+	return asked
+}
+
+/**
  * The four steps a pregunta's consulta was built from, with its chart type:
- * the inverse of specFrom(). A consulta specFrom() would not ask exactly, such
- * as one made through the API, has a part no control shows, so it is null
- * rather than reopened half-shown, as is one comparing with pares no trait's
- * control offers without the register: like the establishment where it is
- * not configured, or a comuna by name. A sección with no name comes back as
- * '', which specFrom() sends as its códigos.
+ * the inverse of specFrom(). A consulta specFrom() would not ask exactly (see
+ * ours()), such as one made through the API, has a part no control shows, so
+ * it is null rather than reopened half-shown. A sección with no name comes
+ * back as '', which specFrom() sends as its códigos.
  *
  * @param consulta
  * @param tipo
- * @param configured
  */
-export function stepsFrom(consulta, tipo, configured) {
+export function stepsFrom(consulta, tipo) {
 	const { hoja = null, seccion = '', codigos = [], columnas = [], dimensiones = {} } = consulta.filtros ?? {}
 	const { desde = null, hasta = null } = consulta.periodo ?? {}
-	const { nacional = false, pares = {} } = consulta.comparar ?? {}
 	const state = {
 		datos: { fuente: consulta.fuente },
 		filtrar: { desde, hasta, hoja, seccion, codigos: [...codigos], columnas: [...columnas], dimensiones: Object.fromEntries(Object.entries(dimensiones).map(([dimension, values]) => [dimension, [...values]])) },
-		resumir: { agrupar: [...(consulta.agrupar ?? [])], metrica: consulta.metrica ?? 'suma', nacional, pares: { ...pares } },
+		resumir: { agrupar: [...(consulta.agrupar ?? [])] },
 		visualizar: { tipo },
 	}
-	const offered = Object.entries(state.resumir.pares).every(([trait, value]) => (value === true ? configured : trait !== 'comuna'))
-	return offered && sameConsulta(specFrom(state, { configured, catalogo: null }), consulta) ? state : null
+	return sameConsulta(specFrom(state, { catalogo: null }), ours(consulta)) ? state : null
 }
 
 /**
