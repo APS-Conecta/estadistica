@@ -7,13 +7,11 @@ declare(strict_types=1);
 namespace OCA\Estadistica\AppInfo;
 
 use OCA\Estadistica\Listener\ArchivoListener;
-use OCA\Estadistica\Listener\NotaListener;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
 use OCP\AppFramework\Bootstrap\IBootstrap;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
 use OCP\Files\Events\Node\NodeWrittenEvent;
-use OCP\TaskProcessing\Events\TaskSuccessfulEvent;
 
 class Application extends App implements IBootstrap {
 	public const APP_ID = 'estadistica';
@@ -23,7 +21,6 @@ class Application extends App implements IBootstrap {
 	}
 
 	public function register(IRegistrationContext $context): void {
-		$context->registerEventListener(TaskSuccessfulEvent::class, NotaListener::class);
 		$context->registerEventListener(NodeWrittenEvent::class, ArchivoListener::class);
 
 		// Everything in this app is autowired, plus one autoload rule: aps-common

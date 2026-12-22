@@ -13,9 +13,7 @@ use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 
 /**
- * estadistica_resumen gains the nota (CONTEXT.md): a model's text about what
- * changed, beside the document and never in it, so the document stays the
- * same bytes for the same inputs (ResumenStore).
+ * estadistica_resumen gains the column nota, which nothing reads or writes.
  *
  * No foreign keys, hasColumn() guards (farmacia's doctrine).
  */
@@ -26,7 +24,6 @@ class Version000014Date20261109180000 extends SimpleMigrationStep {
 
 		$table = $schema->getTable('estadistica_resumen');
 		if (!$table->hasColumn('nota')) {
-			// Null with no provider, until its task answers, and when Nota::check dropped it.
 			$table->addColumn('nota', Types::TEXT, ['notnull' => false]);
 		}
 

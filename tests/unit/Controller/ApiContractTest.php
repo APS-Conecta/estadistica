@@ -326,7 +326,7 @@ final class ApiContractTest extends TestCase {
 
 		$historico = [Resumen::year($indicator, ['numerador' => [], 'denominador' => []], 2026, true, false, $fuente, $ruta, [])];
 		$minima = Resumen::minimum(['brecha' => 30, 'brecha_si_cumplio' => null, 'piso' => 60, 'fija' => null], $indicator, $historico[0], null);
-		$answer = ResumenStore::served(Resumen::response(2026, $metas['nombre'], $metas['referencia'], '900001', [Resumen::card($indicator, 2026, ['rem-a' => '2026-06', 'rem-p' => '2026-06'], $historico, $fuente, [], $minima)]), null);
+		$answer = ResumenStore::served(Resumen::response(2026, $metas['nombre'], $metas['referencia'], '900001', [Resumen::card($indicator, 2026, ['rem-a' => '2026-06', 'rem-p' => '2026-06'], $historico, $fuente, [], $minima)]));
 
 		self::assertSame(self::RESUMEN, array_keys($answer), 'the served key set moved — update the @return docblock and regenerate the spec');
 		self::assertSame(self::TARJETA_META, array_keys($answer['metas'][0]));
@@ -341,7 +341,7 @@ final class ApiContractTest extends TestCase {
 	public function testTheSpecNamesExactlyTheKeysTheResumenServes(): void {
 		$data = self::data(self::RESUMEN_PATH);
 		self::assertSame(self::RESUMEN, array_keys($data['properties']));
-		self::assertTrue($data['properties']['nota']['nullable'] ?? false, 'no provider, no nota');
+		self::assertTrue($data['properties']['nota']['nullable'] ?? false, 'always null');
 		$tarjeta = $data['properties']['metas']['items']['properties'];
 		self::assertSame(self::TARJETA_META, array_keys($tarjeta));
 		self::assertSame(self::MINIMA, array_keys($tarjeta['meta_minima']['properties']));

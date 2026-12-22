@@ -19,7 +19,7 @@ describe('statusOf — a meta of GET resumen', () => {
 		expect(statusOf(meta({ porcentaje: 95, meta_comprometida: 97.5, cumple: false })).kind).toBe('error')
 	})
 
-	it('takes the verdict from the engine\'s cumple, as the Nota does, never judging the figure again', () => {
+	it('takes the verdict from the engine\'s cumple, never judging the figure again', () => {
 		expect(statusOf({ estado: null, porcentaje: 58.33, cumple: true })).toEqual({ kind: 'success', filter: 'cumple', label: 'Cumple' })
 		expect(statusOf({ estado: null, porcentaje: 58.33, cumple: false })).toEqual({ kind: 'error', filter: 'no-cumple', label: 'No cumple' })
 	})
