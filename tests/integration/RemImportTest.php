@@ -6,13 +6,18 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\BackgroundJob\RemJob;
+use OCA\Estadistica\Catalog\Catalog;
+use OCA\Estadistica\Catalog\DictionaryParser;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RangeReader;
 use OCA\Estadistica\Rem\RemImporter;
+use OCA\Estadistica\Rem\ZipDirectory;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\YearWindow;
@@ -384,6 +389,57 @@ class RemImportTest extends IntegrationTestCase {
 		self::assertSame(2, $this->state($year, 'P')->getRowCount());
 		self::assertSame(IngestState::ORIGIN_FILE, $this->state($year, 'P')->getOrigin());
 		self::assertNull(Server::get(DroppedFiles::class)->localCopyOf($year), 'the drop is let go once both series are loaded');
+	}
+
+	/**
+	 * #214: labels stored by the last release, without the number of A09's index
+	 * rows, are read again once by the job after the upgrade's step. The member
+	 * is DEIS's own diccionario, unchanged.
+	 */
+	public function testAnUpgradeReadsAStoredDiccionarioAgainOnce(): void {
+		if ((int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_dictionary')->fetchOne() > 0) {
+			self::markTestSkipped('the step would queue this instance\'s own diccionarios; run the integration suite on a throwaway instance');
+		}
+		$zip = ZipFixture::zip([
+			'SerieA2097.csv' => ZipFixture::member(2097, ZipFixture::establishments(2)),
+			'Diccionarios/DICCIONARIO CODIGOS SA_27_V1.0.xlsm' => (string)file_get_contents(__DIR__ . '/../fixtures/dicc27/DICCIONARIO CODIGOS SA_27_V1.0.xlsm'),
+		]);
+		$this->import($zip, 2097);
+		$this->db()->executeStatement("UPDATE *PREFIX*estadistica_code SET prestacion = regexp_replace(prestacion, ' › [0-9]+$', '') WHERE anio = 2097");
+		$appData = Server::get(IAppDataFactory::class)->get('estadistica');
+		try {
+			$drops = $appData->getFolder('drops');
+		} catch (NotFoundException) {
+			$drops = $appData->newFolder('drops');
+		}
+		$drops->newFile('2097.zip', (string)file_get_contents($zip));
+		$this->provision(DeisRepository::KEY_ETAGS, '{"2097":"\"kept\""}');
+		// The second run finds nothing queued, and no daily check is due: no network.
+		$this->provision(DeisRepository::KEY_CHECKED_AT, (string)time());
+		$judged = static fn (): bool => Server::get(Catalog::class)->judged(2097, 'A', DictionaryParser::member(ZipDirectory::read(new LocalRange($zip)), 'A'));
+		$names = static fn (): array => array_column(Server::get(Catalog::class)->labels(2097, 'A', ['09611010', '09611012']), 'prestacion');
+		self::assertStringEndsNotWith('› 0', $names()[0], 'the last release\'s label');
+
+		$this->runStep('000019Date20261222230000');
+		$this->appConfig()->clearCache(true);
+
+		self::assertTrue($this->state(2097)->getPending());
+		self::assertFalse($judged(), 'the daily check queues it again if this attempt cannot read it');
+		self::assertFalse($this->appConfig()->hasKey(Application::APP_ID, DeisRepository::KEY_ETAGS), 'so it reads that year\'s zip again');
+
+		$run = new ReflectionMethod(RemJob::class, 'run');
+		$run->invoke(Server::get(RemJob::class), null);
+
+		self::assertStringEndsWith('› 0', $names()[0]);
+		self::assertStringEndsWith('› 2', $names()[1]);
+		self::assertTrue($judged());
+
+		$attempt = $this->state(2097)->getLastAttempt();
+		$this->db()->executeStatement('UPDATE *PREFIX*estadistica_ingest SET last_attempt = ? WHERE anio = 2097', [$attempt - 1]);
+		$run->invoke(Server::get(RemJob::class), null);
+
+		self::assertSame($attempt - 1, $this->state(2097)->getLastAttempt(), 'a second run reads nothing');
+		self::assertFalse($this->state(2097)->getPending());
 	}
 
 	public function testADropThatIsNotAZipIsRefusedAndQueuesNothing(): void {
