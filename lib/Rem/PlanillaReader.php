@@ -41,12 +41,34 @@ final class PlanillaReader {
 	private const NOT_A_FORM = 'El archivo no es un formulario REM del DEIS: su hoja NOMBRE no dice la serie (A o P), el año y la versión del formulario.';
 
 	/** How NOMBRE's A9 writes the form's version («Versión 1.2: Febrero 2026»). */
-	public const VERSION = '/^Versi[oó]n (\d+(?:\.\d+)*)/iu';
+	private const VERSION = '/^Versi[oó]n (\d+(?:\.\d+)*)/iu';
 
 	private const MONTHS = [
 		'ENERO' => 1, 'FEBRERO' => 2, 'MARZO' => 3, 'ABRIL' => 4, 'MAYO' => 5, 'JUNIO' => 6,
 		'JULIO' => 7, 'AGOSTO' => 8, 'SEPTIEMBRE' => 9, 'OCTUBRE' => 10, 'NOVIEMBRE' => 11, 'DICIEMBRE' => 12,
 	];
+
+	/**
+	 * Which form a workbook's NOMBRE sheet says it is: serie (B17), year (B7)
+	 * and version (A9), or null when it does not say them.
+	 *
+	 * @return ?array{serie: string, anio: int, version: string}
+	 */
+	public static function form(XlsxReader $xlsx): ?array {
+		if (!in_array('NOMBRE', $xlsx->sheets(), true)) {
+			return null;
+		}
+		$rows = iterator_to_array($xlsx->rows('NOMBRE'));
+		$cell = static fn (int $row, int $column): string => trim($rows[$row][$column] ?? '');
+
+		if (preg_match('/^SERIE (BM|BS|A|D|P)\b/i', $cell(17, 2), $serie) !== 1
+			|| preg_match('/^20\d{2}$/', $cell(7, 2)) !== 1
+			|| preg_match(self::VERSION, $cell(9, 1), $version) !== 1) {
+			return null;
+		}
+
+		return ['serie' => strtoupper($serie[1]), 'anio' => (int)$cell(7, 2), 'version' => $version[1]];
+	}
 
 	/**
 	 * @param string $establishment the configured six-digit code, '' when there is none
@@ -55,19 +77,13 @@ final class PlanillaReader {
 	 * @throws RefusedException the planilla is refused whole, with the Spanish reason
 	 */
 	public static function read(XlsxReader $xlsx, string $establishment, callable $layout): array {
-		if (!in_array('NOMBRE', $xlsx->sheets(), true)) {
+		$form = self::form($xlsx);
+		if ($form === null || !in_array($form['serie'], ['A', 'P'], true)) {
 			throw new RefusedException(self::NOT_A_FORM);
 		}
+		['serie' => $serie, 'anio' => $anio, 'version' => $version] = $form;
 		$nombre = iterator_to_array($xlsx->rows('NOMBRE'));
 		$cell = static fn (int $row, int $column): string => trim($nombre[$row][$column] ?? '');
-
-		if (preg_match('/^SERIE ([AP])$/i', $cell(17, 2), $serie) !== 1
-			|| preg_match('/^\d{4}$/', $cell(7, 2)) !== 1
-			|| preg_match(self::VERSION, $cell(9, 1), $version) !== 1) {
-			throw new RefusedException(self::NOT_A_FORM);
-		}
-		$serie = strtoupper($serie[1]);
-		$anio = (int)$cell(7, 2);
 
 		$code = implode('', array_map(static fn (int $column): string => $cell(3, $column), range(3, 8)));
 		if (preg_match('/^\d{6}$/', $code) !== 1) {
@@ -90,10 +106,10 @@ final class PlanillaReader {
 			throw new RefusedException(sprintf('No hay diccionario de %d de la Serie %s con el cual leer la planilla.', $anio, $serie));
 		}
 		$expected = preg_match('/_V(\d+(?:\.\d+)*)/i', $dictionary['name'], $match) === 1 ? $match[1] : '?';
-		if ($version[1] !== $expected) {
+		if ($version !== $expected) {
 			throw new RefusedException(sprintf(
 				'La planilla es la versión %s del formulario de %d, y el diccionario de %d de la Serie %s es la versión %s: sus celdas no están donde el diccionario dice.',
-				$version[1], $anio, $anio, $serie, $expected,
+				$version, $anio, $anio, $serie, $expected,
 			));
 		}
 

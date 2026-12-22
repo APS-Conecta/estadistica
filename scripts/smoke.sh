@@ -220,6 +220,9 @@ is "$CODE" '200' \
 expect "$BODY" '"ingests"' \
 	"the ingest state is the list the section renders" \
 	"the ingest state does NOT carry the ingests list"
+expect "$BODY" '"forms":{"inUse":[{"serie":"A"' \
+	"the ingest state lists the versión de formulario in use per serie" \
+	"the ingest state does NOT carry the versiones de formulario"
 
 is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_code}' "$INGESTS")" '403' \
 	"a user outside the delegated group cannot read the ingest state (403)" \

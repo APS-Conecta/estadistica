@@ -12,6 +12,7 @@ use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
+use OCP\App\IAppManager;
 use OCP\Files\AppData\IAppDataFactory;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
@@ -20,7 +21,9 @@ use OCP\IConfig;
 use OCP\ITempManager;
 use OCP\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 use RuntimeException;
 use ZipArchive;
 
@@ -136,14 +139,15 @@ final class FormVersionsTest extends IntegrationTestCase {
 		));
 	}
 
-	private function formCheck(): FormCheck {
+	private function formCheck(?LoggerInterface $logger = null): FormCheck {
 		return new FormCheck(
 			$this->clients(),
 			$this->appConfig(),
 			Server::get(DeisRepository::class),
 			Server::get(FormVersions::class),
 			Server::get(ITempManager::class),
-			Server::get(LoggerInterface::class),
+			$logger ?? Server::get(LoggerInterface::class),
+			Server::get(IAppManager::class),
 		);
 	}
 
@@ -259,6 +263,47 @@ final class FormVersionsTest extends IntegrationTestCase {
 
 		self::assertContains(FormVersions::dictionaryFile('SD_27_V1.1'), $this->downloads());
 		self::assertSame('SD_27_V1.1', $this->inUse()['D']);
+	}
+
+	public function testAPairRefusedByAnotherAppVersionIsJudgedAgain(): void {
+		$form = $this->asVersion11(self::official('form', 'SD_27_V1.0'));
+		$dictionary = $this->asVersion11(self::official('dictionary', 'SD_27_V1.0'));
+		$this->publish('SD_27_V1.1', $form, $dictionary);
+		$this->appConfig()->setValueArray(Application::APP_ID, FormCheck::KEY_FAILURES, ['SD_27_V1.1' => [
+			'reason' => 'Lo rechazó la versión anterior.',
+			'form' => '"' . hash_file('crc32b', $form) . '"',
+			'dictionary' => '"' . hash_file('crc32b', $dictionary) . '"',
+			'app' => '0.0.0',
+		]]);
+
+		$this->check();
+
+		self::assertContains(FormVersions::formFile('SD_27_V1.1'), $this->downloads());
+		self::assertContains(FormVersions::dictionaryFile('SD_27_V1.1'), $this->downloads());
+		self::assertSame('SD_27_V1.1', $this->inUse()['D']);
+		self::assertSame([], $this->formStatus()['failures']);
+	}
+
+	public function testARefusalIsLoggedOnceWhileItsReasonStaysTheSame(): void {
+		$this->publish('SD_27_V1.2', self::official('form', 'SD_27_V1.0'), null);
+		$logger = new class extends AbstractLogger {
+			/** @var list<string> the version each warning names */
+			public array $warned = [];
+
+			public function log($level, string|\Stringable $message, array $context = []): void {
+				if ($level === LogLevel::WARNING) {
+					$this->warned[] = (string)($context['name'] ?? '');
+				}
+			}
+		};
+
+		$this->formCheck($logger)->check();
+		self::assertSame(['SD_27_V1.2'], $logger->warned);
+		$logger->warned = [];
+		$this->formCheck($logger)->check();
+
+		self::assertSame([], $logger->warned);
+		self::assertSame(['SD_27_V1.2'], array_column($this->formStatus()['failures'], 'name'));
 	}
 
 	public function testADownloadThatFailsIsTriedAgainAtTheNextCheck(): void {

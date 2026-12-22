@@ -162,19 +162,9 @@ class FormVersions {
 
 	/** The version a workbook's NOMBRE sheet says it is, as DEIS names it, or null. */
 	private static function says(XlsxReader $workbook): ?string {
-		if (!in_array('NOMBRE', $workbook->sheets(), true)) {
-			return null;
-		}
-		$rows = iterator_to_array($workbook->rows('NOMBRE'));
-		$cell = static fn (int $row, int $column): string => trim($rows[$row][$column] ?? '');
+		$form = PlanillaReader::form($workbook);
 
-		if (preg_match('/^SERIE (BM|BS|A|D|P)\b/i', $cell(17, 2), $serie) !== 1
-			|| preg_match('/^20(\d{2})$/', $cell(7, 2), $year) !== 1
-			|| preg_match(PlanillaReader::VERSION, $cell(9, 1), $version) !== 1) {
-			return null;
-		}
-
-		return sprintf('S%s_%s_V%s', strtoupper($serie[1]), $year[1], $version[1]);
+		return $form === null ? null : sprintf('S%s_%02d_V%s', $form['serie'], $form['anio'] % 100, $form['version']);
 	}
 
 	/** Both cells have no label, or the form's holds the diccionario's words, in order. */

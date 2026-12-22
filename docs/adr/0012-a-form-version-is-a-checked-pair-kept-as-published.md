@@ -24,7 +24,7 @@
   published under, and on every row the diccionario points to, each label of the form, one column to the left, holds
   the diccionario's words in order. A label the form lacks, or one the diccionario lacks, refuses the pair.
 - **The job looks once a day** (`FormCheck::check`), with the DEIS check of ADR-0005. It asks for nothing it holds. A
-  pair it refused is downloaded again only when one of its files' ETags changes.
+  pair it refused is downloaded again only when one of its files' ETags changes or the app has been updated since.
 - **Only `repositoriodeis.minsal.cl` is asked for files**, whatever the page links.
 - **The admin section says** the version in use per serie, and why a newer one is not in use.
 - **`'has_internet_connection' => false`** makes no call.

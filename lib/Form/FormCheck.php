@@ -11,6 +11,7 @@ use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\HttpRange;
+use OCP\App\IAppManager;
 use OCP\Http\Client\IClientService;
 use OCP\IAppConfig;
 use OCP\ITempManager;
@@ -24,9 +25,11 @@ use Throwable;
  * the same name and folder, and hands both to FormVersions.
  *
  * A version already held costs no request. One that cannot be used is
- * remembered with the ETags of its two files, and they are downloaded again
- * only when one of them changes; a diccionario DEIS has not published costs
- * one HEAD. A download that fails keeps no ETag, so the next day tries again.
+ * remembered with the ETags of its two files and the app version that judged
+ * them, and they are downloaded again only when one of the two ETags changes
+ * or the app has been updated since; a diccionario DEIS has not published
+ * costs one HEAD. A download that fails keeps no ETag, so the next day tries
+ * again.
  *
  * An install configured without internet makes no call.
  */
@@ -42,7 +45,7 @@ class FormCheck {
 	/** A form or a diccionario weighs under 2 MB (2027 SA). */
 	private const FILE_MAX_BYTES = 64 * 1024 * 1024;
 
-	/** name → {reason, form, dictionary}: why it is not held, and the ETags judged. */
+	/** name → {reason, form, dictionary, app}: why it is not held, the ETags judged and the app version that judged them. */
 	public const KEY_FAILURES = 'form_failures';
 
 	/** Why the last look at the page failed, or empty. */
@@ -55,6 +58,7 @@ class FormCheck {
 		private FormVersions $versions,
 		private ITempManager $tempManager,
 		private LoggerInterface $logger,
+		private IAppManager $appManager,
 	) {
 	}
 
@@ -131,19 +135,22 @@ class FormCheck {
 	}
 
 	/**
-	 * @param array{form?: string, dictionary?: string, reason?: string} $kept
-	 * @return ?array{reason: string, form: string, dictionary: string} null when it came into use
+	 * @param array{form?: string, dictionary?: string, reason?: string, app?: string} $kept
+	 * @return ?array{reason: string, form: string, dictionary: string, app: string} null when it came into use
 	 */
 	private function take(string $name, string $folder, array $kept): ?array {
 		$form = $this->range($folder . rawurlencode(FormVersions::formFile($name)));
 		$dictionary = $this->range($folder . rawurlencode(FormVersions::dictionaryFile($name)));
 		$paths = [];
 		$etags = ['form' => '', 'dictionary' => ''];
+		$app = $this->appManager->getAppVersion(Application::APP_ID);
+		// Another release may judge the same pair otherwise.
+		$judged = ($kept['app'] ?? '') === $app ? $kept : [];
 
 		try {
 			// The diccionario first: it is the one DEIS may not have out yet.
-			$dictionaryChanged = $dictionary->changedSince($kept['dictionary'] ?? '');
-			$formChanged = $form->changedSince($kept['form'] ?? '');
+			$dictionaryChanged = $dictionary->changedSince($judged['dictionary'] ?? '');
+			$formChanged = $form->changedSince($judged['form'] ?? '');
 			if (!$dictionaryChanged && !$formChanged) {
 				return $kept;
 			}
@@ -160,9 +167,11 @@ class FormCheck {
 
 			return null;
 		} catch (RefusedException $e) {
-			$this->logger->warning('The REM form version {name} is not in use', ['name' => $name, 'exception' => $e]);
+			if ($e->getMessage() !== ($kept['reason'] ?? null)) {
+				$this->logger->warning('The REM form version {name} is not in use', ['name' => $name, 'exception' => $e]);
+			}
 
-			return ['reason' => $e->getMessage(), ...$etags];
+			return ['reason' => $e->getMessage(), ...$etags, 'app' => $app];
 		} finally {
 			array_map('unlink', array_filter($paths, 'is_file'));
 		}

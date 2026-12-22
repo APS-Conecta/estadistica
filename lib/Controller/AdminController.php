@@ -107,7 +107,7 @@ class AdminController extends Controller {
 	 * establishment's figures, FONASA's beside the ones typed here. And the
 	 * metas: each year's, and this establishment's commitments. And the
 	 * planilla folder, with each file's state, and the Archivos de la unidad.
-	 * And the version de formulario in use per serie, with what failed.
+	 * And the versión de formulario in use per serie, with what failed.
 	 */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function ingests(): JSONResponse {
