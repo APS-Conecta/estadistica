@@ -14,6 +14,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A serie code takes two letters** (#192): the six tables that store a serie hold two, so BM and BS fit. An
+  upgrade keeps every row and rewrites no table.
 - **The 2027 metas are calculated by Res. 732's own formulas** (#188): the 2027 seed reads the
   `SA_27_V1.0` and `SP_27_V1.0` diccionarios. Meta I's denominador subtracts no derivados nor traslados, Meta II
   counts «Mujeres» alone, and Metas II, III and IV take the denominador the center types, showing their numerador

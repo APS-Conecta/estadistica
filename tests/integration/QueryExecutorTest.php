@@ -6,6 +6,8 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OC\DB\Connection;
+use OC\DB\MigrationService;
 use OCA\Estadistica\Controller\ApiController;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Domain\Establishment;
@@ -290,6 +292,30 @@ class QueryExecutorTest extends IntegrationTestCase {
 
 		self::assertCount(12, $points);
 		self::assertSame(100000 * 50 + 162.0 + 34.0, array_sum(array_column($points, 'valor')), 'every generated cell, and the fixture\'s January and February');
+	}
+
+	/**
+	 * An install upgraded to 000018 holds its series in one letter: widening
+	 * them keeps the rows where they are, and the consultas answer the same.
+	 */
+	public function testAnInstallWithDataIsWidenedWithoutARewriteAndAnswersTheSame(): void {
+		foreach (self::serieTables() as [$table]) {
+			$this->db()->executeStatement("ALTER TABLE *PREFIX*$table ALTER COLUMN serie TYPE VARCHAR(1)");
+		}
+		// The file a table's rows are in: a rewrite gives it another.
+		$files = fn (): array => array_map(
+			fn (array $table): string => (string)$this->db()->executeQuery("SELECT pg_relation_filenode('*PREFIX*{$table[0]}')")->fetchOne(),
+			self::serieTables(),
+		);
+		$answer = fn (): array => $this->executor->answer(self::spec(['comparar' => ['nacional' => true]]), $this->local())['series'];
+		$before = [$files(), $answer()];
+
+		(new MigrationService('estadistica', Server::get(Connection::class)))->executeStep('000018Date20261222000000');
+
+		self::assertSame($before, [$files(), $answer()]);
+		foreach (self::serieTables() as [$table]) {
+			self::assertSame(2, $this->serieLength($table), $table);
+		}
 	}
 
 	public function testAHojaNoDictionaryHasAndACodigoOutsideItAreRefused(): void {

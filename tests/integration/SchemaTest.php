@@ -15,7 +15,7 @@ use OCP\Server;
  * The lookups that read a table that grows have an index behind them
  * (Version000010). What only the migrated database can show: the index
  * exists, on the columns the lookup leads with; and a column a later step
- * adds is there on an install upgraded to it.
+ * adds is there, and a column it widens is wide, on an install upgraded to it.
  */
 final class SchemaTest extends IntegrationTestCase {
 	/** @return array<string, array{string, string, string}> table, index, its columns as pg_indexes prints them */
@@ -69,5 +69,10 @@ final class SchemaTest extends IntegrationTestCase {
 		(new MigrationService('estadistica', Server::get(Connection::class)))->executeStep($step);
 
 		self::assertContains($column, $this->archivoColumns());
+	}
+
+	/** @dataProvider serieTables */
+	public function testASerieTakesTwoLetters(string $table): void {
+		self::assertSame(2, $this->serieLength($table));
 	}
 }
