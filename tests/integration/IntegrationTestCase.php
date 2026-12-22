@@ -6,6 +6,8 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OC\DB\Connection;
+use OC\DB\MigrationService;
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Db\DashboardMapper;
@@ -25,6 +27,7 @@ use OCP\BackgroundJob\IJobList;
 use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
+use OCP\IConfig;
 use OCP\IDBConnection;
 use OCP\IGroupManager;
 use OCP\ITempManager;
@@ -56,6 +59,31 @@ abstract class IntegrationTestCase extends TestCase {
 
 	final protected function appConfig(): IAppConfig {
 		return Server::get(IAppConfig::class);
+	}
+
+	/** @return array<string, array{string}> every table that stores a serie */
+	final public static function serieTables(): array {
+		$tables = ['rem', 'ingest', 'code', 'dictionary', 'planilla', 'planilla_rem'];
+
+		return array_combine($tables, array_map(static fn (string $table): array => ['estadistica_' . $table], $tables));
+	}
+
+	/** $table as the database spells it, with the instance's prefix. */
+	final protected function prefixedTable(string $table): string {
+		return Server::get(IConfig::class)->getSystemValueString('dbtableprefix', 'oc_') . $table;
+	}
+
+	/** Runs one of this app's migration steps again, as an upgrade past the step before does. */
+	final protected function runStep(string $step): void {
+		(new MigrationService('estadistica', Server::get(Connection::class)))->executeStep($step);
+	}
+
+	/** How many letters $table's serie column holds. */
+	final protected function serieLength(string $table): int {
+		return (int)$this->db()->executeQuery(
+			'SELECT character_maximum_length FROM information_schema.columns WHERE table_name = ? AND column_name = ?',
+			[$this->prefixedTable($table), 'serie'],
+		)->fetchOne();
 	}
 
 	/**
