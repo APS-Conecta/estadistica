@@ -14,6 +14,7 @@
  *
  * Everything here is pure.
  */
+import { compareText } from './aps/filters.js'
 import { dimensionName, groupLabel } from './query.js'
 
 /** The series, in their order in every panel, table and legend. */
@@ -34,9 +35,6 @@ export function formatValue(value) {
 	return Number(value).toLocaleString('es-CL', { maximumFractionDigits: 1 })
 }
 
-// One collator for every comparison: localeCompare with options builds a new one per call.
-const esCollator = new Intl.Collator('es', { numeric: true })
-
 /**
  * null last, numbers by value, text in Spanish order with numbers inside.
  *
@@ -56,7 +54,7 @@ function compare(a, b) {
 	if (typeof a === 'number' && typeof b === 'number') {
 		return a - b
 	}
-	return esCollator.compare(String(a), String(b))
+	return compareText(String(a), String(b))
 }
 
 /**
