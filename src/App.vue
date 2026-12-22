@@ -285,14 +285,26 @@ export default {
 	font-size: var(--estadistica-title);
 }
 
-/* The panel's name and an empty view's are section titles too; NcEmptyContent's own rule weighs two classes. */
+/* The panel's name and an empty view's are section titles too; NcEmptyContent's own rule weighs two classes
+   and NcAppSidebar's six. */
 .app-estadistica :where(h2, h3, h4),
-.app-estadistica .app-sidebar-header__mainname,
-.app-estadistica .app-content .empty-content__name {
+.app-estadistica .app-sidebar .app-sidebar-header .app-sidebar-header__desc .app-sidebar-header__name-container .app-sidebar-header__mainname-container .app-sidebar-header__mainname,
+.app-estadistica .app-content .empty-content__name,
+.app-estadistica .estadistica-builder__step > legend {
 	font-size: var(--estadistica-section);
 }
 
-.app-estadistica :where([class*='__hint'], [class*='__about'], caption, small) {
+.app-estadistica :where(
+	[class*='__hint'],
+	[class*='__about'],
+	caption,
+	small,
+	.estadistica-meta__cuenta,
+	.estadistica-detail__cuenta,
+	.estadistica-month-table__count,
+	.estadistica-route__hoja,
+	.estadistica-answer__who
+) {
 	font-size: var(--font-size-small, 13px);
 }
 
