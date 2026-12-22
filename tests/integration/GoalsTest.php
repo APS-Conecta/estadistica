@@ -1045,10 +1045,10 @@ class GoalsTest extends IntegrationTestCase {
 		$this->goals()->commit(2098, [['codigo' => 'T', 'meta' => 10.01]]);
 		self::assertSame($shown(38.0, 2098), $this->minima()['T'], 'and not 10.01 %');
 
-		$this->goals()->store(self::ruled(['I' => ['fija' => 80], 'T' => ['brecha' => 40, 'brecha_si_cumplio' => 30, 'piso' => 50, 'piso_hasta' => 40]]));
+		$this->goals()->store(self::ruled(['I' => ['fija' => 80], 'T' => ['brecha' => 40, 'brecha_si_cumplio' => 30, 'piso' => 20, 'piso_hasta' => 10]]));
 		$minima = $this->minima();
 		self::assertSame($shown(80.0, null), $minima['I'], 'fija, from a base of 50 %');
-		self::assertSame($shown(50.0, 2098), $minima['T'], '10 % is at most piso_hasta');
+		self::assertSame($shown(20.0, 2098), $minima['T'], '10 % is at most piso_hasta');
 	}
 
 	/**

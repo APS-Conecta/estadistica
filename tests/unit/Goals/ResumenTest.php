@@ -61,7 +61,7 @@ final class ResumenTest extends TestCase {
 			'II reached its previous meta comprometida: 30 % of the gap to 80' => [$ii, 80, 60.0, 60.0, $shown(66.0)],
 			'II did not reach it: 40 %' => [$ii, 80, 60.0, 60.01, $shown(68.0)],
 			'II without one: 40 %, and why' => [$ii, 80, 60.0, null, $shown(68.0, 'sin la meta comprometida 2025, se cierra el 40 % de la brecha')],
-			'II from 35 % commits to 50 %' => [$ii, 80, 35.0, 30.0, $shown(50.0)],
+			'II from 35 % commits to 50 %' => [$ii, 80, 35.0, 35.01, $shown(50.0)],
 			'II from 40 % commits to 50 %, with no meta comprometida to read' => [$ii, 80, 40.0, null, $shown(50.0)],
 			'II from 41 %, met' => [$ii, 80, 41.0, 41.0, $shown(52.7)],
 			'II from 41 %, not met' => [$ii, 80, 41.0, 41.01, $shown(56.6)],
