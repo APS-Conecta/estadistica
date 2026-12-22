@@ -167,7 +167,7 @@ export default {
 			VIEWS,
 			mdiCogOutline,
 			view: VIEWS[0].id,
-			/** The year Metas Sanitarias opens on when the Resumen offers one; null for its own. */
+			/** The year Metas Sanitarias opens on, as the address (`#/metas/<año>`) names it; null for its own. */
 			metasYear: null,
 			/** The tablero the address names; null for the list alone. */
 			tableroId: null,

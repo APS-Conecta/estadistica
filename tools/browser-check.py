@@ -22,7 +22,9 @@ shows, it renders in the light and the dark theme with each
 status in Nextcloud's own colours (#85), and the cards fit a phone's width.
 The metas view still answers its own year's figures, and lists its metas as
 rows whose badges take the light and the dark theme's colours and which each
-open to their month table (#87).
+open to their month table (#87). At #/metas/2027, Meta II's panel says its
+missing denominador is the figure the centre writes, and names no FONASA age
+bands (#188).
 
 And a meta's detail (#86), in Chromium and Firefox, light and dark: a card's
 title opens it on Evolución, whose chart draws at its container's width with
@@ -2169,6 +2171,19 @@ def metas_rows(page, where):
     return failures
 
 
+def metas_typed_denominador(page, where):
+    """Meta II of 2027, counted over the figure the centre types, says that figure lacks and no FONASA age bands (#188)."""
+    open_address(page, "#/metas/2027")
+    row = page.locator('.estadistica-goals__row[aria-controls="metas-II-meses"]')
+    row.click()
+    panel = page.locator("#metas-II-meses")
+    panel.wait_for(timeout=30_000)
+    said = panel.inner_text()
+    if "Es la cifra que escribe el centro" not in said or "tramos de FONASA" in said:
+        return [f"{where}: #/metas/2027 words Meta II's missing denominador {said!r}"]
+    return []
+
+
 def dark_resumen(browser, name):
     """The Resumen and Metas Sanitarias in the dark theme, which Nextcloud's default theme follows from the system."""
     page = browser.new_context(
@@ -2531,6 +2546,7 @@ def main():
             failures += resumen_filters(page)
             failures += resumen_theme(page, "light")
             failures += metas_rows(page, "chromium")
+            failures += metas_typed_denominador(page, "chromium")
 
             rows = open_the_tablero(page, f"Tablero navegador {RUN}")
             shown = card_figures(rows)

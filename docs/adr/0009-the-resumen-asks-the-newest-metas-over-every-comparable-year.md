@@ -50,7 +50,9 @@
   its metas year («Meta V 2027»).
 - ADR-0008's ruling of a table and no chart stays for the metas view. The Resumen draws charts.
 - A figure changes only when DEIS or a planilla changes, and it changes for every reader at once.
-- Metas II–IV stay empty in the Resumen, past years and meta mínima included, until the admin types those years'
-  official denominators. The Resumen names the year and meta each one is missing.
+- Metas II–IV show only their numerador in the Resumen, past years included, and no meta mínima, until the admin
+  types those years' official denominators. The Resumen names the year and meta each one is missing. A year with no
+  seed, or whose own seed has no meta of that código (2026 for III and IV), takes no typed denominador, so there they
+  show only their numerador.
 - A past year drops out as «sin datos comparables» whenever DEIS relabels a código of the ruta, even cosmetically
   beyond case, accents and plurals.

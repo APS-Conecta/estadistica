@@ -7,9 +7,10 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Tests\Unit\Rem;
 
 /**
- * Synthetic DEIS REM zips, written to sys_get_temp_dir() at test time. No
- * extract, member or dictionary ships in the repo (acceptance a2), and every
- * establishment code is fabricated: 900001 and up, outside the register,
+ * Synthetic DEIS REM zips, written to sys_get_temp_dir() at test time. These
+ * fixtures are synthetic; DEIS's blank 2027 files are in
+ * tests/fixtures/deis-2027 (forms) and tests/fixtures/dicc27 (diccionarios).
+ * Every establishment code is fabricated: 900001 and up, outside the register,
  * whose six-digit codes all begin with 1 or 2. No real code is written here,
  * not even in a comment: the a2 gate greps for every one of them.
  *

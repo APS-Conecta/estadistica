@@ -249,7 +249,7 @@ describe('Goals — the Metas Sanitarias month by month (a12, a22)', () => {
 		wrapper.unmount()
 	})
 
-	it('asks for the year it opens on, when the Resumen offers one (#85)', async () => {
+	it('asks for the year it opens on, the one the address (`#/metas/<año>`) names (#85)', async () => {
 		axios.get.mockReturnValueOnce(ok(answer()))
 		const wrapper = mount(Goals, { props: { establishment: { configured: true }, year: 2025 } })
 		await flushPromises()

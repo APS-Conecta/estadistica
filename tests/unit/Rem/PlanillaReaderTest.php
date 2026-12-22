@@ -16,7 +16,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * DEIS's own REM form, read through the 2026 diccionario's layout, over
  * synthetic forms and dictionaries in DEIS's 2026 A and P layouts
- * (XlsxFixture). No DEIS file ships.
+ * (XlsxFixture). These fixtures are synthetic; DEIS's blank 2027 files are in
+ * tests/fixtures/deis-2027 (forms) and tests/fixtures/dicc27 (diccionarios).
  */
 class PlanillaReaderTest extends TestCase {
 	private const ESTABLISHMENT = '900001';

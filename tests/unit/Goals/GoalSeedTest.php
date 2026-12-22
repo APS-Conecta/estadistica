@@ -175,14 +175,16 @@ final class GoalSeedTest extends TestCase {
 
 	/** #188: every código × columna of the 2027 seed is in DEIS's own 2027 diccionarios, whose bytes are DEIS's. */
 	public function testEveryCodigoAndColumnaOfThe2027SeedIsInDeis2027Diccionarios(): void {
-		$dir = __DIR__ . '/../../fixtures/deis-2027';
-		foreach (file("$dir/SHA256SUMS", FILE_IGNORE_NEW_LINES) ?: [] as $line) {
-			[$sum, $name] = explode('  ', $line, 2);
-			self::assertSame($sum, hash_file('sha256', "$dir/$name"), "$name is DEIS's file, unchanged");
+		$dicc = __DIR__ . '/../../fixtures/dicc27';
+		foreach ([__DIR__ . '/../../fixtures/deis-2027', $dicc] as $dir) {
+			foreach (file("$dir/SHA256SUMS", FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+				[$sum, $name] = explode('  ', $line, 2);
+				self::assertSame($sum, hash_file('sha256', "$dir/$name"), "$name is DEIS's file, unchanged");
+			}
 		}
 		$cells = [];
 		foreach (['rem-a' => 'SA', 'rem-p' => 'SP'] as $fuente => $serie) {
-			foreach (DictionaryParser::parse(XlsxReader::open("$dir/DICCIONARIO CODIGOS {$serie}_27_V1.0.xlsm"))['entries'] as $entry) {
+			foreach (DictionaryParser::parse(XlsxReader::open("$dicc/DICCIONARIO CODIGOS {$serie}_27_V1.0.xlsm"))['entries'] as $entry) {
 				$cells[$fuente][$entry['codigo']] = $entry['celdas'];
 			}
 		}
@@ -223,10 +225,13 @@ final class GoalSeedTest extends TestCase {
 		$seed = self::minimal();
 		$seed['indicadores'][0]['numerador']['oficial'] = false;
 
-		self::assertSame(
-			GoalSeed::parse(self::minimal(), 2026)['indicadores'][0]['numerador']['desde'],
-			GoalSeed::parse($seed, 2026)['indicadores'][0]['numerador']['desde'],
-		);
+		$plain = GoalSeed::parse(self::minimal(), 2026)['indicadores'][0];
+		$marked = GoalSeed::parse($seed, 2026)['indicadores'][0];
+		// `ruta` keeps the file as written, mark and all.
+		unset($plain['ruta'], $marked['ruta']);
+
+		// Equals, not same: each parse builds its own QuerySpec objects.
+		self::assertEquals($plain, $marked);
 	}
 
 	public function testACommittedDenominatorAndAnOptionalNote(): void {

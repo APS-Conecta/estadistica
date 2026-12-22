@@ -120,8 +120,11 @@ class GoalsTest extends IntegrationTestCase {
 
 	private const DROPPED = 'estadistica-metas-test.json';
 
-	/** DEIS's own blank 2027 forms and diccionarios, unchanged (SHA256SUMS). */
+	/** DEIS's own blank 2027 forms, unchanged (SHA256SUMS). */
 	private const FORMS = __DIR__ . '/../fixtures/deis-2027';
+
+	/** DEIS's own 2027 diccionarios, unchanged (SHA256SUMS). */
+	private const DICCIONARIOS = __DIR__ . '/../fixtures/dicc27';
 
 	/** Serie A's diccionario: each route código's prestación. */
 	private const LABELS_A = [
@@ -927,7 +930,7 @@ class GoalsTest extends IntegrationTestCase {
 				$name = "DICCIONARIO CODIGOS S{$serie}_27_V1.0.xlsm";
 				Server::get(RemImporter::class)->import(new LocalRange(ZipFixture::zip([
 					"Serie{$serie}2027.csv" => ZipFixture::header() . ZipFixture::row(2027, $mes, '900002', '01010101', [1 => '1']),
-					"Diccionarios/$name" => (string)file_get_contents(self::FORMS . "/$name"),
+					"Diccionarios/$name" => (string)file_get_contents(self::DICCIONARIOS . "/$name"),
 				])), 2027, $serie, IngestState::ORIGIN_FILE);
 			}
 			$this->filled('SA_27_V1.0.xlsm', 'ENERO', [
