@@ -7,6 +7,13 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The diccionarios of the five series are read, and numbered rows keep their label** (#191): the reader takes the
+  hojas B, B17, BM18, BM18A, D15 and D16, with B's block titles as its sections; a number that labels a row stays in
+  its label (A09's index rows «0», «1», «2»; the FONASA code of BS and BM), except under a «TOTAL» heading; and a group
+  ends with its own merged cell (A09, B17), so it does not carry into the next one.
+
 ## [0.5.2] - 2026-12-19
 
 ### Changed

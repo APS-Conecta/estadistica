@@ -14,13 +14,14 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * A year's DICCIONARIO CODIGOS, read into what each código and column means.
  *
  * The dictionary is the REM planilla itself, one sheet per hoja (A01…A34,
- * P1…P13), with the código de prestación in column A of every row that
+ * P1…P13, B, B17, BM18, BM18A, D15, D16), with the código de prestación in column A of every row that
  * reports figures, and a literal «COL01», «COL02»… in the cell where each
  * figure goes. Measured on the 2017, 2020, 2023, 2025 and 2026 dictionaries
  * (design, 2026-09-28), and so these rules:
  *
  * - **A section** starts at a row whose first text reads «SECCIÓN …»
- *   (or «SECCION …»).
+ *   (or «SECCION …»). Hoja B writes none: there, the row that names the rows
+ *   after the header or after a «Total» row is the section.
  * - **Its header** is the rows between that title and its first data row. The
  *   upper levels are merged blocks («RANGO ETARIO Y SEXO» over the age
  *   columns). It holds for the whole section, unless text appears again above
@@ -28,13 +29,16 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  *   (2020 SP, P6 «B. …»).
  * - **A data row** carries a código in column A and at least one «COLnn»
  *   marker. The prestación's label is the text to the left of the first
- *   marker, and a label merged down over several rows belongs to each
- *   («Reevaluación» beside «Normal (desde riesgo)»).
+ *   marker, numbers included (A09's index «0», «1», «2»; B's FONASA code)
+ *   except under a «TOTAL» heading, and
+ *   a label merged down over several rows belongs to each («Reevaluación»
+ *   beside «Normal (desde riesgo)»).
  * - **A group row** has text only to the left of the markers, between data
  *   rows or just above the first. It names the rows that follow, so
  *   04021101 and 04021102 read «Horario continuado › Médico/a» and «Sábado,
- *   Domingo o festivo › Médico/a». A «Total» row closes the group, and text to
- *   the right of the markers is a note.
+ *   Domingo o festivo › Médico/a». A «Total» row closes the group, so does the
+ *   end of the group's own merged cell (B17 «III» over its ecografías), and
+ *   text to the right of the markers is a note.
  * - **A column's label** is the header text above its marker, one level per
  *   header row: «RANGO ETARIO Y SEXO › Menos de 7 meses › Hombres».
  * - **A código typed as a number** lost its leading zero in Excel (2026 SA:
@@ -69,8 +73,8 @@ final class DictionaryParser {
 	 */
 	public const MEMBER = '~(?:^|/)diccionarios/(?:[^/]*[\s_-])?s([ap])[-_ ]?\d{2}[^/]*\.xls[xm]$~i';
 
-	/** A hoja of Serie A or P: A01, A11a, A19b, A30AR, P1, P13. NOMBRE, Control and MACROS are not. */
-	private const SHEET = '/^[AP]\d/i';
+	/** A hoja of a serie: A01, A11a, A30AR, P1, B, B17, BM18A, D15. NOMBRE, Control and MACROS are not. */
+	private const SHEET = '/^([APD]\d|B(M?\d|$))/i';
 
 	/** estadistica_code.hoja's length: a longer sheet name cannot be stored, so it is skipped and counted. */
 	public const HOJA_MAX = 16;
@@ -144,12 +148,22 @@ final class DictionaryParser {
 			}
 
 			$cells = iterator_to_array($xlsx->rows($hoja));
-			$origins = self::origins($xlsx->merges($hoja));
+			$merges = $xlsx->merges($hoja);
+			$origins = self::origins($merges);
 			$hojas[$hoja] = '';
 			$section = '';
 			$header = [];
 			$collecting = true;
 			$group = '';
+			$groupRow = 0;
+			$groupEnd = PHP_INT_MAX;
+			// A hoja with no «SECCIÓN …» row (B) titles its sections like groups.
+			$titled = array_filter($cells, static function (array $values): bool {
+				[$markers, $texts] = self::split($values);
+
+				return $markers === [] && preg_match(self::SECTION, (string)reset($texts)) === 1;
+			}) !== [];
+			$closed = true;
 			/** @var array<int, true> $markerColumns the columns this section's markers sit in */
 			$markerColumns = [];
 
@@ -183,11 +197,19 @@ final class DictionaryParser {
 						// Text only to the left of the markers names the rows
 						// that follow («Sábado, Domingo o festivo»); a «Total»
 						// row closes the group. Text to the right is a note.
-						$group = self::group(array_filter(
+						$left = array_filter(
 							$texts,
 							static fn (int $column): bool => $column < min(array_keys($markerColumns)),
 							ARRAY_FILTER_USE_KEY,
-						));
+						);
+						$group = self::group($left);
+						$groupRow = $row;
+						$groupEnd = self::mergedUntil($merges, $row, (int)array_key_first($left));
+						if (self::isTotal($left)) {
+							$closed = true;
+						} elseif (!$titled && $closed && $group !== '') {
+							[$section, $group, $closed] = [$group, '', false];
+						}
 					}
 					continue;
 				}
@@ -206,11 +228,23 @@ final class DictionaryParser {
 						array_pop($header);
 					}
 					$collecting = false;
+					if (!$titled && $group !== '') {
+						[$section, $group, $closed] = [$group, '', false];
+					}
 				}
 				$markerColumns += array_fill_keys(array_keys($markers), true);
 
+				if ($row > $groupEnd) {
+					$group = '';
+					$groupEnd = PHP_INT_MAX;
+				}
+
 				$codigo = self::codigo($values[1] ?? '');
 				if ($codigo === null) {
+					// A «Total» row with markers and no código closes its block too.
+					if (self::isTotal($texts)) {
+						[$group, $closed] = ['', true];
+					}
 					// No código at all is DEIS's «reports nothing» row; text that
 					// is not one is counted, so the catalogue can say so.
 					if (trim($values[1] ?? '') !== '') {
@@ -223,6 +257,7 @@ final class DictionaryParser {
 					continue;
 				}
 				$seen[$codigo] = true;
+				$closed = false;
 
 				$columnas = [];
 				$celdas = [];
@@ -241,7 +276,14 @@ final class DictionaryParser {
 					'hoja' => $hoja,
 					'seccion' => $section,
 					'prestacion' => self::label([$group, ...array_map(
-						static fn (int $column): string => self::at($cells, $origins, $row, $column),
+						// A cell merged down from the group's row is already said by $group.
+						static fn (int $column): string => $group !== '' && ($origins["$row:$column"][0] ?? $row) === $groupRow
+							? ''
+							// A number under a «TOTAL» heading is a figure (2026 SA A21), not a label.
+							: self::at($cells, $origins, $row, $column, numbers: preg_grep(self::TOTAL, array_map(
+								static fn (int $headerRow): string => self::at($cells, $origins, $headerRow, $column),
+								$header,
+							)) === []),
 						range(2, max(2, min(array_keys($markers)) - 1)),
 					)]),
 					'columnas' => $columnas,
@@ -281,15 +323,34 @@ final class DictionaryParser {
 		return [$markers, $texts];
 	}
 
+	/** @param array<int, string> $texts */
+	private static function isTotal(array $texts): bool {
+		return preg_match(self::TOTAL, (string)reset($texts)) === 1;
+	}
+
+	/**
+	 * The last row of the merged range starting at (row, column), or no end
+	 * when that cell is not merged down.
+	 *
+	 * @param list<array{int, int, int, int}> $merges
+	 */
+	private static function mergedUntil(array $merges, int $row, int $column): int {
+		foreach ($merges as [$firstRow, $firstColumn, $lastRow]) {
+			if ($firstRow === $row && $firstColumn === $column && $lastRow > $row) {
+				return $lastRow;
+			}
+		}
+
+		return PHP_INT_MAX;
+	}
+
 	/**
 	 * A group's name, or none for a «Total» row: that closes a group.
 	 *
 	 * @param array<int, string> $texts
 	 */
 	private static function group(array $texts): string {
-		$label = self::label(array_values($texts));
-
-		return preg_match(self::TOTAL, $label) === 1 ? '' : $label;
+		return self::isTotal($texts) ? '' : self::label(array_values($texts));
 	}
 
 	/**
@@ -314,16 +375,17 @@ final class DictionaryParser {
 
 	/**
 	 * The text a person sees at (row, column): a merged block shows its first
-	 * cell's value everywhere it spans.
+	 * cell's value everywhere it spans. A number is one only where $numbers
+	 * says it labels a row.
 	 *
 	 * @param array<int, array<int, string>> $cells
 	 * @param array<string, array{int, int}> $origins
 	 */
-	private static function at(array $cells, array $origins, int $row, int $column): string {
+	private static function at(array $cells, array $origins, int $row, int $column, bool $numbers = false): string {
 		[$row, $column] = $origins["$row:$column"] ?? [$row, $column];
 		$value = self::clean($cells[$row][$column] ?? '');
 
-		return self::isText($value) && preg_match(self::MARKER, $value) !== 1 ? $value : '';
+		return ($numbers || self::isText($value)) && preg_match(self::MARKER, $value) !== 1 ? $value : '';
 	}
 
 	/**
