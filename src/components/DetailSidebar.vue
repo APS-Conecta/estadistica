@@ -176,7 +176,7 @@ export default {
 }
 
 .estadistica-detail__porcentaje {
-	font-size: 2em;
+	font-size: var(--estadistica-title);
 	font-weight: bold;
 	line-height: 1.2;
 }
