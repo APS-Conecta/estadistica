@@ -77,7 +77,7 @@ export default {
 }
 
 .estadistica-tiles__count {
-	font-size: 1.5rem;
+	font-size: var(--estadistica-title);
 	font-weight: bold;
 	line-height: 1.2;
 }

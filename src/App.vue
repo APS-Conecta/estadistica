@@ -2,16 +2,17 @@
 	<NcContent appName="estadistica">
 		<NcAppNavigation aria-label="Estadística">
 			<template #list>
-				<NcAppNavigationItem
-					v-for="item in VIEWS"
-					:key="item.id"
-					:name="item.nombre"
-					:active="view === item.id"
-					@click.prevent="show(item.id)">
-					<template #icon>
-						<NcIconSvgWrapper :path="item.icon" />
-					</template>
-				</NcAppNavigationItem>
+				<template v-for="item in VIEWS" :key="item.id">
+					<NcAppNavigationCaption v-if="item.caption" :name="item.caption" />
+					<NcAppNavigationItem
+						:name="item.nombre"
+						:active="view === item.id"
+						@click.prevent="show(item.id)">
+						<template #icon>
+							<NcIconSvgWrapper :path="item.icon" />
+						</template>
+					</NcAppNavigationItem>
+				</template>
 			</template>
 			<!-- The admin section's page, offered to an administrator only (#84); a
 			     delegate (docs/adr/0003) reaches it from Nextcloud's own settings. -->
@@ -78,6 +79,7 @@ import { generateUrl } from '@nextcloud/router'
 import { defineAsyncComponent, h } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
+import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCaption'
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
 import NcAppNavigationList from '@nextcloud/vue/components/NcAppNavigationList'
 import NcContent from '@nextcloud/vue/components/NcContent'
@@ -104,11 +106,11 @@ const SanitaryGoals = lazyTab(() => import(/* webpackChunkName: "metas" */ './co
 const QueryBuilder = lazyTab(() => import(/* webpackChunkName: "consultar" */ './components/QueryBuilder.vue'))
 const SavedQuestions = lazyTab(() => import(/* webpackChunkName: "preguntas" */ './components/Questions.vue'))
 
-/** The page's views, in the navigation's order; the first opens with the page (docs/adr/0009). */
+/** The page's views, in the navigation's order, a caption opening its group; the first opens with the page (docs/adr/0009). */
 const VIEWS = [
 	{ id: 'resumen', nombre: 'Resumen', icon: mdiChartBox },
 	{ id: 'metas', nombre: 'Metas Sanitarias', icon: mdiBullseyeArrow },
-	{ id: 'consultar', nombre: 'Consultar', icon: mdiMagnify },
+	{ id: 'consultar', nombre: 'Consultar', icon: mdiMagnify, caption: 'Análisis' },
 	{ id: 'preguntas', nombre: 'Preguntas', icon: mdiBookmarkOutline },
 	{ id: 'tableros', nombre: 'Tableros', icon: mdiViewGridOutline },
 ]
@@ -152,6 +154,7 @@ export default {
 		EstadisticaResumen,
 		NcAppContent,
 		NcAppNavigation,
+		NcAppNavigationCaption,
 		NcAppNavigationItem,
 		NcAppNavigationList,
 		NcContent,
@@ -269,6 +272,30 @@ export default {
 </style>
 
 <style>
+/* The app's four letter sizes (APS-Conecta/estadistica#187), set once for every view: text, page title, section
+   title and secondary text. A component's own rule that sets a size takes one of these four. */
+.app-estadistica {
+	/* 15 px is the theme's default text size; the titles follow it. */
+	--estadistica-title: calc(var(--default-font-size, 15px) + 7px);
+	--estadistica-section: calc(var(--default-font-size, 15px) + 2px);
+	font-size: var(--default-font-size, 15px);
+}
+
+.app-estadistica .estadistica-heading h2 {
+	font-size: var(--estadistica-title);
+}
+
+/* The panel's name and an empty view's are section titles too; NcEmptyContent's own rule weighs two classes. */
+.app-estadistica :where(h2, h3, h4),
+.app-estadistica .app-sidebar-header__mainname,
+.app-estadistica .app-content .empty-content__name {
+	font-size: var(--estadistica-section);
+}
+
+.app-estadistica :where([class*='__hint'], [class*='__about'], caption, small) {
+	font-size: var(--font-size-small, 13px);
+}
+
 /* A title field, as every view that saves one writes it: a native input,
    which Nextcloud's own stylesheet already dresses (owner, Slice 7:
    NcTextField weighed 35 KB for three fields). */

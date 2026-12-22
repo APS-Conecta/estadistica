@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A new left menu and letters of a normal size** (#193): Consultar, Preguntas and Tableros sit under «Análisis»;
+  every view writes 15 px text, 22 px page titles, 17 px section titles and 13 px secondary text. The page is told
+  whether the viewer administers Estadística.
 - **The 2027 metas are calculated by Res. 732's own formulas** (#188): the 2027 seed reads the
   `SA_27_V1.0` and `SP_27_V1.0` diccionarios. Meta I's denominador subtracts no derivados nor traslados, Meta II
   counts «Mujeres» alone, and Metas II, III and IV take the denominador the center types, showing their numerador
