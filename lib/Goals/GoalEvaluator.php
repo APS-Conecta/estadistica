@@ -280,6 +280,7 @@ class GoalEvaluator {
 				$denominador[$scope] = $valor === null || ($scope === 'local' && !$configured) ? null : array_fill(0, $months, $valor);
 			}
 		} elseif ($meta['base'] === GoalSeed::BASE_COMMITTED) {
+			$indicator['poblacion'] = ['comprometida' => $committed !== null, 'corte' => null, 'factor' => null, 'falta_oficial' => $committed === null];
 			$denominador = ['local' => $committed === null ? null : array_fill(0, $months, $committed), 'nacional' => null, 'pares' => null];
 		}
 

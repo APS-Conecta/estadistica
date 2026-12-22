@@ -86,7 +86,6 @@ final class ResumenTest extends TestCase {
 		$rule = ['meta_minima' => ['brecha' => 50]];
 		$none = static fn (?int $base, string $motivo): array => ['porcentaje' => null, 'base' => $base, 'motivo' => $motivo];
 
-		self::assertSame($none(null, 'esperando ruta oficial'), self::minimum($rule + ['oficial' => false], self::base(2025, 50.0), null));
 		self::assertSame($none(2025, 'falta el denominador oficial de 2025'), self::minimum($rule, self::base(2025, null, 'falta el denominador oficial de 2025'), null));
 		self::assertSame($none(2025, 'no hay cierre comparable de 2025'), self::minimum($rule, self::base(2025, null, Resumen::NOT_COMPARABLE), null));
 		self::assertSame($none(2025, 'no hay cierre comparable de 2025'), self::minimum($rule, self::base(2025, null), null), 'December sin informar');
@@ -98,15 +97,13 @@ final class ResumenTest extends TestCase {
 	 * A meta of a 2026 seed with $changes, read by GoalSeed and counted by
 	 * GoalEvaluator, and its meta mínima over $base.
 	 *
-	 * @param array<string, mixed> $changes the meta's keys, "oficial" for its numerador's
+	 * @param array<string, mixed> $changes the meta's keys
 	 * @param ?array{anio: int, estado: ?string, cierre: ?float, meses: list<mixed>, ruta: array{numerador: null, denominador: null}} $base
 	 * @return ?array{porcentaje: ?float, base: ?int, motivo: ?string}
 	 */
 	private static function minimum(array $changes, ?array $base, ?float $previous): ?array {
 		$rem = ['fuente' => 'rem-a', 'periodo' => ['desde' => '2026-01', 'hasta' => '2026-12'], 'sumar' => [['codigos' => ['02010420'], 'columnas' => ['col08']]]];
-		$oficial = array_key_exists('oficial', $changes) ? ['oficial' => $changes['oficial']] : [];
-		unset($changes['oficial']);
-		$rutas = ($changes['manual'] ?? false) ? [] : ['numerador' => $rem + $oficial, 'denominador' => $rem];
+		$rutas = ($changes['manual'] ?? false) ? [] : ['numerador' => $rem, 'denominador' => $rem];
 		$meta = $changes + ['codigo' => 'I', 'nombre' => 'Uno', 'indicador' => 'El uno', 'meta_nacional' => 90] + $rutas;
 		$indicador = GoalSeed::parse(['anio' => 2026, 'version' => 1, 'nombre' => 'Metas de prueba', 'referencia' => 'Una prueba', 'diccionarios' => ['rem-a' => 'SA_26_V1.0'], 'indicadores' => [$meta]], 2026)['indicadores'][0];
 		$counted = GoalEvaluator::indicator($indicador, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], [], ['local' => null, 'nacional' => null, 'pares' => null], true, 2026, 12, 202612, 202612);

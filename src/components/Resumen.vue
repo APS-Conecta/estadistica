@@ -3,9 +3,8 @@
 	of the newest metas, for this install's establishment (MetaCard). At the
 	top, once for the page, up to which month each REM series has data; the
 	nota a model wrote about what changed, when there is one, labelled as a
-	model's; a note while the metas wait for their rutas oficiales; and the
-	counts of each status, which filter the cards, with a polite line saying
-	how many are shown. Read from GET resumen alone, so the page shows what
+	model's; and the counts of each status, which filter the cards, with a
+	polite line saying how many are shown. Read from GET resumen alone, so the page shows what
 	the API answers. A card's title opens its detail beside the cards on
 	Evolución, and its figure on Origen (#86); closing it gives the focus back.
 -->
@@ -38,16 +37,6 @@
 				</p>
 			</aside>
 
-			<NcNoteCard v-if="counts.ruta" type="info" heading="Las metas tendrán cifras cuando MINSAL confirme sus rutas REM">
-				<p>
-					La resolución ya fija cada meta, pero las Orientaciones Técnicas {{ resumen.anio }} (Anexo 3) todavía no dicen qué
-					casillas del REM cuenta cada una. Estadística no usa estimaciones: mientras tanto, cada meta espera su ruta oficial.
-				</p>
-				<NcButton variant="secondary" @click="$emit('metas', resumen.anio - 1)">
-					Ver las Metas Sanitarias {{ resumen.anio - 1 }}
-				</NcButton>
-			</NcNoteCard>
-
 			<FilterTiles v-model="filtro" :counts="counts" />
 			<p class="estadistica-resumen__hint" role="status">
 				{{ shownText }}
@@ -74,7 +63,6 @@
 
 <script>
 import { defineAsyncComponent } from 'vue'
-import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import FilterTiles from './FilterTiles.vue'
 import MetaCard from './MetaCard.vue'
@@ -88,9 +76,7 @@ const DetailSidebar = defineAsyncComponent(() => import(/* webpackChunkName: "de
 export default {
 	name: 'EstadisticaResumen',
 
-	components: { DetailSidebar, FilterTiles, MetaCard, NcButton, NcNoteCard },
-
-	emits: ['metas'],
+	components: { DetailSidebar, FilterTiles, MetaCard, NcNoteCard },
 
 	data() {
 		return {

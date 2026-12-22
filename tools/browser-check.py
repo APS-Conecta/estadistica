@@ -18,19 +18,20 @@ And the Resumen (docs/adr/0009), the view the app opens on: each card shows
 the figure and the status GET resumen answers, its figures are GET
 indicadores' local series for the card's month, a keyboard reaches every
 card's buttons, each count tile filters the cards and says how many it
-shows, the note on metas waiting for their rutas opens the previous year's
-Metas Sanitarias, it renders in the light and the dark theme with each
+shows, it renders in the light and the dark theme with each
 status in Nextcloud's own colours (#85), and the cards fit a phone's width.
 The metas view still answers its own year's figures, and lists its metas as
 rows whose badges take the light and the dark theme's colours and which each
-open to their month table (#87).
+open to their month table (#87). At #/metas/2027, Meta II's panel says its
+missing denominador is the figure the centre writes, and names no FONASA age
+bands (#188).
 
 And a meta's detail (#86), in Chromium and Firefox, light and dark: a card's
 title opens it on Evolución, whose chart draws at its container's width with
 0.75rem text and the newest year in the theme's primary, and reads a month by
 keyboard; the Origen tab shows the ruta; Escape gives the focus back; the
-card's figure opens it on Origen. The newest metas wait for their rutas
-oficiales, so that page alone gets GET resumen with one meta given a figure
+card's figure opens it on Origen. The newest metas have no figures of their own
+here, so that page alone gets GET resumen with one meta given a figure
 and two years of histórico (with_a_historico).
 
 And the shell (#84), in Chromium and in Firefox under the CSP Nextcloud
@@ -2036,8 +2037,6 @@ def resumen_figures(page):
 
 def resumen_status(meta):
     """The word a card's status says (status.js): the engine's estado first, then the engine's own cumple."""
-    if (meta["estado"] or "").startswith("esperando ruta oficial"):
-        return "Esperando ruta oficial"
     if meta["estado"]:
         return "Falta el denominador oficial"
     if meta["porcentaje"] is None:
@@ -2067,7 +2066,7 @@ def resumen_controls(answer):
 
 def resumen_against_indicadores(resumen, indicadores):
     """Each card's N, D and % are GET indicadores' local series for its month; a card with no
-    month is a manual meta, one waiting for its ruta oficial, or one whose local series has no
+    month is a manual meta or one whose local series has no
     porcentaje (AC 2)."""
     series = {
         meta["codigo"]: {mes["mes"]: mes for mes in meta["meses"]}
@@ -2153,36 +2152,6 @@ def resumen_theme(page, theme):
     ]
 
 
-def resumen_waiting_note(page, answer):
-    """While metas wait for their rutas oficiales, the note opens the previous year's Metas Sanitarias (#85)."""
-    if not any(
-        (meta["estado"] or "").startswith("esperando ruta oficial")
-        for meta in answer["metas"]
-    ):
-        return []
-    previous = answer["anio"] - 1
-    page.get_by_role("button", name=f"Ver las Metas Sanitarias {previous}").click()
-    try:
-        page.locator(f".estadistica-goals h2:has-text('{previous}')").wait_for(
-            timeout=30_000
-        )
-    except PlaywrightTimeout:
-        return [f"the Resumen's note did not open the Metas Sanitarias {previous}"]
-    failures = []
-    if (at := page.evaluate("() => location.hash")) != f"#/metas/{previous}":
-        failures.append(
-            f"the Resumen's note opened the Metas Sanitarias {previous} at {at!r}, not #/metas/{previous}"
-        )
-    page.go_back()
-    try:
-        page.locator(".estadistica-meta").first.wait_for(timeout=30_000)
-    except PlaywrightTimeout:
-        failures.append("Back from the Resumen's note did not return to the Resumen")
-    if (at := page.evaluate("() => location.hash")) != "#/resumen":
-        failures.append(f"Back from the Resumen's note is at {at!r}, not #/resumen")
-    return failures
-
-
 def metas_rows(page, where):
     """Metas Sanitarias as rows (#87): each badge in the theme's pair, and a row opens the panel it controls."""
     navigation_entry(page, "Metas Sanitarias").click()
@@ -2200,6 +2169,19 @@ def metas_rows(page, where):
         failures.append(f"{where}: a meta's row did not open its panel")
     page.screenshot(path=str(SHOTS / f"{where}-metas-abierta.png"), full_page=True)
     return failures
+
+
+def metas_typed_denominador(page, where):
+    """Meta II of 2027, counted over the figure the centre types, says that figure lacks and no FONASA age bands (#188)."""
+    open_address(page, "#/metas/2027")
+    row = page.locator('.estadistica-goals__row[aria-controls="metas-II-meses"]')
+    row.click()
+    panel = page.locator("#metas-II-meses")
+    panel.wait_for(timeout=30_000)
+    said = panel.inner_text()
+    if "Es la cifra que escribe el centro" not in said or "tramos de FONASA" in said:
+        return [f"{where}: #/metas/2027 words Meta II's missing denominador {said!r}"]
+    return []
 
 
 def dark_resumen(browser, name):
@@ -2563,8 +2545,8 @@ def main():
                 )
             failures += resumen_filters(page)
             failures += resumen_theme(page, "light")
-            failures += resumen_waiting_note(page, resumen_answer)
             failures += metas_rows(page, "chromium")
+            failures += metas_typed_denominador(page, "chromium")
 
             rows = open_the_tablero(page, f"Tablero navegador {RUN}")
             shown = card_figures(rows)

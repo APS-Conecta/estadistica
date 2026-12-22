@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import Resumen from './Resumen.vue'
-import { mdiAlertCircleOutline, mdiCheck, mdiClockOutline, mdiClose, mdiMinusCircleOutline } from '../icons.js'
+import { mdiAlertCircleOutline, mdiCheck, mdiClose, mdiMinusCircleOutline } from '../icons.js'
 
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateOcsUrl: (url) => `/ocs/v2.php${url}` }))
@@ -65,7 +65,7 @@ function answer() {
 			meta('V', { meta_nacional: 45, mes: '2026-06', datos_al: '2026-06', numerador: 1287, denominador: 3500.5, porcentaje: 36.77, cumple: false, origen: 'datos públicos DEIS', fecha_corte: '2026-11' }),
 			meta('VII', { meta_nacional: 55, mes: '2026-11', datos_al: '2026-06', numerador: 30, denominador: 60, porcentaje: 50, cumple: false }),
 			meta('II', { estado: 'falta el denominador oficial de 2026', historico: [year(2026, [[40, null, null], [140, null, null], [null, null, null]])] }),
-			meta('IV.A', { estado: 'esperando ruta oficial' }),
+			meta('IV.A', { estado: 'falta el denominador oficial de 2026' }),
 			meta('VI'),
 			meta('VIII', { manual: true, meta_nacional: 100, porcentaje: 100, cumple: true }),
 		],
@@ -130,8 +130,8 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 		wrapper.unmount()
 	})
 
-	it('says the metas have no figures yet when no REM series has data, as the 2027 metas while they wait for their rutas', async () => {
-		const wrapper = await shown(ok({ ...answer(), anio: 2027, nombre: 'Metas Sanitarias 2027', metas: [meta('I', { estado: 'esperando ruta oficial' }), meta('VIII', { manual: true, meta_nacional: 100 })] }))
+	it('says the metas have no figures yet when no REM series has data, as newly loaded metas before any figure', async () => {
+		const wrapper = await shown(ok({ ...answer(), anio: 2027, nombre: 'Metas Sanitarias 2027', metas: [meta('I'), meta('VIII', { manual: true, meta_nacional: 100 })] }))
 
 		expect(wrapper.find('h2 + p').text()).toBe('Metas Sanitarias 2027: sin cifras todavía')
 		wrapper.unmount()
@@ -146,8 +146,7 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 			'7 Todas las metas',
 			'2 Cumplen',
 			'2 No cumplen',
-			'1 Falta el denominador',
-			'1 Esperando ruta oficial',
+			'2 Falta el denominador',
 			'1 Sin informar',
 		])
 
@@ -164,7 +163,7 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 
 		const live = wrapper.find('[role="status"]')
 		expect(live.text()).toBe('7 metas.')
-		expect(tiles(wrapper).map((tile) => tile.attributes('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false', 'false'])
+		expect(tiles(wrapper).map((tile) => tile.attributes('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false'])
 
 		await tile(wrapper, 'No cumplen').trigger('click')
 		expect(heads(wrapper)).toEqual(['Meta V', 'Meta VII'])
@@ -172,9 +171,9 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 		expect(tile(wrapper, 'No cumplen').attributes('aria-pressed')).toBe('true')
 		expect(tile(wrapper, 'Todas las metas').attributes('aria-pressed')).toBe('false')
 
-		await tile(wrapper, 'Esperando ruta oficial').trigger('click')
-		expect(heads(wrapper)).toEqual(['Meta IV.A'])
-		expect(live.text()).toBe('1 meta: esperando ruta oficial.')
+		await tile(wrapper, 'Falta el denominador').trigger('click')
+		expect(heads(wrapper)).toEqual(['Meta II', 'Meta IV.A'])
+		expect(live.text()).toBe('2 metas: falta el denominador.')
 
 		await tile(wrapper, 'Todas las metas').trigger('click')
 		expect(heads(wrapper)).toHaveLength(7)
@@ -190,7 +189,7 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 			['I', mdiCheck, 'Cumple'],
 			['V', mdiClose, 'No cumple'],
 			['II', mdiAlertCircleOutline, 'Falta el denominador oficial'],
-			['IV.A', mdiClockOutline, 'Esperando ruta oficial'],
+			['IV.A', mdiAlertCircleOutline, 'Falta el denominador oficial'],
 			['VI', mdiMinusCircleOutline, 'Sin informar'],
 			['VIII', mdiCheck, 'Cumple'],
 		]) {
@@ -221,7 +220,7 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 
 		expect(card(wrapper, 'II').text()).toContain('Sin porcentaje: falta el denominador oficial de 2026.')
 		expect(card(wrapper, 'II').text()).toContain('140 en el numerador, a febrero de 2026')
-		expect(card(wrapper, 'IV.A').text()).toContain('Sin porcentaje: esperando ruta oficial.')
+		expect(card(wrapper, 'IV.A').text()).toContain('Sin porcentaje: falta el denominador oficial de 2026.')
 		expect(card(wrapper, 'VI').text()).toContain('Nadie informó esta meta en el periodo.')
 		for (const codigo of ['II', 'IV.A', 'VI']) {
 			expect(card(wrapper, codigo).text(), `Meta ${codigo}`).not.toMatch(/\d %|Cumple/)
@@ -255,7 +254,7 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 			V: { porcentaje: 52.6, base: 2025, motivo: null },
 			VII: { porcentaje: 68, base: 2025, motivo: 'sin la meta comprometida 2025, se cierra el 40 % de la brecha' },
 			II: { porcentaje: null, base: 2025, motivo: 'falta el denominador oficial de 2025' },
-			'IV.A': { porcentaje: null, base: null, motivo: 'esperando ruta oficial' },
+			'IV.A': { porcentaje: null, base: null, motivo: 'no hay cierre comparable' },
 			VIII: { porcentaje: 100, base: null, motivo: null },
 		}
 		const data = answer()
@@ -267,29 +266,11 @@ describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () 
 		expect(card(wrapper, 'V').text()).toContain('Meta mínima 2026: 52,6 % — referencia: la meta la fija el Servicio de Salud')
 		expect(card(wrapper, 'VII').text()).toContain('Desde el cierre 2025; sin la meta comprometida 2025, se cierra el 40 % de la brecha.')
 		expect(card(wrapper, 'II').text()).toContain('Sin meta mínima 2026: falta el denominador oficial de 2025.')
-		expect(card(wrapper, 'IV.A').text()).toContain('Sin meta mínima 2026: esperando ruta oficial.')
+		expect(card(wrapper, 'IV.A').text()).toContain('Sin meta mínima 2026: no hay cierre comparable.')
 		expect(card(wrapper, 'VIII').text()).toContain('Meta mínima 2026: 100,0 % — referencia: la meta la fija el Servicio de Salud')
 		expect(card(wrapper, 'VIII').text()).not.toContain('cierre')
 		expect(card(wrapper, 'VI').text()).not.toContain('mínima')
 		wrapper.unmount()
-	})
-
-	it('says when the newest metas wait for their rutas, and offers the previous year\'s Metas Sanitarias', async () => {
-		const wrapper = await shown()
-
-		const note = wrapper.findAllComponents({ name: 'NcNoteCard' }).find((card) => card.text().includes('rutas REM'))
-		expect(note.text()).toContain('Las metas tendrán cifras cuando MINSAL confirme sus rutas REM')
-		const offer = note.find('button')
-		expect(offer.text()).toBe('Ver las Metas Sanitarias 2025')
-		await offer.trigger('click')
-		expect(wrapper.emitted('metas')).toEqual([[2025]])
-		wrapper.unmount()
-
-		const data = answer()
-		data.metas = data.metas.filter((one) => one.estado !== 'esperando ruta oficial')
-		const none = await shown(ok(data))
-		expect(none.text()).not.toContain('rutas REM')
-		none.unmount()
 	})
 
 	it('says when no metas are loaded, and a failure in the API\'s own words', async () => {
@@ -586,17 +567,17 @@ describe('Resumen — a meta\'s detail beside the cards: Evolución and Origen (
 		wrapper.unmount()
 	})
 
-	it('opens from the title of every card, a meta with no histórico on «Todavía no hay cifras», its Origen saying the ruta waits', async () => {
+	it('opens from the title of every card, a meta with no histórico on «Todavía no hay cifras»', async () => {
 		const wrapper = await mounted()
 
 		expect(wrapper.findAll('article h3 button')).toHaveLength(7)
 		await opened(wrapper, title(wrapper, 'IV.A'))
 		expect(showing(wrapper).text()).toContain('Todavía no hay cifras')
-		expect(showing(wrapper).text()).toContain('Esperando ruta oficial')
+		expect(showing(wrapper).text()).toContain('Falta el denominador oficial')
 		expect(showing(wrapper).find('svg[role="img"]').exists()).toBe(false)
 		await panel(wrapper).find('[role="tab"]:not([aria-selected="true"])').trigger('click')
 		expect(selected(wrapper)).toBe('Origen')
-		expect(showing(wrapper).text()).toContain('La ruta REM de esta meta se mostrará aquí cuando MINSAL la confirme. Estadística no la deduce.')
+		expect(showing(wrapper).text()).toContain('Referencia:')
 		wrapper.unmount()
 	})
 })
