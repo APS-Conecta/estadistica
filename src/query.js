@@ -1,4 +1,3 @@
-import { ocsGet, ocsPost } from './api.js'
 /**
  * The builder's half of the consulta (docs/adr/0006): its four steps, Datos →
  * Filtrar → Resumir → Visualizar, and the one spec they become. The builder
@@ -12,6 +11,7 @@ import { ocsGet, ocsPost } from './api.js'
  * QuerySpec::from() stays the judge: this module only avoids asking what it
  * would refuse.
  */
+import { ocsGet, ocsPost } from './api.js'
 import { monthName } from './aps/dates.js'
 
 /** Mirrors QuerySpec::MAX_DIMENSIONS. */
