@@ -215,6 +215,7 @@ class RemJobTest extends TestCase {
 		$this->importer->expects(self::never())->method('keepOnly');
 		$this->importer->expects(self::never())->method('import');
 		$this->deis->expects(self::never())->method('zip');
+		$this->drops->expects(self::never())->method('removeStale');
 		$this->deis->method('checkDue')->willReturn(true);
 		$this->deis->expects(self::once())->method('check');
 

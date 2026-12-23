@@ -114,13 +114,14 @@ class RemJob extends TimedJob {
 			$this->importer->keepOnly((int)$ours->deisCode);
 		}
 
-		$next = $ours->isConfigured() ? $this->states->nextPending() : null;
-		if ($next !== null) {
+		$next = $this->states->nextPending();
+		if ($next === null) {
+			$this->drops->removeStale();
+		} elseif ($ours->isConfigured()) {
 			$this->load($next->getAnio(), $next->getSerie());
 			return;
 		}
 
-		$this->drops->removeStale();
 		if ($this->deis->checkDue()) {
 			$this->deis->check();
 			$this->forms->check();

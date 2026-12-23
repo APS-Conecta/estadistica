@@ -41,7 +41,6 @@ openapi.json        contrato de la API OCS, generado desde el controlador
 ## Requisitos
 
 - Nextcloud 34, PHP 8.2 a 8.5 y PostgreSQL 18 o posterior; ningún otro motor de base de datos ([ADR-0002](docs/adr/0002-postgresql-only.md)). Los declara `appinfo/info.xml`.
-- Unos 4,9 GB de base de datos para la ventana por defecto de cuatro años (27,3 millones de filas, medido el 2026-09-29), y otro tanto en cada respaldo.
 - Para instalar a mano: `curl`, `signify-openbsd` (en otras distribuciones, `signify`) y `sha256sum`.
 - Para desarrollar: Docker con Compose, GNU Make, Node.js 20, 22 o 24 con npm (`engines` de `package.json`), y Python 3.12 con Playwright para Python 1.64.1 y sus navegadores Chromium y Firefox (`.github/workflows/ci.yml`).
 
