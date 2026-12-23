@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Tests\Integration;
 
 use OCA\Estadistica\AppInfo\Application;
+use OCA\Estadistica\BackgroundJob\PlanillaJob;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Catalog\DictionaryParser;
 use OCA\Estadistica\Db\IngestState;
@@ -24,8 +25,10 @@ use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Service\YearWindow;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
+use OCA\Notifications\Handler;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Utility\ITimeFactory;
+use OCP\BackgroundJob\IJobList;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\Events\InvalidateMountCacheEvent;
 use OCP\Files\File;
@@ -34,6 +37,8 @@ use OCP\Files\IRootFolder;
 use OCP\Files\ISetupManager;
 use OCP\Files\Mount\IMountManager;
 use OCP\IUserManager;
+use OCP\IUserSession;
+use OCP\Notification\IManager as INotificationManager;
 use OCP\Server;
 use Psr\Container\ContainerInterface;
 use ZipArchive;
@@ -80,6 +85,10 @@ final class PlanillasTest extends IntegrationTestCase {
 		$this->appConfig()->deleteKey(Application::APP_ID, Planillas::KEY_FOLDER);
 		// No folder: the scan forgets every planilla it read.
 		$this->planillas()->scan();
+		Server::get(IUserSession::class)->setUser(null);
+		Server::get(IJobList::class)->remove(PlanillaJob::class);
+		$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_save');
+		Server::get(INotificationManager::class)->markProcessed(Server::get(INotificationManager::class)->createNotification()->setApp(Application::APP_ID));
 		foreach (['estadistica_code', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
 			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [self::YEAR]);
 		}
@@ -184,7 +193,7 @@ final class PlanillasTest extends IntegrationTestCase {
 	public function testTheTeamFolderIsStillReadWhenWhoeverChoseTheFolderIsDisabled(): void {
 		$users = Server::get(IUserManager::class);
 		$uid = 'estadistica-planillas-chooser';
-		$chooser = $users->get($uid) ?? $users->createUser($uid, bin2hex(random_bytes(12)) . 'Aa1!');
+		$chooser = $users->get($uid) ?? self::newUser($uid);
 		try {
 			Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder('planillas');
 			$this->planillasFor($uid)->choose('/planillas');
@@ -820,7 +829,7 @@ final class PlanillasTest extends IntegrationTestCase {
 		$made = [];
 		try {
 			foreach (['estadistica-lector', 'estadistica-ajeno'] as $uid) {
-				$made[$uid] = $users->createUser($uid, bin2hex(random_bytes(12)) . 'Aa1!');
+				$made[$uid] = self::newUser($uid);
 			}
 			$this->occ('group:adduser', 'estadistica-lectores', 'estadistica-lector');
 			$this->occ('groupfolders:group', (string)$this->teamFolder, 'estadistica-lectores', 'read');
@@ -850,6 +859,172 @@ final class PlanillasTest extends IntegrationTestCase {
 				$user->delete();
 			}
 			$this->occ('group:delete', 'estadistica-lectores');
+		}
+	}
+
+	/** From here on the saves are $uid's, named the way Euro-Office's callback names who saved. */
+	private function actingAs(string $uid): void {
+		\OC_User::setUserId($uid);
+	}
+
+	/** @return list<array{string, string, string}> subject, message and link of each notification $uid holds of this app */
+	private function told(string $uid = self::UID): array {
+		$manager = Server::get(INotificationManager::class);
+		$held = Server::get(Handler::class)->get($manager->createNotification()->setApp(Application::APP_ID)->setUser($uid));
+
+		return array_values(array_map(static function ($notification) use ($manager): array {
+			$shown = $manager->prepare($notification, 'es');
+
+			return [$shown->getParsedSubject(), $shown->getParsedMessage(), $shown->getLink()];
+		}, $held));
+	}
+
+	/** A form of another establishment, which this one refuses. */
+	private function saveRefused(int $mtime, string $name = 'otro cesfam.xlsm'): File {
+		return $this->save($name, ['01010101' => [1 => 5]], $mtime, ['H3' => 2]);
+	}
+
+	public function testWhoeverSavesARefusedPlanillaIsToldOnceForEachSavedVersion(): void {
+		$this->actingAs(self::UID);
+		$this->saveRefused(1790000000);
+		$file = $this->saveRefused(1790000060);
+
+		self::assertSame(1, self::runJobs(PlanillaJob::class), 'several saves in a row share one reading');
+
+		$told = $this->told();
+		self::assertCount(1, $told);
+		[$subject, $message, $link] = $told[0];
+		self::assertSame('La planilla «otro cesfam.xlsm» fue rechazada', $subject);
+		self::assertSame($this->planillas()->status()['files'][0]['error'], $message);
+		self::assertStringContainsString('es del establecimiento 900002', $message);
+		self::assertStringContainsString('/f/' . $file->getId() . '?openfile=true', $link);
+
+		$manager = Server::get(INotificationManager::class);
+		$manager->markProcessed($manager->createNotification()->setApp(Application::APP_ID)->setUser(self::UID));
+		$this->planillas()->scan();
+		self::assertSame([], $this->told(), 'the same version is not told twice');
+
+		$this->saveRefused(1790000120);
+		self::runJobs(PlanillaJob::class);
+		$this->saveRefused(1790000180);
+		self::runJobs(PlanillaJob::class);
+		self::assertCount(1, $this->told(), 'the newer version\'s notification takes the older one\'s place');
+
+		$this->save('otro cesfam.xlsm', ['01010101' => [1 => 5]], 1790000240);
+		self::runJobs(PlanillaJob::class);
+		self::assertSame([], $this->told(), 'read, so the notification goes away');
+	}
+
+	public function testTheHourlyReadingTellsTheSaverWhenItComesFirstAndADeletedFileTakesItAway(): void {
+		$this->actingAs(self::UID);
+		$file = $this->saveRefused(1790000000);
+
+		$this->planillas()->scan();
+		self::assertCount(1, $this->told());
+
+		self::runJobs(PlanillaJob::class);
+		self::assertCount(1, $this->told());
+
+		$file->delete();
+		$this->planillas()->scan();
+		self::assertSame([], $this->told());
+	}
+
+	public function testAReadingNobodySavedForSendsNothing(): void {
+		// A job or occ saves with no session, and an upgrade or another establishment reads every file again.
+		$this->saveRefused(1790000000);
+		$this->planillas()->scan();
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900003');
+		$this->planillas()->scan();
+
+		self::assertSame([], $this->told());
+
+		$this->actingAs(self::UID);
+		$this->saveRefused(1790000060);
+		Server::get(IUserSession::class)->setUser(null);
+		$this->saveRefused(1790000120);
+		self::runJobs(PlanillaJob::class);
+
+		self::assertSame([], $this->told(), 'the newer version was saved by nobody known');
+	}
+
+	public function testTheBlankFormAndAFileThatIsNoPlanillaSendNothing(): void {
+		$this->hold('SA_27_V1.0');
+		$this->actingAs(self::UID);
+		$this->put('2027-01 Serie A.xlsm', self::official('form', 'SA_27_V1.0'), 1790000000);
+
+		self::assertSame(1, self::runJobs(PlanillaJob::class));
+
+		$this->folder->newFile('notas.txt', 'no es una planilla');
+		$outside = Server::get(IRootFolder::class)->getUserFolder(self::UID)->newFile('estadistica-fuera.xlsx', 'no es una planilla');
+		try {
+			self::assertSame(0, self::runJobs(PlanillaJob::class), 'only a spreadsheet inside the planilla folders is read on save');
+			self::assertSame([], $this->told());
+		} finally {
+			$outside->delete();
+		}
+	}
+
+	public function testASaveInTheTeamFolderIsReadAndItsSaverTold(): void {
+		$team = $this->teamFolder();
+		$this->actingAs(self::UID);
+		$this->put('rota.xlsx', (string)__FILE__, 1790000000, $this->planillas()->serieFolder($team, self::YEAR, 'A'));
+
+		self::assertSame(1, self::runJobs(PlanillaJob::class));
+
+		self::assertSame(['La planilla «rota.xlsx» fue rechazada'], array_column($this->told(), 0));
+	}
+
+	/**
+	 * A reading Nextcloud does not hand the file to is no verdict, so the save waits for one; a save
+	 * that lands during a reading waits for its own. The link is what its reader can open.
+	 */
+	public function testASaveWaitsForAVerdictOnItsOwnVersion(): void {
+		$other = self::newUser('estadistica-planillas-otro');
+		try {
+			$this->actingAs(self::UID);
+			$file = $this->saveRefused(1790000000);
+			$content = $file->getContent();
+			$open = null;
+			$listed = $this->createMock(File::class);
+			$listed->method('getId')->willReturn($file->getId());
+			$listed->method('getName')->willReturn($file->getName());
+			$listed->method('getMTime')->willReturnOnConsecutiveCalls(...array_fill(0, 4, 1790000060));
+			$listed->method('fopen')->willReturnCallback(static function () use (&$open) {
+				return $open();
+			});
+			$folder = $this->createMock(Folder::class);
+			$folder->method('getDirectoryListing')->willReturn([$listed]);
+			$userFolder = $this->createMock(Folder::class);
+			$userFolder->method('getFirstNodeById')->willReturn($folder);
+			$rootFolder = $this->createMock(IRootFolder::class);
+			$rootFolder->method('getUserFolder')->willReturn($userFolder);
+
+			$open = static fn () => throw new \RuntimeException('storage unavailable');
+			$this->planillasFor(self::UID, $rootFolder)->scan();
+			self::assertSame([], $this->told());
+
+			$open = function () use ($content, $file) {
+				// Another person saves while this version is being read.
+				$this->actingAs('estadistica-planillas-otro');
+				Server::get(Planillas::class)->saved($file);
+				$stream = fopen('php://temp', 'w+b');
+				fwrite($stream, $content);
+				rewind($stream);
+
+				return $stream;
+			};
+			$this->planillasFor(self::UID, $rootFolder)->scan();
+			self::assertSame([], $this->told(), 'that version is no longer the saved one');
+			self::assertSame([], $this->told('estadistica-planillas-otro'));
+
+			self::runJobs(PlanillaJob::class);
+
+			self::assertSame([], $this->told());
+			self::assertSame([''], array_column($this->told('estadistica-planillas-otro'), 2), 'no link to a file they cannot open');
+		} finally {
+			Server::get(IUserSession::class)->setUser(null);
+			$other->delete();
 		}
 	}
 

@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Whoever saves a refused planilla is told why** (#204): saving a spreadsheet in a planilla folder queues its
+  reading, and a refusal notifies the person who saved it, with the reason and a link to the file. Each saved version
+  is told once; the notification goes away once the file is read. A file saved by no known person, and the reading of
+  every file again after an upgrade, send nothing.
 - **«Planillas REM»** (#202): every account sees the five series by the twelve months of a year, each month «Leída»,
   «Rechazada» with its reason, «En llenado», «Falta», «DEIS» or empty, and opens a planilla it can reach in
   Euro-Office, read-only or to edit by its own permission. The menu counts the refused ones, the Resumen counts the

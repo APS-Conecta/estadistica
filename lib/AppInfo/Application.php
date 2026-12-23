@@ -7,6 +7,8 @@ declare(strict_types=1);
 namespace OCA\Estadistica\AppInfo;
 
 use OCA\Estadistica\Listener\ArchivoListener;
+use OCA\Estadistica\Listener\PlanillaListener;
+use OCA\Estadistica\Notification\Notifier;
 use OCA\Estadistica\Widget\MetasWidget;
 use OCP\AppFramework\App;
 use OCP\AppFramework\Bootstrap\IBootContext;
@@ -23,6 +25,8 @@ class Application extends App implements IBootstrap {
 
 	public function register(IRegistrationContext $context): void {
 		$context->registerEventListener(NodeWrittenEvent::class, ArchivoListener::class);
+		$context->registerEventListener(NodeWrittenEvent::class, PlanillaListener::class);
+		$context->registerNotifierService(Notifier::class);
 		$context->registerDashboardWidget(MetasWidget::class);
 
 		// Everything in this app is autowired, plus one autoload rule: aps-common

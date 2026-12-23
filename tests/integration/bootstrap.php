@@ -15,6 +15,8 @@ require_once '/var/www/html/lib/base.php';
 \OC_App::loadApp('estadistica');
 // The team folders' mounts, as on the suite.
 \OC_App::loadApp('groupfolders');
+// Where a refused planilla's notification is kept.
+\OC_App::loadApp('notifications');
 
 if (!\OCP\Server::get(\OCP\App\IAppManager::class)->isEnabledForAnyone('estadistica')) {
 	throw new RuntimeException('estadistica must be enabled on this instance to run integration tests');

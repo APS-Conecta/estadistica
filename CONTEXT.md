@@ -42,6 +42,7 @@ planilla is the local series, and DEIS's figures for that month are not. Its ori
 **Planillas REM** shows every account each serie and month of a year as «Leída», «Rechazada» (with the reason), «En
 llenado» (DEIS's blank form, or saved and not read yet), «Falta», «DEIS» (no planilla, and DEIS published the month's
 figures) or empty (the month has not begun): the newest saved file of that serie and month says which.
+Whoever saves a planilla that is refused is notified, with the reason.
 
 **Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-bm`, `rem-bs`, `rem-d`, `rem-p`,
 `establecimientos` (the Base de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the
