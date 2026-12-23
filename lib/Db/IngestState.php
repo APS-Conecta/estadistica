@@ -10,7 +10,7 @@ use OCP\AppFramework\Db\Entity;
 use OCP\DB\Types;
 
 /**
- * What is loaded for one (año, serie) of the national REM, and what happened
+ * What is loaded for one (año, serie) of DEIS's REM, and what happened
  * the last time the job tried (acceptance a4). The admin section lists these;
  * the fuentes read their fecha de corte and completeness from them (Slice 4).
  *

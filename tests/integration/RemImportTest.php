@@ -195,6 +195,7 @@ class RemImportTest extends IntegrationTestCase {
 
 		self::assertStringStartsWith('Se mantiene la carga anterior', (string)$state->getLastError());
 		self::assertSame(0, $this->snapshot(2098)['rows']);
+		self::assertSame([0, null], [$this->state(2098)->getRowCount(), $this->state(2098)->getFechaCorte()]);
 	}
 
 	/** @return list<int> the establishments (año, serie A) holds rows of */

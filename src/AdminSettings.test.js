@@ -496,4 +496,13 @@ describe('AdminSettings — a REM load without an establishment (#197)', () => {
 		expect(wrapper.text()).not.toContain(why)
 		wrapper.unmount()
 	})
+
+	it('says nothing of it when the state could not be read', async () => {
+		axios.get.mockRejectedValueOnce(new Error('sin respuesta'))
+		const wrapper = mount(AdminSettings)
+		await flushPromises()
+
+		expect(wrapper.text()).not.toContain(why)
+		wrapper.unmount()
+	})
 })

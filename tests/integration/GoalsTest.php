@@ -519,6 +519,10 @@ class GoalsTest extends IntegrationTestCase {
 			];
 		};
 		$others = fn (): int => (int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_rem WHERE estab <> 900001 AND anio BETWEEN 2096 AND 2099')->fetchOne();
+		// The state as the version that stored the whole country left it.
+		$this->db()->executeStatement("UPDATE *PREFIX*estadistica_ingest SET row_count = 1000, fecha_corte = '2099-12' WHERE anio = 2099 AND serie = 'A'");
+		$this->provision(DeisRepository::KEY_ETAGS, '{"2099":"\\"kept\\""}');
+		Server::get(IJobList::class)->remove(ResumenJob::class);
 		$before = $answers();
 		self::assertGreaterThan(0, $others());
 
@@ -527,6 +531,13 @@ class GoalsTest extends IntegrationTestCase {
 
 			self::assertSame(0, $others());
 			self::assertSame($before, $answers());
+			$state = Server::get(IngestStateMapper::class)->findOrNew(2099, 'A');
+			$ours = (int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*estadistica_rem WHERE anio = 2099 AND serie = 'A'")->fetchOne();
+			self::assertSame([$ours, '2099-10', false], [$state->getRowCount(), $state->getFechaCorte(), $state->getPending()], 'what is stored, nothing to read again');
+			self::assertNotNull($state->getLastSuccess());
+			$this->appConfig()->clearCache(true);
+			self::assertTrue($this->appConfig()->hasKey(Application::APP_ID, DeisRepository::KEY_ETAGS));
+			self::assertTrue(Server::get(IJobList::class)->has(ResumenJob::class, null), 'the stored Resumen carries the old fecha de corte');
 			self::assertSame(1, (int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_planilla_rem WHERE file_id = -197')->fetchOne(), 'a planilla\'s rows stay');
 		} finally {
 			$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_rem WHERE file_id = -197');
