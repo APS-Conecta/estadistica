@@ -32,6 +32,7 @@ async function open(wrapper, label) {
 	await entry(wrapper, label).trigger('click')
 	await flushPromises()
 }
+const menu = (wrapper) => wrapper.findAll('.app-navigation a, .app-navigation-caption').map((node) => node.text())
 const current = (wrapper) => entries(wrapper).filter((a) => a.attributes('aria-current') === 'page').map((a) => a.text())
 const title = (wrapper) => wrapper.find('.estadistica-heading h2').text()
 
@@ -44,10 +45,10 @@ describe('App', () => {
 		document.body.innerHTML = '<div id="skip-actions"></div>'
 	})
 
-	it('lists the five views in the navigation, opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
+	it('lists the five views in the navigation, the last three under «Análisis», opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
 		const wrapper = mount(App)
 		await flushPromises()
-		expect(entries(wrapper).map((a) => a.text())).toEqual(['Resumen', 'Metas Sanitarias', 'Consultar', 'Preguntas', 'Tableros'])
+		expect(menu(wrapper)).toEqual(['Resumen', 'Metas Sanitarias', 'Análisis', 'Consultar', 'Preguntas', 'Tableros'])
 		expect(current(wrapper)).toEqual(['Resumen'])
 		expect(title(wrapper)).toBe('Resumen')
 		expect(wrapper.findComponent({ name: 'EstadisticaResumen' }).exists()).toBe(true)

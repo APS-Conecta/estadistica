@@ -28,7 +28,7 @@ bands (#188).
 
 And a meta's detail (#86), in Chromium and Firefox, light and dark: a card's
 title opens it on Evolución, whose chart draws at its container's width with
-0.75rem text and the newest year in the theme's primary, and reads a month by
+13 px text and the newest year in the theme's primary, and reads a month by
 keyboard; the Origen tab shows the ruta; Escape gives the focus back; the
 card's figure opens it on Origen. The newest metas have no figures of their own
 here, so that page alone gets GET resumen with one meta given a figure
@@ -1289,6 +1289,10 @@ def search_the_prestacion(page):
     ).click()
 
 
+# What Consultar's answer shows beside the sizes every view has.
+ANSWERED = (".estadistica-builder__step > legend", ".estadistica-answer__who")
+
+
 def ask_in_consultar(page, where):
     """Consultar end to end (#88): the search finds the prestación by its código, col01 is summed; the answer's figures."""
     navigation_entry(page, "Consultar").click()
@@ -2168,7 +2172,7 @@ def metas_rows(page, where):
     ):
         failures.append(f"{where}: a meta's row did not open its panel")
     page.screenshot(path=str(SHOTS / f"{where}-metas-abierta.png"), full_page=True)
-    return failures
+    return failures + letters(page, f"{where}, a meta's panel open")
 
 
 def metas_typed_denominador(page, where):
@@ -2330,7 +2334,7 @@ def resumen_detail(browser, name, scheme):
     page.route("**/apps/estadistica/api/v1/resumen*", synthetic)
     log_in(page, ADMIN, ADMIN_PASSWORD)
     page.locator(".estadistica-meta").first.wait_for(timeout=30_000)
-    failures = []
+    failures = letters(page, f"{where}, the Resumen", [".estadistica-meta__cuenta"])
     sidebar = page.locator("aside.app-sidebar")
     selected = lambda: (
         sidebar.locator("[role=tab][aria-selected=true]").inner_text().strip()
@@ -2354,9 +2358,14 @@ def resumen_detail(browser, name, scheme):
         failures.append(
             f"{where}: a card's title opened the detail on {selected()!r}, not Evolución"
         )
+    failures += letters(
+        page,
+        f"{where}, the Evolución tab",
+        [".estadistica-detail__cuenta", ".estadistica-month-table__count"],
+    )
     drawn = plot.evaluate(
         "(svg) => { const probe = document.createElement('span'); probe.style.color = 'var(--color-primary-element)';"
-        " probe.style.fontSize = '0.75rem'; svg.parentElement.append(probe);"
+        " probe.style.fontSize = '13px'; svg.parentElement.append(probe);"
         " const primary = getComputedStyle(probe).color, small = getComputedStyle(probe).fontSize; probe.remove();"
         " return { font: getComputedStyle(svg.querySelector('text')).fontSize, small, primary,"
         " newest: getComputedStyle(svg.querySelector('.estadistica-chart__line--emphasis path')).stroke } }"
@@ -2364,7 +2373,7 @@ def resumen_detail(browser, name, scheme):
     if drawn["font"] != drawn["small"] or drawn["newest"] != drawn["primary"]:
         failures.append(
             f"{where}: the chart's text is {drawn['font']} and its newest year {drawn['newest']},"
-            f" not 0.75rem ({drawn['small']}) in the primary {drawn['primary']}"
+            f" not {drawn['small']} in the primary {drawn['primary']}"
         )
     plot.focus()
     page.keyboard.press("ArrowLeft")
@@ -2383,6 +2392,7 @@ def resumen_detail(browser, name, scheme):
         or "Referencia:" not in origen
     ):
         failures.append(f"{where}: the Origen tab shows {origen[:200]!r}")
+    failures += letters(page, f"{where}, the Origen tab", [".estadistica-route__hoja"])
     page.screenshot(path=str(SHOTS / f"{name}-detalle-origen-{scheme}.png"))
 
     figure = title.locator("xpath=ancestor::article").locator(
@@ -2412,6 +2422,116 @@ def resumen_detail(browser, name, scheme):
         )
     page.context.close()
     return failures + [f"console error in the {where} detail: {e}" for e in errors]
+
+
+# The app's four letter sizes (#187): text, page title, section title and secondary text.
+SIZES = {"15px", "22px", "17px", "13px"}
+# The selectors of App.vue's section-title and secondary rules, by the size each one sets.
+ROLES = {
+    "17px": (
+        # A meta's row heading only wraps its disclosure button: the row is text (Goals.vue).
+        ":is(h2, h3, h4):not(.estadistica-heading h2, .estadistica-goals__heading)",
+        ".app-sidebar-header__mainname",
+        ".app-content .empty-content__name",
+        ".estadistica-builder__step > legend",
+    ),
+    "13px": (
+        "[class*='__hint']",
+        "[class*='__about']",
+        "caption",
+        "small",
+        ".estadistica-meta__cuenta",
+        ".estadistica-detail__cuenta",
+        ".estadistica-month-table__count",
+        ".estadistica-route__hoja",
+        ".estadistica-answer__who",
+    ),
+}
+
+
+def letters(page, where, expected=()):
+    """Every text the open view shows is one of the four sizes, each role its own, and nothing is wider than the screen."""
+    found = page.evaluate(
+        """(selectors) => {
+        const root = document.querySelector('.app-estadistica')
+        const shown = [...root.querySelectorAll('*')].filter((n) => n.getClientRects().length
+            && !n.closest('svg, .hidden-visually')
+            && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()))
+        const page = root.querySelector('.app-content')
+        const sizes = (selector) => [...root.querySelectorAll(selector)]
+            .filter((n) => n.getClientRects().length && !n.closest('svg, .hidden-visually'))
+            .map((n) => getComputedStyle(n).fontSize)
+        return {
+            roles: Object.fromEntries(selectors.map((selector) => [selector, sizes(selector)])),
+            texts: shown.map((n) => [getComputedStyle(n).fontSize, n.tagName.toLowerCase() + '.' + n.classList[0]]),
+            title: getComputedStyle(root.querySelector('.estadistica-heading h2')).fontSize,
+            wide: page.scrollWidth - page.clientWidth,
+            screen: document.documentElement.scrollWidth - window.innerWidth,
+        }
+    }""",
+        [selector for selectors in ROLES.values() for selector in selectors],
+    )
+    other = sorted(
+        {f"{size} {what}" for size, what in found["texts"] if size not in SIZES}
+    )
+    failures = [f"{where}: letters of other sizes: {other}"] if other else []
+    for size, selectors in ROLES.items():
+        for selector in selectors:
+            got = found["roles"][selector]
+            if wrong := sorted(set(got) - {size}):
+                failures.append(
+                    f"{where}: {selector} is {', '.join(wrong)}, not {size}"
+                )
+            elif not got and selector in expected:
+                failures.append(f"{where}: no visible {selector}")
+    if found["title"] != "22px":
+        failures.append(f"{where}: the page title is {found['title']}, not 22px")
+    if found["wide"] > 0 or found["screen"] > 0:
+        failures.append(
+            f"{where}: overflows sideways by {max(found['wide'], found['screen'])} px"
+        )
+    return failures
+
+
+def menu_and_sizes(browser, name):
+    """Every view at 1440, 900 and 390 px, light and dark: its letters, its width, and the menu by keyboard (#193)."""
+    failures = []
+    for scheme in ("light", "dark"):
+        for width in (1440, 900, 390):
+            page = browser.new_context(
+                viewport={"width": width, "height": 800}, color_scheme=scheme
+            ).new_page()
+            errors = console_errors(page)
+            log_in(page, ADMIN, ADMIN_PASSWORD)
+            where = f"{name} {scheme} at {width} px"
+            for label, chunk, shown in VIEWS:
+                open_address(page, f"#/{chunk}")
+                page.locator(shown).first.wait_for(timeout=30_000)
+                failures += letters(page, f"{where}, {label}")
+            page.screenshot(path=str(SHOTS / f"{name}-{scheme}-{width}.png"))
+            menu = page.locator(".app-navigation")
+            toggle = page.locator("button.app-navigation-toggle")
+            for _ in range(2):
+                closed = "app-navigation--closed" in menu.get_attribute("class")
+                toggle.press("Enter")
+                try:
+                    page.wait_for_function(
+                        "(was) => document.querySelector('.app-navigation').classList.contains('app-navigation--closed') !== was",
+                        arg=closed,
+                        timeout=5_000,
+                    )
+                except PlaywrightTimeout:
+                    failures.append(
+                        f"{where}: Enter on the toggle did not {'open' if closed else 'close'} the menu"
+                    )
+            if [
+                c.strip()
+                for c in page.locator(".app-navigation-caption").all_text_contents()
+            ] != ["Análisis"]:
+                failures.append(f"{where}: the menu has no «Análisis» caption")
+            failures += [f"console error {where}: {e}" for e in errors]
+            page.context.close()
+    return failures
 
 
 def main():
@@ -2573,6 +2693,7 @@ def main():
             log_in(page, ADMIN, ADMIN_PASSWORD)
             if (asked := ask_in_consultar(page, "chromium")) != expected:
                 failures.append(f"Consultar shows {asked}, the API answers {expected}")
+            failures += letters(page, "chromium consultar", ANSWERED)
             failures += answer_chart(
                 page, ".estadistica-builder__answer", "chromium consultar barras"
             )
@@ -2670,6 +2791,7 @@ def main():
             failures += [f"console error on a phone: {e}" for e in phone_errors]
             failures += dark_resumen(browser, "chromium")
             failures += dark_views(browser, "chromium")
+            failures += menu_and_sizes(browser, "chromium")
             failures += resumen_detail(browser, "chromium", "light") + resumen_detail(
                 browser, "chromium", "dark"
             )
@@ -2721,6 +2843,7 @@ def main():
                 failures.append(
                     f"Consultar in Firefox shows {asked}, the API answers {expected}"
                 )
+            failures += letters(page, "firefox consultar", ANSWERED)
             failures += answer_chart(
                 page, ".estadistica-builder__answer", "firefox consultar"
             )
@@ -2730,6 +2853,7 @@ def main():
             failures += [f"console error in Firefox: {e}" for e in firefox_errors]
             failures += dark_resumen(firefox, "firefox")
             failures += dark_views(firefox, "firefox")
+            failures += menu_and_sizes(firefox, "firefox")
             failures += resumen_detail(firefox, "firefox", "light") + resumen_detail(
                 firefox, "firefox", "dark"
             )
