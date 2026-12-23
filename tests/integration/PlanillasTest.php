@@ -31,9 +31,9 @@ use Psr\Container\ContainerInterface;
 use ZipArchive;
 
 /**
- * The planilla folder against the instance's real Files and PostgreSQL:
- * chosen by path, read by the job's scan, each file's state, and the figures
- * stored apart from DEIS's (docs/adr/0010). The forms are XlsxFixture's, in
+ * The planilla folders, the team folder «REM» and the chosen one, against the
+ * instance's real Files and PostgreSQL: read by the job's scan, each file's
+ * state, and the figures stored apart from DEIS's (docs/adr/0010). The forms are XlsxFixture's, in
  * DEIS's 2026 Serie A layout, dated 2096: that year belongs to this test, and
  * its diccionario is stored the way a REM load stores it (Catalog::load). The
  * versiones de formulario tests fill temporary copies of DEIS's blank 2027 forms.
@@ -93,13 +93,13 @@ final class PlanillasTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A 2096 form of this establishment, saved in the folder as $name at $mtime.
+	 * A 2096 form of this establishment, saved in $folder (the chosen one by default) as $name at $mtime.
 	 *
 	 * @param array<string, array<int, int|array{string, int}>> $figures a figure, or a formula and the value it shows
 	 * @param array<string, int|string|null> $nombre
 	 */
-	private function save(string $name, array $figures, int $mtime, array $nombre = []): File {
-		return $this->put($name, XlsxFixture::form2026('A', $figures, ['B7' => self::YEAR, ...$nombre]), $mtime);
+	private function save(string $name, array $figures, int $mtime, array $nombre = [], ?Folder $folder = null): File {
+		return $this->put($name, XlsxFixture::form2026('A', $figures, ['B7' => self::YEAR, ...$nombre]), $mtime, $folder);
 	}
 
 	/** The workbook at $path, saved in $folder (the chosen one by default) as $name at $mtime. */
@@ -153,10 +153,10 @@ final class PlanillasTest extends IntegrationTestCase {
 
 	public function testThePlanillasOfTheTeamFolderAndOfTheChosenOneAreReadAtAnyDepth(): void {
 		$serie = $this->planillas()->serieFolder($this->teamFolder(), self::YEAR, 'A');
-		$this->put('marzo.xlsm', XlsxFixture::form2026('A', ['01010101' => [1 => 5]], ['B7' => self::YEAR]), 1790000000, $serie);
+		$this->save('marzo.xlsm', ['01010101' => [1 => 5]], 1790000000, folder: $serie);
 		$this->save('abril.xlsm', ['01010101' => [1 => 6]], 1790000000, ['B6' => 'ABRIL']);
 		$older = $this->planillas()->serieFolder($this->folder, self::YEAR, 'A');
-		$this->put('mayo.xlsm', XlsxFixture::form2026('A', ['01010101' => [1 => 7]], ['B6' => 'MAYO', 'B7' => self::YEAR]), 1790000000, $older);
+		$this->save('mayo.xlsm', ['01010101' => [1 => 7]], 1790000000, ['B6' => 'MAYO'], $older);
 
 		$this->planillas()->scan();
 
@@ -165,7 +165,7 @@ final class PlanillasTest extends IntegrationTestCase {
 	}
 
 	public function testAChosenFolderThatIsTheTeamFolderListsEachFileOnce(): void {
-		$this->put('marzo.xlsm', XlsxFixture::form2026('A', ['01010101' => [1 => 5]], ['B7' => self::YEAR]), 1790000000, $this->teamFolder());
+		$this->save('marzo.xlsm', ['01010101' => [1 => 5]], 1790000000, folder: $this->teamFolder());
 		$this->planillas()->choose('/' . TeamFolder::MOUNT_POINT);
 
 		$this->planillas()->scan();
@@ -181,7 +181,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder('planillas');
 			$this->planillasFor($uid)->choose('/planillas');
 			$chooser->setEnabled(false);
-			$this->put('marzo.xlsm', XlsxFixture::form2026('A', ['01010101' => [1 => 5]], ['B7' => self::YEAR]), 1790000000, $this->teamFolder());
+			$this->save('marzo.xlsm', ['01010101' => [1 => 5]], 1790000000, folder: $this->teamFolder());
 
 			$this->planillas()->scan();
 

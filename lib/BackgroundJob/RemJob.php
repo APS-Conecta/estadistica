@@ -26,13 +26,14 @@ use Throwable;
  * The only scheduled work in the app, declared in info.xml (acceptance a18:
  * nothing on the host's scheduler).
  *
- * Each hourly tick first reads the establishment's planilla folder
- * (Planillas::scan): only its new and changed files are read, so a quiet
- * folder costs a listing and two small queries. A failure there is logged and
- * never stops the REM work, and so does a failure of the Archivos de la
- * unidad's catch-up that follows (Archivos::catchUp): only a file whose etag
- * changed is read. Then it does at most ONE unit of REM work, the
- * first of these that applies:
+ * Each hourly tick first reads the establishment's planilla folders, the team
+ * folder «REM» and the chosen one (docs/adr/0013), through Planillas::scan:
+ * only their new and changed files are read, so a quiet tick there costs one
+ * listing per folder and subfolder and two small queries. A failure there is
+ * logged and never stops the REM work, and so does a failure of the Archivos
+ * de la unidad's catch-up that follows (Archivos::catchUp): only a file whose
+ * etag changed is read. Then it does at most ONE unit of REM work, the first
+ * of these that applies:
  *
  * 1. **Forget a year the window no longer keeps**, the oldest first. Its rows,
  *    its state and its kept ETag go together. Narrowing happens here, never in
@@ -86,7 +87,7 @@ class RemJob extends TimedJob {
 		try {
 			$this->planillas->scan();
 		} catch (Throwable $e) {
-			$this->logger->warning('Reading the planilla folder failed', ['exception' => $e]);
+			$this->logger->warning('Reading the planilla folders failed', ['exception' => $e]);
 		}
 		try {
 			$this->archivos->catchUp();

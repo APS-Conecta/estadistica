@@ -20,7 +20,7 @@ use Psr\Container\ContainerInterface;
  * read whoever is disabled or leaves. The app creates no team folder and changes no grant.
  *
  * Nextcloud 34 has no public interface for team folders, so it is reached through the Team
- * folders app's own FolderManager and MountProvider (recursos-humanos does the same).
+ * folders app's own classes: its FolderManager, as recursos-humanos does, and its MountProvider.
  */
 class TeamFolder {
 	public const MOUNT_POINT = 'REM';

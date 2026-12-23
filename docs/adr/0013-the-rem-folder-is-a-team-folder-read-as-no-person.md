@@ -11,8 +11,9 @@
 ## Decision
 
 - **The REM folder is the team folder «REM»**, at the root of the team folders. The suite's Provisionador creates it
-  and grants it: all staff read it; `role-jefe-some` and the groups chosen to fill the planillas read, create, change
-  and delete, and do not share. The app creates no team folder.
+  and grants it: all staff read it; `role-jefe-some` reads, creates, changes and deletes, and does not share. The
+  groups chosen to fill the planillas get that same grant from the app (APS-Conecta/estadistica#207), which keeps the
+  folder's groups from then on. The app creates no team folder.
 - **Inside it, `<año>/Serie <serie>`** holds a planilla of that year and serie (`Planillas::serieFolder`).
 - **The app reads the whole tree, as no person:** it mounts the folder through the Team folders app's own classes,
   outside every user's Files (`TeamFolder::find`).
