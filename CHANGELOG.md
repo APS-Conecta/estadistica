@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **«Configuración» → «Formularios del DEIS»** (#209): per serie, the version in use and since when, the last look at
+  DEIS and what failed; «Cargar una versión a mano» takes the form and its diccionario from the person's Files and
+  checks them as the daily look does, so an install without internet can start.
 - **«Informe del mes»** (#210): a button on the Resumen and on Metas Sanitarias opens one page with the
   establecimiento, the month, the eight metas with result, people, goal and people missing, the month's planillas and
   the sources with their dates; «Imprimir» opens the browser's print, one Carta page without the menu or a panel.

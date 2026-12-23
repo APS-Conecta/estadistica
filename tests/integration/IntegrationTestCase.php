@@ -269,7 +269,7 @@ abstract class IntegrationTestCase extends TestCase {
 		parent::tearDown();
 	}
 
-	private function sessionOf(string $uid): IUserSession {
+	final protected function sessionOf(string $uid): IUserSession {
 		$user = $this->createStub(IUser::class);
 		$user->method('getUID')->willReturn($uid);
 		$session = $this->createStub(IUserSession::class);

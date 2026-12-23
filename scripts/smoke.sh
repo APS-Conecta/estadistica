@@ -273,6 +273,34 @@ is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H 'Content-Type: applicat
 	"a user outside the delegated group cannot choose the planilla folder (403)" \
 	"a user outside the delegated group was NOT refused the planilla folder with 403"
 
+# --- «Formularios del DEIS»: a delegated read and write (ADR-0003, ADR-0012) -
+# What comes into use and what is refused is the integration suite's; here, who
+# may ask, and that a path resolves in the caller's own Files.
+FORMS="$BASE/index.php/apps/$APP/admin/forms"
+fetch "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" "$FORMS"
+is "$CODE" '200' \
+	"a delegate reads the forms in use (200)" \
+	"a delegate could NOT read the forms in use"
+expect "$BODY" '{"inUse":[{"serie":"A"' \
+	"the forms answer lists the versión de formulario in use per serie" \
+	"the forms answer does NOT carry the versiones de formulario"
+
+fetch "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" -X POST -d 'form=/SA_27_V1.0.xlsm' -d 'dictionary=/nota.txt' "$FORMS"
+is "$CODE" '422' \
+	"a form that is not in the caller's Files is refused with 422" \
+	"a form that is not in the caller's Files was NOT refused with 422"
+expect "$BODY" 'No se encontr' \
+	"the form refusal is the Spanish sentence" \
+	"the form refusal does NOT carry the Spanish sentence"
+
+is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_code}' "$FORMS")" '403' \
+	"a user outside the delegated group cannot read the forms (403)" \
+	"a user outside the delegated group was NOT refused the forms with 403"
+is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_code}' \
+	-X POST -d 'form=/nota.txt' -d 'dictionary=/nota.txt' "$FORMS")" '403' \
+	"a user outside the delegated group cannot load a form (403)" \
+	"a user outside the delegated group was NOT refused the load with 403"
+
 # --- the PIV: FONASA's export through the same door (a10, a11) ---------------
 # A CSV that adds a RUT to FONASA's eleven columns is refused whole: the header
 # lock is what keeps patients' data out (D5). Nothing is stored, so there is
@@ -434,7 +462,7 @@ fetch "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" "$INGESTS"
 expect "$BODY" '"resumen":{"builtAt":' \
 	"the background work stores the Resumen, and the section says when" \
 	"the background work did NOT store the Resumen"
-expect "$BODY" ',"error":null}}' \
+expect "$(printf '%s' "$BODY" | grep -o '"resumen":{[^}]*}')" '"error":null}' \
 	"the stored Resumen's rebuild reports no failure" \
 	"the stored Resumen's rebuild failed"
 

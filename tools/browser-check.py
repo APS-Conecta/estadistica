@@ -352,7 +352,8 @@ IGNORED = []
 # The refusals a step asks for on purpose, by URL: GET tableros/<id>
 # for a tablero the server doesn't have (#128) and PUT preguntas/<id> for a pregunta deleted meanwhile (#130), which
 # the browser logs as a failed resource; and, until archivo_in_consultar's end only, its GET fuentes/<id>, POST
-# consultas and POST preguntas (#138), and configuracion_page's refused PUT admin/goals (#206). Let through as IGNORED is, and said at the end with it.
+# consultas and POST preguntas (#138), configuracion_page's refused PUT admin/goals (#206) and formularios_page's refused,
+# aborted and already-held loads of admin/forms (#209). Let through as IGNORED is, and said at the end with it.
 ASKED_REFUSALS = []
 
 
@@ -2696,6 +2697,148 @@ def configuracion_walk(page, where):
     return failures
 
 
+def formularios_page(page, where, token):
+    """«Configuración» → «Formularios del DEIS» (#209) on an install without internet that holds no version: DEIS's own
+    2027 Serie D pair, picked in Files, comes into use at once; the form with Serie P's diccionario is refused with the
+    reason and stores nothing; loading it again replaces nothing; each request and the picker say why when they fail;
+    wide and at 390 px."""
+    previous = occ(
+        "config:system:get", "has_internet_connection", check=False
+    ).returncode
+    occ(
+        "config:system:set",
+        "has_internet_connection",
+        "--value=false",
+        "--type=boolean",
+    )
+    forget_form_versions()
+    fixtures = Path(__file__).parent.parent / "tests" / "fixtures"
+    files = {
+        "SD_27_V1.0.xlsm": "deis-2027",
+        "DICCIONARIO CODIGOS SD_27_V1.0.xlsm": "dicc27",
+        "DICCIONARIO CODIGOS SP_27_V1.0.xlsm": "dicc27",
+    }
+    try:
+        for name, folder in files.items():
+            in_files("PUT", name, token, (fixtures / folder / name).read_bytes())
+        return formularios_walk(page, where)
+    finally:
+        page.unroute("**/apps/estadistica/admin/forms")
+        if "/apps/estadistica/admin/forms" in ASKED_REFUSALS:
+            ASKED_REFUSALS.remove("/apps/estadistica/admin/forms")
+        for name in files:
+            in_files("DELETE", name, token)
+        forget_form_versions()
+        if previous != 0:
+            occ("config:system:delete", "has_internet_connection")
+
+
+def forget_form_versions():
+    """App data emptied of every versión de formulario."""
+    subprocess.run(
+        [
+            "docker",
+            "exec",
+            "-u",
+            "www-data",
+            CONTAINER,
+            "sh",
+            "-c",
+            "rm -rf data/appdata_*/estadistica/form-*",
+        ],
+        check=True,
+        timeout=60,
+    )
+    occ("files:scan-app-data", "estadistica")
+
+
+def pick_in_turn(page, *paths):
+    """The platform's file picker replaced to hand over `paths`, one per opening."""
+    page.evaluate(
+        "(paths) => { window.OC.dialogs.filepicker = (title, callback) => callback(paths.shift()) }",
+        list(paths),
+    )
+
+
+def formularios_walk(page, where):
+    """formularios_page's steps, over the files it puts in Files."""
+    open_address(page, "#/configuracion")
+    section = page.locator(".estadistica-forms-config")
+    serie = section.locator("tr[data-serie='D']")
+    button = section.get_by_role("button", name="Cargar una versión a mano")
+    try:
+        button.wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        return [f"{where}: Configuración shows no «Formularios del DEIS»"]
+    failures = says(serie, where, "ninguna", "an install with no version held")
+    form, dictionary = "/SD_27_V1.0.xlsm", "/DICCIONARIO CODIGOS SD_27_V1.0.xlsm"
+
+    ASKED_REFUSALS.append("/apps/estadistica/admin/forms")
+    pick_in_turn(page, form, "/DICCIONARIO CODIGOS SP_27_V1.0.xlsm")
+    button.click()
+    failures += says(
+        section,
+        where,
+        "El diccionario publicado como SD_27_V1.0 dice ser SP_27_V1.0 (hoja NOMBRE).",
+        "Serie P's diccionario with Serie D's form",
+    )
+    failures += says(serie, where, "ninguna", "a refused pair")
+    section.screenshot(path=str(SHOTS / f"{where}-formularios-rechazo.png"))
+
+    for said, what in (
+        ("SD_27_V1.0 quedó en uso.", "a good pair"),
+        ("SD_27_V1.0 ya estaba guardada: no se reemplaza.", "the same version again"),
+    ):
+        pick_in_turn(page, form, dictionary)
+        button.click()
+        failures += says(section, where, said, what)
+        failures += says(serie, where, "SD_27_V1.0", what)
+    section.screenshot(path=str(SHOTS / f"{where}-formularios.png"))
+
+    pattern = "**/apps/estadistica/admin/forms"
+    page.route(pattern, lambda route: route.abort())
+    pick_in_turn(page, form, dictionary)
+    button.click()
+    failures += says(
+        section,
+        where,
+        "No se pudo cargar la versión. Revisa la conexión e inténtalo de nuevo.",
+        "a load that never arrives",
+    )
+    page.evaluate("() => { delete window.OC.dialogs.filepicker }")
+    button.click()
+    failures += says(
+        section,
+        where,
+        "Esta versión de Nextcloud no ofrece el selector de archivos.",
+        "a missing picker",
+    )
+    page.reload()
+    failures += says(
+        section,
+        where,
+        "No se pudieron leer los formularios. Revisa la conexión e inténtalo de nuevo.",
+        "a read that never arrives",
+    )
+    page.unroute(pattern)
+    ASKED_REFUSALS.remove("/apps/estadistica/admin/forms")
+    page.reload()
+
+    size = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 800})
+    try:
+        serie.wait_for(timeout=30_000)
+        if page.evaluate(
+            "() => { const c = document.querySelector('.app-content'); return c.scrollWidth > c.clientWidth }"
+        ):
+            failures.append(f"{where}: at 390 px Formularios del DEIS scrolls sideways")
+        button.scroll_into_view_if_needed()
+        page.screenshot(path=str(SHOTS / f"{where}-formularios-telefono.png"))
+    finally:
+        page.set_viewport_size(size)
+    return failures
+
+
 def metas_typed_denominador(page, where):
     """Meta II of 2027, counted over the figure the centre types, says that figure lacks and no FONASA age bands (#188)."""
     open_address(page, "#/metas")
@@ -3600,6 +3743,7 @@ def main():
             failures += metas_rows(page, "chromium")
             failures += metas_typed_denominador(page, "chromium")
             failures += configuracion_page(page, "chromium")
+            failures += formularios_page(page, "chromium", token)
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -3771,6 +3915,7 @@ def main():
             log_in(page, ADMIN, ADMIN_PASSWORD)
             failures += walk_the_navigation(page, fetched, "firefox")
             failures += planillas_page(page, "firefox")
+            failures += formularios_page(page, "firefox", token)
             failures += report_page(page, "firefox", token)
             failures += report_in_dark(firefox, "firefox")
             failures += addresses(page, "firefox", pregunta)
@@ -3902,6 +4047,9 @@ def main():
     )
     print(
         "ok    the title sits beside the navigation toggle, which folds the navigation away on a phone; no page logged a CSP violation or console error"
+    )
+    print(
+        "ok    «Formularios del DEIS» takes a pair from Files on an install without internet, refuses a mismatched one with the reason, replaces nothing, says why a request or the picker fails and fits a phone, in Chromium and Firefox"
     )
     print("\nAll good.")
     return 0

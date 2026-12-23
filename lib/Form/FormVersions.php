@@ -65,11 +65,12 @@ class FormVersions {
 	 * Keeps the pair, once checked. $name is the version they were published
 	 * under.
 	 *
+	 * @return bool false when that version is already held, which changes nothing
 	 * @throws RefusedException with the Spanish reason; nothing is stored
 	 */
-	public function add(string $name, string $formPath, string $dictionaryPath): void {
+	public function add(string $name, string $formPath, string $dictionaryPath): bool {
 		if ($this->holds($name)) {
-			return;
+			return false;
 		}
 		self::check($name, $formPath, $dictionaryPath);
 
@@ -81,6 +82,8 @@ class FormVersions {
 			$sums .= hash('sha256', $content) . '  ' . $file . "\n";
 		}
 		$folder->newFile(self::SUMS)->putContent($sums);
+
+		return true;
 	}
 
 	/** The name DEIS gives version $version of the form of $serie and $anio. */

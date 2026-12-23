@@ -8,17 +8,23 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Tests\Integration;
 
 use OCA\Estadistica\AppInfo\Application;
+use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Form\FormVersions;
+use OCA\Estadistica\Form\HandLoad;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCP\App\IAppManager;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\AppData\IAppDataFactory;
+use OCP\Files\IRootFolder;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
 use OCP\IConfig;
 use OCP\ITempManager;
+use OCP\IUser;
+use OCP\IUserManager;
 use OCP\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\AbstractLogger;
@@ -57,6 +63,9 @@ final class FormVersionsTest extends IntegrationTestCase {
 
 	private bool $rangesDown = false;
 
+	/** Who chooses the files by hand, and whose Files they are read from: a new account per test. */
+	private ?IUser $person = null;
+
 	protected function setUp(): void {
 		parent::setUp();
 		$this->forgetAll();
@@ -66,6 +75,8 @@ final class FormVersionsTest extends IntegrationTestCase {
 	}
 
 	protected function tearDown(): void {
+		$this->person?->delete();
+		$this->person = null;
 		$this->forgetAll();
 		parent::tearDown();
 	}
@@ -74,6 +85,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 		$this->forgetFormVersions();
 		$this->appConfig()->deleteKey(Application::APP_ID, FormCheck::KEY_FAILURES);
 		$this->appConfig()->deleteKey(Application::APP_ID, FormCheck::KEY_ERROR);
+		$this->appConfig()->deleteKey(Application::APP_ID, 'form_checked_at');
 	}
 
 	/** Links $name on the page; a null path is a file the repository does not publish. */
@@ -95,7 +107,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 		));
 	}
 
-	private function formCheck(?LoggerInterface $logger = null): FormCheck {
+	private function formCheck(?LoggerInterface $logger = null, ?ITimeFactory $time = null): FormCheck {
 		return new FormCheck(
 			$this->clients(),
 			$this->appConfig(),
@@ -104,6 +116,8 @@ final class FormVersionsTest extends IntegrationTestCase {
 			Server::get(ITempManager::class),
 			$logger ?? Server::get(LoggerInterface::class),
 			Server::get(IAppManager::class),
+			// Stopped, so two looks leave the same status.
+			$time ?? $this->clockAt(1_700_000_000),
 		);
 	}
 
@@ -111,7 +125,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 		$this->formCheck()->check();
 	}
 
-	/** @return array{inUse: list<array{serie: string, name: ?string, since: ?int}>, failures: list<array{name: string, reason: string}>, error: ?string} */
+	/** @return array{inUse: list<array{serie: string, name: ?string, since: ?int}>, failures: list<array{name: string, reason: string}>, error: ?string, checked: ?int} */
 	private function formStatus(): array {
 		return $this->formCheck()->status();
 	}
@@ -136,15 +150,8 @@ final class FormVersionsTest extends IntegrationTestCase {
 		self::assertSame([], $this->formStatus()['failures'], 'a version older than the one in use is not a failure to show');
 		self::assertNull($this->formStatus()['error']);
 
-		$appData = Server::get(IAppDataFactory::class)->get(Application::APP_ID);
 		foreach (self::OFFICIAL as $name) {
-			$folder = $appData->getFolder('form-' . $name);
-			$sums = '';
-			foreach (['form' => FormVersions::formFile($name), 'dictionary' => FormVersions::dictionaryFile($name)] as $kind => $file) {
-				self::assertSame(hash_file('sha256', self::official($kind, $name)), hash('sha256', $folder->getFile($file)->getContent()), "$file is kept as published");
-				$sums .= hash_file('sha256', self::official($kind, $name)) . '  ' . $file . "\n";
-			}
-			self::assertSame($sums, $folder->getFile('SHA256SUMS')->getContent());
+			$this->assertKeptAsPublished($name);
 		}
 	}
 
@@ -315,6 +322,155 @@ final class FormVersionsTest extends IntegrationTestCase {
 		}
 
 		self::assertSame([], $this->requests);
+	}
+
+	public function testTheStatusSaysWhenDeisWasLastLookedAt(): void {
+		self::assertNull($this->formStatus()['checked']);
+
+		$this->formCheck(time: $this->clockAt(1_800_000_000))->check();
+		self::assertSame(1_800_000_000, $this->formStatus()['checked']);
+
+		$this->pageDown = true;
+		$this->formCheck(time: $this->clockAt(1_800_086_400))->check();
+		self::assertSame(1_800_086_400, $this->formStatus()['checked'], 'a look that failed is a look');
+	}
+
+	public function testAnInstallWithoutInternetTakesItsFiveFormsFromFilesAlone(): void {
+		$config = Server::get(IConfig::class);
+		$config->setSystemValue('has_internet_connection', false);
+		try {
+			$this->check();
+			self::assertSame([null], array_values(array_unique($this->inUse())), 'it starts with none');
+
+			foreach (self::OFFICIAL as $name) {
+				self::assertSame(['nombre' => $name, 'added' => true], $this->byHand($name, self::official('form', $name), self::official('dictionary', $name)));
+			}
+		} finally {
+			$config->deleteSystemValue('has_internet_connection');
+		}
+
+		self::assertSame([], $this->requests);
+		self::assertSame(['A' => 'SA_27_V1.0', 'BM' => 'SBM_27_V1.0', 'BS' => 'SBS_27_V1.0', 'D' => 'SD_27_V1.0', 'P' => 'SP_27_V1.0'], $this->inUse());
+		$this->assertKeptAsPublished('SD_27_V1.0');
+	}
+
+	public function testAVersionAlreadyHeldIsNotReplacedByHand(): void {
+		$this->byHand('SD_27_V1.0', self::official('form', 'SD_27_V1.0'), self::official('dictionary', 'SD_27_V1.0'));
+
+		// Another pair under the same names.
+		self::assertSame(['nombre' => 'SD_27_V1.0', 'added' => false], $this->byHand('SD_27_V1.0', self::official('form', 'SP_27_V1.0'), self::official('dictionary', 'SP_27_V1.0')));
+
+		$this->assertKeptAsPublished('SD_27_V1.0');
+	}
+
+	/** @return array<string, array{string, string}> the case and what the reason says */
+	public static function refusedByHand(): array {
+		return [
+			'its diccionario is of another version' => ['other', 'El diccionario publicado como SD_27_V1.1 dice ser SD_27_V1.0'],
+			'its diccionario is shifted one row' => ['shifted', 'El diccionario no calza con el formulario: en la hoja D15'],
+			'its form says another version than its name' => ['misnamed', 'El formulario publicado como SD_27_V1.1 dice ser SD_27_V1.0'],
+			'its diccionario is not a workbook' => ['not a workbook', 'no es una planilla Excel'],
+			'its form was renamed' => ['renamed', 'El formulario debe conservar el nombre con que lo publica el DEIS'],
+		];
+	}
+
+	#[DataProvider('refusedByHand')]
+	public function testARefusedPairChosenByHandSaysWhyAndStoresNothing(string $case, string $reason): void {
+		$form = $this->asVersion11(self::official('form', 'SD_27_V1.0'));
+		$dictionary = $this->asVersion11(self::official('dictionary', 'SD_27_V1.0'));
+		$name = 'SD_27_V1.1';
+		$as = match ($case) {
+			'misnamed' => ['form' => self::official('form', 'SD_27_V1.0')],
+			'other' => ['dictionary' => self::official('dictionary', 'SD_27_V1.0')],
+			'shifted' => ['dictionary' => $this->shifted($dictionary)],
+			'not a workbook' => ['dictionary' => __FILE__],
+			'renamed' => [],
+		};
+
+		try {
+			$this->byHand($name, $as['form'] ?? $form, $as['dictionary'] ?? $dictionary, $case === 'renamed' ? 'SD_27_V1.1 (1).xlsm' : null);
+			self::fail('the pair was taken');
+		} catch (RefusedException $e) {
+			self::assertStringContainsString($reason, $e->getMessage());
+		}
+
+		self::assertFalse(Server::get(FormVersions::class)->holds($name));
+		$folder = 'form-' . $name;
+		$appData = Server::get(IAppDataFactory::class)->get(Application::APP_ID);
+		foreach ($appData->getDirectoryListing() as $held) {
+			if ($held->getName() === $folder) {
+				self::assertSame([], $held->getDirectoryListing(), 'neither the form nor the diccionario is stored');
+			}
+		}
+	}
+
+	/** @return array<string, array{int, string}> */
+	public static function sizes(): array {
+		return [
+			// Read, and then found not to be a workbook.
+			'64 MB' => [64 * 1024 * 1024, 'no es una planilla Excel'],
+			'a byte over' => [64 * 1024 * 1024 + 1, 'El archivo pesa más de 64 MB'],
+		];
+	}
+
+	#[DataProvider('sizes')]
+	public function testAFileChosenByHandIsReadUpTo64Mb(int $size, string $reason): void {
+		$big = $this->temporary[] = (string)tempnam(sys_get_temp_dir(), 'form');
+		$handle = fopen($big, 'wb');
+		ftruncate($handle, $size);
+		fclose($handle);
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage($reason);
+
+		$this->byHand('SD_27_V1.0', $big, self::official('dictionary', 'SD_27_V1.0'));
+	}
+
+	public function testOnlyTheChoosersOwnFilesAreRead(): void {
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('No se encontró ese archivo en tus archivos de Nextcloud.');
+
+		$this->handLoad()->load('/SD_27_V1.0.xlsm', '/' . FormVersions::dictionaryFile('SD_27_V1.0'));
+	}
+
+	private function assertKeptAsPublished(string $name): void {
+		$folder = Server::get(IAppDataFactory::class)->get(Application::APP_ID)->getFolder('form-' . $name);
+		$sums = '';
+		foreach (['form' => FormVersions::formFile($name), 'dictionary' => FormVersions::dictionaryFile($name)] as $kind => $file) {
+			self::assertSame(hash_file('sha256', self::official($kind, $name)), hash('sha256', $folder->getFile($file)->getContent()), "$file is kept as published");
+			$sums .= hash_file('sha256', self::official($kind, $name)) . '  ' . $file . "\n";
+		}
+		self::assertSame($sums, $folder->getFile('SHA256SUMS')->getContent());
+	}
+
+	private function byHandUser(): string {
+		$this->person ??= Server::get(IUserManager::class)->createUser('forms-by-hand-' . bin2hex(random_bytes(4)), bin2hex(random_bytes(12)) . 'Aa1!');
+
+		return $this->person->getUID();
+	}
+
+	private function handLoad(): HandLoad {
+		return new HandLoad(Server::get(IRootFolder::class), $this->sessionOf($this->byHandUser()), Server::get(ITempManager::class), Server::get(FormVersions::class));
+	}
+
+	/**
+	 * The pair put in the chooser's Files under DEIS's names for $name, and chosen there.
+	 *
+	 * @return array{nombre: string, added: bool}
+	 */
+	private function byHand(string $name, string $form, string $dictionary, ?string $formAs = null): array {
+		$uid = $this->byHandUser();
+		$files = Server::get(IRootFolder::class)->getUserFolder($uid);
+		$paths = [];
+		foreach ([[$formAs ?? FormVersions::formFile($name), $form], [FormVersions::dictionaryFile($name), $dictionary]] as [$file, $local]) {
+			if ($files->nodeExists($file)) {
+				$files->get($file)->delete();
+			}
+			$this->putInFiles($uid, $file, $local);
+			$paths[] = '/' . $file;
+		}
+
+		return $this->handLoad()->load(...$paths);
 	}
 
 	private function clients(): IClientService {

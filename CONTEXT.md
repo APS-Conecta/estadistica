@@ -31,6 +31,8 @@ dictionary names shows as «sin descripción», and is counted.
 
 **Versión de formulario** — a serie, a year and DEIS's version (`SA_27_V1.0`): DEIS's blank form and its
 diccionario, kept as published once they agree (docs/adr/0012). The newest one held of a serie is the one in use.
+The daily look takes it from DEIS; whoever administers Estadística also loads one by hand, in «Configuración» →
+«Formularios del DEIS».
 
 **Base de Establecimientos** — DEIS's register of establishments. It gives each code its tipo, dependencia, nivel de
 atención, servicio de salud, región and comuna, which the catalogue of establishments serves.
