@@ -404,7 +404,7 @@ class Planillas {
 		$files = $this->files();
 		uksort($files, static fn (int $a, int $b): int => [$files[$b][0]->getMTime(), $b] <=> [$files[$a][0]->getMTime(), $a]);
 
-		$placed = $read = $leidas = $loose = [];
+		$placed = $read = $readFiles = $loose = [];
 		$anios = [$current - 1 => true, $current => true];
 		foreach ($files as $id => [$file, $carpeta]) {
 			$row = $known[$id] ?? null;
@@ -437,7 +437,7 @@ class Planillas {
 			}
 			$placed["$serie $of $mes"] ??= $entry;
 			if ($state === 'leida') {
-				$leidas["$serie $of $mes"][] = $entry;
+				$readFiles["$serie $of $mes"][] = $entry;
 			}
 			// A planilla read before and saved since keeps its figures until it is read again.
 			if ($row !== null && $row['error'] === null && $row['estab'] !== null) {
@@ -467,7 +467,7 @@ class Planillas {
 					'motivo' => $entry['motivo'] ?? null,
 					'cifras' => isset($read[$key]) ? 'planilla' : ($published ? 'deis' : null),
 					'archivo' => $entry === null ? null : $this->shown($entry),
-					'repetidas' => count($leidas[$key] ?? []) > 1 ? array_map($this->shown(...), $leidas[$key]) : [],
+					'repetidas' => count($readFiles[$key] ?? []) > 1 ? array_map($this->shown(...), $readFiles[$key]) : [],
 					'crear' => $form && $entry === null && $mes <= $begun,
 				];
 			}

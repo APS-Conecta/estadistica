@@ -2399,6 +2399,10 @@ def planillas_answer(anio, writes=True):
             "La planilla dice febrero, pero está guardada como enero.",
             "deis",
             archivo(f"{anio}-01 Serie A.xlsm", "/f/12?openfile=true", False),
+            repetidas=[
+                archivo("febrero.xlsm", None, False),
+                archivo("febrero anterior.xlsm", None, False),
+            ],
         ),
         cell(3, "en_llenado", file=archivo("marzo.xlsm", None, False)),
     ] + [cell(mes, None) for mes in range(4, 13)]
@@ -2514,7 +2518,7 @@ def planillas_walk(page, where, state):
         for serie in ("A", "P", "BM")
     }
     if rows != {
-        "A": ["Leída, repetida", "Rechazada", "En llenado"] + [""] * 9,
+        "A": ["Leída, repetida", "Rechazada, repetida", "En llenado"] + [""] * 9,
         "P": [""] * 12,
         "BM": ["DEIS", "Crear"] + [""] * 10,
     }:
@@ -2531,7 +2535,17 @@ def planillas_walk(page, where, state):
     page.screenshot(path=str(SHOTS / f"{where}-planillas-estados.png"), full_page=True)
 
     panel = page.locator("aside.estadistica-forms__panel")
-    opener = grid.get_by_role("button", name="Serie A, febrero: Rechazada", exact=True)
+    opener = grid.get_by_role(
+        "button", name="Serie A, febrero: Rechazada, repetida", exact=True
+    )
+    january = grid.get_by_role(
+        "button", name="Serie A, enero: Leída, repetida", exact=True
+    )
+    border = "(button) => getComputedStyle(button).borderTopColor"
+    if opener.evaluate(border) == january.evaluate(border):
+        failures.append(
+            f"{where}: a refused and repeated month has the border of a repeated read one"
+        )
     # Focus taken while the panel slides in scrolls the page sideways by what is left of the slide.
     page.evaluate(
         "() => { window.jumped = 0; const page = document.querySelector('#content-vue'); "
@@ -2553,7 +2567,12 @@ def planillas_walk(page, where, state):
         "Oficial del DEIS, versión 1.0",
         "Datos públicos del DEIS",
     ):
-        failures += says(panel, where, text, "a refused planilla's panel", exact=False)
+        failures += says(panel, where, text, "a refused planilla's panel")
+    icon = opener.locator("svg path").get_attribute("d")
+    if icon != panel.locator(".estadistica-forms__state svg path").get_attribute(
+        "d"
+    ) or icon == january.locator("svg path").get_attribute("d"):
+        failures.append(f"{where}: a refused and repeated month loses its refusal icon")
     link = panel.get_by_role("link", name="Ver en Euro-Office", exact=True)
     if not link.count() or not link.get_attribute("href").endswith(
         "/f/12?openfile=true"

@@ -71,12 +71,12 @@
 								<NcButton
 									v-else-if="cell?.estado"
 									class="estadistica-forms__cell"
-									:class="[`estadistica-forms__cell--${cell.estado}`, { 'estadistica-forms__cell--repetida': cell.repetidas.length }]"
+									:class="[`estadistica-forms__cell--${cell.estado}`, { 'estadistica-forms__cell--repetida': warns(cell) }]"
 									variant="tertiary"
 									:aria-label="`Serie ${row.serie}, ${MONTHS[index]}: ${stateOf(cell)}`"
 									@click="open(`Serie ${row.serie}, ${MONTHS[index]}`, { ...cell, serie: row.serie }, $event.currentTarget)">
 									<template #icon>
-										<NcIconSvgWrapper :path="cell.repetidas.length ? mdiAlertOutline : STATES[cell.estado].icon" />
+										<NcIconSvgWrapper :path="warns(cell) ? mdiAlertOutline : STATES[cell.estado].icon" />
 									</template>
 									{{ stateOf(cell) }}
 								</NcButton>
@@ -250,6 +250,11 @@ export default {
 		/** The cell's word, which also says when the month is repeated. */
 		stateOf(cell) {
 			return `${STATES[cell.estado].label}${cell.repetidas.length ? ', repetida' : ''}`
+		},
+
+		/** Only a read month gives way to the warning's icon and border: a refused one keeps its refusal's. */
+		warns(cell) {
+			return cell.estado === 'leida' && cell.repetidas.length > 0
 		},
 
 		short(month) {

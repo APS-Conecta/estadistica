@@ -549,7 +549,7 @@ class ApiController extends OCSController {
 	 * themselves, and puede_editar is their own permission on it. repetidas are
 	 * the read files that say that serie and month when there are two or more,
 	 * each as archivo, the newest, which counts, first. otros are the
-	 * files no serie and month can be told of. crear: the person who asks may
+	 * files with no serie, month or year the route answers to place them by. crear: the person who asks may
 	 * make that month's planilla (POST planillas). rechazadas counts the refused
 	 * ones of every year. mes is the last month of the year that has begun, and
 	 * anios the years to offer.

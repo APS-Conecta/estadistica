@@ -63,7 +63,7 @@ final class PlanillaReader {
 	private const VERSION = '/^Versi[oó]n (\d+(?:\.\d+)*)/iu';
 
 	/** A file name that starts with a year and a month, «2027-01 …». */
-	public const NAMED = '/^(20\d{2})-(0[1-9]|1[0-2])\b/';
+	public const NAMED = '/^(20\d{2})-(0[1-9]|1[0-2])(?![^\W_])/';
 
 	private const MONTHS = [
 		'ENERO' => 1, 'FEBRERO' => 2, 'MARZO' => 3, 'ABRIL' => 4, 'MAYO' => 5, 'JUNIO' => 6,

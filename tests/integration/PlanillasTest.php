@@ -1336,7 +1336,7 @@ final class PlanillasTest extends IntegrationTestCase {
 	public function testTwoReadPlanillasOfOneMonthAreNamedInItsCellUntilOneLeavesOrChangesItsMonth(): void {
 		$old = $this->save('enero.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'ENERO']);
 		$this->save('enero corregido.xlsm', ['01010101' => [1 => 7]], 1790000060, ['B6' => 'ENERO']);
-		// Neither a refused file nor the blank form says the month as a read one does.
+		// A refused file does not say the month as a read one does.
 		$this->save('otro cesfam.xlsm', ['01010101' => [1 => 5]], 1790000120, ['B6' => 'ENERO', 'H3' => 2]);
 		$this->planillas()->scan();
 
@@ -1375,6 +1375,14 @@ final class PlanillasTest extends IntegrationTestCase {
 		$file->move($this->folder->getPath() . '/2096-02 Serie A.xlsm');
 		$this->planillas()->scan();
 		self::assertSame([['2096-02 Serie A.xlsm', 'leido', 'A', 2]], $this->states());
+	}
+
+	public function testAnUnderscoreAfterTheMonthStillNamesIt(): void {
+		$this->save('2096-01_Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'FEBRERO']);
+		$this->planillas()->scan();
+
+		self::assertSame([['2096-01_Serie A.xlsm', 'rechazado', 'A', 2]], $this->states());
+		self::assertSame('La planilla dice febrero, pero está guardada como enero.', $this->planillas()->status()['files'][0]['error']);
 	}
 
 	public function testAFileWithAnyOtherNameIsJudgedByItsNombreSheetAlone(): void {
