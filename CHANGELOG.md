@@ -12,6 +12,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - **«Configuración» → «Formularios del DEIS»** (#209): per serie, the version in use and since when, the last look at
   DEIS and what failed; «Cargar una versión a mano» takes the form and its diccionario from the person's Files and
   checks them as the daily look does, so an install without internet can start.
+- **Whoever saves a refused planilla is told why** (#204): saving a spreadsheet in a planilla folder queues its
+  reading, and a refusal notifies the person who saved it, with the reason and a link to the file. Each saved version
+  is told once; the notification goes away once the file is read. A file saved by no known person, and the reading of
+  every file again after an upgrade, send nothing.
 - **«Informe del mes»** (#210): a button on the Resumen and on Metas Sanitarias opens one page with the
   establecimiento, the month, the eight metas with result, people, goal and people missing, the month's planillas and
   the sources with their dates; «Imprimir» opens the browser's print, one Carta page without the menu or a panel.

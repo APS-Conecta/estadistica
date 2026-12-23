@@ -252,7 +252,7 @@ is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_co
 # --- the planilla folder: a delegated write (ADR-0003, ADR-0010) -------------
 # A folder in the delegate's OWN Files, handed over by path the way the
 # FilePicker hands it; the section's state then names it. An outsider gets
-# core's 403. Nothing is saved in it, so the job has nothing to read.
+# core's 403.
 PLANILLAS="$BASE/index.php/apps/$APP/admin/planillas"
 is "$(web_as "$DELEGATE" "$DELEGATE_TOKEN" -o /dev/null -w '%{http_code}' \
 	-X MKCOL "$BASE/remote.php/dav/files/$DELEGATE/planillas")" '201' \
@@ -272,6 +272,23 @@ is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H 'Content-Type: applicat
 	-X PUT --data '{"path":"/planillas"}' "$PLANILLAS")" '403' \
 	"a user outside the delegated group cannot choose the planilla folder (403)" \
 	"a user outside the delegated group was NOT refused the planilla folder with 403"
+
+# A save of a spreadsheet there queues its reading; refused, whoever saved it is notified (#204).
+is "$(web_as "$DELEGATE" "$DELEGATE_TOKEN" -o /dev/null -w '%{http_code}' \
+	-X PUT --data-binary 'no es un formulario' "$BASE/remote.php/dav/files/$DELEGATE/planillas/mala.xlsx")" '201' \
+	"a file lands in the planilla folder (WebDAV 201)" \
+	"could NOT put a file in the planilla folder"
+occ background-job:worker --once 'OCA\Estadistica\BackgroundJob\PlanillaJob' >/dev/null 2>&1
+fetch "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" -H 'Accept: application/json' "$BASE/ocs/v2.php/apps/notifications/api/v2/notifications"
+expect "$BODY" 'fue rechazada' \
+	"whoever saved the refused planilla is notified" \
+	"whoever saved the refused planilla is NOT notified"
+expect "$BODY" 'no es una planilla Excel' \
+	"the notification says why" \
+	"the notification does NOT say why"
+expect "$BODY" 'openfile=true' \
+	"the notification links the file" \
+	"the notification does NOT link the file"
 
 # --- «Formularios del DEIS»: a delegated read and write (ADR-0003, ADR-0012) -
 # What comes into use and what is refused is the integration suite's; here, who

@@ -134,20 +134,6 @@ final class ArchivosTest extends IntegrationTestCase {
 		return $id;
 	}
 
-	/** Runs the read jobs queued for fuente $id, as Nextcloud's cron does; how many there were. */
-	private static function runReadsOf(string $id): int {
-		$jobs = Server::get(IJobList::class);
-		$ran = 0;
-		foreach ($jobs->getJobsIterator(ArchivoJob::class, null, 0) as $job) {
-			if ($job->getArgument() === $id) {
-				$job->start($jobs);
-				$ran++;
-			}
-		}
-
-		return $ran;
-	}
-
 	/** @return array<string, array<string, mixed>> GET fuentes, by id */
 	private static function fuentes(): array {
 		return array_column(Server::get(Sources::class)->all(), null, 'id');
@@ -406,7 +392,7 @@ final class ArchivosTest extends IntegrationTestCase {
 			$file->putContent("Mes;Sector;Controles\n{$mes};Norte;5\n");
 		}
 
-		self::assertSame(1, self::runReadsOf($id));
+		self::assertSame(1, self::runJobs(ArchivoJob::class, $id));
 		self::assertSame([[2096, 6, '{"Sector":"Norte"}', 'Controles', '5.000000']], $this->cifras($file));
 		self::assertSame(['2096-06', 1], [self::fuentes()[$id]['fecha_corte'], self::fuentes()[$id]['filas']]);
 	}
@@ -418,7 +404,7 @@ final class ArchivosTest extends IntegrationTestCase {
 		// Written past Nextcloud's Files, then found by a scan, as `occ files:scan` finds it.
 		$file->getStorage()->file_put_contents($file->getInternalPath(), "Mes;Sector;Controles\n2096-07;Norte;5\n");
 		$file->getStorage()->getScanner()->scanFile($file->getInternalPath());
-		self::assertSame(0, self::runReadsOf($id), 'the change came with no event');
+		self::assertSame(0, self::runJobs(ArchivoJob::class, $id), 'the change came with no event');
 
 		// DEIS checked a moment ago, so the tick reads no further than the planillas and the Archivos de la unidad.
 		$config = $this->appConfig();
@@ -447,7 +433,7 @@ final class ArchivosTest extends IntegrationTestCase {
 
 		$before = time();
 		$file->putContent("Mes;Controles\n2096-01;4\n2096-02;diez\n2096-03;6\n");
-		self::runReadsOf($id);
+		self::runJobs(ArchivoJob::class, $id);
 
 		self::assertSame($read, $this->cifras($file));
 		$fuente = self::fuentes()[$id];

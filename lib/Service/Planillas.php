@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Service;
 
 use OCA\Estadistica\AppInfo\Application;
+use OCA\Estadistica\BackgroundJob\PlanillaJob;
 use OCA\Estadistica\BackgroundJob\ResumenJob;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Exception\RefusedException;
@@ -30,6 +31,8 @@ use OCP\IDBConnection;
 use OCP\ITempManager;
 use OCP\IUserSession;
 use OCP\Lock\LockedException;
+use OCP\Notification\IManager as INotificationManager;
+use OCP\Notification\INotification;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -58,6 +61,10 @@ use Throwable;
  * - **The year** (year()) is what every account is shown: serie by month, over
  *   the files as they are now, so a file saved and not read yet is «en
  *   llenado». It gives no figure, and a file's link only to whom can open it.
+ * - **A save** (saved(), PlanillaListener) queues the file's reading and keeps
+ *   who saved it, when somebody is known to. A verdict that refuses that version
+ *   notifies them once; one that reads the file, and the file's removal, take
+ *   the notification away. The file's removal takes the kept saver away too.
  *
  * A leído planilla's figures are kept in estadistica_planilla_rem, apart from
  * DEIS's, with their file, and the newest one of each serie and month is its
@@ -99,6 +106,7 @@ class Planillas {
 		private LoggerInterface $logger,
 		private IJobList $jobs,
 		private TeamFolder $teamFolder,
+		private INotificationManager $notifications,
 	) {
 	}
 
@@ -139,11 +147,62 @@ class Planillas {
 	}
 
 	/**
+	 * A file was saved. When it is a spreadsheet of a planilla folder, its
+	 * reading is queued, and the person in session is who a refusal of this
+	 * version tells; with nobody in session (a job, occ), no one is.
+	 */
+	public function saved(File $file): void {
+		// Asked of every save in the instance, so the name is looked at before any folder is.
+		if (preg_match('/\.(ods|xls|xlsb|xlsm|xlsx|xltm|xltx)$/i', $file->getName()) !== 1 || !$this->holds($file->getId())) {
+			return;
+		}
+
+		$id = $file->getId();
+		$uid = $this->userSession->getUser()?->getUID();
+		$this->atomic(function () use ($id, $uid): void {
+			$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_save WHERE file_id = ?', [$id]);
+			if ($uid !== null) {
+				$this->db->executeStatement('INSERT INTO *PREFIX*estadistica_planilla_save (file_id, uid) VALUES (?, ?)', [$id, $uid]);
+			}
+		}, $this->db);
+		$this->jobs->add(PlanillaJob::class, $id);
+	}
+
+	/** Reads the saved file $id, changed or not; one the folders no longer hold is left to scan(). */
+	public function reread(int $id): void {
+		$file = $this->files()[$id][0] ?? null;
+		if ($file !== null) {
+			$this->read($file, $this->context());
+		}
+	}
+
+	/**
+	 * The file $id as $uid holds it in their own Files: the team folder «REM»
+	 * as them, or the chosen folder shared with them. None: no link to it.
+	 *
+	 * @return list<Node>
+	 */
+	public function reach(string $uid, int $id): array {
+		return $this->rootFolder->getUserFolder($uid)->getById($id);
+	}
+
+	/**
 	 * Reads the new and changed files of the team folder «REM» and of the chosen
 	 * one, and forgets the ones gone. Outcomes are recorded, not thrown.
 	 */
 	public function scan(): void {
+		// Read before the folders are listed: a save that lands after the listing has a new row id, and stays.
+		$result = $this->db->executeQuery('SELECT id, file_id FROM *PREFIX*estadistica_planilla_save');
+		$saves = [];
+		while (($row = $result->fetch()) !== false) {
+			$saves[(int)$row['id']] = (int)$row['file_id'];
+		}
+		$result->closeCursor();
+
 		$files = array_map(static fn (array $found): File => $found[0], $this->files());
+		foreach (array_keys(array_diff($saves, array_keys($files))) as $save) {
+			$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_save WHERE id = ?', [$save]);
+		}
 
 		$result = $this->db->executeQuery('SELECT file_id, mtime, context FROM *PREFIX*estadistica_planilla');
 		$known = [];
@@ -158,6 +217,7 @@ class Planillas {
 					$this->jobs->add(ResumenJob::class);
 				}
 			}, $this->db);
+			$this->notifications->markProcessed($this->notification($id));
 		}
 
 		$context = $this->context();
@@ -326,15 +386,14 @@ class Planillas {
 
 	/**
 	 * A file as the year shows it. Its link, and whether it opens to edit, are
-	 * what the person asking holds in their own Files: the team folder «REM»
-	 * as them, or the chosen folder shared with them.
+	 * what the person asking holds (reach()).
 	 *
 	 * @param array{id: int, nombre: string, carpeta: string, context: string} $entry
 	 * @return PlanillaFile
 	 */
 	private function shown(array $entry): array {
 		$uid = (string)$this->userSession->getUser()?->getUID();
-		$nodes = $this->rootFolder->getUserFolder($uid)->getById($entry['id']);
+		$nodes = $this->reach($uid, $entry['id']);
 		$version = strstr(ltrim($entry['context'], '?'), ' ', true);
 
 		return [
@@ -391,6 +450,17 @@ class Planillas {
 		}
 
 		return $files;
+	}
+
+	/** Whether the file $id lies, at any depth, in the team folder «REM» or in the chosen one. */
+	private function holds(int $id): bool {
+		// getById() asks the mounts of people and this one is nobody's: its cache, jailed to the folder, answers.
+		$team = $this->teamFolder->find();
+		if ($team !== null && $team->getStorage()->getCache()->get($id) !== false) {
+			return true;
+		}
+
+		return ($this->folder()?->getById($id) ?? []) !== [];
 	}
 
 	/** The chosen folder as its owner sees it, or null: none chosen, or it cannot be reached. */
@@ -477,15 +547,17 @@ class Planillas {
 	}
 
 	private function read(File $file, string $context): void {
+		// Taken before the content is: a save that lands during the reading replaces it, and waits for its own.
+		$save = $this->db->executeQuery('SELECT id, uid FROM *PREFIX*estadistica_planilla_save WHERE file_id = ?', [$file->getId()])->fetch() ?: null;
 		if ($file->getSize() > self::MAX_BYTES) {
-			$this->record($file, $context, null, null, 'El archivo pesa más de 64 MB: un formulario REM pesa menos de 2 MB.');
+			$this->record($file, $save, $context, null, null, 'El archivo pesa más de 64 MB: un formulario REM pesa menos de 2 MB.');
 			return;
 		}
 
 		$local = $this->localCopy($file);
 		if ($local === null) {
 			// Ours, not the file's (a save in progress locks it, or its storage is down): judged again at the next run.
-			$this->record($file, '', null, null, 'No se pudo leer el archivo de Nextcloud; se vuelve a intentar en la próxima hora.');
+			$this->record($file, $save, '', null, null, 'No se pudo leer el archivo de Nextcloud; se vuelve a intentar en la próxima hora.');
 			return;
 		}
 
@@ -506,12 +578,12 @@ class Planillas {
 				},
 			);
 			// A blank form keeps what it says, with no establishment: it counts for nothing.
-			$this->record($file, $this->contextOf($form, $context, $missing), $form, $planilla, null);
+			$this->record($file, $save, $this->contextOf($form, $context, $missing), $form, $planilla, null);
 		} catch (RefusedException $e) {
-			$this->record($file, $this->contextOf($form, $context, $missing), $form, null, $e->getMessage());
+			$this->record($file, $save, $this->contextOf($form, $context, $missing), $form, null, $e->getMessage());
 		} catch (Throwable $e) {
 			$this->logger->warning('Reading the planilla {name} failed', ['name' => $file->getName(), 'exception' => $e]);
-			$this->record($file, $context, null, null, 'La planilla no se pudo leer por un error interno; el detalle quedó en el registro del servidor.');
+			$this->record($file, $save, $context, null, null, 'La planilla no se pudo leer por un error interno; el detalle quedó en el registro del servidor.');
 		} finally {
 			unlink($local);
 		}
@@ -561,12 +633,13 @@ class Planillas {
 	}
 
 	/**
-	 * A file's verdict and its figures, together.
+	 * A file's verdict and its figures, together, then what its saver is told.
 	 *
+	 * @param ?array<string, mixed> $save the row of who saved the version read, if anybody
 	 * @param ?array{serie: string, anio: int, version: string, mes: ?int} $form what its NOMBRE sheet says
 	 * @param ?array{serie: string, anio: int, mes: int, estab: int, rows: list<list<int|string|null>>} $planilla null for a refused file and a blank form
 	 */
-	private function record(File $file, string $context, ?array $form, ?array $planilla, ?string $error): void {
+	private function record(File $file, ?array $save, string $context, ?array $form, ?array $planilla, ?string $error): void {
 		$id = $file->getId();
 		$this->atomic(function () use ($file, $id, $context, $form, $planilla, $error): void {
 			$was = $this->forget($id);
@@ -581,6 +654,40 @@ class Planillas {
 				$this->jobs->add(ResumenJob::class);
 			}
 		}, $this->db);
+		// Nextcloud not handing the file over is no verdict ('' above): the save waits for one.
+		if ($context !== '') {
+			$this->tell($file, $save, $error);
+		}
+	}
+
+	/**
+	 * A verdict takes the save it judged, once, whoever reads first (the save's
+	 * job or the hourly one). A refusal of it notifies the saver; a file read
+	 * needs no notification any more. A refusal with no save, a file judged again
+	 * by itself, leaves what they were told.
+	 *
+	 * @param ?array<string, mixed> $save
+	 */
+	private function tell(File $file, ?array $save, ?string $error): void {
+		$taken = $save !== null
+			&& $this->db->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_save WHERE id = ?', [(int)$save['id']]) > 0;
+		if ($error !== null && !$taken) {
+			return;
+		}
+
+		$notification = $this->notification($file->getId());
+		$this->notifications->markProcessed($notification);
+		if ($error !== null) {
+			$this->notifications->notify($notification
+				->setUser((string)$save['uid'])
+				->setDateTime($this->time->getDateTime())
+				->setSubject('planilla_refused', ['name' => $file->getName(), 'reason' => $error]));
+		}
+	}
+
+	/** The notification about the file $id, to find it or to fill. */
+	private function notification(int $id): INotification {
+		return $this->notifications->createNotification()->setApp(Application::APP_ID)->setObject('planilla', (string)$id);
 	}
 
 	/**
