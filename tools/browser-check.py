@@ -2544,12 +2544,22 @@ def main():
         made["catalogo"] = True
 
         # App config values reach the web workers within seconds, not at once:
-        # ask until the local series is the one just configured.
+        # ask until the local series is the one just configured. A worker that
+        # still sees no code refuses with 422.
         deadline = time.monotonic() + 30
-        answer = ocs("POST", "consultas", token, {"consulta": SPEC})
-        while answer["etiquetas"]["local"] != LOCAL and time.monotonic() < deadline:
+        while True:
+            try:
+                answer = ocs("POST", "consultas", token, {"consulta": SPEC})
+            except urllib.error.HTTPError as error:
+                if error.code != 422 or time.monotonic() >= deadline:
+                    raise
+            else:
+                if (
+                    answer["etiquetas"]["local"] == LOCAL
+                    or time.monotonic() >= deadline
+                ):
+                    break
             time.sleep(1)
-            answer = ocs("POST", "consultas", token, {"consulta": SPEC})
         if answer["etiquetas"]["local"] != LOCAL:
             failures.append(
                 f"the web workers never saw deis_code {LOCAL}: the local series is {answer['etiquetas']['local']!r}"
