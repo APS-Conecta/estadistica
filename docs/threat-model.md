@@ -8,7 +8,8 @@ work.*
 - **Aggregate published figures:** REM series, the establishment directory, code dictionaries,
   population (PIV) and yearly Metas Sanitarias goals. Tables: `estadistica_rem`,
   `estadistica_establishment`, `estadistica_code`, `estadistica_dictionary`, `estadistica_piv`,
-  `estadistica_goal`, `estadistica_commitment`, `estadistica_ingest` (`lib/Migration/`).
+  `estadistica_goal`, `estadistica_commitment`, `estadistica_ingest` (`lib/Migration/`). `estadistica_rem`
+  holds the configured establishment's rows alone (ADR-0014).
 - **Staff-saved content:** questions (preguntas) and dashboards (tableros), each owned by its creator
   (`estadistica_question`, `estadistica_dashboard`; `lib/Service/SavedContent.php`).
 - **The establishment's planillas:** what reading each file in the planilla folders found, and a read

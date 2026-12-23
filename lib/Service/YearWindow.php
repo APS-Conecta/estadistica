@@ -12,13 +12,10 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\IAppConfig;
 
 /**
- * Which years of national REM history this install keeps: from first_year to
- * the current year, every establishment, every month.
- *
- * The owner's decision (research, 2026-09-28): by default the current year and
- * the three before it (≈ 27M rows, ≈ 4.3 GB), because the whole 2009–2026
- * history (≈ 13 GB) does not fit every host's disk or its whole-database
- * backups. A delegated admin widens it down to 2009 where the host has room.
+ * Which years of REM history this install keeps: from first_year to the
+ * current year, the configured establishment's rows alone (docs/adr/0014).
+ * By default the current year and the three before it (the owner's decision,
+ * 2026-09-28); a delegated admin widens it down to 2009.
  *
  * Never chosen means the window slides with the calendar; once chosen, it
  * stays where it was put.

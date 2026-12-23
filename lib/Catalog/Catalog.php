@@ -525,7 +525,7 @@ class Catalog {
 
 	/**
 	 * How many of the códigos (año, serie)'s stored rows carry have no label:
-	 * one DISTINCT over the rows' primary key (≈ 1 s for a year of Serie A),
+	 * one DISTINCT over the rows' primary key,
 	 * paid once per load, in the job.
 	 *
 	 * ponytail: a year that borrows labels is counted against the other

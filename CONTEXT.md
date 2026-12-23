@@ -9,7 +9,8 @@ public API say them in Spanish. The code around them is English, and its ADRs ci
 ## What is published
 
 **REM** — the Resúmenes Estadísticos Mensuales every establishment reports to DEIS, and DEIS publishes for the whole
-country, one zip per year. This app reads two of its series and keeps every establishment and month of them.
+country, one zip per year. This app reads two of its series whole and keeps the establishment's rows alone
+(docs/adr/0014).
 _Avoid_: planilla, when the published figures are meant. The planilla is what a center fills in; this app reads the
 establishment's own, and fills nothing in.
 
@@ -42,9 +43,9 @@ planilla is the local series, and DEIS's figures for that month are not. Its ori
 de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the publisher, «datos públicos
 DEIS» or «FONASA»; «planilla del establecimiento» for the months a planilla covers) and its **fecha de corte**, the
 date its data was cut. A
-REM year's is its last month whose rows reach three quarters of the month before's, so a month a few establishments
-reported ahead of the rest is past it. A Serie A meta's local series ends at the establishment's own fecha de corte instead: its last month with a written
-number in that serie (`fecha_corte_local` in the API). No consulta
+REM year's is the establishment's own last month with a written number in DEIS's figures. A Serie A meta's local
+series ends at its last month with a written number in that serie, planillas included (`fecha_corte_local` in the
+API). No consulta
 asks the register: it is read beside the REM.
 _Avoid_: dataset, and the publisher as a synonym: one publisher has three fuentes here.
 
@@ -57,7 +58,7 @@ _Avoid_: planilla, which is DEIS's REM form; archivo alone, which is any file.
 **Incompleto** — a year and serie that loaded, but whose member failed a completeness or plausibility check. It is
 kept and shown with its reason. It never replaces a complete load of the same year and serie.
 
-**Primer año** — the first year of national history this install keeps (`first_year`). Everything from it to the
+**Primer año** — the first year of REM history this install keeps (`first_year`). Everything from it to the
 current year is the **ventana**.
 
 ## Asking

@@ -18,13 +18,10 @@ use OCA\Estadistica\Service\Archivos;
  *   sets: columns col01…col50, DIMENSIONS, TRAITS, METRICS. Nothing the caller
  *   typed is written into it, so two consultas that differ only in their
  *   values compile to the same SQL (QueryCompilerTest).
- * - **One statement per series.** The local and national statements differ
- *   only in who is counted: the local establishment (r.estab = ?) or
- *   everyone.
- * - **The local series is DEIS overlaid by planillas** (docs/adr/0010): it
- *   reads local(), where the newest planilla of a serie and month stands in
- *   for every DEIS row of its establishment. The national series, and so its
- *   informantes, reads DEIS's rows alone.
+ * - **One series, the establishment's** (docs/adr/0014), and it is DEIS
+ *   overlaid by planillas (docs/adr/0010): it reads local(), where the newest
+ *   planilla of a serie and month stands in for every DEIS row of its
+ *   establishment.
  * - **Only reported cells count.** A row's value is its reported cells among
  *   the chosen columns, summed; grouped by columna, the columns are unpivoted
  *   (LATERAL VALUES) instead, one value per cell. An empty cell is NULL, never
@@ -66,11 +63,10 @@ final class QueryCompiler {
 
 	/**
 	 * @param list<string> $codigos what the filtros resolved to (QueryExecutor)
-	 * @param array{estab?: int} $who [] for the country; ['estab' => code] for the local
-	 *                                establishment
+	 * @param int $estab the establishment whose series this is
 	 * @return Compiled
 	 */
-	public static function compile(QuerySpec $spec, array $codigos, array $who): array {
+	public static function compile(QuerySpec $spec, array $codigos, int $estab): array {
 		// A trait is the establishment's, so it joins its sums, not its rows.
 		$inner = [];
 		$outer = [];
@@ -86,23 +82,19 @@ final class QueryCompiler {
 		$columns = array_map(static fn (int $col): string => sprintf('r.col%02d', $col), $spec->columnas);
 
 		$sql = 'SELECT ' . implode(', ', [...$inner, 'r.estab', 'sum(' . ($byColumna ? 'c.valor' : self::total($columns)) . ') AS valor'])
-			. ' FROM ' . (isset($who['estab']) ? self::local() : '*PREFIX*estadistica_rem') . ' r';
+			. ' FROM ' . self::local() . ' r';
 		if ($byColumna) {
 			$cells = implode(', ', array_map(static fn (int $col, string $column): string => "($col, $column)", $spec->columnas, $columns));
 			$sql .= " CROSS JOIN LATERAL (VALUES $cells) AS c(columna, valor)";
 		}
 		$sql .= ' WHERE r.serie = ? AND r.anio BETWEEN ? AND ? AND r.anio * 100 + r.mes BETWEEN ? AND ?'
 			. ' AND r.codigo = ANY(CAST(? AS text[]))'
-			. ($byColumna ? ' AND c.valor IS NOT NULL' : '');
+			. ($byColumna ? ' AND c.valor IS NOT NULL' : '')
+			. ' AND r.estab = ?';
 		$params = [
 			$spec->serie, $spec->firstYear(), $spec->lastYear(), $spec->desde, $spec->hasta,
-			self::textArray($codigos),
+			self::textArray($codigos), $estab,
 		];
-
-		if (isset($who['estab'])) {
-			$sql .= ' AND r.estab = ?';
-			$params[] = $who['estab'];
-		}
 
 		$outer[] = self::METRIC[$spec->metrica] . ' AS valor';
 		$outer[] = 'count(*) AS informantes';

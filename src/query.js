@@ -60,8 +60,8 @@ export function refusalText(archivo) {
 /**
  * Where a month's figures come from, as GET resumen says it (docs/adr/0010):
  * the planilla with the day its file was saved (AAAA-MM-DD), or DEIS with
- * its fecha de corte: the last month whose rows reach three quarters of the
- * month before's (AAAA-MM).
+ * its fecha de corte: the establishment's own last month with a figure
+ * (AAAA-MM).
  *
  * @param origen
  * @param fechaCorte

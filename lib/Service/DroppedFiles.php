@@ -130,7 +130,7 @@ class DroppedFiles {
 			$year = $this->yearOf($range, $zip, $series);
 			if ($year < $this->window->firstYear() || $year > $this->window->currentYear()) {
 				throw new RefusedException(sprintf(
-					'El ZIP trae cifras de %d, fuera de los años que guarda esta instalación (%d a %d). Para cargarlo, amplíe primero «Años de historia nacional».',
+					'El ZIP trae cifras de %d, fuera de los años que guarda esta instalación (%d a %d). Para cargarlo, amplía primero «Años de historia».',
 					$year,
 					$this->window->firstYear(),
 					$this->window->currentYear(),

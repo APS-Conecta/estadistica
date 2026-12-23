@@ -52,7 +52,13 @@ class RemImportTest extends IntegrationTestCase {
 	/** @var list<int> years whose rows and state this test removes */
 	private array $years = [2097, 2098, 2099];
 
+	protected function setUp(): void {
+		parent::setUp();
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
+	}
+
 	protected function tearDown(): void {
+		$this->appConfig()->deleteKey(Application::APP_ID, RemImporter::KEY_ESTAB);
 		foreach ($this->years as $year) {
 			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [$year]);
@@ -108,52 +114,93 @@ class RemImportTest extends IntegrationTestCase {
 		return $year;
 	}
 
-	/**
-	 * #25: the fecha de corte is the last month whose rows reach three quarters
-	 * of the month before's, so a month a few establishments reported ahead of
-	 * the rest is past it.
-	 */
-	public function testTheFechaDeCorteIsTheLastMonthReachingThreeQuartersOfTheMonthBefore(): void {
-		$january = ZipFixture::member(2099, ZipFixture::establishments(4), ['02010420'], 1);
-		$february = static fn (int $count): string => implode('', array_map(
-			static fn (string $estab): string => ZipFixture::row(2099, 2, $estab, '02010420', [1 => '2']),
-			ZipFixture::establishments($count),
-		));
+	/** #197: the date a serie reaches is our centre's own last month with a figure. */
+	public function testTheFechaDeCorteIsOurOwnLastMonthWithAFigure(): void {
+		$member = ZipFixture::member(2099, ZipFixture::establishments(1))
+			. ZipFixture::row(2099, 3, '900001', '02010420')
+			. ZipFixture::row(2099, 3, '900002', '02010420', [1 => '3'])
+			. ZipFixture::row(2099, 4, '900003', '02010420', [1 => '4']);
 
-		self::assertSame('2099-02', $this->import(ZipFixture::zip(['SerieA2099.csv' => $january . $february(3)]), 2099)->getFechaCorte(), '3 rows of 4 reach it');
-		self::assertSame('2099-01', $this->import(ZipFixture::zip(['SerieA2099.csv' => $january . $february(2)]), 2099)->getFechaCorte(), '2 rows of 4 fall short');
+		self::assertSame('2099-02', $this->import(ZipFixture::zip(['SerieA2099.csv' => $member]), 2099)->getFechaCorte(), 'our March is blank, and April is another\'s');
 	}
 
-	/** a5: the whole national member, every establishment and month; the center's share read through config. */
-	public function testAFreshYearLoadsTheWholeNationalMember(): void {
+	/** #197: the member is read whole, and only the configured establishment's rows are stored. */
+	public function testOnlyOurCentresRowsAreStored(): void {
 		$this->provision(EstablishmentConfig::KEY_DEIS, '900002');
 		$member = ZipFixture::member(2099, ZipFixture::establishments(5));
 
 		$state = $this->import(ZipFixture::zip(['SerieA2099.csv' => $member]), 2099);
 
 		self::assertNull($state->getLastError());
-		self::assertSame(20, $state->getRowCount(), '5 establishments × 2 months × 2 códigos');
+		self::assertSame(4, $state->getRowCount(), '2 months × 2 códigos of 900002');
 		self::assertSame('2099-02', $state->getFechaCorte());
 		self::assertFalse($state->isIncomplete());
 		self::assertSame(IngestState::ORIGIN_FILE, $state->getOrigin());
-		self::assertSame(['rows' => 20, 'total' => 30.0], $this->snapshot(2099), 'col01 = month: 5 × 2 × (1 + 2)');
+		self::assertSame(['rows' => 4, 'total' => 6.0], $this->snapshot(2099), 'col01 = month: 2 × (1 + 2)');
+		self::assertSame([900002], $this->stored(2099), 'no other establishment');
 		self::assertSame(0, (int)$this->db()->executeQuery(
 			'SELECT count(*) FROM *PREFIX*estadistica_rem WHERE anio = ? AND col03 IS NOT NULL',
 			[2099],
 		)->fetchOne(), 'an empty cell is stored as NULL, never 0');
+	}
 
-		$distinct = (int)$this->db()->executeQuery(
-			'SELECT count(DISTINCT estab) FROM *PREFIX*estadistica_rem WHERE anio = ? AND serie = ?',
-			[2099, 'A'],
-		)->fetchOne();
-		self::assertGreaterThan(1, $distinct, 'the national extract, not one establishment');
+	/** #197: without a code nothing is loaded, the attempt says why and the job keeps the year queued. */
+	public function testWithoutACodeNothingIsLoaded(): void {
+		$this->provision(EstablishmentConfig::KEY_DEIS, '');
 
-		$center = Server::get(EstablishmentConfig::class)->get()->deisCode;
-		$ours = (int)$this->db()->executeQuery(
-			'SELECT count(*) FROM *PREFIX*estadistica_rem WHERE anio = ? AND serie = ? AND estab = ?',
-			[2099, 'A', (int)$center],
-		)->fetchOne();
-		self::assertSame(preg_match_all('/;2099;' . $center . ';/', $member), $ours, "the configured center's rows are all there");
+		$state = $this->import(ZipFixture::zip(['SerieA2099.csv' => ZipFixture::member(2099, ZipFixture::establishments(2))]), 2099);
+
+		self::assertSame('Falta configurar el establecimiento de esta instalación: sin su código DEIS no se carga ninguna cifra REM.', $state->getLastError());
+		self::assertSame(0, $this->snapshot(2099)['rows']);
+
+		Server::get(IngestStateMapper::class)->markPending(2099, 'A');
+		$this->provision(DeisRepository::KEY_CHECKED_AT, (string)time());
+		(new ReflectionMethod(RemJob::class, 'run'))->invoke(Server::get(RemJob::class), null);
+
+		self::assertTrue($this->state(2099)->getPending(), 'still queued for when a code is set');
+	}
+
+	/** #197: rows stored for another code are let go, and the job loads the year again. */
+	public function testAChangedCodeLoadsTheYearsAgain(): void {
+		$zip = ZipFixture::zip(['SerieA2099.csv' => ZipFixture::member(2099, ZipFixture::establishments(2))]);
+		$this->provision(DeisRepository::KEY_CHECKED_AT, (string)time());
+		$this->provision(DeisRepository::KEY_ETAGS, '{"2099":"\\"kept\\""}');
+		$run = new ReflectionMethod(RemJob::class, 'run');
+		$run->invoke(Server::get(RemJob::class), null);
+		$this->import($zip, 2099);
+		self::assertSame([900001], $this->stored(2099));
+
+		$appData = Server::get(IAppDataFactory::class)->get('estadistica');
+		try {
+			$drops = $appData->getFolder('drops');
+		} catch (NotFoundException) {
+			$drops = $appData->newFolder('drops');
+		}
+		$drops->newFile('2099.zip', (string)file_get_contents($zip));
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900002');
+		$run->invoke(Server::get(RemJob::class), null);
+		$this->appConfig()->clearCache(true);
+
+		self::assertSame([900002], $this->stored(2099));
+		self::assertSame(4, $this->state(2099)->getRowCount());
+		self::assertFalse($this->appConfig()->hasKey(Application::APP_ID, DeisRepository::KEY_ETAGS), 'so a load that fails is tried again');
+	}
+
+	/** #197: a complete load that holds none of our rows is still not replaced by an incomplete one. */
+	public function testAnIncompleteMemberNeverReplacesACompleteLoadWithNoneOfOurRows(): void {
+		$others = ZipFixture::establishments(3, 900002);
+		$this->import(ZipFixture::zip(['SerieA2098.csv' => ZipFixture::member(2098, $others)]), 2098);
+
+		$state = $this->import(ZipFixture::zip(['SerieA2098.csv' => ZipFixture::member(2098, ['900001']) . '3;91;2098;9000']), 2098);
+
+		self::assertStringStartsWith('Se mantiene la carga anterior', (string)$state->getLastError());
+		self::assertSame(0, $this->snapshot(2098)['rows']);
+		self::assertSame([0, null], [$this->state(2098)->getRowCount(), $this->state(2098)->getFechaCorte()]);
+	}
+
+	/** @return list<int> the establishments (año, serie A) holds rows of */
+	private function stored(int $year): array {
+		return array_map('intval', $this->db()->executeQuery('SELECT DISTINCT estab FROM *PREFIX*estadistica_rem WHERE anio = ? ORDER BY estab', [$year])->fetchFirstColumn());
 	}
 
 	/** #74 and a4: the garbage 200, as a whole file and as a member. */
@@ -202,8 +249,8 @@ class RemImportTest extends IntegrationTestCase {
 		self::assertTrue($state->isIncomplete());
 		self::assertStringContainsString('cortada', (string)$state->getDetail());
 		self::assertStringContainsString('Servicio de salud 91: informan 2 establecimientos, frente a 10 en 2098.', (string)$state->getDetail());
-		self::assertSame(48, $state->getRowCount(), '12 establishments × 2 months × 2 códigos; the fragment is not a row');
-		self::assertSame(48, $this->snapshot(2099)['rows']);
+		self::assertSame(4, $state->getRowCount(), '2 months × 2 códigos of 900001; the fragment is not a row');
+		self::assertSame(4, $this->snapshot(2099)['rows']);
 	}
 
 	/**
@@ -236,7 +283,7 @@ class RemImportTest extends IntegrationTestCase {
 		self::assertNull($state->getLastError());
 		self::assertFalse($state->isIncomplete());
 		self::assertSame('2099-02', $state->getFechaCorte(), 'the republish replaced the stored year');
-		self::assertSame(10, $this->snapshot(2099)['rows'], '5 establishments × 2 months');
+		self::assertSame(2, $this->snapshot(2099)['rows'], '900001 × 2 months');
 	}
 
 	/** #24: a real gap early in a year is still named, against the neighbour's same months. */
@@ -309,7 +356,7 @@ class RemImportTest extends IntegrationTestCase {
 		self::assertNotNull($failed->getLastError());
 		self::assertSame(0, $this->snapshot(2097)['rows']);
 		self::assertNull($loaded->getLastError());
-		self::assertSame(12, $this->snapshot(2098)['rows']);
+		self::assertSame(4, $this->snapshot(2098)['rows']);
 	}
 
 	/** #74: a header with nothing under it is a failure, never an empty year. */
@@ -329,7 +376,7 @@ class RemImportTest extends IntegrationTestCase {
 	public function testForgettingAYearDropsItsRowsAndItsStateAndNothingElse(): void {
 		$this->import(ZipFixture::zip(['SerieA2097.csv' => ZipFixture::member(2097, ZipFixture::establishments(2))]), 2097);
 		$this->import(ZipFixture::zip(['SerieP2097.csv' => ZipFixture::member(2097, ZipFixture::establishments(2), ['P1206010'], 1)]), 2097, 'P');
-		self::assertSame(8, $this->snapshot(2097)['rows'], 'the year to forget was loaded');
+		self::assertSame(5, $this->snapshot(2097)['rows'] + $this->snapshot(2097, 'P')['rows'], 'the year to forget was loaded');
 		$kept = $this->loadComplete2098();
 
 		Server::get(RemImporter::class)->forget(2097);
@@ -381,12 +428,12 @@ class RemImportTest extends IntegrationTestCase {
 		$run = new ReflectionMethod($job, 'run');
 
 		$run->invoke($job, null);
-		self::assertSame(12, $this->state($year, 'A')->getRowCount());
+		self::assertSame(4, $this->state($year, 'A')->getRowCount());
 		self::assertTrue($this->state($year, 'P')->getPending(), 'one serie per run');
 		self::assertTrue(Server::get(DroppedFiles::class)->localCopyOf($year) !== null, 'the drop stays while a serie of it waits');
 
 		$run->invoke($job, null);
-		self::assertSame(2, $this->state($year, 'P')->getRowCount());
+		self::assertSame(1, $this->state($year, 'P')->getRowCount());
 		self::assertSame(IngestState::ORIGIN_FILE, $this->state($year, 'P')->getOrigin());
 		self::assertNull(Server::get(DroppedFiles::class)->localCopyOf($year), 'the drop is let go once both series are loaded');
 	}
