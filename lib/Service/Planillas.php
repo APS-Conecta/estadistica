@@ -169,7 +169,7 @@ class Planillas {
 	 */
 	public function create(int $anio, string $serie, int $mes): array {
 		$begun = $this->begun($anio);
-		if (!in_array($serie, self::SERIES, true) || $mes < 1 || $mes > 12 || ($serie === 'P' && $mes % 6 !== 0)) {
+		if (!in_array($serie, self::SERIES, true) || !in_array($mes, self::months($serie), true)) {
 			throw new RefusedException('No hay una planilla de esa serie en ese mes: la Serie P se informa en junio y diciembre.');
 		}
 		if ($mes > $begun) {
@@ -200,6 +200,11 @@ class Planillas {
 		return ['enlace' => $this->link($file->getId())];
 	}
 
+	/** @return list<int> the months $serie is reported in: P's June and December, every other serie's twelve */
+	private static function months(string $serie): array {
+		return $serie === 'P' ? [6, 12] : range(1, 12);
+	}
+
 	/**
 	 * Where «Crear» makes a planilla, as the person asking holds it: the team folder «REM», without one the chosen
 	 * folder. Null when there is neither, or they may not write there.
@@ -217,10 +222,10 @@ class Planillas {
 
 	/**
 	 * The path of this Nextcloud that opens the file $id: Euro-Office's editor page, as Files opens no .xlsm in it by
-	 * default; without Euro-Office, the file in Files.
+	 * default; with Euro-Office off for the person, the file in Files.
 	 */
 	private function link(int $id): string {
-		return $this->apps->isEnabledForAnyone('eurooffice') ? "/apps/eurooffice/$id" : "/f/$id?openfile=true";
+		return $this->apps->isEnabledForUser('eurooffice', $this->userSession->getUser()) ? "/apps/eurooffice/$id" : "/f/$id?openfile=true";
 	}
 
 	/**
@@ -421,7 +426,7 @@ class Planillas {
 
 			// A year the route refuses has no screen of its own: the file is listed apart.
 			$shown = $of !== null && $of >= YearWindow::EARLIEST && $of <= $current + 1;
-			if ($serie === null || !$shown || $mes === null || ($serie === 'P' && $mes % 6 !== 0)) {
+			if ($serie === null || !$shown || $mes === null || !in_array($mes, self::months($serie), true)) {
 				$loose[] = $entry;
 				continue;
 			}
@@ -440,7 +445,7 @@ class Planillas {
 		foreach (self::SERIES as $serie) {
 			$meses = [];
 			$form = $writes && $this->versions->newest($serie, $anio) !== null;
-			foreach ($serie === 'P' ? [6, 12] : range(1, 12) as $mes) {
+			foreach (self::months($serie) as $mes) {
 				$key = "$serie $anio $mes";
 				$entry = $placed[$key] ?? null;
 				$published = isset($deis["$serie $mes"]);

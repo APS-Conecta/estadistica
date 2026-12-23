@@ -157,12 +157,18 @@ final class PlanillasTest extends IntegrationTestCase {
 	private function teamFolder(): Folder {
 		$this->teamFolder = trim(implode('', $this->occ('groupfolders:create', TeamFolder::MOUNT_POINT)));
 		$this->occ('groupfolders:group', $this->teamFolder, 'admin', 'read', 'write', 'delete');
-		// occ ran in another process: this one must read the person's mounts again.
+
+		return $this->rereadTeamFolder();
+	}
+
+	/** The team folder «REM» once occ, which ran in another process, has changed it. */
+	private function rereadTeamFolder(): Folder {
+		// This process must read the person's mounts again.
 		Server::get(IEventDispatcher::class)->dispatchTyped(new InvalidateMountCacheEvent(null));
 		Server::get(ISetupManager::class)->tearDown();
 		$folder = Server::get(IRootFolder::class)->getUserFolder(self::UID)->get(TeamFolder::MOUNT_POINT);
 		self::assertInstanceOf(Folder::class, $folder);
-		// setUp's handle belongs to the mounts just torn down.
+		// An older handle of the chosen folder belongs to the mounts just torn down.
 		$chosen = Server::get(IRootFolder::class)->getUserFolder(self::UID)->get(self::FOLDER);
 		self::assertInstanceOf(Folder::class, $chosen);
 		$this->folder = $chosen;
@@ -1112,8 +1118,12 @@ final class PlanillasTest extends IntegrationTestCase {
 	}
 
 	public function testAPlanillaOpensInEuroOfficesEditorWhenThatAppIsOn(): void {
+		$forThePerson = true;
 		$apps = $this->createStub(IAppManager::class);
 		$apps->method('isEnabledForAnyone')->willReturnCallback(static fn (string $app): bool => $app === 'eurooffice');
+		$apps->method('isEnabledForUser')->willReturnCallback(static function (string $app) use (&$forThePerson): bool {
+			return $forThePerson && $app === 'eurooffice';
+		});
 		$this->hold('SA_27_V1.0');
 		$planillas = $this->planillasFor(self::UID, time: $this->clock('2027-03-15'), apps: $apps);
 
@@ -1122,6 +1132,11 @@ final class PlanillasTest extends IntegrationTestCase {
 		$id = self::fileAt($this->folder, '2027/Serie A/2027-03 Serie A.xlsm')->getId();
 		self::assertSame('/apps/eurooffice/' . $id, $enlace);
 		self::assertSame($enlace, self::cell($planillas->year(2027), 'A', 3)['archivo']['enlace'], 'the panel opens it the same way');
+
+		// On for others, off for this person.
+		$forThePerson = false;
+		self::assertSame("/f/$id?openfile=true", $planillas->create(2027, 'A', 3)['enlace']);
+		self::assertSame("/f/$id?openfile=true", self::cell($planillas->year(2027), 'A', 3)['archivo']['enlace']);
 	}
 
 	public function testCrearOpensAFileThatIsThereAndWritesNothing(): void {
@@ -1208,6 +1223,47 @@ final class PlanillasTest extends IntegrationTestCase {
 			}
 			$this->occ('group:delete', 'estadistica-lectores');
 		}
+	}
+
+	/** A second create() would prove nothing: a session's advisory lock is re-entrant. */
+	private function assertNoAdvisoryLockHeld(): void {
+		self::assertSame(0, (int)$this->db()->executeQuery("SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")->fetchOne());
+	}
+
+	public function testCrearRefusesAFolderWhereThePlanillaGoes(): void {
+		$this->hold('SA_27_V1.0');
+		$this->planillas()->serieFolder($this->folder, 2027, 'A')->newFolder('2027-03 Serie A.xlsm');
+
+		try {
+			$this->crear(self::UID, '2027-03-15', 2027, 'A', 3);
+			self::fail('it was not refused');
+		} catch (RefusedException $e) {
+			self::assertStringContainsString('hay una carpeta llamada «2027-03 Serie A.xlsm»', $e->getMessage());
+		}
+		$there = $this->folder->get('2027/Serie A/2027-03 Serie A.xlsm');
+		self::assertInstanceOf(Folder::class, $there);
+		self::assertSame([], $there->getDirectoryListing());
+		$this->assertNoAdvisoryLockHeld();
+	}
+
+	public function testCrearIsRefusedByASubfolderThePersonMayNotCreateIn(): void {
+		$this->hold('SA_27_V1.0');
+		$this->planillas()->serieFolder($this->teamFolder(), 2027, 'A');
+		$this->occ('groupfolders:permissions', (string)$this->teamFolder, '--enable');
+		$this->occ('groupfolders:permissions', (string)$this->teamFolder, '--user', self::UID, '--', '2027/Serie A', '-create', '-write');
+		$team = $this->rereadTeamFolder();
+		$serie = $team->get('2027/Serie A');
+		self::assertInstanceOf(Folder::class, $serie);
+		self::assertSame([true, true, false], [$team->isCreatable(), $team->isUpdateable(), $serie->isCreatable()]);
+
+		try {
+			$this->crear(self::UID, '2027-03-15', 2027, 'A', 3);
+			self::fail('it was not refused');
+		} catch (ForbiddenException $e) {
+			self::assertStringContainsString('permiso', $e->getMessage());
+		}
+		self::assertSame([], $serie->getDirectoryListing());
+		$this->assertNoAdvisoryLockHeld();
 	}
 
 	/** Each press is a process of its own; both are held at the lock until both wait for it. */
