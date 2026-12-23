@@ -177,16 +177,27 @@ export default {
 	text-align: start;
 }
 
+/* The name is the resolution's own, whole: it wraps inside its button. */
 .estadistica-goals__open {
 	max-inline-size: 100%;
+	height: auto;
 }
 
-.estadistica-goals__table td {
+.estadistica-goals__open :deep(.button-vue__text) {
+	white-space: normal;
+	text-align: start;
+}
+
+.estadistica-goals__table tbody th:first-child {
+	inline-size: 40%;
+}
+
+.estadistica-goals__table td:not([data-label='Resultado']) {
 	white-space: nowrap;
 }
 
 /* On a phone each row is a card: the name, then a labelled line per figure. */
-@container (max-width: 700px) {
+@container (max-width: 760px) {
 	.estadistica-goals__table thead {
 		display: none;
 	}
@@ -203,6 +214,10 @@ export default {
 		margin-block-end: calc(var(--default-grid-baseline) * 2);
 		border: 1px solid var(--color-border);
 		border-radius: var(--border-radius-container);
+	}
+
+	.estadistica-goals__table tbody th:first-child {
+		inline-size: auto;
 	}
 
 	.estadistica-goals__table td {
