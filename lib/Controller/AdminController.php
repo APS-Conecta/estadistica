@@ -182,9 +182,8 @@ class AdminController extends Controller {
 	 * This install's establishment's inscritos at 31 December of $year, as an
 	 * admin typed them. They replace what was typed before for that corte, and
 	 * a cell left out goes back to FONASA's figure. They count for this
-	 * establishment's own series only; the country and the peer groups stay
-	 * FONASA's (owner, Slice 8, docs/adr/0007). Refused while no establishment
-	 * is configured.
+	 * establishment's own series only (owner, Slice 8, docs/adr/0007). Refused
+	 * while no establishment is configured.
 	 *
 	 * @param list<mixed> $cells each {edad, sexo, inscritos}
 	 */

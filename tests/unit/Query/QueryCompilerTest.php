@@ -6,16 +6,15 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Unit\Query;
 
-use LogicException;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Query\QueryCompiler;
 use OCA\Estadistica\Query\QuerySpec;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Exact SQL (acceptance a7, a16): each filter, the two metrics, the local,
- * national and peer series from one spec, and a statement that carries no
- * value from the spec, only placeholders.
+ * Exact SQL (acceptance a7, a16): each filter, the two metrics, the local and
+ * national series from one spec, and a statement that carries no value from
+ * the spec, only placeholders.
  *
  * The hoja and sección filters reach the compiler already resolved to their
  * códigos, so here they are the same bound list as códigos named one by one.
@@ -81,17 +80,6 @@ final class QueryCompilerTest extends TestCase {
 		self::assertSame(
 			['sql' => self::byMonth(self::INNER), 'params' => ['A', 2025, 2026, 202510, 202609, '{"02010420","03500366"}']],
 			QueryCompiler::compile(self::spec(), self::CODES, []),
-		);
-	}
-
-	public function testThePeerSeriesCountsTheEstablishmentsTheRegisterMatches(): void {
-		self::assertSame(
-			[
-				'sql' => self::byMonth(self::INNER
-					. ' AND r.estab IN (SELECT p.estab FROM *PREFIX*estadistica_establishment p WHERE p.tipo = ? AND p.servicio = ?)'),
-				'params' => ['A', 2025, 2026, 202510, 202609, '{"02010420","03500366"}', 'Centro de Salud Familiar (CESFAM)', 'Servicio de Salud Uno'],
-			],
-			QueryCompiler::compile(self::spec(), self::CODES, ['tipo' => 'Centro de Salud Familiar (CESFAM)', 'servicio' => 'Servicio de Salud Uno']),
 		);
 	}
 
@@ -180,11 +168,11 @@ final class QueryCompilerTest extends TestCase {
 			'agrupar' => ['mes'],
 		], self::YEAR);
 
-		foreach ([['estab' => self::ESTAB], [], ['servicio' => 'x']] as $who) {
+		foreach ([['estab' => self::ESTAB], []] as $who) {
 			$sql = QueryCompiler::compile($one, self::CODES, $who)['sql'];
 			self::assertSame($sql, QueryCompiler::compile($other, ['P1206010', 'A0200002', 'x.y-z'], $who)['sql']);
 			self::assertStringNotContainsString("'", $sql, 'no string literal at all');
-			foreach (['2025', '2026', '202510', '02010420', '03500366', (string)self::ESTAB, 'Servicio'] as $value) {
+			foreach (['2025', '2026', '202510', '02010420', '03500366', (string)self::ESTAB] as $value) {
 				self::assertStringNotContainsString($value, $sql);
 			}
 		}
@@ -215,12 +203,6 @@ final class QueryCompilerTest extends TestCase {
 		foreach (['41', '2025', '2026', '202510', 'Sector', 'Norte', 'Controles', 'Programa'] as $value) {
 			self::assertStringNotContainsString($value, $sql);
 		}
-	}
-
-	public function testATraitOutsideTheClosedSetIsAProgrammingError(): void {
-		$this->expectException(LogicException::class);
-
-		QueryCompiler::compile(self::spec(), self::CODES, ['nombre = nombre OR 1 = 1 --' => 'x']);
 	}
 
 	public function testRowsBecomePointsInAgruparsOrder(): void {

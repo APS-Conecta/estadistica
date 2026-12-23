@@ -58,7 +58,7 @@ final class ApiContractTest extends TestCase {
 
 	private const METAS = ['anios', 'anio', 'nombre', 'referencia', 'nota', 'diccionarios', 'version', 'establecimiento', 'pares', 'aviso', 'fuentes', 'fecha_corte_local', 'indicadores'];
 
-	private const META = ['codigo', 'nombre', 'indicador', 'meta_nacional', 'meta_comprometida', 'peso', 'nota', 'numerador', 'denominador', 'manual', 'cumplimiento', 'denominador_comprometido', 'poblacion', 'meses'];
+	private const META = ['codigo', 'nombre', 'indicador', 'resolucion', 'meta_nacional', 'meta_comprometida', 'peso', 'nota', 'numerador', 'denominador', 'manual', 'cumplimiento', 'denominador_comprometido', 'poblacion', 'meses'];
 
 	private const MES = ['mes', 'numerador', 'denominador', 'porcentaje', 'brecha_comprometida', 'brecha_nacional', 'nacional', 'pares'];
 
@@ -66,7 +66,7 @@ final class ApiContractTest extends TestCase {
 
 	private const RESUMEN = ['anio', 'nombre', 'referencia', 'establecimiento', 'metas', 'nota'];
 
-	private const TARJETA_META = ['codigo', 'nombre', 'indicador', 'meta_nacional', 'meta_comprometida', 'manual', 'estado', 'mes', 'datos_al', 'numerador', 'denominador', 'porcentaje', 'cumple', 'historico', 'origen', 'fecha_corte', 'meta_minima'];
+	private const TARJETA_META = ['codigo', 'nombre', 'indicador', 'resolucion', 'meta_nacional', 'meta_comprometida', 'manual', 'estado', 'mes', 'datos_al', 'numerador', 'denominador', 'porcentaje', 'cumple', 'historico', 'origen', 'fecha_corte', 'meta_minima'];
 
 	private const MINIMA = ['porcentaje', 'base', 'motivo'];
 
@@ -281,14 +281,14 @@ final class ApiContractTest extends TestCase {
 		$inscritos = ['corte' => '2025-12-31', 'factor' => 1.0, 'manual' => false, 'bands' => [20 => ['M' => 100]]];
 		$commitment = ['meta' => 70.0, 'denominador' => null, 'cumplimiento' => null];
 
-		$indicator = GoalEvaluator::indicator($ii, $commitment, [], ['local' => $inscritos, 'nacional' => $inscritos, 'pares' => null], true, 2026, 6, 202606, 202606);
-		$answer = GoalEvaluator::response([2026], $metas, '900001', ['tipo' => 'CESFAM'], null, [Sources::rem('rem-a', [], []), Sources::piv([])], ['rem-a' => '2026-06', 'rem-p' => null], [$indicator]);
+		$indicator = GoalEvaluator::indicator($ii, $commitment, [], $inscritos, true, 2026, 6, 202606);
+		$answer = GoalEvaluator::response([2026], $metas, '900001', [Sources::rem('rem-a', [], []), Sources::piv([])], ['rem-a' => '2026-06', 'rem-p' => null], [$indicator]);
 
 		self::assertSame(self::METAS, array_keys($answer), 'the served key set moved — update the @return docblock and regenerate the spec');
 		self::assertSame(self::META, array_keys($indicator));
 		self::assertCount(6, $indicator['meses']);
 		self::assertSame(self::MES, array_keys($indicator['meses'][0]));
-		self::assertSame(self::MES, array_keys(GoalEvaluator::month('2026-01', null, null, null, 90.0, null, null)));
+		self::assertSame(self::MES, array_keys(GoalEvaluator::month('2026-01', null, null, null, 90.0)));
 		self::assertSame(self::POBLACION, array_keys($indicator['poblacion']));
 		self::assertSame(self::FUENTE, array_keys($answer['fuentes'][0]), 'the metas carry their fuentes as GET fuentes serves them');
 	}
@@ -314,7 +314,7 @@ final class ApiContractTest extends TestCase {
 	public function testTheResumenServesTheSameKeys(): void {
 		$metas = GoalSeed::parse(json_decode((string)file_get_contents(dirname(__DIR__, 3) . '/seeds/metas-2026.json'), true, 64, JSON_THROW_ON_ERROR), 2026);
 		$i = array_column($metas['indicadores'], null, 'codigo')['I'];
-		$indicator = GoalEvaluator::indicator($i, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], [], ['local' => null, 'nacional' => null, 'pares' => null], true, 2026, 6, 202606, 202606);
+		$indicator = GoalEvaluator::indicator($i, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], [], null, true, 2026, 6, 202606);
 
 		$label = static fn (QuerySpec $spec): array => [QueryExecutor::label(
 			['codigo' => $spec->codigos[0], 'hoja' => 'A03', 'seccion' => 'SECCIÓN C', 'prestacion' => 'Evaluación', 'columnas' => [8 => 'Total'], 'de' => 2026],

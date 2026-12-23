@@ -130,8 +130,7 @@
 			description="El formulario REM del DEIS que tu establecimiento llena cada mes (.xlsm o .xlsx),
 				guardado en una carpeta de Archivos. La carpeta se revisa cada hora, y por cada serie y mes
 				cuenta la planilla guardada más reciente: sus cifras reemplazan las del DEIS en la serie del
-				establecimiento, y una celda en blanco queda sin informar. Los meses sin planilla, el país y
-				los pares siguen siendo del DEIS.">
+				establecimiento, y una celda en blanco queda sin informar. Los meses sin planilla siguen siendo del DEIS.">
 			<p class="estadistica-admin__hint">
 				{{ planillas.folder === null
 					? 'Todavía no hay una carpeta de planillas elegida.'
@@ -299,8 +298,7 @@
 				<p class="estadistica-admin__hint">
 					Escribe la población inscrita de tu establecimiento (código DEIS {{ piv.local.deisCode }})
 					cuando FONASA todavía no la entrega, o para corregirla. Una casilla en blanco usa la cifra
-					de FONASA, la que se ve en gris. Lo escrito reemplaza a FONASA solo para tu establecimiento:
-					el país y los pares siguen con las cifras de FONASA.
+					de FONASA, la que se ve en gris. Lo escrito reemplaza la cifra de FONASA.
 				</p>
 
 				<NcNoteCard v-if="pivFailed" type="error">

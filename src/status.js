@@ -1,5 +1,5 @@
 /**
- * A meta's status, from the fields GET resumen and GET indicadores serve
+ * A meta's status, from the fields GET resumen serves
  * (#83): pure, so every view reads a meta the same way. A status is one word and one icon, never
  * colour alone; its kind picks Nextcloud's status pair.
  */
@@ -60,31 +60,28 @@ export function statusOf(meta) {
 }
 
 /**
- * A GET indicadores meta's last figure: its newest month with a percentage, or a manual meta's cumplimiento informado; null with none.
+ * The current year's last month with a numerador counted, for a meta with no percentage; null with none.
  *
- * @param indicador
+ * @param meta one of GET resumen's metas
  */
-export function lastPercentOf(indicador) {
-	return indicador.manual
-		? indicador.cumplimiento
-		: indicador.meses.filter((mes) => mes.porcentaje !== null).at(-1)?.porcentaje ?? null
-}
+export const countedOf = (meta) => meta.historico.at(-1)?.meses.filter((mes) => mes.numerador !== null).at(-1) ?? null
 
 /**
- * A GET indicadores meta's status, in statusOf's words: its last figure
- * against its target (CONTEXT.md, cumple), after the engine's rule for a
- * meta that lacks its denominador oficial (Resumen::missing).
+ * The people a meta still misses to reach its target, a whole number rounded
+ * up; 0 for a meta that cumple, null with no people to count (a meta with no
+ * percentage, or a manual one).
  *
- * @param {object} indicador one of GET indicadores' indicadores
- * @return {{kind: string, filter: string, label: string}}
+ * @param meta one of GET resumen's metas
  */
-export function indicadorStatus(indicador) {
-	const porcentaje = lastPercentOf(indicador)
-	return statusOf({
-		estado: indicador.poblacion?.falta_oficial ? 'falta el denominador oficial' : null,
-		porcentaje,
-		cumple: porcentaje !== null && porcentaje >= targetOf(indicador),
-	})
+export function missingOf(meta) {
+	if (meta.porcentaje === null || meta.denominador === null) {
+		return null
+	}
+	if (meta.cumple) {
+		return 0
+	}
+	// In hundredths of a point, so a whole answer is not rounded up by the binary fraction.
+	return Math.ceil(Math.round(Math.round(targetOf(meta) * 100) * meta.denominador - meta.numerador * 10000) / 10000)
 }
 
 /**

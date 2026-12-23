@@ -4,7 +4,7 @@
 	status as an icon and a word, and the gap to the target, or why it has no
 	percentage, with the numerador already counted. Its meta mínima is a
 	reference, with its base year when it starts from a cierre (#51). The title opens its detail on
-	Evolución, and the figure on Origen (#86).
+	Avance, and the figure on Por mes (#86).
 -->
 <template>
 	<article class="estadistica-meta" :aria-labelledby="`resumen-${meta.codigo}-titulo`">
@@ -16,7 +16,7 @@
 				class="estadistica-meta__abrir"
 				variant="tertiary-no-background"
 				alignment="start"
-				@click="$emit('open', 'evolucion', $event)">
+				@click="$emit('open', 'avance', $event)">
 				{{ meta.nombre }}
 			</NcButton>
 		</h3>
@@ -27,7 +27,7 @@
 					class="estadistica-cifra estadistica-meta__cifra"
 					variant="tertiary-no-background"
 					alignment="start"
-					@click="$emit('open', 'origen', $event)">
+					@click="$emit('open', 'mes', $event)">
 					<span class="estadistica-meta__porcentaje">{{ percent(meta.porcentaje) }}</span> <span v-if="!meta.manual" class="estadistica-meta__cuenta">{{ figure(meta.numerador) }} de {{ figure(meta.denominador) }}</span>
 				</NcButton>
 			</p>
@@ -69,7 +69,7 @@ import GoalMeter from './GoalMeter.vue'
 import StatusBadge from './StatusBadge.vue'
 import { monthName } from '../aps/dates.js'
 import { formatValue } from '../charts.js'
-import { statusOf, targetNameOf, targetOf } from '../status.js'
+import { countedOf, statusOf, targetNameOf, targetOf } from '../status.js'
 
 export default {
 	name: 'MetaCard',
@@ -105,7 +105,7 @@ export default {
 
 		/** The current year's last month with a numerador counted, for a meta with no percentage. */
 		counted() {
-			return this.meta.historico.at(-1)?.meses.filter((mes) => mes.numerador !== null).at(-1) ?? null
+			return countedOf(this.meta)
 		},
 
 		/** When the numerador was counted: «a febrero de 2026», a Serie P one at its corte: «al corte de junio de 2026». */

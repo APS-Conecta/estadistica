@@ -328,13 +328,13 @@ expect "$BODY" '"codigo":"VIII"' \
 	"the metas run from I to VIII" \
 	"the metas do NOT reach Meta VIII"
 
-fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$INDICADORES?anio=2026&pares=rut"
-is "$CODE" '400' \
-	"a peer trait that is not one is refused with 400" \
-	"a peer trait that is not one was NOT refused with 400"
-expect "$BODY" 'Los pares se eligen por' \
-	"the 400 is the Spanish sentence" \
-	"the 400 does NOT carry the Spanish sentence"
+fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$INDICADORES?anio=2026&establecimiento=900002"
+is "$CODE" '422' \
+	"the metas of another establishment are refused with 422" \
+	"the metas of another establishment were NOT refused with 422"
+expect "$BODY" 'Solo se muestran las cifras de tu establecimiento' \
+	"the 422 is the Spanish sentence" \
+	"the 422 does NOT carry the Spanish sentence"
 
 # The Resumen: the newest metas' cards, built on request (docs/adr/0009).
 RESUMEN="$BASE/ocs/v2.php/apps/$APP/api/v1/resumen"
@@ -353,13 +353,13 @@ expect "$BODY" '"estado":"falta el denominador oficial de ' \
 	"a 2027 meta over the centre's figure says it lacks it" \
 	"no 2027 meta says it lacks the centre's denominador"
 
-fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$RESUMEN?establecimiento=9001"
-is "$CODE" '400' \
-	"a Resumen for a DEIS code that is not one is refused with 400" \
-	"a Resumen for a DEIS code that is not one was NOT refused with 400"
-expect "$BODY" 'DEIS de establecimiento: se esperan seis d' \
-	"the 400 names what a DEIS code is, in Spanish" \
-	"the 400 does NOT carry the Spanish sentence"
+fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$RESUMEN?establecimiento=900002"
+is "$CODE" '422' \
+	"the Resumen of another establishment is refused with 422" \
+	"the Resumen of another establishment was NOT refused with 422"
+expect "$BODY" 'Solo se muestran las cifras de tu establecimiento' \
+	"the 422 is the Spanish sentence" \
+	"the 422 does NOT carry the Spanish sentence"
 
 # A metas file is told apart by its opening brace and judged by the seed's
 # rules: a year no metas can have is refused, and nothing is stored.

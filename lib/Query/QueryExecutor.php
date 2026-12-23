@@ -230,7 +230,7 @@ class QueryExecutor {
 	 * it runs only there.
 	 *
 	 * @param list<string> $codigos
-	 * @param array<string, int|string> $who [] for the country; ['estab' => code]; trait → value for a peer group
+	 * @param array{estab?: int} $who [] for the country; ['estab' => code]
 	 * @return list<Punto>
 	 */
 	public function series(QuerySpec $spec, array $codigos, array $who): array {

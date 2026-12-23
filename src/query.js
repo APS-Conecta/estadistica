@@ -34,9 +34,6 @@ export const DIMENSIONS = [
 	{ id: 'comuna', nombre: 'Comuna' },
 ]
 
-/** The traits a meta's pares are chosen by (QuerySpec::TRAITS), in the metas view alone. */
-export const TRAITS = ['tipo', 'dependencia', 'nivel', 'servicio', 'region', 'comuna'].map((id) => ({ id }))
-
 /** How an answer is drawn, which a pregunta keeps beside its spec (SavedContent::CHART_TYPES). */
 export const CHART_TYPES = [
 	{ id: 'barra', nombre: 'Barras' },

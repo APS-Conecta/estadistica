@@ -1,6 +1,6 @@
 {
     "anio": 2027,
-    "version": 3,
+    "version": 4,
     "nombre": "Metas Sanitarias de Atención Primaria 2027 (Ley 19.813)",
     "referencia": "MINSAL, Res. Exenta N° 732 (8 de septiembre de 2026; Diario Oficial N° 44.568, 7 de octubre de 2026, CVE 2880888), que fija las metas sanitarias de atención primaria para 2027 (Ley 19.813): nombres, indicadores y metas nacionales.",
     "nota": "Numeradores y denominadores como los escribe la Res. Exenta 732, contados sobre los formularios REM 2027 del DEIS. En las Metas II, III y IV el denominador es la cifra de inscritos validados por FONASA que escribe el centro. La resolución no fija pesos.",
@@ -13,6 +13,12 @@
             "codigo": "I",
             "nombre": "Recuperación del Desarrollo Psicomotor",
             "indicador": "Porcentaje de niños y niñas de 12 a 23 meses diagnosticados con riesgo del desarrollo psicomotor (DSM) recuperados",
+            "resolucion": {
+                "numerador": "N° de niños y niñas de 12 a 23 meses diagnosticados con riesgo del DSM recuperados en el período de enero a diciembre 2027.",
+                "denominador": "N° de niños y niñas de 12 a 23 meses diagnosticados en su primera evaluación con riesgo del DSM en el período de octubre 2026 a septiembre 2027.",
+                "evaluacion": "Una evaluación al año",
+                "regla": "Las unidades de análisis que proyecten un cumplimiento a diciembre de 2026 por debajo de la Meta Nacional deberán al menos disminuir en un 30% la brecha entre lo proyectado a diciembre 2026 y la Meta Nacional 2027. De la misma manera, quienes tengan coberturas proyectadas a diciembre de 2026 superiores a la Meta Nacional, deberán al menos mantenerla. En el caso de que la meta establecida al disminuir el 30% de la brecha sea menor al 60%, deberá establecerse el 60% como meta."
+            },
             "meta_nacional": 90,
             "meta_minima": {"brecha": 30, "piso": 60},
             "nota": "Cuenta, del REM A03, las niñas y niños de 12 a 23 meses que en la reevaluación pasan de riesgo a normal (incluido el normal con rezago), de enero a diciembre de 2027. El denominador son los de riesgo en su primera evaluación, de octubre de 2026 a septiembre de 2027, sin restar derivados ni traslados.",
@@ -35,6 +41,12 @@
             "codigo": "II",
             "nombre": "Cobertura de tamizaje vigente para cáncer cervicouterino en personas de 25 a 64 años",
             "indicador": "Porcentaje de personas de 25 a 64 años con tamizaje vigente para cáncer cervicouterino",
+            "resolucion": {
+                "numerador": "N° total de personas de 25 a 64 años con tamizaje vigente para cáncer cervicouterino de acuerdo a orientación técnica y grupo etario.",
+                "denominador": "N° total de personas de 25 a 64 años inscritas validadas por FONASA, año 2027.",
+                "evaluacion": "Una evaluación al año",
+                "regla": "Criterios para la fijación de la meta:\n1) La meta deberá fijarse en porcentaje de cobertura, considerando un aumento escalonado a partir de la cobertura proyectada a diciembre de 2026 de acuerdo con los siguientes criterios:\n- En los casos de las unidades de análisis que proyectan el cumplimiento de la meta de cobertura comprometida a diciembre de 2026, deberán comprometer un aumento de cobertura de al menos un 30% de incremento necesario para alcanzar la Meta Nacional de cobertura del 80%.\n- En los casos de las unidades de análisis que según su proyección no alcancen la meta de cobertura comprometida a diciembre de 2026, deberán comprometer un aumento de cobertura de al menos un 40% de incremento necesario para alcanzar la Meta Nacional de cobertura del 80%.\n- En aquellas unidades de análisis cuya cobertura proyectada a diciembre de 2026 sea inferior o igual al 40%, deberán comprometer, como mínimo, alcanzar una cobertura del 50%.\n2) Incluye mujeres y personas transmasculinas de 25 a 64 años.\nCondiciones para la evaluación de la meta:\nLa evaluación se realizará sobre el porcentaje de cobertura alcanzada respecto de la población objetivo, que corresponde a la inscrita validada por FONASA. Adicionalmente, deberán cumplirse las siguientes condiciones:\n1) La cobertura alcanzada no podrá ser inferior a la cobertura registrada a diciembre de 2026. Si la cobertura disminuye, el porcentaje de cumplimiento de la meta será ajustado conforme a los criterios establecidos para su evaluación.\n2) El número absoluto de personas con tamizaje vigente no podrá disminuir respecto del año anterior, independiente de las variaciones que experimente la población objetivo."
+            },
             "meta_nacional": 80,
             "meta_minima": {"brecha": 40, "brecha_si_cumplio": 30, "piso": 50, "piso_hasta": 40},
             "nota": "Cuenta, del REM P12, las mujeres de 25 a 64 años con tamizaje vigente (la columna «Mujeres» ya incluye a las personas transmasculinas). El denominador es la cifra que escribe el centro: sus personas de 25 a 64 años inscritas validadas por FONASA. Además, la cobertura no puede bajar de la de diciembre de 2026 ni disminuir el número de personas con tamizaje vigente.",
@@ -51,6 +63,12 @@
             "codigo": "III",
             "nombre": "Protección de la Salud Bucal en niños y niñas menores de 3 años",
             "indicador": "Porcentaje de niños y niñas menores de 3 años sin historia de caries",
+            "resolucion": {
+                "numerador": "N° de niños y niñas menores de 3 años con CEOD igual a 0 en el período enero a diciembre 2027.",
+                "denominador": "N° de niños y niñas inscritos validados menores de 3 años, año 2027.",
+                "evaluacion": "Una evaluación al año",
+                "regla": "Se espera que las unidades de análisis que proyecten al 31 de diciembre de 2026 un cumplimiento inferior a la Meta Nacional 2027, avancen al menos en un 50% de la brecha entre lo proyectado a diciembre 2026 y la Meta Nacional 2027. De la misma manera, quienes proyecten a diciembre de 2026 un resultado igual o superior a la Meta Nacional deberán, al menos, mantenerla para el 2027."
+            },
             "meta_nacional": 65,
             "meta_minima": {"brecha": 50},
             "nota": "Cuenta, del REM A09, las niñas y niños menores de 3 años con ceod igual a 0 de enero a diciembre de 2027. El denominador es la cifra que escribe el centro: sus inscritos validados menores de 3 años.",
@@ -67,6 +85,12 @@
             "codigo": "IV",
             "nombre": "Protección de la Salud Bucal en niños y niñas de 6 años",
             "indicador": "Porcentaje de niños y niñas de 6 años sin historia de caries",
+            "resolucion": {
+                "numerador": "N° de niños y niñas de 6 años con CEOD/COPD igual a 0 en el período enero a diciembre 2027.",
+                "denominador": "N° de niños y niñas inscritos validados de 6 años, año 2027.",
+                "evaluacion": "Una evaluación al año",
+                "regla": "Se espera que las unidades de análisis que proyecten al 31 de diciembre de 2026 un cumplimiento inferior a la Meta Nacional 2027, avancen al menos en un 50% de la brecha entre lo proyectado a diciembre 2026 y la Meta Nacional 2027. De la misma manera, quienes proyecten a diciembre de 2026 un resultado igual o superior a la Meta Nacional deberán, al menos, mantenerla para el 2027."
+            },
             "meta_nacional": 26,
             "meta_minima": {"brecha": 50},
             "nota": "Cuenta, del REM A09, las niñas y niños de 6 años con ceod/COPD igual a 0 de enero a diciembre de 2027. El denominador es la cifra que escribe el centro: sus inscritos validados de 6 años.",
@@ -83,6 +107,12 @@
             "codigo": "V",
             "nombre": "Compensación de Diabetes Mellitus 2 en personas de 15 años y más bajo control en APS",
             "indicador": "Porcentaje de personas de 15 años y más con Diabetes Mellitus 2 bajo control en APS, compensadas",
+            "resolucion": {
+                "numerador": "N° de personas con DM2 de 15 a 79 años, con Hemoglobina Glicosilada bajo 7%, más el N° de personas con DM2 de 80 y más años con Hemoglobina Glicosilada bajo 8% según último control vigente.",
+                "denominador": "N° de personas con DM2 bajo control en APS.",
+                "evaluacion": "Dos evaluaciones al año",
+                "regla": "Para la meta de compensación en personas de 15 años y más con DM2, se establece que las unidades de análisis, que estimen al 31 de diciembre de 2026 un porcentaje de compensación inferior a la Meta Nacional, deberán alcanzar durante el año 2027 un avance equivalente, al menos, al 50% de la brecha existente entre dicha estimación a diciembre de 2026 y la Meta Nacional 2027. Por su parte, aquellas unidades de análisis que estimen para diciembre de 2026 un nivel de compensación igual o superior a la Meta Nacional deberán, como mínimo, mantener dicho resultado durante el año 2027."
+            },
             "meta_nacional": 50,
             "meta_minima": {"brecha": 50},
             "nota": "Cuenta, del REM P4, las personas con diabetes mellitus tipo 2 con HbA1c bajo 7 % (15 a 79 años) o bajo 8 % (80 y más), sobre las que están bajo control por DM2.",
@@ -105,6 +135,12 @@
             "codigo": "VI",
             "nombre": "Compensación de Hipertensión Arterial (HTA) en personas de 15 años y más bajo control en APS",
             "indicador": "Porcentaje de personas de 15 años y más con HTA bajo control en APS, compensadas",
+            "resolucion": {
+                "numerador": "N° personas con hipertensión arterial de 15 a 79 años con presión arterial <140/90 mmHg, más N° personas con hipertensión arterial de 80 y más años con presión arterial <150/90 mmHg, según último control vigente.",
+                "denominador": "N° de personas de 15 años y más con HTA bajo control en APS.",
+                "evaluacion": "Una evaluación al año",
+                "regla": "Para la meta de compensación en personas de 15 años y más con HTA, se establece que las unidades de análisis, que estimen al 31 de diciembre de 2026 un porcentaje de compensación inferior a la Meta Nacional, deberán alcanzar durante el año 2027 un avance equivalente, al menos, al 50% de la brecha existente entre dicha estimación a diciembre de 2026 y la Meta Nacional 2027. Por su parte, aquellas unidades de análisis que estimen para diciembre de 2026 un nivel de compensación igual o superior a la Meta Nacional deberán, como mínimo, mantener dicho resultado durante el año 2027."
+            },
             "meta_nacional": 72,
             "meta_minima": {"brecha": 50},
             "nota": "Cuenta, del REM P4, las personas con hipertensión con presión bajo 140/90 (15 a 79 años) o bajo 150/90 (80 y más), sobre las que están bajo control por HTA.",
@@ -127,6 +163,12 @@
             "codigo": "VII",
             "nombre": "Población bajo control con enfermedades respiratorias crónicas que alcanzan buen control de su patología",
             "indicador": "Porcentaje de población bajo control por enfermedades respiratorias crónicas (Asma y EPOC) de 5 años y más con nivel de control “Controlado” o “Control adecuado” en el año 2027",
+            "resolucion": {
+                "numerador": "N° de usuarios con Asma de 5 años y más, con nivel de control \"controlado\" (más) N° de usuarios con EPOC de 40 años y más que logra “control adecuado” en el año 2027.",
+                "denominador": "N° de usuarios con Asma de 5 años (más) N° de usuarios con EPOC de 40 años y más, bajo control en el año 2027.",
+                "evaluacion": "Anual",
+                "regla": "Para el año 2027, las unidades de análisis deberán tener al 80% de su población bajo control con enfermedades respiratorias crónicas (Asma o EPOC) con nivel de control “Controlado” o “control adecuado”."
+            },
             "meta_nacional": 80,
             "meta_minima": {"fija": 80},
             "nota": "Cuenta, del REM P3, las personas con asma controlada (5 años y más) y con EPOC que logra control adecuado, sobre las que están bajo control por asma o EPOC.",
@@ -151,6 +193,12 @@
             "codigo": "VIII",
             "nombre": "Redes Comunitarias de Bienestar",
             "indicador": "Porcentaje de establecimientos de APS/comunas que cuentan con una Red Comunitaria de Bienestar desarrollada de acuerdo con los hitos establecidos para el año 2027",
+            "resolucion": {
+                "numerador": "Número de establecimientos de APS/comunas que, al 31 de diciembre de 2027, cuentan con una Red Comunitaria de Bienestar desarrollada de acuerdo con los hitos establecidos para el año 2027.",
+                "denominador": "Número total de establecimientos de APS/comunas comprometidos.",
+                "evaluacion": "Una evaluación al año",
+                "regla": "Cada establecimiento/comuna deberá desarrollar o fortalecer una Red Comunitaria de Bienestar, de acuerdo con las Orientaciones Metodológicas de Salud Comunitaria y recomendaciones para la Acción desde el Modelo de Activos en Salud, y cumplir, al 31 de diciembre de 2027, los hitos establecidos en la Hoja de Ruta para el Desarrollo de Redes Comunitarias de Bienestar, contenidas en las Orientaciones técnicas correspondientes. Para la meta se establece que los establecimientos de APS/comunas, según lo definido por cada Servicio de Salud deberán cumplir el 100% de los hitos establecidos para la conformación de la red comunitaria de bienestar. La nómina de establecimientos/comunas comprometidas deberán quedar establecidos explícitamente al momento de la fijación de las metas y mantenerse durante el año."
+            },
             "meta_nacional": 100,
             "meta_minima": {"fija": 100},
             "nota": "La Res. 732 cuenta los establecimientos o comunas cuya Red Comunitaria de Bienestar cumple los hitos del año: no hay cifras REM, así que se informa su cumplimiento a mano.",

@@ -15,8 +15,7 @@ use OCA\Estadistica\Exception\RefusedException;
  *
  * The installer chooses it (Región → Comuna → Centro), the suite's
  * provisioner writes it into app config, and the app only ever reads it. An unconfigured
- * install has no REM figures in a consulta, and only the metas view still
- * shows the country.
+ * install has no REM figures in a consulta.
  *
  * Depends on no OCP class, so it tests in bare PHP (territorio's Comuna shape).
  */

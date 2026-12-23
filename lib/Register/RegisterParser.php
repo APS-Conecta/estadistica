@@ -11,7 +11,7 @@ use OCA\Estadistica\Xlsx\XlsxReader;
 
 /**
  * DEIS's Base de Establecimientos: every establishment the country has had,
- * open or closed, with the attributes a peer group is made of. REM rows carry
+ * open or closed, with the attributes a consulta groups by. REM rows carry
  * only the establishment's code, so tipo, dependencia, nivel, comuna, servicio
  * and región come from here, once (the Storage decision).
  *

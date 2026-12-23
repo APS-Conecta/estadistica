@@ -61,11 +61,7 @@
 						:tableroId="tableroId"
 						@open="(id) => show('tableros', id)"
 						@gone="follow('tableros', null)" />
-					<SanitaryGoals
-						v-if="view === 'metas'"
-						:establishment="establishment"
-						:year="metasYear"
-						@year="(anio) => follow('metas', anio)" />
+					<SanitaryGoals v-if="view === 'metas'" />
 				</template>
 			</div>
 		</NcAppContent>
@@ -116,7 +112,7 @@ const VIEWS = [
 ]
 
 /**
- * A view's address: #/<view>, with Metas Sanitarias' year as #/metas/<año>, a tablero as #/tableros/<id>, and a
+ * A view's address: #/<view>, a tablero as #/tableros/<id>, and a
  * pregunta reopened in Consultar as #/preguntas/<id>/editar.
  *
  * @param view
@@ -124,11 +120,11 @@ const VIEWS = [
  */
 const addressOf = (view, item) => `#/${view}${item ? `/${item}` : ''}`
 
-/** What an address may name after its view: a year of Metas Sanitarias, a tablero's id, or a pregunta's to reopen. */
-const ITEMS = { metas: /^\d{4}$/, tableros: /^\d+$/, preguntas: /^\d+\/editar$/ }
+/** What an address may name after its view: a tablero's id, or a pregunta's to reopen. */
+const ITEMS = { tableros: /^\d+$/, preguntas: /^\d+\/editar$/ }
 
 /**
- * The view, Metas year, tablero and reopened pregunta an address names; null for an address the app doesn't know.
+ * The view, tablero and reopened pregunta an address names; null for an address the app doesn't know.
  *
  * @param hash
  */
@@ -140,7 +136,6 @@ function routeOf(hash) {
 	const number = item ? parseInt(item, 10) : null
 	return {
 		view: view === 'preguntas' && item ? 'consultar' : view,
-		metasYear: view === 'metas' ? number : null,
 		tableroId: view === 'tableros' ? number : null,
 		preguntaId: view === 'preguntas' ? number : null,
 	}
@@ -170,8 +165,6 @@ export default {
 			VIEWS,
 			mdiCogOutline,
 			view: VIEWS[0].id,
-			/** The year Metas Sanitarias opens on, as the address (`#/metas/<año>`) names it; null for its own. */
-			metasYear: null,
 			/** The tablero the address names; null for the list alone. */
 			tableroId: null,
 			/** The pregunta the address reopens in Consultar; null for the builder as it stands. */
@@ -215,7 +208,7 @@ export default {
 			if (!route) {
 				window.history.replaceState(null, '', addressOf('resumen'))
 			}
-			Object.assign(this, route ?? { view: 'resumen', metasYear: null, tableroId: null, preguntaId: null })
+			Object.assign(this, route ?? { view: 'resumen', tableroId: null, preguntaId: null })
 		},
 
 		/**
@@ -233,7 +226,7 @@ export default {
 		},
 
 		/**
-		 * The address follows what the open view shows (Metas Sanitarias' year, the tablero gone), in the same history entry.
+		 * The address follows what the open view shows (the tablero gone), in the same history entry.
 		 *
 		 * @param view
 		 * @param item
@@ -302,7 +295,6 @@ export default {
 	.estadistica-meta__cuenta,
 	.estadistica-detail__cuenta,
 	.estadistica-month-table__count,
-	.estadistica-route__hoja,
 	.estadistica-answer__who
 ) {
 	font-size: var(--font-size-small, 13px);

@@ -146,8 +146,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The country's series, which only the metas ask (GoalEvaluator), with the códigos answer() resolves for
-	 * $spec.
+	 * The country's series, with the códigos answer() resolves for $spec.
 	 *
 	 * @return list<array{grupo: list<int|string|null>, valor: float, informantes: int}>
 	 */

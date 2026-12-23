@@ -18,8 +18,9 @@
 
 ## Decision
 
-- **One set of metas: the newest resolución's.** The Resumen shows only the metas of the newest seed. The official
-  result of each past year stays in the metas view, under its own year's seed (ADR-0008, unchanged).
+- **One set of metas: the newest resolución's.** The Resumen shows only the metas of the newest seed. The metas
+  view shows the same metas, as one table. A past year's official result, under its own year's seed (ADR-0008), is
+  served by `GET /api/v1/indicadores`.
 - **The histórico shifts periodos by whole years.** A ruta asked over an earlier year moves each periodo by the same
   number of years. Meta I's October-to-September window moves with it.
 - **The resolución's formulas.** Each ruta counts what the resolución's numerador and denominador say, on the
@@ -32,8 +33,8 @@
   ruta of every comparable year for the establishment, with the same statements a consulta compiles to (ADR-0006).
   It stores the results with their sources. The view and `GET /api/v1/resumen` read only what was stored, so every
   reader sees the same numbers until the next change.
-- **Only the establishment.** The Resumen sets each meta beside the establishment's own past years only. The
-  nacional and the pares stay in the metas view.
+- **Only the establishment.** The Resumen sets each meta beside the establishment's own past years only, and
+  compares it with no other establishment.
 - **Each meta shows:** its percentage and «N de D» for the last month with a figure, whether it cumple, one line per
   comparable year with the meta as a line, and the table under the chart. Clicking a number shows its hoja, códigos,
   columnas, ruta and the date of its fuente. Sin informar is shown as a gap, never as 0.
@@ -48,9 +49,8 @@
 
 ## Consequences
 
-- The metas view and the Resumen can show different numbers under the same meta number. Each Resumen label names
-  its metas year («Meta V 2027»).
-- ADR-0008's ruling of a table and no chart stays for the metas view. The Resumen draws charts.
+- The metas view and the Resumen read the same stored Resumen. Each Resumen label names its metas year
+  («Meta V 2027»).
 - A figure changes only when DEIS or a planilla changes, and it changes for every reader at once.
 - Metas II–IV show only their numerador in the Resumen, past years included, and no meta mínima, until the admin
   types those years' official denominators. The Resumen names the year and meta each one is missing. A year with no

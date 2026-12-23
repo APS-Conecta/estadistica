@@ -42,6 +42,9 @@ use OCA\Estadistica\Service\YearWindow;
  *   OOTT estimates the sick among the inscritos (IV.A, V, VII); or
  *   {"comprometido": true}, a figure only the establishment's commitment gives.
  * - A manual meta (VIII) has neither: an admin types its cumplimiento.
+ * - "resolucion" is what the resolución de metas writes for the meta, word
+ *   for word: its numerador, denominador, how often it is evaluated and the
+ *   rule its meta comprometida follows. The metas view shows it.
  * - "meta_minima" is the meta's rule for its meta mínima (Res. Exenta 732,
  *   docs/adr/0009), in whole percents: close "brecha" % of the gap to the
  *   meta nacional, "brecha_si_cumplio" % instead when the base year reached
@@ -59,7 +62,7 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-type Parte = array{fuente: string, serie: string, desde: int, hasta: int, sumar: non-empty-list<QuerySpec>, restar: list<QuerySpec>}
  * @psalm-type Grupo = array{desde: int, hasta: ?int, sexo: ?string, prevalencia: float}
  * @psalm-type Regla = array{brecha: ?int, brecha_si_cumplio: ?int, piso: ?int, piso_hasta: ?int, fija: ?int}
- * @psalm-type Indicador = array{codigo: string, nombre: string, indicador: string, meta_nacional: float, peso: ?float, nota: ?string, manual: bool, base: ?string, numerador: ?Parte, denominador: ?Parte, poblacion: list<Grupo>, ruta: array{numerador: ?array<string, mixed>, denominador: ?array<string, mixed>}, meta_minima: ?Regla}
+ * @psalm-type Indicador = array{codigo: string, nombre: string, indicador: string, resolucion: ?array{numerador: string, denominador: string, evaluacion: string, regla: string}, meta_nacional: float, peso: ?float, nota: ?string, manual: bool, base: ?string, numerador: ?Parte, denominador: ?Parte, poblacion: list<Grupo>, ruta: array{numerador: ?array<string, mixed>, denominador: ?array<string, mixed>}, meta_minima: ?Regla}
  * @psalm-type Metas = array{anio: int, version: int, nombre: string, referencia: string, nota: ?string, diccionarios: array<string, string>, indicadores: non-empty-list<Indicador>}
  */
 final class GoalSeed {
@@ -185,7 +188,7 @@ final class GoalSeed {
 			throw new RefusedException('El codigo de un indicador es el número de la meta, como "I" o "III.A".');
 		}
 		$meta = 'Meta ' . $codigo;
-		self::keys($raw, ['codigo', 'nombre', 'indicador', 'meta_nacional', 'peso', 'nota', 'numerador', 'denominador', 'manual', 'meta_minima'], $meta);
+		self::keys($raw, ['codigo', 'nombre', 'indicador', 'resolucion', 'meta_nacional', 'peso', 'nota', 'numerador', 'denominador', 'manual', 'meta_minima'], $meta);
 
 		$manual = $raw['manual'] ?? false;
 		if (!is_bool($manual)) {
@@ -196,6 +199,7 @@ final class GoalSeed {
 			'codigo' => $codigo,
 			'nombre' => self::text($raw['nombre'] ?? null, 200, sprintf('%s: nombre es su título corto.', $meta)),
 			'indicador' => self::text($raw['indicador'] ?? null, 500, sprintf('%s: indicador es el nombre del indicador, como lo escriben las orientaciones.', $meta)),
+			'resolucion' => self::resolucion($raw['resolucion'] ?? null, $meta),
 			'meta_nacional' => self::percent($raw['meta_nacional'] ?? null, sprintf('%s: meta_nacional', $meta)),
 			'peso' => ($raw['peso'] ?? null) === null ? null : self::percent($raw['peso'], sprintf('%s: peso', $meta)),
 			'nota' => self::note($raw['nota'] ?? null, sprintf('%s: nota', $meta)),
@@ -294,6 +298,31 @@ final class GoalSeed {
 			'sumar' => $specs['sumar'],
 			'restar' => $specs['restar'],
 		];
+	}
+
+	/**
+	 * What the resolución de metas writes for a meta, word for word, as the
+	 * metas view says it.
+	 *
+	 * @return ?array{numerador: string, denominador: string, evaluacion: string, regla: string}
+	 * @throws RefusedException
+	 */
+	private static function resolucion(mixed $raw, string $meta): ?array {
+		if ($raw === null) {
+			return null;
+		}
+		$what = $meta . ': resolucion';
+		if (!is_array($raw) || array_is_list($raw)) {
+			throw new RefusedException(sprintf('%s es un objeto con numerador, denominador, evaluacion y regla.', $what));
+		}
+		$keys = ['numerador', 'denominador', 'evaluacion', 'regla'];
+		self::keys($raw, $keys, $what);
+		$texts = [];
+		foreach ($keys as $key) {
+			$texts[$key] = self::text($raw[$key] ?? null, 2000, sprintf('%s: %s es un texto de hasta 2000 caracteres.', $what, $key));
+		}
+
+		return $texts;
 	}
 
 	/**

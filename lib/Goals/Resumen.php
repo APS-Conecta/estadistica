@@ -78,7 +78,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
  * @psalm-type Cifra = array{mes: string, numerador: ?float, denominador: ?float, porcentaje: ?float, origen: ?string, fecha_corte: ?string}
  * @psalm-type Historico = array{anio: int, estado: ?string, cierre: ?float, meses: list<Cifra>, ruta: array{numerador: ?Ruta, denominador: ?Ruta}}
  * @psalm-type Minima = array{porcentaje: ?float, base: ?int, motivo: ?string}
- * @psalm-type Tarjeta = array{codigo: string, nombre: string, indicador: string, meta_nacional: float, meta_comprometida: ?float, manual: bool, estado: ?string, mes: ?string, datos_al: ?string, numerador: ?float, denominador: ?float, porcentaje: ?float, cumple: ?bool, historico: list<Historico>, origen: ?string, fecha_corte: ?string, meta_minima: ?Minima}
+ * @psalm-type Tarjeta = array{codigo: string, nombre: string, indicador: string, resolucion: ?array{numerador: string, denominador: string, evaluacion: string, regla: string}, meta_nacional: float, meta_comprometida: ?float, manual: bool, estado: ?string, mes: ?string, datos_al: ?string, numerador: ?float, denominador: ?float, porcentaje: ?float, cumple: ?bool, historico: list<Historico>, origen: ?string, fecha_corte: ?string, meta_minima: ?Minima}
  * @psalm-type Respuesta = array{anio: int, nombre: string, referencia: string, establecimiento: ?string, metas: list<Tarjeta>}
  */
 class Resumen {
@@ -181,6 +181,7 @@ class Resumen {
 			'codigo' => $meta['codigo'],
 			'nombre' => $meta['nombre'],
 			'indicador' => $meta['indicador'],
+			'resolucion' => $meta['resolucion'],
 			'meta_nacional' => $meta['meta_nacional'],
 			'meta_comprometida' => $meta['meta_comprometida'],
 			'manual' => $meta['manual'],
