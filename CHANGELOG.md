@@ -9,6 +9,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The suite's team folder «REM» is read** (#201): planillas are read at any depth from it, also when whoever chose a
+  folder is disabled, and from the folder an administrator chose, its subfolders included.
 - **Each planilla is read with its own version's diccionario** (#200): the five series are read, each with the
   diccionario of the version it says it is, else the yearly zip's when that is the same one. A file of a version the
   install does not hold is refused, naming it, and read by itself once it arrives; a new version makes no read month be

@@ -32,18 +32,19 @@ use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
- * The folder where the establishment saves its planillas (docs/adr/0010), and
- * what reading each file there found.
+ * The folders where the establishment saves its planillas (docs/adr/0010,
+ * docs/adr/0013), and what reading each file there found.
  *
  * - **Choosing it** is a delegated admin write (docs/adr/0003): a folder in
  *   the chooser's OWN Files, the same access rule as DroppedFiles. Its owner
  *   and file id are kept, so renaming or moving it keeps it chosen.
- * - **Reading it** is the job's (RemJob), as the person who chose it: the job
- *   reads only what they can. Every file directly in the folder is listed. A
- *   new or changed one is read (PlanillaReader), every one when the configured
- *   establishment changes, and one refused for want of its version's
- *   diccionario when that arrives. A file no longer there is forgotten, rows
- *   and all. The folder is the single truth.
+ * - **Reading** is the job's (RemJob): the team folder «REM» as no person
+ *   (TeamFolder), and the chosen folder as the person who chose it, so of that
+ *   one the job reads only what they can. Every file in either, at any depth,
+ *   is listed. A new or changed one is read (PlanillaReader), every one when
+ *   the configured establishment changes, and one refused for want of its
+ *   version's diccionario when that arrives. A file no longer there is forgotten, rows
+ *   and all. The folders are the single truth.
  * - **States.** «leido», with its serie and month; «rechazado», with the
  *   Spanish reason; «reemplazado», a leído planilla that is not the one that
  *   counts for its serie and month (QueryCompiler::PLANILLAS). Only
@@ -83,6 +84,7 @@ class Planillas {
 		private ITimeFactory $time,
 		private LoggerInterface $logger,
 		private IJobList $jobs,
+		private TeamFolder $teamFolder,
 	) {
 	}
 
@@ -110,13 +112,27 @@ class Planillas {
 		return $this->status();
 	}
 
-	/** Reads the new and changed files of the folder, and forgets the ones gone. Outcomes are recorded, not thrown. */
-	public function scan(): void {
-		$files = [];
-		foreach ($this->folder()?->getDirectoryListing() ?? [] as $node) {
-			if ($node instanceof File) {
-				$files[$node->getId()] = $node;
+	/** «<año>/Serie <serie>» inside $root, a planillas folder, made when it is not there yet. */
+	public function serieFolder(Folder $root, int $anio, string $serie): Folder {
+		foreach ([(string)$anio, "Serie $serie"] as $name) {
+			$root = $root->nodeExists($name) ? $root->get($name) : $root->newFolder($name);
+			if (!$root instanceof Folder) {
+				throw new RefusedException("En la carpeta de planillas hay un archivo llamado «{$name}»: cámbiale el nombre.");
 			}
+		}
+
+		return $root;
+	}
+
+	/**
+	 * Reads the new and changed files of the team folder «REM» and of the chosen
+	 * one, and forgets the ones gone. Outcomes are recorded, not thrown.
+	 */
+	public function scan(): void {
+		// Keyed by file id: the chosen folder may be, or lie inside, the team folder.
+		$files = [];
+		foreach ([$this->teamFolder->find(), $this->folder()] as $root) {
+			$files += $root === null ? [] : $this->filesIn($root);
 		}
 
 		$result = $this->db->executeQuery('SELECT file_id, mtime, context FROM *PREFIX*estadistica_planilla');
@@ -194,6 +210,20 @@ class Planillas {
 		}
 
 		return $node instanceof Folder ? $node : null;
+	}
+
+	/** @return array<int, File> every file under $folder, at any depth, by its id */
+	private function filesIn(Folder $folder): array {
+		$files = [];
+		foreach ($folder->getDirectoryListing() as $node) {
+			if ($node instanceof Folder) {
+				$files += $this->filesIn($node);
+			} elseif ($node instanceof File) {
+				$files[$node->getId()] = $node;
+			}
+		}
+
+		return $files;
 	}
 
 	/** What every verdict depends on beyond the file itself: the configured establishment. */

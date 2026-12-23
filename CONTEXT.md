@@ -33,7 +33,8 @@ diccionario, kept as published once they agree (docs/adr/0012). The newest one h
 **Base de Establecimientos** — DEIS's register of establishments. It gives each code its tipo, dependencia, nivel de
 atención, servicio de salud, región and comuna, which is what a peer group chooses by.
 
-**Planilla** — the REM form the establishment fills in for one serie and month, as kept in Nextcloud. It is read with
+**Planilla** — the REM form the establishment fills in for one serie and month, as kept in Nextcloud: in the team folder
+«REM», or in the folder an administrator chose (docs/adr/0013). It is read with
 the diccionario of the versión de formulario it says it is. For each serie and month it covers, the newest saved
 planilla is the local series, and DEIS's figures for that month are not; the nacional and the pares are DEIS's alone.
 Its origen is «planilla del establecimiento».

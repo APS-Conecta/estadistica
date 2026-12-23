@@ -22,6 +22,7 @@ use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\SavedContent;
+use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Service\YearWindow;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
@@ -170,6 +171,7 @@ abstract class IntegrationTestCase extends TestCase {
 			Server::get(ITimeFactory::class),
 			Server::get(LoggerInterface::class),
 			Server::get(IJobList::class),
+			Server::get(TeamFolder::class),
 		);
 	}
 
@@ -253,13 +255,19 @@ abstract class IntegrationTestCase extends TestCase {
 		return $session;
 	}
 
-	/** The instance's occ, as www-data runs it; a failure fails the test with occ's own output. */
-	final protected function occ(string ...$arguments): void {
+	/**
+	 * The instance's occ, as www-data runs it; a failure fails the test with occ's own output.
+	 *
+	 * @return list<string> what it printed, line by line
+	 */
+	final protected function occ(string ...$arguments): array {
 		exec(
 			'php ' . escapeshellarg(self::OCC) . ' ' . implode(' ', array_map('escapeshellarg', $arguments)) . ' 2>&1',
 			$output,
 			$status,
 		);
 		self::assertSame(0, $status, 'occ ' . implode(' ', $arguments) . ' failed: ' . implode("\n", $output));
+
+		return $output;
 	}
 }

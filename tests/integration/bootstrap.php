@@ -13,6 +13,8 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 require_once '/var/www/html/lib/base.php';
 
 \OC_App::loadApp('estadistica');
+// The team folders' mounts, as on the suite.
+\OC_App::loadApp('groupfolders');
 
 if (!\OCP\Server::get(\OCP\App\IAppManager::class)->isEnabledForAnyone('estadistica')) {
 	throw new RuntimeException('estadistica must be enabled on this instance to run integration tests');
