@@ -20,18 +20,22 @@ export const MAX_DIMENSIONS = 2
 /** The first year a consulta may ask (YearWindow::EARLIEST). */
 export const EARLIEST = 2009
 
-/** The grouping dimensions (QuerySpec::DIMENSIONS), in Spanish. */
+/**
+ * The grouping dimensions (QuerySpec::DIMENSIONS), in Spanish. A `trait` of the
+ * establishment gives our centre a single group, so it only names what an
+ * earlier consulta grouped by (dimensionsOf).
+ */
 export const DIMENSIONS = [
 	{ id: 'anio', nombre: 'Año' },
 	{ id: 'mes', nombre: 'Mes' },
 	{ id: 'codigo', nombre: 'Prestación' },
 	{ id: 'columna', nombre: 'Columna' },
-	{ id: 'tipo', nombre: 'Tipo de establecimiento' },
-	{ id: 'dependencia', nombre: 'Dependencia' },
-	{ id: 'nivel', nombre: 'Nivel de atención' },
-	{ id: 'servicio', nombre: 'Servicio de salud' },
-	{ id: 'region', nombre: 'Región' },
-	{ id: 'comuna', nombre: 'Comuna' },
+	{ id: 'tipo', nombre: 'Tipo de establecimiento', trait: true },
+	{ id: 'dependencia', nombre: 'Dependencia', trait: true },
+	{ id: 'nivel', nombre: 'Nivel de atención', trait: true },
+	{ id: 'servicio', nombre: 'Servicio de salud', trait: true },
+	{ id: 'region', nombre: 'Región', trait: true },
+	{ id: 'comuna', nombre: 'Comuna', trait: true },
 ]
 
 /** How an answer is drawn, which a pregunta keeps beside its spec (SavedContent::CHART_TYPES). */
@@ -87,14 +91,17 @@ export function isArchivo(id) {
 }
 
 /**
- * The dimensions a consulta over `fuente` groups by: an Archivo de la unidad's are anio, mes and its own.
+ * The dimensions offered to group a consulta over `fuente`: an Archivo de la
+ * unidad's are anio, mes and its own; over REM, a trait only when `chosen`
+ * already has it.
  *
  * @param fuente
+ * @param chosen
  */
-export function dimensionsOf(fuente) {
+export function dimensionsOf(fuente, chosen = []) {
 	return fuente?.tipo === 'archivo'
 		? [...DIMENSIONS.slice(0, 2), ...fuente.archivo.dimensiones.map((id) => ({ id, nombre: id }))]
-		: DIMENSIONS
+		: DIMENSIONS.filter((dimension) => !dimension.trait || chosen.includes(dimension.id))
 }
 
 /**

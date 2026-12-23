@@ -1531,6 +1531,16 @@ def reopen(page, where, token, unshowable):
         if steps.get_by_text(gone).count():
             failures.append(f"{where}: Consultar still shows «{gone}»")
     fresh = builder_controls(page)
+    page.get_by_label("Agrupar por (hasta 2)", exact=True).click()
+    page.get_by_role("option").first.wait_for(timeout=30_000)
+    offered = [
+        "".join(option.split())
+        for option in page.get_by_role("option").all_inner_texts()
+    ]
+    if offered != ["Año", "Mes", "Prestación", "Columna"]:
+        failures.append(f"{where}: «Agrupar por» offers {offered}")
+    page.keyboard.press("Escape")
+    failures += by_a_trait(page, where, token, consulta)
     for pregunta in (unshowable, lacking, late):
         open_address(page, f"#/preguntas/{pregunta['id']}/editar")
         try:
@@ -1544,6 +1554,52 @@ def reopen(page, where, token, unshowable):
                 f"{where}: #/preguntas/{pregunta['id']}/editar of «{pregunta['titulo']}» shows {shown},"
                 f" not «{UNSHOWABLE}» over a fresh builder"
             )
+    return failures
+
+
+def by_a_trait(page, where, token, consulta):
+    """A pregunta saved while Consultar grouped by a trait still opens (#230): in Preguntas, in a tablero, and in
+    the four steps with its grouping under the trait's name."""
+    failures = []
+    title = f"Por comuna {where} {RUN}"
+    pregunta = ocs(
+        "POST",
+        "preguntas",
+        token,
+        {
+            "titulo": title,
+            "tipo": "barra",
+            "consulta": {**consulta, "agrupar": ["comuna"]},
+        },
+    )
+    tablero = ocs(
+        "POST",
+        "tableros",
+        token,
+        {
+            "titulo": f"Tablero {title}",
+            "tarjetas": [{"pregunta": pregunta["id"], "ancho": 3}],
+        },
+    )
+    try:
+        open_address(page, "#/consultar")
+        navigation_entry(page, "Preguntas").click()
+        page.get_by_role("button", name=f"Ver la pregunta «{title}»").click()
+        page.locator(".estadistica-questions__item").filter(has_text=title).locator(
+            ".estadistica-chart__plot svg"
+        ).wait_for(timeout=30_000)
+        open_address(page, f"#/tableros/{tablero['id']}")
+        page.locator(".estadistica-card").filter(has_text=title).locator(
+            ".estadistica-answer__table tbody tr"
+        ).first.wait_for(timeout=30_000)
+        open_address(page, f"#/preguntas/{pregunta['id']}/editar")
+        page.get_by_role("button", name="Guardar como nueva").wait_for(timeout=30_000)
+        if "Agrupar por (hasta 2): Comuna" not in (shown := builder_controls(page)):
+            failures.append(f"{where}: «{title}» reopens as {shown}, not by Comuna")
+    except PlaywrightTimeout as error:
+        failures.append(f"{where}: «{title}» does not open: {error}")
+    finally:
+        ocs("DELETE", f"tableros/{tablero['id']}", token)
     return failures
 
 
