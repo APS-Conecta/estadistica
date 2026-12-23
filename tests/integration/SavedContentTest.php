@@ -6,11 +6,15 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OCA\Estadistica\Controller\PageController;
 use OCA\Estadistica\Exception\ForbiddenException;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Settings\AdminSettings;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\AppFramework\Services\IInitialState;
 use OCP\IGroupManager;
+use OCP\IRequest;
 use OCP\IUserManager;
 use OCP\Server;
 
@@ -129,6 +133,19 @@ final class SavedContentTest extends IntegrationTestCase {
 		$author->deleteQuestion($pregunta['id']);
 		$this->expectException(DoesNotExistException::class);
 		$author->getQuestion($pregunta['id']);
+	}
+
+	/** The page's `administers` initial state is the same answer (#193). */
+	public function testThePageIsToldWhoAdministersEstadistica(): void {
+		foreach (['admin' => true, $this->delegate => true, $this->reader => false] as $uid => $administers) {
+			$told = [];
+			$state = $this->createMock(IInitialState::class);
+			$state->method('provideInitialState')->willReturnCallback(static function (string $key, mixed $value) use (&$told): void {
+				$told[$key] = $value;
+			});
+			(new PageController($this->createMock(IRequest::class), $state, Server::get(EstablishmentConfig::class), $this->savedFor($uid)))->index();
+			self::assertSame($administers, $told['administers'] ?? null, $uid);
+		}
 	}
 
 	/** a8 «or an admin», as the owner read it: the instance's admin, and a delegate of the section. */
