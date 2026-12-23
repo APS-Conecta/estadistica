@@ -269,9 +269,21 @@ export default {
 	font-weight: bold;
 }
 
+/* Nextcloud keeps a table's text on one line: here the names and the resolución's words wrap. */
+.estadistica-settings__table th,
+.estadistica-settings__table td,
+.estadistica-settings__table p,
+.estadistica-settings__table label {
+	white-space: normal;
+}
+
 .estadistica-settings__table th,
 .estadistica-settings__table td {
 	vertical-align: top;
+}
+
+.estadistica-settings__table tbody th {
+	min-width: 12em;
 }
 
 .estadistica-settings__table input[type='text'] {
@@ -286,7 +298,7 @@ export default {
 }
 
 /* Narrower than its six columns, each row is a card: the name, then a labelled line per figure. */
-@container (max-width: 800px) {
+@container (max-width: 900px) {
 	.estadistica-settings__table thead {
 		display: none;
 	}
@@ -297,6 +309,10 @@ export default {
 	.estadistica-settings__table th,
 	.estadistica-settings__table td {
 		display: block;
+	}
+
+	.estadistica-settings__table tbody th {
+		min-width: 0;
 	}
 
 	.estadistica-settings__table tbody tr {

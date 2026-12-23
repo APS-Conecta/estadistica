@@ -202,6 +202,7 @@ VIEWS = [
         f".estadistica-questions__item strong:text-is('Navegador {RUN}')",
     ),
     ("Tableros", "tableros", ".estadistica-dashboards__picker"),
+    ("Configuración", "configuracion", ".estadistica-settings__table"),
 ]
 SETTINGS = "Ajustes de Estadística"
 
@@ -346,7 +347,7 @@ IGNORED = []
 # The refusals a step asks for on purpose, by URL: GET tableros/<id>
 # for a tablero the server doesn't have (#128) and PUT preguntas/<id> for a pregunta deleted meanwhile (#130), which
 # the browser logs as a failed resource; and, until archivo_in_consultar's end only, its GET fuentes/<id>, POST
-# consultas and POST preguntas (#138). Let through as IGNORED is, and said at the end with it.
+# consultas and POST preguntas (#138), and configuracion_page's refused PUT admin/goals (#206). Let through as IGNORED is, and said at the end with it.
 ASKED_REFUSALS = []
 
 
@@ -1117,7 +1118,6 @@ def admin_fits_a_phone(page):
         ".estadistica-admin__planillas",
         ".estadistica-admin__archivos",
         "input[aria-label='Mujeres de 0 a 9 años']",
-        ".estadistica-admin__goal",
     ):
         page.locator(shown).first.wait_for(timeout=30_000)
     # Nextcloud scrolls the page in its .app-content, which a full-page screenshot does not reach.
@@ -2353,6 +2353,89 @@ def metas_rows(page, where):
     return failures
 
 
+def configuracion_page(page, where):
+    """«Configuración» → «Metas Sanitarias» (#206): a figure the REM gives is locked, a missing one is a field; a typed
+    projection moves the meta mínima, a commitment under it says «Bajo el mínimo» and is kept, a refused write says why;
+    wide and at 390 px."""
+    # Meta III's numerador as the REM gives it, in the year the metas are counted over.
+    psql(
+        "INSERT INTO oc_estadistica_rem (serie, anio, mes, estab, codigo, col04) VALUES "
+        f"('A', {METAS_YEAR}, 2, {LOCAL}, '09220100', 3)"
+    )
+    open_address(page, "#/configuracion")
+    table = page.locator(".estadistica-settings__table")
+    meta = table.locator("tr[data-meta='III']")
+    try:
+        meta.wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        return [f"{where}: Configuración shows no row for Meta III"]
+    failures = []
+    projection = page.get_by_label("Proyección de la Meta III", exact=True)
+    committed = page.get_by_label("Meta comprometida de la Meta III", exact=True)
+    for field, value, said in (
+        (projection, "45", "55 %"),
+        (committed, "50", "Bajo el mínimo"),
+    ):
+        field.fill(value)
+        field.press("Tab")
+        try:
+            meta.get_by_text(said, exact=True).wait_for(timeout=30_000)
+        except PlaywrightTimeout:
+            failures.append(
+                f"{where}: typing {value} in Configuración never showed «{said}»"
+            )
+    page.reload()
+    try:
+        meta.wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        return failures + [f"{where}: Configuración did not come back after a reload"]
+    if committed.input_value() != "50":
+        failures.append(f"{where}: a commitment under the minimum was not kept")
+    if not meta.get_by_text("del REM", exact=True).count():
+        failures.append(f"{where}: no figure of the REM is shown locked")
+    if not meta.get_by_text(re.compile(r"^por llenar, \d{4}$")).count():
+        failures.append(f"{where}: Meta III asks for no missing figure")
+
+    def refused(route):
+        if route.request.method == "PUT":
+            route.fulfill(status=422, json={"message": "Rechazado por la prueba."})
+        else:
+            route.continue_()
+
+    page.route("**/apps/estadistica/admin/goals", refused)
+    ASKED_REFUSALS.append("/apps/estadistica/admin/goals")
+    committed.fill("60")
+    committed.press("Tab")
+    says(page, where, "Rechazado por la prueba.", "a refused write", exact=False)
+    page.unroute("**/apps/estadistica/admin/goals", refused)
+    ASKED_REFUSALS.remove("/apps/estadistica/admin/goals")
+    page.reload()
+    meta.wait_for(timeout=30_000)
+    page.screenshot(path=str(SHOTS / f"{where}-configuracion.png"), full_page=True)
+    size = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 800})
+    try:
+        table.locator("thead").wait_for(state="hidden", timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: at 390 px Configuración keeps its header row")
+    if page.evaluate(
+        "() => { const c = document.querySelector('.app-content'); return c.scrollWidth > c.clientWidth }"
+    ):
+        failures.append(f"{where}: at 390 px Configuración scrolls sideways")
+    page.screenshot(
+        path=str(SHOTS / f"{where}-configuracion-telefono.png"), full_page=True
+    )
+    meta.scroll_into_view_if_needed()
+    page.screenshot(path=str(SHOTS / f"{where}-configuracion-telefono-meta.png"))
+    failures += letters(page, f"{where}, Configuración at 390 px")
+    page.set_viewport_size(size)
+    psql(f"DELETE FROM oc_estadistica_commitment WHERE estab = {LOCAL}")
+    psql(
+        f"DELETE FROM oc_estadistica_rem WHERE estab = {LOCAL} AND codigo = '09220100'"
+    )
+    return failures
+
+
 def metas_typed_denominador(page, where):
     """Meta II of 2027, counted over the figure the centre types, says that figure lacks and no FONASA age bands (#188)."""
     open_address(page, "#/metas")
@@ -2975,6 +3058,7 @@ def main():
             failures += resumen_rows(page, "chromium")
             failures += metas_rows(page, "chromium")
             failures += metas_typed_denominador(page, "chromium")
+            failures += configuracion_page(page, "chromium")
 
             rows = open_the_tablero(page, f"Tablero navegador {RUN}")
             shown = card_figures(rows)

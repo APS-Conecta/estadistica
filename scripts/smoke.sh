@@ -410,7 +410,7 @@ is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H 'Content-Type: applicat
 	"a user outside the delegated group cannot commit a meta (403)" \
 	"a user outside the delegated group was NOT refused the commitment with 403"
 
-fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$INDICADORES?anio=2026"
+fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$INDICADORES?anio=2027"
 expect "$BODY" '"meta_comprometida":75' \
 	"the metas view reads the commitment back" \
 	"the metas do NOT carry the meta comprometida"

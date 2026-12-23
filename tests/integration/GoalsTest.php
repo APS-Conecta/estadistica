@@ -1177,7 +1177,7 @@ class GoalsTest extends IntegrationTestCase {
 	public function testTheStoredResumenStaysUntilAChangeRebuildsIt(): void {
 		$this->rebuild();
 		$stored = $this->api()->resumen()->getData();
-		self::assertSame([null, null, null, null, null, null], self::card(array_column($stored['metas'], null, 'codigo')['T']), 'no corte yet, so no denominador');
+		self::assertSame([null, null, null, null, null, null], self::figures(array_column($stored['metas'], null, 'codigo')['T']), 'no corte yet, so no denominador');
 
 		$this->fonasa('31-12-2098');
 		self::assertSame($stored, $this->api()->resumen()->getData(), 'FONASA\'s file queues a rebuild and the stored Resumen keeps serving');
