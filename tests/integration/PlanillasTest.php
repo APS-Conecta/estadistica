@@ -9,6 +9,7 @@ namespace OCA\Estadistica\Tests\Integration;
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\ZipDirectory;
 use OCA\Estadistica\Service\EstablishmentConfig;
@@ -19,13 +20,15 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Server;
+use ZipArchive;
 
 /**
  * The planilla folder against the instance's real Files and PostgreSQL:
  * chosen by path, read by the job's scan, each file's state, and the figures
  * stored apart from DEIS's (docs/adr/0010). The forms are XlsxFixture's, in
  * DEIS's 2026 Serie A layout, dated 2096: that year belongs to this test, and
- * its diccionario is stored the way a REM load stores it (Catalog::load).
+ * its diccionario is stored the way a REM load stores it (Catalog::load). The
+ * versiones de formulario tests fill temporary copies of DEIS's blank 2027 forms.
  *
  * The user is `admin`, the only account compose.dev.yaml creates.
  */
@@ -42,9 +45,8 @@ final class PlanillasTest extends IntegrationTestCase {
 		parent::setUp();
 		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
 
-		$zip = ZipFixture::zip(['Diccionarios/DICCIONARIO CODIGOS SA_26_V1.2.xlsm' => (string)file_get_contents(XlsxFixture::dictionary2026('A'))]);
-		$range = new LocalRange($zip);
-		Server::get(Catalog::class)->load($range, ZipDirectory::read($range), self::YEAR, 'A');
+		$this->forgetFormVersions();
+		$this->loadZipDictionary('1.2');
 
 		$this->folder = Server::get(IRootFolder::class)->getUserFolder(self::UID)->newFolder(self::FOLDER);
 		$this->planillas()->choose('/' . self::FOLDER);
@@ -59,9 +61,17 @@ final class PlanillasTest extends IntegrationTestCase {
 		foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
 			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [self::YEAR]);
 		}
+		$this->forgetFormVersions();
 		XlsxFixture::cleanup();
 		ZipFixture::cleanup();
 		parent::tearDown();
+	}
+
+	/** The 2096 Serie A diccionario of version $version, as the yearly zip brings it. */
+	private function loadZipDictionary(string $version): void {
+		$name = 'Diccionarios/DICCIONARIO CODIGOS SA_26_V' . $version . '.xlsm';
+		$range = new LocalRange(ZipFixture::zip([$name => (string)file_get_contents(XlsxFixture::dictionary2026('A'))]));
+		Server::get(Catalog::class)->load($range, ZipDirectory::read($range), self::YEAR, 'A');
 	}
 
 	private function planillas(): Planillas {
@@ -71,14 +81,18 @@ final class PlanillasTest extends IntegrationTestCase {
 	/**
 	 * A 2096 form of this establishment, saved in the folder as $name at $mtime.
 	 *
-	 * @param array<string, array<int, int>> $figures
+	 * @param array<string, array<int, int|array{string, int}>> $figures a figure, or a formula and the value it shows
 	 * @param array<string, int|string|null> $nombre
 	 */
 	private function save(string $name, array $figures, int $mtime, array $nombre = []): File {
-		$content = (string)file_get_contents(XlsxFixture::form2026('A', $figures, ['B7' => self::YEAR, ...$nombre]));
+		return $this->put($name, XlsxFixture::form2026('A', $figures, ['B7' => self::YEAR, ...$nombre]), $mtime);
+	}
+
+	/** The workbook at $path, saved in the folder as $name at $mtime. */
+	private function put(string $name, string $path, int $mtime): File {
 		$file = $this->folder->nodeExists($name) ? $this->folder->get($name) : $this->folder->newFile($name);
 		self::assertInstanceOf(File::class, $file);
-		$file->putContent($content);
+		$file->putContent((string)file_get_contents($path));
 		$file->touch($mtime);
 
 		return $file;
@@ -180,6 +194,197 @@ final class PlanillasTest extends IntegrationTestCase {
 
 		self::assertSame([['marzo.xlsm', 'leido', 'A', 3], ['sin acceso.xlsm', 'rechazado', null, null]], $this->states());
 		self::assertSame('No se pudo leer el archivo de Nextcloud; se vuelve a intentar en la próxima hora.', $this->planillas()->status()['files'][1]['error']);
+	}
+
+	/** Adds DEIS's 2027 pair of $name to the versions this install holds. */
+	private function hold(string $name): void {
+		Server::get(FormVersions::class)->add($name, self::official('form', $name), self::official('dictionary', $name));
+	}
+
+	/**
+	 * A temporary copy of the blank form at $path as this establishment fills and
+	 * saves it for $month: the typed cells, and the values the totals then show.
+	 *
+	 * @param array<string, array<string, int|float>> $cells hoja → cell («E12») → value
+	 */
+	private function filled(string $path, string $month, array $cells): string {
+		$cells = ['NOMBRE' => ['C3' => 9, 'D3' => 0, 'E3' => 0, 'F3' => 0, 'G3' => 0, 'H3' => 1, 'B6' => $month]] + $cells;
+		$zip = new ZipArchive();
+		$zip->open($path, ZipArchive::RDONLY);
+		$relations = [];
+		foreach (simplexml_load_string((string)$zip->getFromName('xl/_rels/workbook.xml.rels'))->Relationship as $relation) {
+			$relations[(string)$relation['Id']] = 'xl/' . preg_replace('~^/?xl/~', '', (string)$relation['Target']);
+		}
+		$parts = [];
+		foreach (simplexml_load_string((string)$zip->getFromName('xl/workbook.xml'))->sheets->sheet as $sheet) {
+			$id = (string)$sheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'];
+			if (isset($cells[(string)$sheet['name']])) {
+				$parts[$relations[$id]] = $cells[(string)$sheet['name']];
+			}
+		}
+		$zip->close();
+		self::assertCount(count($cells), $parts);
+
+		return $this->copy($path, static function (string $part, string $xml) use ($parts): string {
+			foreach ($parts[$part] ?? [] as $reference => $value) {
+				$xml = (string)preg_replace_callback(
+					'~<c r="' . $reference . '"([^>]*?)(?:/>|>(.*?)</c>)~s',
+					static function (array $cell) use ($reference, $value): string {
+						$attributes = preg_replace('~ t="[^"]*"~', '', $cell[1]);
+						preg_match('~<f[^>]*/>|<f[^>]*>.*?</f>~s', $cell[2] ?? '', $formula);
+						return is_string($value)
+							? sprintf('<c r="%s"%s t="inlineStr"><is><t>%s</t></is></c>', $reference, $attributes, $value)
+							: sprintf('<c r="%s"%s>%s<v>%s</v></c>', $reference, $attributes, $formula[0] ?? '', $value);
+					},
+					$xml,
+					-1,
+					$count,
+				);
+				self::assertSame(1, $count, $reference);
+			}
+
+			return $xml;
+		});
+	}
+
+	/** @return array<string, array<int, float>> the figures stored of $file: código → column number → figure, sin informar ones left out */
+	private function reported(File $file): array {
+		$figures = [];
+		$rows = $this->db()->executeQuery('SELECT * FROM *PREFIX*estadistica_planilla_rem WHERE file_id = ? ORDER BY codigo', [$file->getId()])->fetchAll();
+		foreach ($rows as $row) {
+			for ($column = 1; $column <= 50; $column++) {
+				$value = $row[sprintf('col%02d', $column)];
+				if ($value !== null) {
+					$figures[$row['codigo']][$column] = (float)$value;
+				}
+			}
+		}
+
+		return $figures;
+	}
+
+	/** Marks every verdict, so a later judgement of a file shows. */
+	private function markJudged(): void {
+		$this->db()->executeStatement('UPDATE *PREFIX*estadistica_planilla SET checked_at = 1');
+	}
+
+	/** @return list<int> one per file: 1 while its verdict is the marked one */
+	private function judgedAt(): array {
+		return array_map('intval', $this->db()->executeQuery('SELECT checked_at FROM *PREFIX*estadistica_planilla ORDER BY name')->fetchAll(\PDO::FETCH_COLUMN));
+	}
+
+	/**
+	 * Every cell below was read off DEIS's diccionario, one column to the left
+	 * of its «COLnn» marker. B!A150 prints 01010044, but the diccionario's
+	 * código for that row is 01014707.
+	 */
+	public function testAFilledCopyOfEach2027FormPutsEachFigureOnItsCodigoAndColumn(): void {
+		$forms = [
+			'SA_27_V1.0' => [
+				'MARZO',
+				['A01' => ['C11' => 7, 'F11' => 7, 'O12' => 2]],
+				// C12 is SUM(F12:N12), all empty: sin informar.
+				['01010101' => [1 => 7.0, 4 => 7.0], '01010103' => [13 => 2.0]],
+			],
+			'SBM_27_V1.0' => ['MARZO', ['BM18A' => ['C13' => 5, 'D13' => 5]], ['80301036' => [1 => 5.0, 2 => 5.0]]],
+			'SBS_27_V1.0' => [
+				'MARZO',
+				[
+					'B' => ['C60' => 4, 'D60' => 4, 'F60' => 4, 'C150' => 3, 'D150' => 3, 'E150' => 3],
+					'B17' => ['C11' => 4],
+				],
+				[
+					'01010014' => [1 => 4.0, 2 => 4.0, 4 => 4.0],
+					'01014707' => [1 => 3.0, 2 => 3.0, 3 => 3.0],
+					// B17's «Beneficiarios MAI» is B!E60, which nobody typed: sin informar.
+					'99100120' => [1 => 4.0],
+				],
+			],
+			'SD_27_V1.0' => ['MARZO', ['D15' => ['C13' => 2.5, 'G13' => 2.5]], ['15080014' => [1 => 2.5, 5 => 2.5]]],
+			'SP_27_V1.0' => [
+				'JUNIO',
+				['P2' => ['C12' => 9, 'E12' => 9, 'F12' => 0, 'G12' => 9, 'C13' => 3, 'E13' => 3, 'G13' => 3]],
+				[
+					// A total of a typed 0 is 0 (col02); one whose cells are all empty is sin informar (col02 below).
+					'P2060000' => [1 => 9.0, 2 => 0.0, 3 => 9.0, 4 => 0.0, 5 => 9.0],
+					'P2400100' => [1 => 3.0, 3 => 3.0, 5 => 3.0],
+				],
+			],
+		];
+		$files = [];
+		foreach ($forms as $name => [$month, $cells]) {
+			$this->hold($name);
+			$files[$name] = $this->put($name . '.xlsm', $this->filled(self::official('form', $name), $month, $cells), 1790000000);
+		}
+
+		$this->planillas()->scan();
+
+		self::assertSame([null, null, null, null, null], array_column($this->planillas()->status()['files'], 'error'));
+		foreach ($forms as $name => [, , $expected]) {
+			self::assertSame($expected, $this->reported($files[$name]), $name);
+		}
+	}
+
+	public function testASecondVersionLeavesEveryReadMonthAsItWas(): void {
+		$this->hold('SD_27_V1.0');
+		$form = $this->put('marzo D.xlsm', $this->filled(self::official('form', 'SD_27_V1.0'), 'MARZO', ['D15' => ['G13' => 2, 'C13' => 2]]), 1790000000);
+		$zip = $this->save('marzo A.xlsm', ['01010101' => [1 => 5]], 1790000000);
+		$this->planillas()->scan();
+		$this->markJudged();
+
+		Server::get(FormVersions::class)->add('SD_27_V1.1', $this->asVersion11(self::official('form', 'SD_27_V1.0')), $this->asVersion11(self::official('dictionary', 'SD_27_V1.0')));
+		$this->loadZipDictionary('1.3');
+		$this->planillas()->scan();
+
+		self::assertSame([1, 1], $this->judgedAt());
+		self::assertSame(['15080014' => [1 => 2.0, 5 => 2.0]], $this->reported($form));
+		self::assertSame(['01010101' => [1 => 5.0]], $this->reported($zip));
+	}
+
+	public function testAFileRefusedForItsVersionIsReadByItselfOnceThatVersionArrives(): void {
+		$this->hold('SD_27_V1.0');
+		$later = $this->filled($this->asVersion11(self::official('form', 'SD_27_V1.0')), 'MARZO', ['D15' => ['G13' => 2, 'C13' => 2]]);
+		$form = $this->put('marzo D.xlsm', $later, 1790000000);
+		$zip = $this->save('marzo A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['A9' => 'Versión 1.3: Marzo 2026']);
+		$this->planillas()->scan();
+
+		$errors = array_column($this->planillas()->status()['files'], 'error', 'name');
+		self::assertStringContainsString('la versión 1.3 del formulario de 2096 de la Serie A', (string)$errors['marzo A.xlsm']);
+		self::assertStringContainsString('la versión 1.1 del formulario de 2027 de la Serie D', (string)$errors['marzo D.xlsm']);
+		$this->markJudged();
+		$this->planillas()->scan();
+		self::assertSame([1, 1], $this->judgedAt(), 'nothing arrived, so nothing is read again');
+
+		Server::get(FormVersions::class)->add('SD_27_V1.1', $this->asVersion11(self::official('form', 'SD_27_V1.0')), $this->asVersion11(self::official('dictionary', 'SD_27_V1.0')));
+		$this->loadZipDictionary('1.3');
+		$this->planillas()->scan();
+
+		self::assertSame(['15080014' => [1 => 2.0, 5 => 2.0]], $this->reported($form));
+		self::assertSame(['01010101' => [1 => 5.0]], $this->reported($zip));
+	}
+
+	/** The shapes of formula DEIS's forms do not put on a cell of their own: each cell is [formula, value shown]. */
+	public function testATotalShowingZeroReadsAsZeroOnlyWhenSomebodyWroteInItsCells(): void {
+		$file = $this->save('marzo.xlsm', [
+			// Two totals of each other, with nothing typed: the reading ends, and both are sin informar.
+			'01010101' => [1 => 5, 2 => ['+E11', 0], 3 => ['+D11', 0]],
+			// A fixed reference to a typed cell, and a formula of no cell at all.
+			'01010201' => [1 => 4, 2 => ['$C$12*0', 0], 3 => ['0', 0]],
+		], 1790000000);
+
+		$this->planillas()->scan();
+
+		self::assertSame(['01010101' => [1 => 5.0], '01010201' => [1 => 4.0, 2 => 0.0, 3 => 0.0]], $this->reported($file));
+	}
+
+	public function testAChangedEstablishmentReadsEveryFileAgain(): void {
+		$this->save('marzo.xlsm', ['01010101' => [1 => 5]], 1790000000);
+		$this->planillas()->scan();
+
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900002');
+		$this->planillas()->scan();
+
+		self::assertSame([['marzo.xlsm', 'rechazado', null, null]], $this->states());
 	}
 
 	public function testAFileIsNotAFolder(): void {

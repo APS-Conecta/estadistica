@@ -25,7 +25,6 @@ use Psr\Log\AbstractLogger;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 use RuntimeException;
-use ZipArchive;
 
 /**
  * The daily look for new versiones de formulario (docs/adr/0012), against the
@@ -58,9 +57,6 @@ final class FormVersionsTest extends IntegrationTestCase {
 
 	private bool $rangesDown = false;
 
-	/** @var list<string> */
-	private array $temporary = [];
-
 	protected function setUp(): void {
 		parent::setUp();
 		$this->forgetAll();
@@ -71,27 +67,13 @@ final class FormVersionsTest extends IntegrationTestCase {
 
 	protected function tearDown(): void {
 		$this->forgetAll();
-		array_map('unlink', array_filter($this->temporary, 'is_file'));
 		parent::tearDown();
 	}
 
 	private function forgetAll(): void {
-		foreach (Server::get(IAppDataFactory::class)->get(Application::APP_ID)->getDirectoryListing() as $folder) {
-			if (str_starts_with($folder->getName(), 'form-')) {
-				// The files alone: app data remembers a folder it has handed out.
-				foreach ($folder->getDirectoryListing() as $file) {
-					$file->delete();
-				}
-			}
-		}
+		$this->forgetFormVersions();
 		$this->appConfig()->deleteKey(Application::APP_ID, FormCheck::KEY_FAILURES);
 		$this->appConfig()->deleteKey(Application::APP_ID, FormCheck::KEY_ERROR);
-	}
-
-	private static function official(string $kind, string $name): string {
-		return $kind === 'form'
-			? __DIR__ . '/../fixtures/deis-2027/' . FormVersions::formFile($name)
-			: __DIR__ . '/../fixtures/dicc27/' . FormVersions::dictionaryFile($name);
 	}
 
 	/** Links $name on the page; a null path is a file the repository does not publish. */
@@ -102,32 +84,6 @@ final class FormVersionsTest extends IntegrationTestCase {
 				$this->files[$file] = $path;
 			}
 		}
-	}
-
-	/** A temporary copy of $path with $edit applied to each part it names. */
-	private function copy(string $path, callable $edit): string {
-		$copy = (string)tempnam(sys_get_temp_dir(), 'form');
-		$this->temporary[] = $copy;
-		copy($path, $copy);
-		$zip = new ZipArchive();
-		$zip->open($copy);
-		for ($i = 0; $i < $zip->numFiles; $i++) {
-			$part = (string)$zip->getNameIndex($i);
-			$content = (string)$zip->getFromName($part);
-			$edited = $edit($part, $content);
-			if ($edited !== $content) {
-				$zip->addFromString($part, $edited);
-			}
-		}
-		$zip->close();
-		self::assertFileNotEquals($path, $copy);
-
-		return $copy;
-	}
-
-	/** Its NOMBRE sheet says version 1.1. */
-	private function asVersion11(string $path): string {
-		return $this->copy($path, static fn (string $part, string $xml): string => str_replace('Versión 1.0: Febrero 2027', 'Versión 1.1: Marzo 2027', $xml));
 	}
 
 	/** Every row of its D15 sheet (the second in the workbook) one lower. */

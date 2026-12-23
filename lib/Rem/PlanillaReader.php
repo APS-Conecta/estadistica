@@ -11,9 +11,9 @@ use OCA\Estadistica\Xlsx\XlsxReader;
 
 /**
  * The establishment's planilla: DEIS's own REM form (.xlsm or .xlsx) for one
- * serie and one month, read cell by cell through that year's diccionario
- * (docs/adr/0010). Measured on DEIS's 2026 forms and dictionaries, Series A
- * and P (2026-11-05):
+ * serie and one month, read cell by cell through the diccionario of the
+ * version it says it is (docs/adr/0010). Measured on DEIS's 2026 forms and
+ * dictionaries, Series A and P (2026-11-05):
  *
  * - **The diccionario is the form with the código inserted as column A.** Every
  *   other cell sits one column to its right, row for row: 15,209 of 15,209
@@ -27,7 +27,9 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * - **A row counts when one of its figures is not 0.** The form's totals are
  *   formulas, so every row it leaves untouched still carries zeros, and DEIS
  *   publishes no row without a figure (2026, both series). Such a row is not
- *   kept, and its cells read as sin informar. A blank cell is null, never 0.
+ *   kept, and its cells read as sin informar. A blank cell is null, never 0,
+ *   and so is a total whose cells are all blank: the 0 it shows was not
+ *   written by anyone.
  *
  * Macros never run: only the workbook's XML is read (XlsxReader), so the
  * formulas count as the values Excel last saved, and vbaProject.bin is never
@@ -38,7 +40,10 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * @psalm-type Planilla = array{serie: string, anio: int, mes: int, estab: int, rows: list<Row>}
  */
 final class PlanillaReader {
-	private const NOT_A_FORM = 'El archivo no es un formulario REM del DEIS: su hoja NOMBRE no dice la serie (A o P), el año y la versión del formulario.';
+	private const NOT_A_FORM = 'El archivo no es un formulario REM del DEIS: su hoja NOMBRE no dice la serie (A, BM, BS, D o P), el año y la versión del formulario.';
+
+	/** A formula's cell or range, with its sheet when it names another: «F11», «F11:N11», «B!C60». */
+	private const REFERENCE = '/(?:\b([A-Z]\w*)!)?(\$?)\b([A-Z]{1,3})(\$?)(\d+)(?::(\$?)([A-Z]{1,3})(\$?)(\d+))?/';
 
 	/** How NOMBRE's A9 writes the form's version («Versión 1.2: Febrero 2026»). */
 	private const VERSION = '/^Versi[oó]n (\d+(?:\.\d+)*)/iu';
@@ -72,13 +77,13 @@ final class PlanillaReader {
 
 	/**
 	 * @param string $establishment the configured six-digit code, '' when there is none
-	 * @param callable(int, string): ?Layout $layout the diccionario of (año, serie) this install holds
+	 * @param callable(int, string, string): ?Layout $layout the diccionario of (año, serie, versión), or null when this install holds none of that version
 	 * @return Planilla
 	 * @throws RefusedException the planilla is refused whole, with the Spanish reason
 	 */
 	public static function read(XlsxReader $xlsx, string $establishment, callable $layout): array {
 		$form = self::form($xlsx);
-		if ($form === null || !in_array($form['serie'], ['A', 'P'], true)) {
+		if ($form === null) {
 			throw new RefusedException(self::NOT_A_FORM);
 		}
 		['serie' => $serie, 'anio' => $anio, 'version' => $version] = $form;
@@ -101,15 +106,11 @@ final class PlanillaReader {
 			throw new RefusedException('La planilla no dice su mes (hoja NOMBRE, celda B6).');
 		}
 
-		$dictionary = $layout($anio, $serie);
+		$dictionary = $layout($anio, $serie, $version);
 		if ($dictionary === null) {
-			throw new RefusedException(sprintf('No hay diccionario de %d de la Serie %s con el cual leer la planilla.', $anio, $serie));
-		}
-		$expected = preg_match('/_V(\d+(?:\.\d+)*)/i', $dictionary['name'], $match) === 1 ? $match[1] : '?';
-		if ($version !== $expected) {
 			throw new RefusedException(sprintf(
-				'La planilla es la versión %s del formulario de %d, y el diccionario de %d de la Serie %s es la versión %s: sus celdas no están donde el diccionario dice.',
-				$version, $anio, $anio, $serie, $expected,
+				'No hay diccionario de la versión %s del formulario de %d de la Serie %s, así que la planilla no se puede leer.',
+				$version, $anio, $serie,
 			));
 		}
 
@@ -127,9 +128,19 @@ final class PlanillaReader {
 			$byHoja[$entry['hoja']][] = $entry;
 		}
 
+		$sheets = [];
+		$sheet = static function (string $hoja) use ($xlsx, &$sheets): array {
+			return $sheets[$hoja] ??= [iterator_to_array($xlsx->rows($hoja)), null];
+		};
+		// Parsed only for a sheet where a kept row shows a 0.
+		$formulas = static function (string $hoja) use ($xlsx, &$sheets): array {
+			return $sheets[$hoja][1] ??= $xlsx->formulas($hoja);
+		};
+		$known = [];
+
 		$rows = [];
 		foreach ($byHoja as $hoja => $hojaEntries) {
-			$cells = iterator_to_array($xlsx->rows($hoja));
+			[$cells] = $sheet($hoja);
 			foreach ($hojaEntries as $entry) {
 				$figures = array_fill(1, RemReader::COLUMNS, null);
 				$written = false;
@@ -141,11 +152,65 @@ final class PlanillaReader {
 					}
 				}
 				if ($written) {
+					foreach ($entry['celdas'] as $col => $column) {
+						if (isset($figures[$col]) && (float)$figures[$col] === 0.0 && self::blank($sheet, $formulas, $known, $hoja, $entry['fila'], $column - 1)) {
+							$figures[$col] = null;
+						}
+					}
 					$rows[] = [$mes, $estab, $entry['codigo'], ...array_values($figures)];
 				}
 			}
 		}
 
 		return $rows;
+	}
+
+	/**
+	 * Whether nobody wrote in the cell: it is empty or, showing 0, it is a total
+	 * of cells that nobody wrote in. A formula is never recalculated.
+	 *
+	 * @param callable(string): array{array<int, array<int, string>>, mixed} $sheet
+	 * @param callable(string): array<int, array<int, array{string, int, int}>> $formulas
+	 * @param array<string, bool> $known what was already answered; a cell is in it before its own cells are asked, so a circular formula ends
+	 */
+	private static function blank(callable $sheet, callable $formulas, array &$known, string $hoja, int $row, int $column): bool {
+		$key = "$hoja:$row:$column";
+		if (isset($known[$key])) {
+			return $known[$key];
+		}
+		$known[$key] = true;
+
+		[$cells] = $sheet($hoja);
+		$value = trim($cells[$row][$column] ?? '');
+		if ($value !== '' && !(is_numeric($value) && (float)$value === 0.0)) {
+			return $known[$key] = false;
+		}
+		$formula = $formulas($hoja)[$row][$column] ?? null;
+		if ($formula === null) {
+			return $known[$key] = $value === '';
+		}
+
+		[$text, $down, $right] = $formula;
+		preg_match_all(self::REFERENCE, $text, $references, PREG_SET_ORDER);
+		foreach ($references as $reference) {
+			[, $other, $fixedColumn, $firstColumn, $fixedRow, $firstRow] = $reference;
+			$from = [(int)$firstRow + ($fixedRow === '' ? $down : 0), XlsxReader::column($firstColumn) + ($fixedColumn === '' ? $right : 0)];
+			$to = isset($reference[9])
+				? [(int)$reference[9] + ($reference[8] === '' ? $down : 0), XlsxReader::column($reference[7]) + ($reference[6] === '' ? $right : 0)]
+				: $from;
+			$target = $other === '' ? $hoja : $other;
+			[$targetCells] = $sheet($target);
+			$targetFormulas = $formulas($target);
+			for ($r = $from[0]; $r <= $to[0]; $r++) {
+				foreach (array_keys(($targetCells[$r] ?? []) + ($targetFormulas[$r] ?? [])) as $c) {
+					if ($c >= $from[1] && $c <= $to[1] && !self::blank($sheet, $formulas, $known, $target, $r, $c)) {
+						return $known[$key] = false;
+					}
+				}
+			}
+		}
+
+		// A formula of no cell at all is a figure the form itself writes.
+		return $known[$key] = $references !== [];
 	}
 }

@@ -27,13 +27,12 @@ class PlanillaReaderTest extends TestCase {
 	}
 
 	/**
-	 * The diccionarios this install holds: 2026's, of both series, named as
-	 * DEIS names them.
+	 * The diccionarios this install holds: version 1.2 of 2026's, of both series.
 	 *
-	 * @return callable(int, string): ?array{name: string, entries: list<array{codigo: string, hoja: string, fila: int, celdas: array<int, int>}>}
+	 * @return callable(int, string, string): ?array{name: string, entries: list<array{codigo: string, hoja: string, fila: int, celdas: array<int, int>}>}
 	 */
 	private static function layouts(): callable {
-		return static fn (int $anio, string $serie): ?array => $anio !== 2026 ? null : [
+		return static fn (int $anio, string $serie, string $version): ?array => $anio !== 2026 || $version !== '1.2' ? null : [
 			'name' => "DICCIONARIO CODIGOS S{$serie}_26_V1.2.xlsm",
 			'entries' => DictionaryParser::parse(XlsxReader::open(XlsxFixture::dictionary2026($serie)))['entries'],
 		];
@@ -109,10 +108,10 @@ class PlanillaReaderTest extends TestCase {
 			'no establishment configured' => [static fn (): string => XlsxFixture::form2026('A', []), '', 'No hay establecimiento configurado'],
 			'no code' => [static fn (): string => XlsxFixture::form2026('A', [], ['E3' => null]), self::ESTABLISHMENT, 'no trae el código del establecimiento'],
 			'no month' => [static fn (): string => XlsxFixture::form2026('A', [], ['B6' => null]), self::ESTABLISHMENT, 'no dice su mes'],
-			'another version of the form' => [static fn (): string => XlsxFixture::form2026('A', [], ['A9' => 'Versión 1.1: Enero 2026']), self::ESTABLISHMENT, 'es la versión 1.1 del formulario de 2026, y el diccionario de 2026 de la Serie A es la versión 1.2'],
-			'a year with no diccionario' => [static fn (): string => XlsxFixture::form2026('P', [], ['B7' => 2025]), self::ESTABLISHMENT, 'No hay diccionario de 2025 de la Serie P'],
+			'another version of the form' => [static fn (): string => XlsxFixture::form2026('A', [], ['A9' => 'Versión 1.1: Enero 2026']), self::ESTABLISHMENT, 'No hay diccionario de la versión 1.1 del formulario de 2026 de la Serie A'],
+			'a year with no diccionario' => [static fn (): string => XlsxFixture::form2026('P', [], ['B7' => 2025]), self::ESTABLISHMENT, 'No hay diccionario de la versión 1.2 del formulario de 2025 de la Serie P'],
 			'not a DEIS form' => [static fn (): string => XlsxFixture::workbook(['Hoja1' => [1 => ['A' => 'Atenciones', 'B' => 12]]]), self::ESTABLISHMENT, 'no es un formulario REM del DEIS'],
-			'a NOMBRE that names no serie' => [static fn (): string => XlsxFixture::form2026('A', [], ['B17' => 'SERIE BS']), self::ESTABLISHMENT, 'no es un formulario REM del DEIS'],
+			'a NOMBRE that names no serie' => [static fn (): string => XlsxFixture::form2026('A', [], ['B17' => 'SERIE X']), self::ESTABLISHMENT, 'no es un formulario REM del DEIS'],
 			'unreadable' => [static fn (): string => XlsxFixture::raw(['notas.txt' => 'esto no es una planilla']), self::ESTABLISHMENT, 'no es una planilla Excel'],
 		];
 	}

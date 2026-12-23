@@ -13,6 +13,7 @@ use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Db\DashboardMapper;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Db\QuestionMapper;
+use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Piv\PivImporter;
 use OCA\Estadistica\Register\Register;
@@ -38,6 +39,7 @@ use OCP\Server;
 use OCP\Settings\IManager;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use ZipArchive;
 
 /**
  * Shared plumbing for tests against the throwaway instance's real PostgreSQL
@@ -50,8 +52,56 @@ abstract class IntegrationTestCase extends TestCase {
 	/** The instance's occ, beside the lib/base.php the bootstrap requires. */
 	private const OCC = '/var/www/html/occ';
 
+	/** @var list<string> */
+	protected array $temporary = [];
+
 	/** @var array<string, ?string> app-config keys this test wrote, with what to put back (null = absent) */
 	private array $restore = [];
+
+	/** Empties app data of every versión de formulario. */
+	final protected function forgetFormVersions(): void {
+		foreach (Server::get(IAppDataFactory::class)->get(Application::APP_ID)->getDirectoryListing() as $folder) {
+			if (str_starts_with($folder->getName(), 'form-')) {
+				// The files alone: app data remembers a folder it has handed out.
+				foreach ($folder->getDirectoryListing() as $file) {
+					$file->delete();
+				}
+			}
+		}
+	}
+
+	/** DEIS's own blank form ('form') or diccionario of $name, unchanged. */
+	final protected static function official(string $kind, string $name): string {
+		return $kind === 'form'
+			? __DIR__ . '/../fixtures/deis-2027/' . FormVersions::formFile($name)
+			: __DIR__ . '/../fixtures/dicc27/' . FormVersions::dictionaryFile($name);
+	}
+
+	/** A temporary copy of $path with $edit applied to each part it names. */
+	final protected function copy(string $path, callable $edit): string {
+		$copy = (string)tempnam(sys_get_temp_dir(), 'form');
+		$this->temporary[] = $copy;
+		copy($path, $copy);
+		$zip = new ZipArchive();
+		$zip->open($copy);
+		for ($i = 0; $i < $zip->numFiles; $i++) {
+			$part = (string)$zip->getNameIndex($i);
+			$content = (string)$zip->getFromName($part);
+			$edited = $edit($part, $content);
+			if ($edited !== $content) {
+				$zip->addFromString($part, $edited);
+			}
+		}
+		$zip->close();
+		self::assertFileNotEquals($path, $copy);
+
+		return $copy;
+	}
+
+	/** Its NOMBRE sheet says version 1.1. */
+	final protected function asVersion11(string $path): string {
+		return $this->copy($path, static fn (string $part, string $xml): string => str_replace('Versión 1.0: Febrero 2027', 'Versión 1.1: Marzo 2027', $xml));
+	}
 
 	final protected function db(): IDBConnection {
 		return Server::get(IDBConnection::class);
@@ -115,6 +165,7 @@ abstract class IntegrationTestCase extends TestCase {
 			$this->sessionOf($uid),
 			Server::get(EstablishmentConfig::class),
 			Server::get(Catalog::class),
+			Server::get(FormVersions::class),
 			Server::get(ITempManager::class),
 			Server::get(ITimeFactory::class),
 			Server::get(LoggerInterface::class),
@@ -178,6 +229,7 @@ abstract class IntegrationTestCase extends TestCase {
 	}
 
 	protected function tearDown(): void {
+		array_map('unlink', array_filter($this->temporary, 'is_file'));
 		foreach ($this->restore as $key => $value) {
 			if ($value === null) {
 				$this->occ('config:app:delete', Application::APP_ID, $key);
