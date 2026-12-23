@@ -201,7 +201,9 @@ final class PlanillaReader {
 			$target = $other === '' ? $hoja : $other;
 			[$targetCells] = $sheet($target);
 			$targetFormulas = $formulas($target);
-			for ($r = $from[0]; $r <= $to[0]; $r++) {
+			// A range stops at the sheet's last row, however far the formula says it runs.
+			$last = min($to[0], max(array_key_last($targetCells) ?? 0, array_key_last($targetFormulas) ?? 0));
+			for ($r = $from[0]; $r <= $last; $r++) {
 				foreach (array_keys(($targetCells[$r] ?? []) + ($targetFormulas[$r] ?? [])) as $c) {
 					if ($c >= $from[1] && $c <= $to[1] && !self::blank($sheet, $formulas, $known, $target, $r, $c)) {
 						return $known[$key] = false;

@@ -366,8 +366,9 @@ final class PlanillasTest extends IntegrationTestCase {
 	/** The shapes of formula DEIS's forms do not put on a cell of their own: each cell is [formula, value shown]. */
 	public function testATotalShowingZeroReadsAsZeroOnlyWhenSomebodyWroteInItsCells(): void {
 		$file = $this->save('marzo.xlsm', [
-			// Two totals of each other, with nothing typed: the reading ends, and both are sin informar.
-			'01010101' => [1 => 5, 2 => ['+E11', 0], 3 => ['+D11', 0]],
+			// Two totals of each other, one over a range far past the sheet's last row, with nothing typed: the
+			// reading ends, and both are sin informar.
+			'01010101' => [1 => 5, 2 => ['SUM(E11,G11:G999999999)', 0], 3 => ['+D11', 0]],
 			// A fixed reference to a typed cell, and a formula of no cell at all.
 			'01010201' => [1 => 4, 2 => ['$C$12*0', 0], 3 => ['0', 0]],
 		], 1790000000);
