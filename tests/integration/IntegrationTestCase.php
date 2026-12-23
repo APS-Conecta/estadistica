@@ -37,6 +37,7 @@ use OCP\ITempManager;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
+use OCP\Notification\IManager as INotificationManager;
 use OCP\Server;
 use OCP\Settings\IManager;
 use PHPUnit\Framework\TestCase;
@@ -160,6 +161,25 @@ abstract class IntegrationTestCase extends TestCase {
 		)->fetchOne();
 	}
 
+	/** Runs the queued jobs of $class, those of $argument alone when given, as Nextcloud's cron does; how many there were. */
+	final protected static function runJobs(string $class, ?string $argument = null): int {
+		$jobs = Server::get(IJobList::class);
+		$ran = 0;
+		foreach (iterator_to_array($jobs->getJobsIterator($class, null, 0), false) as $job) {
+			if ($argument === null || $job->getArgument() === $argument) {
+				$job->start($jobs);
+				$ran++;
+			}
+		}
+
+		return $ran;
+	}
+
+	/** An account $uid with a password nobody knows; the caller deletes it. */
+	final protected static function newUser(string $uid): IUser {
+		return Server::get(IUserManager::class)->createUser($uid, bin2hex(random_bytes(12)) . 'Aa1!');
+	}
+
 	/**
 	 * The drop door as the app wires it, acting for $uid, the way the
 	 * FilePicker drives it. The session is the one thing stubbed; everything
@@ -195,6 +215,7 @@ abstract class IntegrationTestCase extends TestCase {
 			Server::get(LoggerInterface::class),
 			Server::get(IJobList::class),
 			Server::get(TeamFolder::class),
+			Server::get(INotificationManager::class),
 		);
 	}
 

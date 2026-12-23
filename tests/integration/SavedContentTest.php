@@ -58,7 +58,7 @@ final class SavedContentTest extends IntegrationTestCase {
 
 		$users = Server::get(IUserManager::class);
 		foreach ([$this->author, $this->reader, $this->delegate] as $uid) {
-			$users->createUser($uid, bin2hex(random_bytes(12)) . 'Aa1!');
+			self::newUser($uid);
 		}
 		Server::get(IGroupManager::class)->createGroup($this->group)->addUser($users->get($this->delegate));
 		$this->occ('admin-delegation:add', AdminSettings::class, $this->group);
