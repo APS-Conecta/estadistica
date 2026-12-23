@@ -26,6 +26,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Consultar's «Agrupar por» leaves out the six traits of the Base de Establecimientos** (#230): tipo, dependencia,
+  nivel de atención, servicio de salud, región and comuna give our centre a single group. The API accepts them, and a
+  pregunta saved with one opens, in Preguntas, in a tablero and in the four steps.
 - **DEIS loads keep only our centre's rows** (#197): a member is still read and judged whole, and only the configured
   establishment's rows are stored; what was stored of other establishments is removed by the hourly job after the
   upgrade. A serie's fecha de corte is the establishment's own last month with a figure. A changed establishment code

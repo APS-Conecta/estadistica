@@ -4,6 +4,7 @@ import { ocsMessageFrom } from './api.js'
 import { monthName } from './aps/dates.js'
 import {
 	consult,
+	dimensionsOf,
 	groupLabel,
 	initialState,
 	missing,
@@ -169,6 +170,24 @@ describe('the periodo', () => {
 		expect(state.datos.fuente).toBe('rem-a')
 		expect(state.filtrar).toMatchObject({ desde: '2026-01', hasta: '2026-08' })
 		expect(state.resumir).toStrictEqual({ agrupar: ['mes'] })
+	})
+})
+
+describe('dimensionsOf — what «Agrupar por» offers', () => {
+	const ids = (dimensions) => dimensions.map((dimension) => dimension.id)
+
+	it('offers none of the six traits of an establishment over REM', () => {
+		expect(ids(dimensionsOf(FUENTES[0]))).toStrictEqual(['anio', 'mes', 'codigo', 'columna'])
+	})
+
+	it('keeps a trait a consulta already groups by, so a saved one opens with its name', () => {
+		expect(ids(dimensionsOf(FUENTES[0], ['mes', 'comuna']))).toStrictEqual(['anio', 'mes', 'codigo', 'columna', 'comuna'])
+	})
+
+	it('offers an Archivo de la unidad\'s own dimensions, even one named like a trait', () => {
+		const archivo = { tipo: 'archivo', archivo: { dimensiones: ['comuna'] } }
+
+		expect(ids(dimensionsOf(archivo))).toStrictEqual(['anio', 'mes', 'comuna'])
 	})
 })
 

@@ -218,6 +218,18 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 		wrapper.unmount()
 	})
 
+	it('offers no trait to group by once a fuente is chosen', async () => {
+		const wrapper = await builder()
+		wrapper.vm.state.resumir.agrupar = ['mes', 'comuna']
+		wrapper.vm.chooseFuente('rem-a')
+		await flushPromises()
+
+		expect(wrapper.vm.state.resumir.agrupar).toStrictEqual(['mes'])
+		expect(selectNamed(wrapper, 'Agrupar por (hasta 2)').props('options').map((option) => option.label))
+			.toStrictEqual(['Año', 'Mes', 'Prestación', 'Columna'])
+		wrapper.unmount()
+	})
+
 	it('without a configured establishment says what is missing and asks nothing', async () => {
 		const wrapper = await builder({ deisCode: '', type: '', comunaCut: '', configured: false })
 		wrapper.vm.chooseHoja('A03')
