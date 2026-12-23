@@ -89,23 +89,27 @@ final class ApiControllerTest extends TestCase {
 		self::assertSame([Http::STATUS_OK, ['series' => []]], [$response->getStatus(), $response->getData()]);
 	}
 
-	/** suite ADR-0009: the DEIS code is a parameter, and a named one is the local series instead. */
-	public function testANamedDeisCodeIsTheLocalSeries(): void {
-		$this->config->expects(self::never())->method('get');
-		$this->executor->expects(self::once())->method('answer')
-			->with(self::isInstanceOf(QuerySpec::class), self::callback(static fn (Establishment $local): bool => $local->deisCode === '900002'))
-			->willReturn([]);
+	public function testTheConfiguredDeisCodeNamedIsAnswered(): void {
+		$this->config->method('get')->willReturn(Establishment::of('900001'));
+		$this->executor->expects(self::once())->method('answer')->willReturn([]);
 
-		self::assertSame(Http::STATUS_OK, $this->controller->consultas(self::SPEC, '900002')->getStatus());
+		self::assertSame(Http::STATUS_OK, $this->controller->consultas(self::SPEC, '900001')->getStatus());
 	}
 
-	public function testADeisCodeThatIsNotOneIsA422InSpanish(): void {
+	/** Our centre's figures alone: another establishment's code, or any with none configured, is refused. */
+	public function testAnotherEstablishmentIsA422InSpanishAndNeverReachesTheExecutor(): void {
 		$this->executor->expects(self::never())->method('answer');
+		$this->config->method('get')->willReturnOnConsecutiveCalls(Establishment::of('900001'), Establishment::of('900001'), Establishment::none());
 
-		$response = $this->controller->consultas(self::SPEC, '9001');
+		foreach (['900002', '9001', '900001'] as $code) {
+			$response = $this->controller->consultas(self::SPEC, $code);
 
-		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $response->getStatus());
-		self::assertStringContainsString('no es un código DEIS de establecimiento', $response->getData()['message']);
+			self::assertSame(
+				[Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.']],
+				[$response->getStatus(), $response->getData()],
+				$code,
+			);
+		}
 	}
 
 	/** a16: a tampered spec is refused before it reaches the database. */

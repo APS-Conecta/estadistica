@@ -58,7 +58,6 @@ final class QuerySpecTest extends TestCase {
 			'filtros' => ['hoja' => ' A03 ', 'seccion' => 'SECCIÓN A.2', 'codigos' => ['02010420', '03500366', '02010420'], 'columnas' => ['col11', 'col08', 'col09', 'col08']],
 			'agrupar' => ['mes', 'servicio'],
 			'metrica' => 'promedio_establecimiento',
-			'comparar' => ['nacional' => true, 'pares' => ['servicio' => ' Servicio de Salud Uno ', 'tipo' => true]],
 		], self::YEAR);
 
 		self::assertSame(['rem-p', 'P'], [$spec->fuente, $spec->serie]);
@@ -68,14 +67,12 @@ final class QuerySpecTest extends TestCase {
 		self::assertSame([8, 9, 11], $spec->columnas, 'columns ascending and once, whatever order they came in');
 		self::assertSame(['mes', 'servicio'], $spec->agrupar);
 		self::assertSame('promedio_establecimiento', $spec->metrica);
-		self::assertTrue($spec->nacional);
-		self::assertSame(['tipo' => true, 'servicio' => 'Servicio de Salud Uno'], $spec->pares, 'traits in TRAITS order, trimmed');
 	}
 
-	public function testTheDefaultsAreASumWithNoGroupingAndNoComparison(): void {
+	public function testTheDefaultsAreASumWithNoGrouping(): void {
 		$spec = QuerySpec::from(self::MINIMAL, self::YEAR);
 
-		self::assertSame([null, null, [], 'suma', false, []], [$spec->hoja, $spec->seccion, $spec->agrupar, $spec->metrica, $spec->nacional, $spec->pares]);
+		self::assertSame([null, null, [], 'suma'], [$spec->hoja, $spec->seccion, $spec->agrupar, $spec->metrica]);
 	}
 
 	public function testAHojaAloneIsAQuestion(): void {
@@ -85,9 +82,22 @@ final class QuerySpecTest extends TestCase {
 	}
 
 	public function testNullIsAnAbsentOptionalKey(): void {
-		$spec = QuerySpec::from(self::spec(['agrupar' => null, 'metrica' => null, 'comparar' => ['nacional' => null, 'pares' => null]]), self::YEAR);
+		$spec = QuerySpec::from(self::spec(['agrupar' => null, 'metrica' => null, 'comparar' => null]), self::YEAR);
 
-		self::assertSame([[], 'suma', false, []], [$spec->agrupar, $spec->metrica, $spec->nacional, $spec->pares]);
+		self::assertSame([[], 'suma'], [$spec->agrupar, $spec->metrica]);
+	}
+
+	/** A saved consulta that asks to compare keeps opening: what it asks to compare with is not read. */
+	public function testAnyComparisonReadsAsNone(): void {
+		$alone = QuerySpec::from(self::MINIMAL, self::YEAR);
+		foreach ([
+			['nacional' => true],
+			['nacional' => true, 'pares' => ['tipo' => true, 'servicio' => 'Servicio de Salud Uno']],
+			['pares' => []],
+		] as $comparar) {
+			self::assertEquals($alone, QuerySpec::from(['comparar' => $comparar] + self::MINIMAL, self::YEAR));
+		}
+		self::assertEquals(QuerySpec::from(self::ARCHIVO, self::YEAR), QuerySpec::from(['comparar' => ['nacional' => true]] + self::ARCHIVO, self::YEAR));
 	}
 
 	/** @return array<string, array{array<string, mixed>, string}> */
@@ -97,8 +107,6 @@ final class QuerySpecTest extends TestCase {
 			'a key the spec does not have' => [self::spec(['sql' => 'DROP TABLE oc_estadistica_rem']), 'La consulta no admite «sql»'],
 			'a key the filtros do not have' => [self::spec(['filtros' => ['estab' => '900001']]), 'filtros no admite «estab»'],
 			'a key the periodo does not have' => [self::spec(['periodo' => ['anio' => '2026']]), 'periodo no admite «anio»'],
-			'a key comparar does not have' => [self::spec(['comparar' => ['local' => true]]), 'comparar no admite «local»'],
-			'a peer trait that is not one' => [self::spec(['comparar' => ['pares' => ['nombre' => 'x']]]), 'comparar.pares no admite «nombre»'],
 			'a list where the spec is an object' => [[1, 2], 'La consulta no admite «0»'],
 			// a16: an unknown column
 			'col51' => [self::spec(['filtros' => ['columnas' => ['col51']]]), '«col51» no es una columna del REM'],
@@ -136,11 +144,6 @@ final class QuerySpecTest extends TestCase {
 			'a código carrying SQL' => [self::spec(['filtros' => ['codigos' => ["02010420') OR ('1'='1"]]]), 'no es un código de prestación'],
 			'códigos as an object' => [self::spec(['filtros' => ['codigos' => ['a' => '02010420']]]), 'son una lista de códigos'],
 			'too many códigos' => [self::spec(['filtros' => ['codigos' => array_map(static fn (int $i): string => sprintf('%08d', $i), range(1, 1001))]]), 'hasta 1.000 prestaciones'],
-			// the comparison
-			'nacional as a word' => [self::spec(['comparar' => ['nacional' => 'si']]), 'comparar.nacional es true o false'],
-			'no peer trait' => [self::spec(['comparar' => ['pares' => []]]), 'Elige en qué se parecen los pares'],
-			'a peer value that is a number' => [self::spec(['comparar' => ['pares' => ['servicio' => 5]]]), 'pares.servicio es un valor de la Base de Establecimientos'],
-			'a peer value that is false' => [self::spec(['comparar' => ['pares' => ['tipo' => false]]]), 'pares.tipo es un valor'],
 			// an Archivo de la unidad
 			'an archivo with no number column' => [self::spec(['filtros' => ['columnas' => []]], self::ARCHIVO), 'Elige al menos una columna de números'],
 			'an archivo\'s filtros as a string' => [self::spec(['filtros' => 'Controles'], self::ARCHIVO), 'filtros es un objeto con dimensiones y columnas.'],

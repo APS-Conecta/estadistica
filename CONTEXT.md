@@ -66,17 +66,17 @@ current year is the **ventana**.
 the app chooses it or offers another as «ours».
 
 **Nacional** — every establishment that reported. **Pares** — the establishments that share the traits the viewer
-picked with the local one (tipo, servicio de salud, comuna…). Both are aggregates.
+picked with the local one (tipo, servicio de salud, comuna…). Both are aggregates, and only the metas view asks
+for them: a consulta answers the local series alone.
 
 **Sin informar** — a cell with no written number, or a planilla's total of cells with none. It is never 0: a month, or a
 meta, with no written number in any of its cells has no figure.
 
 **Informante** — an establishment that reported at least one of the chosen cells in the periodo. **Promedio por
-establecimiento** is the suma ÷ the informantes. Comparing always uses it: a country's sum cannot stand beside one
-center's.
+establecimiento** is the suma ÷ the informantes.
 
-**Consulta** — one question as a spec: a fuente, a periodo, the filters, up to two dimensions to group by, a métrica
-and what to compare with. The builder, the tableros, the metas and the API all send one, and it is the only way
+**Consulta** — one question as a spec: a fuente, a periodo, the filters, up to two dimensions to group by and a
+métrica. The builder, the tableros, the metas and the API all send one, and it is the only way
 figures are read.
 
 **Pregunta** — a consulta saved with a title and a chart type, readable by all staff. **Tablero** — preguntas laid

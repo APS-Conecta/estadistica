@@ -172,13 +172,12 @@ final class QueryCompilerTest extends TestCase {
 
 	/** a16: the SQL is the same whatever the values, and none of them is in it. */
 	public function testTheSqlCarriesNoValueFromTheSpec(): void {
-		$one = self::spec(['comparar' => ['pares' => ['servicio' => 'Servicio de Salud Uno']]]);
+		$one = self::spec();
 		$other = QuerySpec::from([
 			'fuente' => 'rem-p',
 			'periodo' => ['desde' => '2012-02', 'hasta' => '2013-07'],
 			'filtros' => ['codigos' => ['P1206010', 'A0200002', 'x.y-z'], 'columnas' => ['col08', 'col09']],
 			'agrupar' => ['mes'],
-			'comparar' => ['pares' => ['servicio' => "Servicio'); DROP TABLE oc_users; --"]],
 		], self::YEAR);
 
 		foreach ([['estab' => self::ESTAB], [], ['servicio' => 'x']] as $who) {

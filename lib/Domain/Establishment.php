@@ -14,9 +14,9 @@ use OCA\Estadistica\Exception\RefusedException;
  * comuna's CUT. Exactly one per instance (suite ADR-0009).
  *
  * The installer chooses it (Región → Comuna → Centro), the suite's
- * provisioner writes it into app config, and the app only ever reads it. Everything
- * national works without it: an unconfigured install still shows the country
- * and the peer groups, it just has no «local» series to set beside them.
+ * provisioner writes it into app config, and the app only ever reads it. An unconfigured
+ * install has no REM figures in a consulta, and only the metas view still
+ * shows the country.
  *
  * Depends on no OCP class, so it tests in bare PHP (territorio's Comuna shape).
  */

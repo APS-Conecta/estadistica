@@ -84,9 +84,9 @@ export default {
 
 		registerText() {
 			if (this.register.filas === 0) {
-				return 'Base de Establecimientos: todavía no se ha cargado, así que no hay pares con qué comparar.'
+				return 'Base de Establecimientos: todavía no se ha cargado.'
 			}
-			return `Base de Establecimientos (${this.register.origen}, ${this.register.fecha_corte}): ${formatValue(this.register.filas)} establecimientos, con los que se eligen los pares.`
+			return `Base de Establecimientos (${this.register.origen}, ${this.register.fecha_corte}): ${formatValue(this.register.filas)} establecimientos.`
 		},
 	},
 

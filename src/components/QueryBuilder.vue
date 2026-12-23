@@ -3,10 +3,9 @@
 	answer (a7, a22). It posts the spec query.js makes to the OCS route every
 	other caller uses, so what the page shows is what the API answers (a15).
 
-	No control names an establishment: the local series is this install's, from
-	app config (suite ADR-0009), and «pares» are chosen by register traits.
-	A consulta runs on «Consultar», never on every change: a national series
-	costs about two seconds, and the route spends the read limit. The steps sit
+	No control names an establishment: every figure is our centre's, from app
+	config (suite ADR-0009). A consulta runs on «Consultar», never on every
+	change: the route spends the read limit. The steps sit
 	in a column beside the answer, which stays in view as they scroll (#88).
 
 	An answer can be saved as a pregunta, under a title, for all the staff
@@ -18,7 +17,7 @@
 	tablero that shows it asks the new consulta, once the dialog names them.
 
 	An Archivo de la unidad is asked in the same steps: its number columns are
-	summed, its dimensions filter and group, and it is never compared.
+	summed, and its dimensions filter and group.
 -->
 <template>
 	<div class="estadistica-builder">
@@ -146,54 +145,6 @@
 						:reduce="id"
 						:selectable="() => state.resumir.agrupar.length < MAX_DIMENSIONS"
 						multiple />
-
-					<p v-if="archivo" class="estadistica-builder__hint">
-						Las cifras de un Archivo de la unidad se suman, y no se comparan con el país ni con pares.
-					</p>
-					<fieldset v-else class="estadistica-builder__group">
-						<legend>Métrica</legend>
-						<NcCheckboxRadioSwitch
-							:modelValue="metrica"
-							value="suma"
-							name="estadistica-metrica"
-							type="radio"
-							:disabled="comparing"
-							@update:modelValue="state.resumir.metrica = $event">
-							Suma
-						</NcCheckboxRadioSwitch>
-						<NcCheckboxRadioSwitch
-							:modelValue="metrica"
-							value="promedio_establecimiento"
-							name="estadistica-metrica"
-							type="radio"
-							@update:modelValue="state.resumir.metrica = $event">
-							Promedio por establecimiento
-						</NcCheckboxRadioSwitch>
-						<p v-if="comparing" class="estadistica-builder__hint">
-							Al comparar se usa el promedio por establecimiento: la suma del país no se puede poner al
-							lado de la de un establecimiento.
-						</p>
-					</fieldset>
-
-					<fieldset v-if="!archivo" class="estadistica-builder__group">
-						<legend>Comparar con</legend>
-						<NcCheckboxRadioSwitch
-							:modelValue="state.resumir.nacional"
-							@update:modelValue="state.resumir.nacional = $event">
-							Todo el país
-						</NcCheckboxRadioSwitch>
-						<p class="estadistica-builder__hint">
-							Pares: los establecimientos que comparten lo que elijas aquí.
-						</p>
-						<NcSelect
-							v-for="trait in traits"
-							:key="trait.id"
-							v-model="state.resumir.pares[trait.id]"
-							:inputLabel="trait.nombre"
-							:options="trait.options"
-							:reduce="id"
-							placeholder="Sin usar" />
-					</fieldset>
 				</fieldset>
 
 				<fieldset class="estadistica-builder__step">
@@ -280,11 +231,9 @@ import SourcesPanel from './SourcesPanel.vue'
 import Visualization from './Visualization.vue'
 import { ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
 import { textMatches } from '../aps/filters.js'
-import { formatValue } from '../charts.js'
 import {
 	CHART_TYPES,
 	consult,
-	dimensionName,
 	dimensionsOf,
 	freshFilters,
 	hojaOf,
@@ -293,15 +242,13 @@ import {
 	loadSources,
 	MAX_DIMENSIONS,
 	MAX_TITLE,
-	metricFor,
 	missing,
 	monthsOf,
+	ours,
 	sameConsulta,
 	seccionOf,
-	seriesCount,
 	specFrom,
 	stepsFrom,
-	TRAITS,
 	UNSHOWABLE,
 } from '../query.js'
 
@@ -332,7 +279,6 @@ export default {
 			catalogFailed: '',
 			/** Which loadCatalog() is the latest: an earlier one answering late is dropped. */
 			catalogAsked: 0,
-			register: {},
 			asking: false,
 			asked: null,
 			answer: null,
@@ -402,25 +348,6 @@ export default {
 			return dimensionsOf(this.fuente).map((d) => ({ id: d.id, label: d.nombre }))
 		},
 
-		traits() {
-			return TRAITS.map((trait) => ({
-				id: trait.id,
-				nombre: dimensionName(trait.id),
-				options: [
-					...(this.configured ? [{ id: true, label: 'Igual que tu establecimiento' }] : []),
-					...(this.register[trait.valores] ?? []).map((v) => ({ id: v.valor, label: `${v.valor} (${formatValue(v.establecimientos)})` })),
-				],
-			})).filter((trait) => trait.options.length > 0)
-		},
-
-		comparing() {
-			return seriesCount(this.state.resumir, this.configured) >= 2
-		},
-
-		metrica() {
-			return metricFor(this.state.resumir, this.configured)
-		},
-
 		reason() {
 			return missing(this.state, this.configured)
 		},
@@ -453,7 +380,7 @@ export default {
 			this.loadFailed = await ocsMessageFrom(error, 'No se pudieron leer las fuentes. Recarga la página.')
 			return
 		}
-		await Promise.all([this.loadCatalog(), this.loadRegister()])
+		await this.loadCatalog()
 		await this.reopen()
 	},
 
@@ -484,18 +411,6 @@ export default {
 				this.catalogFailed = await ocsMessageFrom(error, this.archivo
 					? 'No se pudieron leer las columnas del archivo. Inténtalo de nuevo.'
 					: 'No se pudieron leer las hojas del REM. Inténtalo de nuevo.')
-			}
-		},
-
-		/** The peer values, when the register is loaded. Without it, only «igual que tu establecimiento». */
-		async loadRegister() {
-			if (!this.fuentes.some((fuente) => fuente.id === 'establecimientos' && fuente.filas > 0)) {
-				return
-			}
-			try {
-				this.register = (await loadSource('establecimientos')).catalogo
-			} catch (error) {
-				warnError('could not read the establishments', error)
 			}
 		},
 
@@ -570,7 +485,7 @@ export default {
 			if (this.reason !== '') {
 				return
 			}
-			const spec = specFrom(this.state, { configured: this.configured, catalogo: this.catalogo })
+			const spec = specFrom(this.state, { catalogo: this.catalogo })
 			this.asking = true
 			this.askFailed = ''
 			this.saved = ''
@@ -598,21 +513,19 @@ export default {
 		},
 
 		/**
-		 * Whether each pares value and both ends of the periodo are among their controls' options (traits, months).
+		 * Whether both ends of the periodo are among their controls' options.
 		 *
 		 * @param state
 		 */
 		offered(state) {
 			const months = monthsOf(this.fuentes.find((fuente) => fuente.id === state.datos.fuente)).map((month) => month.id)
 			return [state.filtrar.desde, state.filtrar.hasta].every((month) => months.includes(month))
-				&& Object.entries(state.resumir.pares).every(([trait, value]) => this.traits
-					.find((t) => t.id === trait)?.options.some((option) => option.id === value))
 		},
 
 		/**
 		 * The pregunta the address names, in the four steps and asked. One
-		 * stepsFrom() refuses, or one with a pares value or a month its control
-		 * does not offer (offered), leaves the steps as they are. The catálogo
+		 * stepsFrom() refuses, or one with a month its control does not offer
+		 * (offered), leaves the steps as they are. The catálogo
 		 * lets go of what it lacks (keepWhatStillExists), so a consulta that
 		 * changes once it is read has a part no control shows: the steps start
 		 * afresh.
@@ -624,7 +537,7 @@ export default {
 			this.reopenFailed = ''
 			try {
 				const pregunta = await ocsGet(`preguntas/${this.preguntaId}`)
-				const state = stepsFrom(pregunta.consulta, pregunta.tipo, this.configured)
+				const state = stepsFrom(pregunta.consulta, pregunta.tipo)
 				if (state === null || !this.offered(state)) {
 					this.reopenFailed = UNSHOWABLE
 					return
@@ -636,7 +549,7 @@ export default {
 				if (state.filtrar.seccion === '' && sameConsulta(this.state.filtrar.codigos, seccion?.prestaciones.map((p) => p.codigo))) {
 					this.state.filtrar.codigos = []
 				}
-				this.reopened = sameConsulta(specFrom(this.state, { configured: this.configured, catalogo: this.catalogo }), pregunta.consulta) ? pregunta : null
+				this.reopened = sameConsulta(specFrom(this.state, { catalogo: this.catalogo }), ours(pregunta.consulta)) ? pregunta : null
 				if (!this.reopened) {
 					this.reopenFailed = UNSHOWABLE
 					this.startFrom(initialState(this.fuentes))

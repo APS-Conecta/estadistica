@@ -124,13 +124,12 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 		vm.chooseHoja('A03')
 		expect(vm.state.filtrar.seccion).toBe('SECCIÓN A: EVALUACIONES')
 		vm.state.filtrar.columnas = ['col09', 'col08']
-		// Resumir: by month and column, beside the country and the peers of the same tipo.
+		// Resumir: by month and column.
 		vm.state.resumir.agrupar = ['mes', 'columna']
-		vm.state.resumir.pares.tipo = true
 		// Visualizar: lines.
 		vm.state.visualizar.tipo = 'linea'
 
-		axios.post.mockReturnValueOnce(ok({ series: { local: [], nacional: [], pares: [] }, etiquetas: { local: '900001', pares: { tipo: 'CESFAM' }, codigos: [] }, fuente: FUENTES[0] }))
+		axios.post.mockReturnValueOnce(ok({ series: { local: [], nacional: null, pares: null }, etiquetas: { local: '900001', pares: null, codigos: [] }, fuente: FUENTES[0] }))
 		await wrapper.find('form').trigger('submit')
 		await flushPromises()
 
@@ -140,8 +139,7 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 				periodo: { desde: '2026-01', hasta: '2026-08' },
 				filtros: { hoja: 'A03', seccion: 'SECCIÓN A: EVALUACIONES', columnas: ['col08', 'col09'] },
 				agrupar: ['mes', 'columna'],
-				metrica: 'promedio_establecimiento',
-				comparar: { nacional: true, pares: { tipo: true } },
+				metrica: 'suma',
 			},
 		})
 		expect(wrapper.findComponent(Visualization).props('tipo')).toBe('linea')
@@ -173,7 +171,7 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 			const wrapper = await builder()
 			await choose(wrapper)
 			wrapper.vm.state.filtrar.columnas = ['col02']
-			axios.post.mockReturnValueOnce(ok({ series: { local: [], nacional: [], pares: null }, etiquetas: { local: '900001', pares: null, codigos: [] }, fuente: FUENTES[0] }))
+			axios.post.mockReturnValueOnce(ok({ series: { local: [], nacional: null, pares: null }, etiquetas: { local: '900001', pares: null, codigos: [] }, fuente: FUENTES[0] }))
 			await wrapper.find('form').trigger('submit')
 			await flushPromises()
 			wrapper.unmount()
@@ -195,7 +193,7 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 		expect(found[1].consulta.filtros).toStrictEqual({ hoja: 'A01', seccion: 'SECCIÓN B: CONTROLES', codigos: ['01080011'], columnas: ['col02'] })
 	})
 
-	it('shows each fuente with its origen and fecha de corte, and the register it compares with', async () => {
+	it('shows each fuente with its origen and fecha de corte, and the register', async () => {
 		const wrapper = await builder()
 
 		expect(wrapper.text()).toContain('REM Serie A')
@@ -203,31 +201,33 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 		expect(wrapper.text()).toContain('datos públicos DEIS: todavía no hay cifras cargadas.')
 		expect(wrapper.text()).toContain('Base de Establecimientos (datos públicos DEIS, 2025): 3 establecimientos')
 		wrapper.unmount()
+
+		serve(FUENTES.map((fuente) => fuente.id === 'establecimientos' ? { ...fuente, filas: 0 } : fuente))
+		const empty = await builder()
+		expect(empty.text()).toContain('Base de Establecimientos: todavía no se ha cargado.')
+		empty.unmount()
 	})
 
-	it('compares as promedio: the suma is off while two series share the axis, and says why', async () => {
+	it('offers no country, no pares and no choice of metric', async () => {
 		const wrapper = await builder()
 
-		expect(wrapper.vm.metrica).toBe('promedio_establecimiento')
-		expect(wrapper.text()).toContain('Al comparar se usa el promedio por establecimiento')
-
-		wrapper.vm.state.resumir.nacional = false
-		await flushPromises()
-		expect(wrapper.vm.metrica).toBe('suma')
-		expect(wrapper.text()).not.toContain('Al comparar se usa el promedio por establecimiento')
+		for (const gone of ['Comparar con', 'Todo el país', 'Pares:', 'Métrica', 'Promedio por establecimiento', 'se eligen los pares']) {
+			expect(wrapper.text()).not.toContain(gone)
+		}
+		expect(wrapper.findAllComponents(NcSelect).map((select) => select.props('inputLabel'))).not.toContain('Tipo de establecimiento')
 		wrapper.unmount()
 	})
 
-	it('offers «igual que tu establecimiento» only to a configured install', async () => {
-		const configured = await builder()
-		expect(configured.vm.traits.find((t) => t.id === 'tipo').options[0]).toStrictEqual({ id: true, label: 'Igual que tu establecimiento' })
-		expect(configured.vm.traits.map((t) => t.id)).toContain('comuna')
-		configured.unmount()
+	it('without a configured establishment says what is missing and asks nothing', async () => {
+		const wrapper = await builder({ deisCode: '', type: '', comunaCut: '', configured: false })
+		wrapper.vm.chooseHoja('A03')
+		wrapper.vm.state.filtrar.columnas = ['col08']
+		await wrapper.find('form').trigger('submit')
+		await flushPromises()
 
-		const unconfigured = await builder({ deisCode: '', type: '', comunaCut: '', configured: false })
-		expect(unconfigured.vm.traits.find((t) => t.id === 'tipo').options.map((o) => o.id)).toStrictEqual(['CESFAM'])
-		expect(unconfigured.vm.traits.map((t) => t.id)).not.toContain('comuna')
-		unconfigured.unmount()
+		expect(wrapper.text()).toContain('Falta configurar el establecimiento de esta instalación')
+		expect(axios.post).not.toHaveBeenCalled()
+		wrapper.unmount()
 	})
 
 	it('reads the catálogo of the periodo\'s last year, and lets go of a sección that year words differently', async () => {
@@ -267,7 +267,7 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 		const wrapper = await builder()
 		wrapper.vm.chooseHoja('A03')
 		wrapper.vm.state.filtrar.columnas = ['col08']
-		axios.post.mockReturnValueOnce(ok({ series: { local: [], nacional: [], pares: null }, etiquetas: { local: '900001', pares: null, codigos: [] }, fuente: FUENTES[0] }))
+		axios.post.mockReturnValueOnce(ok({ series: { local: [], nacional: null, pares: null }, etiquetas: { local: '900001', pares: null, codigos: [] }, fuente: FUENTES[0] }))
 		await wrapper.vm.ask()
 		await flushPromises()
 		expect(wrapper.findComponent(Visualization).exists()).toBe(true)
@@ -288,7 +288,7 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 		const wrapper = await builder()
 		wrapper.vm.chooseHoja('A03')
 		wrapper.vm.state.filtrar.columnas = ['col08']
-		axios.post.mockReturnValueOnce(ok({ series: { local: [], nacional: [], pares: null }, etiquetas: { local: '900001', pares: null, codigos: [] }, fuente: FUENTES[0] }))
+		axios.post.mockReturnValueOnce(ok({ series: { local: [], nacional: null, pares: null }, etiquetas: { local: '900001', pares: null, codigos: [] }, fuente: FUENTES[0] }))
 		await wrapper.vm.ask()
 		await flushPromises()
 		const asked = axios.post.mock.calls[0][1].consulta

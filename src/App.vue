@@ -42,8 +42,8 @@
 
 				<template v-else>
 					<NcNoteCard v-if="!establishment.configured" type="warning">
-						Esta instalación todavía no tiene su establecimiento configurado: verás las
-						cifras nacionales y de pares, pero no las propias.
+						Esta instalación todavía no tiene su establecimiento configurado: sin su código DEIS no
+						hay cifras REM propias. Aparecerán cuando el instalador configure el establecimiento.
 					</NcNoteCard>
 
 					<EstadisticaResumen v-if="view === 'resumen'" />
@@ -55,7 +55,7 @@
 						v-show="view === 'consultar'"
 						:establishment="establishment"
 						:preguntaId="preguntaId" />
-					<SavedQuestions v-if="view === 'preguntas'" :establishment="establishment" @reopen="(id) => show('preguntas', `${id}/editar`)" />
+					<SavedQuestions v-if="view === 'preguntas'" @reopen="(id) => show('preguntas', `${id}/editar`)" />
 					<EstadisticaDashboard
 						v-if="view === 'tableros'"
 						:tableroId="tableroId"

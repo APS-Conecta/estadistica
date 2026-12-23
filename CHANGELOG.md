@@ -21,6 +21,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Consultar, Preguntas and Tableros show only our centre** (#194): the country, the pares and the choice of
+  métrica leave Consultar. `POST /api/v1/consultas` accepts `comparar` and ignores it, so saved preguntas and
+  tableros keep opening; its `nacional` and `pares` fields stay published and are null. It refuses another
+  `establecimiento`, and a REM consulta while none is configured.
 - **The Resumen has no note written by a model** (#190): the app asks Nextcloud TaskProcessing for no text, and the
   `nota` field of `GET /api/v1/resumen` stays published and is always null.
 
