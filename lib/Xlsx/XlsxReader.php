@@ -22,11 +22,11 @@ use ZipArchive;
  * because any cell may point at any of them (the 2025 register: 543 KB of
  * them, beside a 5.5 MB sheet).
  *
- * ponytail: values only. A number is its stored text ('200658',
- * '-20.21915098'), a date is Excel's day count, and styles, formulas and number
- * formats are not read. Merged ranges are, because the dictionaries' headers
- * are merged blocks. The upgrade, when a workbook needs styles or number
- * formats, is OpenSpout.
+ * ponytail: a number is its stored text ('200658', '-20.21915098'), a date is
+ * Excel's day count, formulas are read as text by formulas() and never
+ * evaluated, and styles and number formats are not read. Merged ranges are,
+ * because the dictionaries' headers are merged blocks. The upgrade, when a
+ * workbook needs styles or number formats, is OpenSpout.
  */
 final class XlsxReader {
 	private const NOT_A_WORKBOOK = 'El archivo no es una planilla Excel (.xlsx).';

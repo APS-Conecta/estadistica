@@ -89,6 +89,35 @@ class PlanillaReaderTest extends TestCase {
 		self::assertSame(['01010101' => [1 => '5', 2 => '5']], $planilla['figures'], 'col03 is blank, not 0, and 01010201 has no figure');
 	}
 
+	/**
+	 * Two totals showing 0 that walk $rows rows between them, over a sheet whose
+	 * last row is far down and holds one cell: each looks at the rows of its
+	 * range and at that cell.
+	 */
+	private static function readLooking(int $rows): array {
+		$far = 5000001;
+		$first = intdiv($rows, 2);
+		$total = static fn (int $looked): array => [sprintf('SUM(E%d:E%d)', $far - $looked + 2, $far), 0];
+		$path = XlsxFixture::workbook([
+			'NOMBRE' => [3 => ['C' => 9, 'D' => 0, 'E' => 0, 'F' => 0, 'G' => 0, 'H' => 1], 6 => ['B' => 'MARZO'], 7 => ['B' => 2026], 9 => ['A' => 'Versión 1.2'], 17 => ['B' => 'SERIE A']],
+			'A01' => [1 => ['B' => 5, 'C' => $total($first), 'D' => $total($rows - $first)], $far => ['A' => 'fin']],
+		]);
+		$entry = ['codigo' => '01010101', 'hoja' => 'A01', 'fila' => 1, 'celdas' => [1 => 3, 2 => 4, 3 => 5]];
+
+		return PlanillaReader::read(XlsxReader::open($path), self::ESTABLISHMENT, static fn (): array => ['name' => 'x', 'entries' => [$entry]]);
+	}
+
+	public function testFormulasMayMakeTheReaderLookAtTenMillionRowsAndCells(): void {
+		self::assertSame([[3, 900001, '01010101', '5', null, null]], array_map(static fn (array $row): array => array_slice($row, 0, 6), self::readLooking(10_000_000)['rows']));
+	}
+
+	public function testAPlanillaWhoseFormulasLookFurtherIsRefused(): void {
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('más de 10.000.000 de filas y celdas');
+
+		self::readLooking(10_000_001);
+	}
+
 	public function testMacrosNeverRun(): void {
 		$figures = ['05225303' => [1 => 12]];
 		// A macro project whose bytes no reader could make sense of: it is never opened.

@@ -42,8 +42,18 @@ use OCA\Estadistica\Xlsx\XlsxReader;
 final class PlanillaReader {
 	private const NOT_A_FORM = 'El archivo no es un formulario REM del DEIS: su hoja NOMBRE no dice la serie (A, BM, BS, D o P), el año y la versión del formulario.';
 
-	/** A formula's cell or range, with its sheet when it names another: «F11», «F11:N11», «B!C60». */
-	private const REFERENCE = '/(?:\b([A-Z]\w*)!)?(\$?)\b([A-Z]{1,3})(\$?)(\d+)(?::(\$?)([A-Z]{1,3})(\$?)(\d+))?/';
+	/**
+	 * A formula's cell or range, with its sheet when it names another, quoted or
+	 * not, also before the range's last cell: «F11», «F11:N11», «B!C60»,
+	 * «B!AN1459:'B'!AN1460». A range is read on the sheet its first cell names.
+	 */
+	private const REFERENCE = '/(?:\'?\b([A-Z]\w*)\'?!)?(\$?)\b([A-Z]{1,3})(\$?)(\d+)(?::(?:\'?[A-Z]\w*\'?!)?(\$?)([A-Z]{1,3})(\$?)(\d+))?/';
+
+	/** The rows and cells one planilla's formulas may make the reader look at. DEIS's largest 2027 form (SBS) needs 2.2 million. */
+	private const MAX_LOOKS = 10_000_000;
+
+	/** A file waiting for its version keeps it in `context`, 64 characters: «SBM_27_V», the version, a space and 32 of a hash. */
+	private const MAX_VERSION = 20;
 
 	/** How NOMBRE's A9 writes the form's version («Versión 1.2: Febrero 2026»). */
 	private const VERSION = '/^Versi[oó]n (\d+(?:\.\d+)*)/iu';
@@ -68,7 +78,8 @@ final class PlanillaReader {
 
 		if (preg_match('/^SERIE (BM|BS|A|D|P)\b/i', $cell(17, 2), $serie) !== 1
 			|| preg_match('/^20\d{2}$/', $cell(7, 2)) !== 1
-			|| preg_match(self::VERSION, $cell(9, 1), $version) !== 1) {
+			|| preg_match(self::VERSION, $cell(9, 1), $version) !== 1
+			|| strlen($version[1]) > self::MAX_VERSION) {
 			return null;
 		}
 
@@ -137,6 +148,7 @@ final class PlanillaReader {
 			return $sheets[$hoja][1] ??= $xlsx->formulas($hoja);
 		};
 		$known = [];
+		$looked = 0;
 
 		$rows = [];
 		foreach ($byHoja as $hoja => $hojaEntries) {
@@ -153,7 +165,13 @@ final class PlanillaReader {
 				}
 				if ($written) {
 					foreach ($entry['celdas'] as $col => $column) {
-						if (isset($figures[$col]) && (float)$figures[$col] === 0.0 && self::blank($sheet, $formulas, $known, $hoja, $entry['fila'], $column - 1)) {
+						if (!isset($figures[$col]) || (float)$figures[$col] !== 0.0) {
+							continue;
+						}
+						$asked = [];
+						if (self::blank($sheet, $formulas, $known, $asked, $looked, $hoja, $entry['fila'], $column - 1)) {
+							// Nobody wrote anywhere it reaches, so that holds for every cell on the way.
+							$known += $asked;
 							$figures[$col] = null;
 						}
 					}
@@ -171,14 +189,20 @@ final class PlanillaReader {
 	 *
 	 * @param callable(string): array{array<int, array<int, string>>, mixed} $sheet
 	 * @param callable(string): array<int, array<int, array{string, int, int}>> $formulas
-	 * @param array<string, bool> $known what was already answered; a cell is in it before its own cells are asked, so a circular formula ends
+	 * @param array<string, bool> $known the answers that hold whichever cell is asked first
+	 * @param array<string, true> $asked the cells this question has reached: one met again adds nothing, so a circular formula ends
+	 * @param int $looked the rows and cells looked at so far in this planilla
+	 * @throws RefusedException
 	 */
-	private static function blank(callable $sheet, callable $formulas, array &$known, string $hoja, int $row, int $column): bool {
+	private static function blank(callable $sheet, callable $formulas, array &$known, array &$asked, int &$looked, string $hoja, int $row, int $column): bool {
 		$key = "$hoja:$row:$column";
 		if (isset($known[$key])) {
 			return $known[$key];
 		}
-		$known[$key] = true;
+		if (isset($asked[$key])) {
+			return true;
+		}
+		$asked[$key] = true;
 
 		[$cells] = $sheet($hoja);
 		$value = trim($cells[$row][$column] ?? '');
@@ -204,8 +228,10 @@ final class PlanillaReader {
 			// A range stops at the sheet's last row, however far the formula says it runs.
 			$last = min($to[0], max(array_key_last($targetCells) ?? 0, array_key_last($targetFormulas) ?? 0));
 			for ($r = $from[0]; $r <= $last; $r++) {
+				self::look($looked);
 				foreach (array_keys(($targetCells[$r] ?? []) + ($targetFormulas[$r] ?? [])) as $c) {
-					if ($c >= $from[1] && $c <= $to[1] && !self::blank($sheet, $formulas, $known, $target, $r, $c)) {
+					self::look($looked);
+					if ($c >= $from[1] && $c <= $to[1] && !self::blank($sheet, $formulas, $known, $asked, $looked, $target, $r, $c)) {
 						return $known[$key] = false;
 					}
 				}
@@ -213,6 +239,18 @@ final class PlanillaReader {
 		}
 
 		// A formula of no cell at all is a figure the form itself writes.
-		return $known[$key] = $references !== [];
+		if ($references === []) {
+			return $known[$key] = false;
+		}
+
+		// Not kept: a circular formula may still lead to a written cell.
+		return true;
+	}
+
+	/** @throws RefusedException */
+	private static function look(int &$looked): void {
+		if (++$looked > self::MAX_LOOKS) {
+			throw new RefusedException('Las fórmulas de la planilla hacen mirar más de 10.000.000 de filas y celdas, así que no se puede leer.');
+		}
 	}
 }

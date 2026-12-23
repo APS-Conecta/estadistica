@@ -290,12 +290,14 @@ final class PlanillasTest extends IntegrationTestCase {
 			'SBS_27_V1.0' => [
 				'MARZO',
 				[
-					'B' => ['C60' => 4, 'D60' => 4, 'F60' => 4, 'C150' => 3, 'D150' => 3, 'E150' => 3],
-					'B17' => ['C11' => 4],
+					'B' => ['C60' => 4, 'D60' => 4, 'F60' => 4, 'C150' => 3, 'D150' => 3, 'E150' => 3, 'AN1460' => 0],
+					'B17' => ['C11' => 4, 'C138' => 2],
 				],
 				[
 					'01010014' => [1 => 4.0, 2 => 4.0, 4 => 4.0],
 					'01014707' => [1 => 3.0, 2 => 3.0, 3 => 3.0],
+					// Its total adds B!AN1459:'B'!AN1460, where a 0 was typed.
+					'17050300' => [1 => 2.0, 17 => 0.0],
 					// B17's «Beneficiarios MAI» is B!E60, which nobody typed: sin informar.
 					'99100120' => [1 => 4.0],
 				],
@@ -376,6 +378,31 @@ final class PlanillasTest extends IntegrationTestCase {
 		$this->planillas()->scan();
 
 		self::assertSame(['01010101' => [1 => 5.0], '01010201' => [1 => 4.0, 2 => 0.0, 3 => 0.0]], $this->reported($file));
+
+		// Two totals of each other and a typed 0 (C12): both hold it, whichever is asked first.
+		$circular = $this->save('abril.xlsm', ['01010101' => [1 => 5, 2 => ['E11+C12', 0], 3 => ['+D11', 0]], '01010201' => [1 => 0]], 1790000060);
+		// A quoted sheet name: A05!B10 holds a typed 0.
+		$quoted = $this->save('mayo.xlsm', ['01010101' => [1 => 5, 2 => ["'A05'!B10", 0]], '05225303' => [1 => 0]], 1790000120);
+
+		$this->planillas()->scan();
+
+		self::assertSame(['01010101' => [1 => 5.0, 2 => 0.0, 3 => 0.0]], $this->reported($circular));
+		self::assertSame(['01010101' => [1 => 5.0, 2 => 0.0]], $this->reported($quoted));
+	}
+
+	/** A file refused for want of its version waits in `context`, which holds 64 characters. */
+	public function testAStatedVersionTooLongForTheContextIsNotAForm(): void {
+		$longest = '1.' . str_repeat('1', 18);
+		$this->save('a.xlsm', ['01010101' => [1 => 5]], 1790000000, ['A9' => "Versión $longest: Marzo 2026"]);
+		$this->save('b.xlsm', ['01010101' => [1 => 5]], 1790000000, ['A9' => "Versión {$longest}1: Marzo 2026"]);
+		$this->save('c.xlsm', ['01010101' => [1 => 5]], 1790000000);
+
+		$this->planillas()->scan();
+
+		$files = array_column($this->planillas()->status()['files'], null, 'name');
+		self::assertSame(['rechazado', 'rechazado', 'leido'], [$files['a.xlsm']['state'], $files['b.xlsm']['state'], $files['c.xlsm']['state']]);
+		self::assertStringContainsString("la versión $longest del formulario de 2096", (string)$files['a.xlsm']['error']);
+		self::assertStringContainsString('El archivo no es un formulario REM del DEIS', (string)$files['b.xlsm']['error']);
 	}
 
 	public function testAChangedEstablishmentReadsEveryFileAgain(): void {
