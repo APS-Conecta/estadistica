@@ -43,7 +43,7 @@
 				<template v-else>
 					<NcNoteCard v-if="!establishment.configured" type="warning">
 						Esta instalación todavía no tiene su establecimiento configurado: sin su código DEIS no
-						hay cifras REM propias. Pide a quien administra Estadística que lo configure.
+						hay cifras REM propias. Aparecerán cuando el instalador configure el establecimiento.
 					</NcNoteCard>
 
 					<EstadisticaResumen v-if="view === 'resumen'" />

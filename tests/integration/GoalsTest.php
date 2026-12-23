@@ -1334,8 +1334,8 @@ class GoalsTest extends IntegrationTestCase {
 	/**
 	 * docs/adr/0010 through POST consultas: the local series reads January's
 	 * planilla, 6 in 02010420 col08 and nothing in 03500366 col10, where DEIS
-	 * has 2 and 1. The nacional counts DEIS's rows alone, and another
-	 * establishment's local series is its own DEIS rows: 900002's 10.
+	 * has 2 and 1. The nacional is null, and another establishment's
+	 * consulta is refused.
 	 */
 	public function testAConsultasLocalSeriesReadsThePlanillaAndAnswersItAlone(): void {
 		$this->planilla('enero.xlsm', 'ENERO', ['02010420' => [8 => 6]], self::SAVED);

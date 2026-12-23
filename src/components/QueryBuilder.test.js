@@ -201,12 +201,17 @@ describe('QueryBuilder — Datos → Filtrar → Resumir → Visualizar (a7, a22
 		expect(wrapper.text()).toContain('datos públicos DEIS: todavía no hay cifras cargadas.')
 		expect(wrapper.text()).toContain('Base de Establecimientos (datos públicos DEIS, 2025): 3 establecimientos')
 		wrapper.unmount()
+
+		serve(FUENTES.map((fuente) => fuente.id === 'establecimientos' ? { ...fuente, filas: 0 } : fuente))
+		const empty = await builder()
+		expect(empty.text()).toContain('Base de Establecimientos: todavía no se ha cargado.')
+		empty.unmount()
 	})
 
 	it('offers no country, no pares and no choice of metric', async () => {
 		const wrapper = await builder()
 
-		for (const gone of ['Comparar con', 'Todo el país', 'Pares:', 'Métrica', 'Promedio por establecimiento']) {
+		for (const gone of ['Comparar con', 'Todo el país', 'Pares:', 'Métrica', 'Promedio por establecimiento', 'se eligen los pares']) {
 			expect(wrapper.text()).not.toContain(gone)
 		}
 		expect(wrapper.findAllComponents(NcSelect).map((select) => select.props('inputLabel'))).not.toContain('Tipo de establecimiento')

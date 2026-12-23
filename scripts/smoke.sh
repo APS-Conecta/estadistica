@@ -482,8 +482,12 @@ expect "$BODY" 'Falta configurar el establecimiento' \
 
 occ config:app:set "$APP" deis_code --value=900001 >/dev/null
 METAS_ESTABLISHMENT=1
-sleep 4
-fetch "$OUTSIDER" "$OUTSIDER_TOKEN" "${CONSULTA[@]}" --data "{\"consulta\":$SPEC}" "$CONSULTAS"
+# A worker may not have seen the setting yet: ask until it answers, for 30 s.
+deadline=$((SECONDS + 30))
+while fetch "$OUTSIDER" "$OUTSIDER_TOKEN" "${CONSULTA[@]}" --data "{\"consulta\":$SPEC}" "$CONSULTAS"
+	[ "$CODE" != '200' ] && [ "$SECONDS" -lt "$deadline" ]; do
+	sleep 1
+done
 is "$CODE" '200' \
 	"any user's consulta is answered (200)" \
 	"a consulta was NOT answered with 200"
@@ -502,7 +506,6 @@ expect "$BODY" 'Solo se muestran las cifras de tu establecimiento' \
 	"the refusal does NOT carry the Spanish sentence"
 occ config:app:delete "$APP" deis_code >/dev/null 2>&1
 METAS_ESTABLISHMENT=''
-sleep 4
 
 for tampering in '"sql":"DROP TABLE x"|no admite' '"metrica":"max"|no existe'; do
 	key="${tampering%%|*}"

@@ -1562,6 +1562,10 @@ def reopen(page, where, token, unshowable):
         failures.append(f"{where}: with no establishment, Consultar offers the country")
     page.unroute(APP, unconfigured)
     fresh_builder(page, "#/consultar")
+    steps = page.locator(".estadistica-builder__steps")
+    for gone in ("Comparar con", "Todo el país", "Métrica", "se eligen los pares"):
+        if steps.get_by_text(gone).count():
+            failures.append(f"{where}: Consultar still shows «{gone}»")
     fresh = builder_controls(page)
     for pregunta in (unshowable, lacking, late):
         open_address(page, f"#/preguntas/{pregunta['id']}/editar")
