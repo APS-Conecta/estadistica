@@ -16,6 +16,7 @@ use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\IAppData;
 use OCP\Files\NotFoundException;
 use OCP\Files\SimpleFS\ISimpleFolder;
+use OCP\ITempManager;
 
 /**
  * The versiones de formulario this install holds (docs/adr/0012): DEIS's blank
@@ -44,7 +45,10 @@ class FormVersions {
 
 	private IAppData $appData;
 
-	public function __construct(IAppDataFactory $appDataFactory) {
+	public function __construct(
+		IAppDataFactory $appDataFactory,
+		private ITempManager $tempManager,
+	) {
 		$this->appData = $appDataFactory->get(Application::APP_ID);
 	}
 
@@ -76,6 +80,33 @@ class FormVersions {
 			$sums .= hash('sha256', $content) . '  ' . $file . "\n";
 		}
 		$folder->newFile(self::SUMS)->putContent($sums);
+	}
+
+	/** The name DEIS gives version $version of the form of $serie and $anio. */
+	public static function nameOf(string $serie, int $anio, string $version): string {
+		return sprintf('S%s_%02d_V%s', $serie, $anio % 100, $version);
+	}
+
+	/**
+	 * Where the diccionario of $name puts each código's figures, or null when
+	 * this install does not hold that version.
+	 *
+	 * @return ?array{name: string, entries: list<array{codigo: string, hoja: string, fila: int, celdas: array<int, int>}>}
+	 * @throws RefusedException
+	 */
+	public function layout(string $name): ?array {
+		if (!$this->holds($name)) {
+			return null;
+		}
+		$file = self::dictionaryFile($name);
+		$path = (string)$this->tempManager->getTemporaryFile('.xlsm');
+		try {
+			file_put_contents($path, $this->folder($name)?->getFile($file)->getContent());
+
+			return ['name' => $file, 'entries' => DictionaryParser::parse(XlsxReader::open($path))['entries']];
+		} finally {
+			unlink($path);
+		}
 	}
 
 	public function holds(string $name): bool {
@@ -164,7 +195,7 @@ class FormVersions {
 	private static function says(XlsxReader $workbook): ?string {
 		$form = PlanillaReader::form($workbook);
 
-		return $form === null ? null : sprintf('S%s_%02d_V%s', $form['serie'], $form['anio'] % 100, $form['version']);
+		return $form === null ? null : self::nameOf($form['serie'], $form['anio'], $form['version']);
 	}
 
 	/** Both cells have no label, or the form's holds the diccionario's words, in order. */

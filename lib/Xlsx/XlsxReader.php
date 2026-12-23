@@ -22,11 +22,11 @@ use ZipArchive;
  * because any cell may point at any of them (the 2025 register: 543 KB of
  * them, beside a 5.5 MB sheet).
  *
- * ponytail: values only. A number is its stored text ('200658',
- * '-20.21915098'), a date is Excel's day count, and styles, formulas and number
- * formats are not read. Merged ranges are, because the dictionaries' headers
- * are merged blocks. The upgrade, when a workbook needs styles or number
- * formats, is OpenSpout.
+ * ponytail: a number is its stored text ('200658', '-20.21915098'), a date is
+ * Excel's day count, formulas are read as text by formulas() and never
+ * evaluated, and styles and number formats are not read. Merged ranges are,
+ * because the dictionaries' headers are merged blocks. The upgrade, when a
+ * workbook needs styles or number formats, is OpenSpout.
  */
 final class XlsxReader {
 	private const NOT_A_WORKBOOK = 'El archivo no es una planilla Excel (.xlsx).';
@@ -154,6 +154,53 @@ final class XlsxReader {
 	}
 
 	/**
+	 * The sheet's formula cells, row by row: row → column → [formula, rows
+	 * down, columns right]. A cell of a shared formula holds its first cell's
+	 * text and how far it sits from it.
+	 *
+	 * @return array<int, array<int, array{string, int, int}>>
+	 * @throws RefusedException
+	 */
+	public function formulas(string $sheet): array {
+		$reader = $this->part($sheet);
+		$formulas = [];
+		$shared = [];
+		try {
+			$row = 0;
+			$column = 0;
+
+			while ($reader->read()) {
+				if ($reader->nodeType !== XMLReader::ELEMENT) {
+					continue;
+				}
+				if ($reader->localName === 'row') {
+					$row = (int)($reader->getAttribute('r') ?? $row + 1);
+					$column = 0;
+				} elseif ($reader->localName === 'c') {
+					$reference = $reader->getAttribute('r');
+					$column = $reference === null ? $column + 1 : self::column($reference);
+				} elseif ($reader->localName === 'f') {
+					$index = $reader->getAttribute('t') === 'shared' ? $reader->getAttribute('si') : null;
+					$text = $reader->readString();
+					if ($index === null) {
+						$formulas[$row][$column] = [$text, 0, 0];
+					} elseif ($text !== '') {
+						$shared[$index] = [$text, $row, $column];
+						$formulas[$row][$column] = [$text, 0, 0];
+					} elseif (isset($shared[$index])) {
+						[$first, $firstRow, $firstColumn] = $shared[$index];
+						$formulas[$row][$column] = [$first, $row - $firstRow, $column - $firstColumn];
+					}
+				}
+			}
+		} finally {
+			$reader->close();
+		}
+
+		return $formulas;
+	}
+
+	/**
 	 * The sheet's merged ranges. Only the first cell of a range holds its value.
 	 *
 	 * @return list<array{int, int, int, int}> [first row, first column, last row, last column]
@@ -187,7 +234,7 @@ final class XlsxReader {
 	}
 
 	/** 'AB12' → 28. */
-	private static function column(string $reference): int {
+	public static function column(string $reference): int {
 		$column = 0;
 		foreach (str_split(strtoupper((string)preg_replace('/\d+$/', '', $reference))) as $letter) {
 			$column = $column * 26 + ord($letter) - 64;

@@ -10,6 +10,7 @@ use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\BackgroundJob\ResumenJob;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Query\QueryCompiler;
 use OCA\Estadistica\Rem\PlanillaReader;
 use OCA\Estadistica\Rem\RemReader;
@@ -39,10 +40,10 @@ use Throwable;
  *   and file id are kept, so renaming or moving it keeps it chosen.
  * - **Reading it** is the job's (RemJob), as the person who chose it: the job
  *   reads only what they can. Every file directly in the folder is listed. A
- *   new or changed one is read (PlanillaReader), and so is every one when what
- *   judged them changes: the configured establishment, or a diccionario. A
- *   file no longer there is forgotten, rows and all. The folder is the single
- *   truth.
+ *   new or changed one is read (PlanillaReader), every one when the configured
+ *   establishment changes, and one refused for want of its version's
+ *   diccionario when that arrives. A file no longer there is forgotten, rows
+ *   and all. The folder is the single truth.
  * - **States.** «leido», with its serie and month; «rechazado», with the
  *   Spanish reason; «reemplazado», a leído planilla that is not the one that
  *   counts for its serie and month (QueryCompiler::PLANILLAS). Only
@@ -67,6 +68,9 @@ class Planillas {
 	/** A REM form weighs under 2 MB (2026 SA: 1.6 MB). Past this, a file is not copied to be read. */
 	private const MAX_BYTES = 64 * 1024 * 1024;
 
+	/** @var array<string, array{name: string, entries: list<array{codigo: string, hoja: string, fila: int, celdas: array<int, int>}>}> */
+	private array $layouts = [];
+
 	public function __construct(
 		private IDBConnection $db,
 		private IAppConfig $appConfig,
@@ -74,6 +78,7 @@ class Planillas {
 		private IUserSession $userSession,
 		private EstablishmentConfig $establishment,
 		private Catalog $catalog,
+		private FormVersions $versions,
 		private ITempManager $tempManager,
 		private ITimeFactory $time,
 		private LoggerInterface $logger,
@@ -131,7 +136,8 @@ class Planillas {
 
 		$context = $this->context();
 		foreach ($files as $id => $file) {
-			if (($known[$id] ?? null) !== [$file->getMTime(), $context]) {
+			[$mtime, $judged] = $known[$id] ?? [null, ''];
+			if ($mtime !== $file->getMTime() || ($judged !== $context && !$this->stillWaits($judged, $context))) {
 				$this->read($file, $context);
 			}
 		}
@@ -190,16 +196,47 @@ class Planillas {
 		return $node instanceof Folder ? $node : null;
 	}
 
-	/**
-	 * What every verdict depends on beyond the file itself: the configured
-	 * establishment, and the diccionarios (one is stored again with each load).
-	 */
+	/** What every verdict depends on beyond the file itself: the configured establishment. */
 	private function context(): string {
-		$result = $this->db->executeQuery('SELECT anio, serie, name, checked_at FROM *PREFIX*estadistica_dictionary ORDER BY anio, serie');
-		$dictionaries = $result->fetchAll();
-		$result->closeCursor();
+		return hash('sha256', (string)$this->establishment->get()->deisCode);
+	}
 
-		return hash('sha256', json_encode([$this->establishment->get()->deisCode, $dictionaries], JSON_THROW_ON_ERROR));
+	/**
+	 * The context of a file refused for want of the version $name: the version,
+	 * and as much of $context as the column holds beside it.
+	 */
+	private static function waiting(string $name, string $context): string {
+		return $name . ' ' . substr($context, 0, 32);
+	}
+
+	/** Whether $judged says a file waits for a version still missing, under this same $context. */
+	private function stillWaits(string $judged, string $context): bool {
+		$name = strstr($judged, ' ', true);
+
+		return $name !== false && $judged === self::waiting($name, $context) && $this->layout($name) === null;
+	}
+
+	/**
+	 * The diccionario of the version $name: the one held beside its form, else
+	 * the yearly zip's when it is that same version.
+	 *
+	 * @return ?array{name: string, entries: list<array{codigo: string, hoja: string, fila: int, celdas: array<int, int>}>}
+	 */
+	private function layout(string $name): ?array {
+		if (!isset($this->layouts[$name])) {
+			$layout = $this->versions->layout($name);
+			if ($layout === null) {
+				['serie' => $serie, 'anio' => $anio, 'version' => $version] = FormVersions::identity($name);
+				$zip = $this->catalog->layout($anio, $serie);
+				if ($zip === null || preg_match('/_V(\d+(?:\.\d+)*)/i', $zip['name'], $match) !== 1 || $match[1] !== $version) {
+					return null;
+				}
+				$layout = $zip;
+			}
+			$this->layouts[$name] = $layout;
+		}
+
+		return $this->layouts[$name];
 	}
 
 	private function read(File $file, string $context): void {
@@ -215,15 +252,22 @@ class Planillas {
 			return;
 		}
 
+		$missing = null;
 		try {
 			$planilla = PlanillaReader::read(
 				XlsxReader::open($local),
 				$this->establishment->get()->deisCode,
-				$this->catalog->layout(...),
+				function (int $anio, string $serie, string $version) use (&$missing): ?array {
+					$name = FormVersions::nameOf($serie, $anio, $version);
+					$layout = $this->layout($name);
+					$missing = $layout === null ? $name : null;
+
+					return $layout;
+				},
 			);
 			$this->record($file, $context, $planilla, null);
 		} catch (RefusedException $e) {
-			$this->record($file, $context, null, $e->getMessage());
+			$this->record($file, $missing === null ? $context : self::waiting($missing, $context), null, $e->getMessage());
 		} catch (Throwable $e) {
 			$this->logger->warning('Reading the planilla {name} failed', ['name' => $file->getName(), 'exception' => $e]);
 			$this->record($file, $context, null, 'La planilla no se pudo leer por un error interno; el detalle quedó en el registro del servidor.');

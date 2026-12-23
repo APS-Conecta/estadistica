@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Each planilla is read with its own version's diccionario** (#200): the five series are read, each with the
+  diccionario of the version it says it is, else the yearly zip's when that is the same one. A file of a version the
+  install does not hold is refused, naming it, and read by itself once it arrives; a new version makes no read month be
+  judged again. A total whose cells are empty reads «sin informar». After the upgrade every planilla is read once more.
 - **A «Metas sanitarias» dashboard widget** (#171): the newest metas, furthest from cumple first, each with its
   percentage and its meta comprometida, or the meta nacional when none is typed. It links to the Resumen.
 - **DEIS's new form versions arrive by themselves** (#199): the daily check reads DEIS's REM page and keeps each blank

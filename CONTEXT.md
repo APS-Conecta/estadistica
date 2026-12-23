@@ -13,8 +13,9 @@ country, one zip per year. This app reads two of its series and keeps every esta
 _Avoid_: planilla, when the published figures are meant. The planilla is what a center fills in; this app reads the
 establishment's own, and fills nothing in.
 
-**Serie** — **A** is monthly. **P** is a corte: its rows carry only months 6 and 12, and count people in control on
-that date, not during the month. BS, BM and D are not read.
+**Serie** — **A**, **BM**, **BS** and **D** are monthly. **P** is a corte: its rows carry only months 6 and 12, and
+count people in control on that date, not during the month. DEIS's published figures of BS, BM and D are not read; a
+planilla of any of the five is.
 
 **Hoja, sección, prestación, columna** — how a REM figure is addressed: a hoja (`A03`), a sección of it, a prestación
 by its código (six to sixteen characters; REM's have at least eight, `02010420`), and a columna (`col01`…`col50`). A
@@ -32,9 +33,10 @@ diccionario, kept as published once they agree (docs/adr/0012). The newest one h
 **Base de Establecimientos** — DEIS's register of establishments. It gives each code its tipo, dependencia, nivel de
 atención, servicio de salud, región and comuna, which is what a peer group chooses by.
 
-**Planilla** — the REM form the establishment fills in for one serie and month, as kept in Nextcloud. For each serie
-and month it covers, the newest saved planilla is the local series, and DEIS's figures for that month are not; the
-nacional and the pares are DEIS's alone. Its origen is «planilla del establecimiento».
+**Planilla** — the REM form the establishment fills in for one serie and month, as kept in Nextcloud. It is read with
+the diccionario of the versión de formulario it says it is. For each serie and month it covers, the newest saved
+planilla is the local series, and DEIS's figures for that month are not; the nacional and the pares are DEIS's alone.
+Its origen is «planilla del establecimiento».
 
 **Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-p`, `establecimientos` (the Base
 de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the publisher, «datos públicos
@@ -67,8 +69,8 @@ the app chooses it or offers another as «ours».
 picked with the local one (tipo, servicio de salud, comuna…). Both are aggregates, and only the metas view asks
 for them: a consulta answers the local series alone.
 
-**Sin informar** — a cell with no written number. It is never 0: a month, or a meta, with no written number in any
-of its cells has no figure.
+**Sin informar** — a cell with no written number, or a planilla's total of cells with none. It is never 0: a month, or a
+meta, with no written number in any of its cells has no figure.
 
 **Informante** — an establishment that reported at least one of the chosen cells in the periodo. **Promedio por
 establecimiento** is the suma ÷ the informantes.
