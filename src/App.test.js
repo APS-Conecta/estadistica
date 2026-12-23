@@ -32,6 +32,7 @@ vi.mock('./components/GoalSettings.vue', tab('configuracion', 'GoalSettings'))
 vi.mock('./components/Goals.vue', tab('metas', 'SanitaryGoals'))
 vi.mock('./components/Resumen.vue', tab('resumen', 'EstadisticaResumen'))
 vi.mock('./components/Forms.vue', tab('planillas', 'RemForms'))
+vi.mock('./components/Report.vue', tab('informe', 'MonthReport'))
 
 const entries = (wrapper) => wrapper.findAll('.app-navigation a')
 const entry = (wrapper, label) => entries(wrapper).find((a) => a.text() === label)
@@ -96,6 +97,17 @@ describe('App', () => {
 		expect(wrapper.findComponent({ name: 'SanitaryGoals' }).exists()).toBe(true)
 		expect(wrapper.findComponent({ name: 'SavedQuestions' }).exists()).toBe(false)
 		expect(wrapper.findComponent({ name: 'EstadisticaResumen' }).exists()).toBe(false)
+	})
+
+	it('opens «Informe del mes» from its address, outside the navigation, with the Resumen marked', async () => {
+		window.history.replaceState(null, '', '/#/informe')
+		const wrapper = mount(App)
+		await flushPromises()
+
+		expect(title(wrapper)).toBe('Informe del mes')
+		expect(entry(wrapper, 'Informe del mes')).toBeUndefined()
+		expect(current(wrapper)).toEqual(['Resumen'])
+		expect(loaded).toContain('informe')
 	})
 
 	it('offers «Configuración», last, to whoever administers Estadística only; anyone else\'s #/configuracion opens the Resumen', async () => {

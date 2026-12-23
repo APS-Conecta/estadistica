@@ -54,6 +54,10 @@ And every view's address (#127), in Chromium and Firefox: each opens its view, a
 and Forward step between the views opened; an unknown address opens the Resumen as #/resumen; and a
 half-built consulta survives a visit to Tableros without reaching the address.
 
+And «Informe del mes» (#210), in Chromium and Firefox: it opens from the Resumen and from Metas Sanitarias with the
+eight metas, the month's planillas and the sources, «Imprimir» opens the browser's print, and printed it is one Carta
+page, black on white from the dark theme too, with no menu, bar or panel.
+
 And a tablero's address (#128), in Chromium and Firefox: #/tableros/<id> opens it, and a reload keeps it, and so
 does a change of the hash to a tablero created after the view opened; Back from a tablero chosen in the picker
 returns to the list; «Copiar enlace» copies the absolute address with a toast, and a refused copy says «No se pudo
@@ -2153,6 +2157,8 @@ def with_metas_figures(answer):
                 porcentaje=porcentaje,
                 cumple=cumple,
                 datos_al=f"{year}-06",
+                origen="datos públicos DEIS",
+                fecha_corte=f"{year}-07",
             )
         else:
             meta.update(porcentaje=None, cumple=None)
@@ -2417,6 +2423,19 @@ def planillas_answer(anio):
     }
 
 
+def refuse(route):
+    """A routed OCS refusal: 422 with the reason «Rechazado por la prueba.»."""
+    route.fulfill(
+        status=422,
+        json={
+            "ocs": {
+                "meta": {"status": "failure"},
+                "data": {"message": "Rechazado por la prueba."},
+            }
+        },
+    )
+
+
 def planillas_page(page, where):
     """«Planillas REM» (#202) over a routed GET planillas: each month's estado in words, P in June and December alone,
     an empty month not begun, the refused counted in the menu, the panel's reason, file and link by what the person may
@@ -2425,15 +2444,7 @@ def planillas_page(page, where):
 
     def planillas(route):
         if state["refuse"]:
-            route.fulfill(
-                status=422,
-                json={
-                    "ocs": {
-                        "meta": {"status": "failure"},
-                        "data": {"message": "Rechazado por la prueba."},
-                    }
-                },
-            )
+            refuse(route)
             return
         asked = re.search(r"anio=(\d{4})", route.request.url)
         anio = int(asked.group(1)) if asked else 2027
@@ -2707,6 +2718,287 @@ def metas_typed_denominador(page, where):
             f"{where}: Meta II's missing denominador reads {said!r} and {calculo[:200]!r}"
         ]
     return []
+
+
+# A Carta page inside App.vue's 12 mm margins, in CSS px.
+PAPER = {"width": 725, "height": 965}
+
+
+def with_a_full_page(answer):
+    """with_metas_figures at its longest on paper: every meta comprometida; Metas I, V and VI below it, with wide
+    figures, from each origin, VI's typed; the rest waiting with their reasons and a counted numerador."""
+    answer, year = with_metas_figures(answer)
+    # código: numerador, denominador, porcentaje, datos_al, origen, fecha_corte
+    day, planilla = f"{year + 1}-09-28", "planilla del establecimiento"
+    figures = {
+        "I": (1806, 3187, 56.67, f"{year}-09", planilla, day),
+        "V": (1806, 3187, 56.67, f"{year}-06", planilla, day),
+        "VI": (4200, 12420, 33.82, f"{year}-06", "escrito en Configuración", None),
+    }
+    keys = (
+        "numerador",
+        "denominador",
+        "porcentaje",
+        "datos_al",
+        "origen",
+        "fecha_corte",
+    )
+    for meta in answer["metas"]:
+        codigo = meta["codigo"]
+        meta["meta_comprometida"] = 72.5
+        ruta = meta["historico"][0]["ruta"] if meta["historico"] else None
+        if codigo in ("V", "VI"):
+            ruta["numerador"].update(fuente="rem-p", nombre="REM Serie P")
+        if codigo in ("I", "V"):
+            ruta["denominador"] = dict(ruta["numerador"])
+        if codigo in figures:
+            meta.update(zip(keys, figures[codigo]), estado=None, cumple=False)
+            continue
+        if codigo in ("II", "III", "IV"):
+            meta["estado"] = f"falta el denominador oficial de {answer['anio']}"
+        if not meta["manual"]:
+            meta["historico"][0]["meses"][-1].update(numerador=4200)
+        if codigo == "VII":
+            meta["estado"] = None
+            for month in meta["historico"][0]["meses"]:
+                month.update(denominador=None, porcentaje=None)
+    return answer, year
+
+
+def printed(page):
+    """The report's page under the browser's print: what still shows of the app around it, how far the report reaches
+    down the paper, and what overflows it sideways."""
+    shown = [
+        selector
+        for selector in (
+            "#header",
+            ".app-navigation",
+            "button.app-navigation-toggle",
+            "aside.app-sidebar",
+            ".estadistica-heading",
+            ".estadistica-report__actions",
+        )
+        if page.locator(selector).first.is_visible()
+    ]
+    bottom, over = page.locator(".estadistica-report").evaluate(
+        "(report) => [report.getBoundingClientRect().bottom,"
+        " [...report.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().right > window.innerWidth + 1).length]"
+    )
+    return shown, bottom, over
+
+
+def report_page(page, where, token):
+    """«Informe del mes» (#210), from the Resumen and from Metas Sanitarias, over the routed figures: the establecimiento,
+    the month, the eight metas by their whole names with Metas Sanitarias' figures, the earlier year, the month's
+    planillas as GET planillas answers them, the sources with their dates; «Imprimir» opens the browser's print; and
+    printed it is one Carta page, black on white, with no menu, bar or panel (in Chromium by the PDF's page count, in
+    both by the report's height at the paper's width)."""
+    planillas = ocs("GET", "planillas", token)
+    labels = {
+        "leida": "Leída",
+        "rechazada": "Rechazada",
+        "en_llenado": "En llenado",
+        "falta": "Falta",
+        "deis": "DEIS",
+    }
+    states = " ".join(
+        f"Serie {series['serie']}: {labels[cell['estado']]}."
+        for series in planillas["series"]
+        for cell in series["meses"]
+        if cell["mes"] == planillas["mes"] and cell["estado"]
+    )
+    month = month_name(f"{planillas['anio']}-{planillas['mes']:02d}")
+    failures = []
+    with routed_figures(page) as shown:
+        for view in ("metas", "resumen"):
+            open_address(page, f"#/{view}")
+            link = page.get_by_role("link", name="Informe del mes", exact=True)
+            try:
+                link.click(timeout=30_000)
+                page.locator(".estadistica-report tbody tr").first.wait_for(
+                    timeout=30_000
+                )
+            except PlaywrightTimeout:
+                return failures + [
+                    f"{where}: «Informe del mes» does not open from #/{view}"
+                ]
+    report = page.locator(".estadistica-report")
+    metas, year = shown["answer"]["metas"], shown["year"]
+    rows = [
+        [" ".join(c.split()) for c in row.locator("th, td").all_inner_texts()]
+        for row in report.locator("tbody tr").all()
+    ]
+    names = [f"{meta['codigo']}. {meta['nombre']}" for meta in metas]
+    if len(rows) != 8 or not all(
+        row[0] == name or row[0].startswith(f"{name} ")
+        for row, name in zip(rows, names)
+    ):
+        failures.append(
+            f"{where}: the report's rows are not the eight metas: {[r[0] for r in rows]}"
+        )
+    figures = {row[0].split(". ")[0]: row[1:] for row in rows}
+    if figures.get("I") != ["58,1 %", "18 de 31", "90 % nacional", "10"]:
+        failures.append(f"{where}: the report writes Meta I as {figures.get('I')!r}")
+    waiting = next(row for row in rows if row[0].startswith("II. "))
+    if (
+        waiting[1] != "Espera un dato"
+        or "Falta el denominador oficial" not in waiting[0]
+    ):
+        failures.append(f"{where}: the report writes Meta II as {figures.get('II')!r}")
+    said = " ".join(report.inner_text().split())
+    for text in (
+        f"{LOCAL}. {month[0].upper()}{month[1:]}.",
+        f"se calculan con las cifras de {year}",
+        f"Planillas de {month} {states}",
+        f"REM Serie A: datos a junio de {year} (datos públicos DEIS, con cifras hasta julio de {year}).",
+        "Fórmulas: MINSAL",
+    ):
+        if text not in said:
+            failures.append(
+                f"{where}: the report does not say «{text}»: {said[:900]!r}"
+            )
+    page.screenshot(path=str(SHOTS / f"{where}-informe.png"), full_page=True)
+    failures += letters(page, f"{where}, Informe del mes")
+    page.evaluate("() => { window.print = () => { window.asked = true } }")
+    page.get_by_role("button", name="Imprimir", exact=True).click()
+    if not page.evaluate("() => window.asked === true"):
+        failures.append(f"{where}: «Imprimir» does not open the browser's print")
+
+    size = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 800})
+    if page.evaluate(
+        "() => { const c = document.querySelector('.app-content'); return c.scrollWidth > c.clientWidth }"
+    ):
+        failures.append(f"{where}: at 390 px Informe del mes scrolls sideways")
+
+    # Paper, on the longest page: GET planillas is read once, at load, so both routes come before it.
+    pattern = re.compile(r"/apps/estadistica/api/v1/planillas(\?|$)")
+    resumen = "**/apps/estadistica/api/v1/resumen*"
+    year = None
+
+    def full_resumen(route):
+        nonlocal year
+        response = route.fetch()
+        body = response.json()
+        body["ocs"]["data"], year = with_a_full_page(body["ocs"]["data"])
+        route.fulfill(response=response, json=body)
+
+    def full_planillas(route):
+        answer = planillas_answer(2027)
+        answer["mes"] = 12
+        answer["series"] = [
+            {
+                "serie": serie,
+                "meses": [
+                    {
+                        "mes": 12,
+                        "estado": estado,
+                        "motivo": None,
+                        "cifras": None,
+                        "archivo": None,
+                    }
+                ],
+            }
+            for serie, estado in (
+                ("A", "rechazada"),
+                ("BM", "en_llenado"),
+                ("BS", "rechazada"),
+                ("D", "en_llenado"),
+                ("P", "rechazada"),
+            )
+        ]
+        route.fulfill(json={"ocs": {"meta": {"status": "ok"}, "data": answer}})
+
+    page.route(resumen, full_resumen)
+    page.route(pattern, full_planillas)
+    open_address(page, "#/informe")
+    page.locator(".estadistica-report tbody tr").first.wait_for(timeout=30_000)
+    said = " ".join(report.inner_text().split())
+    for text in (
+        "Planillas de diciembre de 2027 Serie A: Rechazada. Serie BM: En llenado.",
+        f"REM Serie A: datos a septiembre de {year} (planilla del establecimiento, guardada el 28 de septiembre de {year + 1}).",
+        f"REM Serie P: corte de junio de {year} (planilla del establecimiento, guardada el 28 de septiembre de {year + 1}).",
+        "Escrito en Configuración: Meta VI.",
+    ):
+        if text not in said:
+            failures.append(
+                f"{where}: the full report does not say «{text}»: {said[:1500]!r}"
+            )
+    page.set_viewport_size(PAPER)
+    page.emulate_media(media="print")
+    still, bottom, over = printed(page)
+    if still:
+        failures.append(f"{where}: printed, the page still shows {still}")
+    if bottom > PAPER["height"] or over:
+        failures.append(
+            f"{where}: printed, the report reaches {bottom} px of {PAPER['height']} and {over} elements pass its width"
+        )
+    print(f"note  {where}: the printed report is {bottom} px of {PAPER['height']} high")
+    page.evaluate("() => { document.documentElement.style.filter = 'grayscale(1)' }")
+    page.screenshot(path=str(SHOTS / f"{where}-informe-impreso.png"), full_page=True)
+    page.evaluate("() => { document.documentElement.style.filter = '' }")
+    if page.context.browser.browser_type.name == "chromium":
+        pdf = page.pdf(
+            path=str(SHOTS / f"{where}-informe.pdf"), prefer_css_page_size=True
+        )
+        pages = len(re.findall(rb"/Type\s*/Page\b", pdf))
+        if pages != 1:
+            failures.append(f"{where}: the report prints on {pages} pages")
+    page.emulate_media(media="screen")
+    page.set_viewport_size(size)
+    page.unroute(pattern)
+    page.unroute(resumen)
+
+    # An address naming anything after the report is unknown; a refused GET resumen says why, with nothing to print.
+    open_address(page, "#/informe/1")
+    try:
+        page.wait_for_url("**#/resumen", timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: #/informe/1 did not open the Resumen")
+    page.route(resumen, refuse)
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/resumen")
+    open_address(page, "#/informe")
+    failures += says(
+        page, where, "Rechazado por la prueba.", "a refused report", exact=False
+    )
+    if page.get_by_role("button", name="Imprimir").count():
+        failures.append(f"{where}: a refused report still offers «Imprimir»")
+    page.unroute(resumen)
+    ASKED_REFUSALS.remove("/apps/estadistica/api/v1/resumen")
+
+    # A meta's panel, open on the Resumen, stays off the paper too.
+    open_address(page, "#/resumen")
+    page.locator(".estadistica-resumen__meta button").first.click()
+    page.locator("aside.app-sidebar").wait_for(timeout=30_000)
+    page.emulate_media(media="print")
+    still = [
+        selector
+        for selector in ("aside.app-sidebar", ".app-navigation", "#header")
+        if page.locator(selector).first.is_visible()
+    ]
+    if still:
+        failures.append(f"{where}: printed with a panel open, the page shows {still}")
+    page.emulate_media(media="screen")
+    page.keyboard.press("Escape")
+    return failures
+
+
+def report_in_dark(browser, where):
+    """Printed from the dark theme, the report's text is dark: paper has no dark theme."""
+    with admin_in_dark(browser, where) as (page, errors, _, failures):
+        open_address(page, "#/informe")
+        page.locator(".estadistica-report tbody tr").first.wait_for(timeout=30_000)
+        page.emulate_media(media="print")
+        # CanvasText under a light color-scheme: black, as rgb().
+        light = page.locator(".estadistica-report").evaluate(
+            "(report) => [report, ...report.querySelectorAll('h2, h3, p, li, th, td, small')]"
+            ".map((node) => getComputedStyle(node).color).filter((color) => color !== 'rgb(0, 0, 0)')"
+        )
+        if light:
+            failures.append(
+                f"{where}: printed from the dark theme, text is {sorted(set(light))}"
+            )
+    return failures + [f"console error in the {where} dark report: {e}" for e in errors]
 
 
 def resumen_rows(page, where):
@@ -3309,6 +3601,8 @@ def main():
             failures += metas_typed_denominador(page, "chromium")
             failures += configuracion_page(page, "chromium")
             failures += planillas_page(page, "chromium")
+            failures += report_page(page, "chromium", token)
+            failures += report_in_dark(browser, "chromium")
 
             rows = open_the_tablero(page, f"Tablero navegador {RUN}")
             shown = card_figures(rows)
@@ -3477,6 +3771,8 @@ def main():
             log_in(page, ADMIN, ADMIN_PASSWORD)
             failures += walk_the_navigation(page, fetched, "firefox")
             failures += planillas_page(page, "firefox")
+            failures += report_page(page, "firefox", token)
+            failures += report_in_dark(firefox, "firefox")
             failures += addresses(page, "firefox", pregunta)
             failures += tablero_links(page, "firefox", tablero, token)
             failures += reopen(page, "firefox", token, pregunta)
@@ -3564,6 +3860,9 @@ def main():
     )
     print(
         "ok    the Resumen opens first, its counts and rows show GET resumen's figures, which are GET indicadores' local months, the furthest from its goal first, every name whole, a keyboard reaches each row's button, and it fits a phone"
+    )
+    print(
+        "ok    «Informe del mes» opens from the Resumen and Metas Sanitarias with the eight metas' whole names and figures, the month's planillas and the sources, and prints black on white on one Carta page with no menu or panel, in Chromium and Firefox"
     )
     print(
         "ok    a panel's status badges take the light and the dark theme's own colours, and Metas Sanitarias is one grouped table whose rows open a three-tab panel by keyboard and read as cards on a phone, in Chromium and Firefox"
