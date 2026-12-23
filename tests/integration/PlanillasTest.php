@@ -40,6 +40,7 @@ use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Server;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Container\ContainerInterface;
 use ZipArchive;
 
@@ -979,6 +980,55 @@ final class PlanillasTest extends IntegrationTestCase {
 	 * A reading Nextcloud does not hand the file to is no verdict, so the save waits for one; a save
 	 * that lands during a reading waits for its own. The link is what its reader can open.
 	 */
+	public function testAPlanillaDeletedBeforeAnyReadingForgetsWhoSavedIt(): void {
+		$this->actingAs(self::UID);
+		$file = $this->saveRefused(1790000000);
+		$id = $file->getId();
+		$file->delete();
+
+		self::runJobs(PlanillaJob::class);
+		$this->planillas()->scan();
+
+		self::assertSame(0, (int)$this->db()->executeQuery('SELECT COUNT(*) FROM *PREFIX*estadistica_planilla_save WHERE file_id = ?', [$id])->fetchOne());
+		self::assertSame([], $this->told());
+	}
+
+	public function testASaveThatLandsWhileTheFoldersAreListedStillTellsItsSaver(): void {
+		// Saved by nobody first: the scan starts with no save row.
+		$file = $this->saveRefused(1790000000);
+		$folder = $this->createMock(Folder::class);
+		$folder->method('getDirectoryListing')->willReturnCallback(function () use ($file): array {
+			$this->actingAs(self::UID);
+			Server::get(Planillas::class)->saved($file);
+
+			return [];
+		});
+		$userFolder = $this->createMock(Folder::class);
+		$userFolder->method('getFirstNodeById')->willReturn($folder);
+		$rootFolder = $this->createMock(IRootFolder::class);
+		$rootFolder->method('getUserFolder')->willReturn($userFolder);
+
+		$this->planillasFor(self::UID, $rootFolder)->scan();
+		self::runJobs(PlanillaJob::class);
+
+		self::assertCount(1, $this->told());
+	}
+
+	#[DataProvider('excelFormats')]
+	public function testARefusedSaveInEveryExcelFormatTellsItsSaver(string $extension): void {
+		$this->actingAs(self::UID);
+		$this->put("marzo.$extension", (string)__FILE__, 1790000000);
+
+		self::assertSame(1, self::runJobs(PlanillaJob::class));
+
+		self::assertSame(["La planilla «marzo.{$extension}» fue rechazada"], array_column($this->told(), 0));
+	}
+
+	/** @return array<string, array{string}> */
+	public static function excelFormats(): array {
+		return ['xlsb' => ['xlsb'], 'xltm' => ['xltm'], 'xltx' => ['xltx']];
+	}
+
 	public function testASaveWaitsForAVerdictOnItsOwnVersion(): void {
 		$other = self::newUser('estadistica-planillas-otro');
 		try {
@@ -989,7 +1039,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			$listed = $this->createMock(File::class);
 			$listed->method('getId')->willReturn($file->getId());
 			$listed->method('getName')->willReturn($file->getName());
-			$listed->method('getMTime')->willReturnOnConsecutiveCalls(...array_fill(0, 4, 1790000060));
+			$listed->method('getMTime')->willReturn(1790000060);
 			$listed->method('fopen')->willReturnCallback(static function () use (&$open) {
 				return $open();
 			});

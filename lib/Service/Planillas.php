@@ -64,7 +64,7 @@ use Throwable;
  * - **A save** (saved(), PlanillaListener) queues the file's reading and keeps
  *   who saved it, when somebody is known to. A verdict that refuses that version
  *   notifies them once; one that reads the file, and the file's removal, take
- *   the notification away.
+ *   the notification away. The file's removal takes the kept saver away too.
  *
  * A leído planilla's figures are kept in estadistica_planilla_rem, apart from
  * DEIS's, with their file, and the newest one of each serie and month is its
@@ -153,7 +153,7 @@ class Planillas {
 	 */
 	public function saved(File $file): void {
 		// Asked of every save in the instance, so the name is looked at before any folder is.
-		if (preg_match('/\.(ods|xls|xlsm|xlsx)$/i', $file->getName()) !== 1 || !$this->holds($file->getId())) {
+		if (preg_match('/\.(ods|xls|xlsb|xlsm|xlsx|xltm|xltx)$/i', $file->getName()) !== 1 || !$this->holds($file->getId())) {
 			return;
 		}
 
@@ -191,7 +191,18 @@ class Planillas {
 	 * one, and forgets the ones gone. Outcomes are recorded, not thrown.
 	 */
 	public function scan(): void {
+		// Read before the folders are listed: a save that lands after the listing has a new row id, and stays.
+		$result = $this->db->executeQuery('SELECT id, file_id FROM *PREFIX*estadistica_planilla_save');
+		$saves = [];
+		while (($row = $result->fetch()) !== false) {
+			$saves[(int)$row['id']] = (int)$row['file_id'];
+		}
+		$result->closeCursor();
+
 		$files = array_map(static fn (array $found): File => $found[0], $this->files());
+		foreach (array_keys(array_diff($saves, array_keys($files))) as $save) {
+			$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_save WHERE id = ?', [$save]);
+		}
 
 		$result = $this->db->executeQuery('SELECT file_id, mtime, context FROM *PREFIX*estadistica_planilla');
 		$known = [];

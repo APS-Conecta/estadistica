@@ -14,7 +14,7 @@ work.*
   (`estadistica_question`, `estadistica_dashboard`; `lib/Service/SavedContent.php`).
 - **The establishment's planillas:** what reading each file in the planilla folders found, and a read
   planilla's aggregate figures, kept apart from DEIS's (`estadistica_planilla`, `estadistica_planilla_rem`;
-  `lib/Service/Planillas.php`, ADR-0010). The workbooks stay in Nextcloud Files; the app keeps no copy.
+  `lib/Service/Planillas.php`, ADR-0010). The workbooks stay in Nextcloud Files; the app keeps no copy. `estadistica_planilla_save` holds the account that last saved a file, until that version's verdict, a newer save, or the hourly reading that finds the file gone.
 - **DEIS's blank forms and diccionarios,** as published, in the app's data (`lib/Form/FormVersions.php`, ADR-0012).
 - **The stored Resumen:** the configured establishment's Resumen document (`estadistica_resumen`;
   `lib/Goals/ResumenStore.php`).
