@@ -5,7 +5,8 @@
 <!--
 	«Planillas REM»: the five series by the twelve months of a year, each
 	month's state told by an icon and a word, and the newest planilla of a
-	serie and month in a panel: its reason, file, folder, version, where the
+	serie and month in a panel. A month two or more read planillas say warns in
+	its cell and names them in the panel. The panel has the reason, file, folder, version, where the
 	month's figures come from, and the link to open it for whoever can reach
 	the file. Every account sees it, read from GET planillas. «Crear», on a
 	month with no planilla, is shown when that answer says the person may; it
@@ -70,14 +71,14 @@
 								<NcButton
 									v-else-if="cell?.estado"
 									class="estadistica-forms__cell"
-									:class="`estadistica-forms__cell--${cell.estado}`"
+									:class="[`estadistica-forms__cell--${cell.estado}`, { 'estadistica-forms__cell--repetida': warns(cell) }]"
 									variant="tertiary"
-									:aria-label="`Serie ${row.serie}, ${MONTHS[index]}: ${STATES[cell.estado].label}`"
+									:aria-label="`Serie ${row.serie}, ${MONTHS[index]}: ${stateOf(cell)}`"
 									@click="open(`Serie ${row.serie}, ${MONTHS[index]}`, { ...cell, serie: row.serie }, $event.currentTarget)">
 									<template #icon>
-										<NcIconSvgWrapper :path="STATES[cell.estado].icon" />
+										<NcIconSvgWrapper :path="warns(cell) ? mdiAlertOutline : STATES[cell.estado].icon" />
 									</template>
-									{{ STATES[cell.estado].label }}
+									{{ stateOf(cell) }}
 								</NcButton>
 							</td>
 						</tr>
@@ -86,7 +87,7 @@
 			</div>
 
 			<section v-if="year.otros.length" class="estadistica-forms__otros">
-				<h3>Archivos sin mes</h3>
+				<h3>Archivos fuera de la tabla</h3>
 				<ul>
 					<li v-for="(other, index) in year.otros" :key="index">
 						<NcButton variant="tertiary" @click="open(other.archivo.nombre, other, $event.currentTarget)">
@@ -114,6 +115,18 @@
 						<NcIconSvgWrapper :path="STATES[panel.cell.estado].icon" />
 						<strong>{{ STATES[panel.cell.estado].label }}</strong>
 					</p>
+					<NcNoteCard v-if="panel.cell.repetidas?.length" type="warning">
+						<p>{{ panel.cell.repetidas.length }} planillas leídas dicen esta serie y este mes. Cuenta la más nueva, la primera de esta lista.</p>
+						<ul class="estadistica-forms__repetidas">
+							<li v-for="(file, index) in panel.cell.repetidas" :key="index">
+								<a v-if="file.enlace" :href="urlOf(file.enlace)" target="_blank">{{ file.nombre }}</a>
+								<template v-else>
+									{{ file.nombre }}
+								</template>
+								({{ file.carpeta }})
+							</li>
+						</ul>
+					</NcNoteCard>
 					<NcNoteCard v-if="panel.cell.motivo" type="error">
 						{{ panel.cell.motivo }}
 					</NcNoteCard>
@@ -168,7 +181,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsGet, ocsMessageFrom, ocsPost, warnError } from '../api.js'
 import { MONTHS } from '../aps/dates.js'
-import { mdiOpenInNew, mdiPlus } from '../icons.js'
+import { mdiAlertOutline, mdiOpenInNew, mdiPlus } from '../icons.js'
 import { PLANILLA_STATES as STATES } from '../status.js'
 
 /** Where a month's figures come from. */
@@ -186,6 +199,7 @@ export default {
 			MONTHS,
 			STATES,
 			SOURCES,
+			mdiAlertOutline,
 			mdiOpenInNew,
 			mdiPlus,
 			year: null,
@@ -231,6 +245,16 @@ export default {
 					this.failed = failed
 				}
 			}
+		},
+
+		/** The cell's word, which also says when the month is repeated. */
+		stateOf(cell) {
+			return `${STATES[cell.estado].label}${cell.repetidas.length ? ', repetida' : ''}`
+		},
+
+		/** Only a read month gives way to the warning's icon and border: a refused one keeps its refusal's. */
+		warns(cell) {
+			return cell.estado === 'leida' && cell.repetidas.length > 0
 		},
 
 		short(month) {
@@ -325,6 +349,18 @@ export default {
 
 .estadistica-forms__cell--rechazada {
 	border: 2px solid var(--color-border-error, var(--color-error));
+}
+
+.estadistica-forms__cell--repetida {
+	border: 2px solid var(--color-element-warning, var(--color-warning));
+}
+
+.estadistica-forms__repetidas {
+	overflow-wrap: anywhere;
+}
+
+.estadistica-forms__repetidas a {
+	text-decoration: underline;
 }
 
 .estadistica-forms__detail {

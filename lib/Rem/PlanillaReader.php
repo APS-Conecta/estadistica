@@ -62,6 +62,9 @@ final class PlanillaReader {
 	/** How NOMBRE's A9 writes the form's version («Versión 1.2: Febrero 2026»). */
 	private const VERSION = '/^Versi[oó]n (\d+(?:\.\d+)*)/iu';
 
+	/** A file name that starts with a year and a month, «2027-01 …». */
+	public const NAMED = '/^(20\d{2})-(0[1-9]|1[0-2])(?![^\W_])/';
+
 	private const MONTHS = [
 		'ENERO' => 1, 'FEBRERO' => 2, 'MARZO' => 3, 'ABRIL' => 4, 'MAYO' => 5, 'JUNIO' => 6,
 		'JULIO' => 7, 'AGOSTO' => 8, 'SEPTIEMBRE' => 9, 'OCTUBRE' => 10, 'NOVIEMBRE' => 11, 'DICIEMBRE' => 12,
@@ -98,13 +101,19 @@ final class PlanillaReader {
 		];
 	}
 
+	/** The month the name of the file $name says it is, or null when it does not start with one. */
+	public static function namedMonth(string $name): ?int {
+		return preg_match(self::NAMED, $name, $match) === 1 ? (int)$match[2] : null;
+	}
+
 	/**
 	 * @param string $establishment the configured six-digit code, '' when there is none
 	 * @param callable(int, string, string): ?Layout $layout the diccionario of (año, serie, versión), or null when this install holds none of that version
+	 * @param string $name the file's name: one that starts with a month must be NOMBRE's
 	 * @return ?Planilla null for DEIS's blank form, which nobody has filled: no code, no month and no figure
 	 * @throws RefusedException the planilla is refused whole, with the Spanish reason
 	 */
-	public static function read(XlsxReader $xlsx, string $establishment, callable $layout): ?array {
+	public static function read(XlsxReader $xlsx, string $establishment, callable $layout, string $name = ''): ?array {
 		$form = self::form($xlsx);
 		if ($form === null) {
 			throw new RefusedException(self::NOT_A_FORM);
@@ -126,6 +135,14 @@ final class PlanillaReader {
 
 		if ($mes === null) {
 			throw new RefusedException('La planilla no dice su mes (hoja NOMBRE, celda B6).');
+		}
+
+		$named = self::namedMonth($name);
+		if ($named !== null && $named !== $mes) {
+			throw new RefusedException(sprintf(
+				'La planilla dice %s, pero está guardada como %s.',
+				mb_strtolower((string)array_search($mes, self::MONTHS, true)), mb_strtolower((string)array_search($named, self::MONTHS, true)),
+			));
 		}
 
 		if ($dictionary === null) {

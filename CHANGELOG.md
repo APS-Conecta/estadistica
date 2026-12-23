@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Two planillas of one month, or one saved under the wrong month, are pointed out** (#205): a month of «Planillas
+  REM» that two or more read files say warns «repetida» and names them; the newest still counts. A file whose name
+  starts with a month («2027-01 …») and whose NOMBRE sheet says another is refused: «La planilla dice febrero, pero
+  está guardada como enero.» The next hourly reading judges again a file renamed to start with another month. A refused planilla's notification
+  opens it in Euro-Office when the person has it on.
 - **«Configuración» → «Formularios del DEIS»** (#209): per serie, the version in use and since when, the last look at
   DEIS and what failed; «Cargar una versión a mano» takes the form and its diccionario from the person's Files and
   checks them as the daily look does, so an install without internet can start.
