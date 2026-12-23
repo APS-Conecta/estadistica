@@ -5,19 +5,23 @@ import App from './App.vue'
 
 // Each view's module records when it is first evaluated: a static import would
 // record all five the moment App.vue loads.
-const { loaded, tab, user, served } = vi.hoisted(() => {
+const { loaded, tab, user, served, get } = vi.hoisted(() => {
 	const loaded = []
 	const tab = (view, name) => () => {
 		loaded.push(view)
 		// __esModule: Vue's async loader takes `default` only from a module namespace.
 		return { __esModule: true, default: { name, render: () => null } }
 	}
-	return { loaded, tab, user: { isAdmin: false }, served: { administers: false, rechazadas: 0 } }
+	const served = { administers: false, rechazadas: 0 }
+	const get = vi.fn(async (url) => ({ data: { ocs: { data: url.endsWith('/resumen')
+		? { anio: 2026, nombre: 'Metas Sanitarias 2026', referencia: '', establecimiento: '900001', metas: [], nota: null }
+		: { anio: 2026, mes: 6, rechazadas: served.rechazadas, series: [{ serie: 'A', meses: [{ mes: 6, estado: 'leida' }] }] } } } }))
+	return { loaded, tab, user: { isAdmin: false }, served, get }
 })
 
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => user }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => `/index.php${url}`, generateOcsUrl: (url) => `/ocs/v2.php${url}` }))
-vi.mock('@nextcloud/axios', () => ({ default: { get: async () => ({ data: { ocs: { data: { rechazadas: served.rechazadas } } } }) } }))
+vi.mock('@nextcloud/axios', () => ({ default: { get } }))
 vi.mock('@nextcloud/initial-state', () => ({
 	loadState: (app, key, fallback) => ({ establishment: { configured: true }, administers: served.administers })[key] ?? fallback,
 }))
@@ -140,5 +144,34 @@ describe('App', () => {
 		expect(card.props('type')).toBe('error')
 		expect(card.text()).toContain('No se pudo cargar esta vista.')
 		expect(wrapper.findComponent({ name: 'EstadisticaDashboard' }).exists()).toBe(false)
+	})
+
+	it('asks GET planillas once for the menu\'s count and the Resumen\'s, and shows neither when it fails', async () => {
+		// The real Resumen, in a fresh App: the other tests replace it.
+		vi.doUnmock('./components/Resumen.vue')
+		vi.resetModules()
+		const { default: FreshApp } = await import('./App.vue')
+		const asked = () => get.mock.calls.filter(([url]) => url.endsWith('/planillas')).length
+		const counts = (wrapper) => wrapper.findAll('.estadistica-resumen__cuentas li').map((li) => li.text().replace(/\s+/g, ' '))
+
+		served.rechazadas = 2
+		get.mockClear()
+		const wrapper = mount(FreshApp)
+		await vi.waitFor(() => expect(counts(wrapper)).toHaveLength(4))
+		expect(asked()).toBe(1)
+		expect(counts(wrapper).at(-1)).toBe('1 de 1 planillas de junio de 2026 leídas')
+		expect(wrapper.find('.app-navigation .counter-bubble__counter').text()).toBe('2')
+		wrapper.unmount()
+
+		const answers = get.getMockImplementation()
+		get.mockImplementation(async (url) => url.endsWith('/planillas') ? Promise.reject(new Error('HTTP 500')) : answers(url))
+		const failed = mount(FreshApp)
+		await vi.waitFor(() => expect(counts(failed)).not.toHaveLength(0))
+		await flushPromises()
+		expect(counts(failed)).toEqual(['0 bajo la meta', '0 sobre la meta', '0 esperan un dato'])
+		expect(failed.find('.app-navigation .counter-bubble__counter').exists()).toBe(false)
+		expect(failed.text()).toContain('Metas Sanitarias 2026')
+		failed.unmount()
+		get.mockImplementation(answers)
 	})
 })

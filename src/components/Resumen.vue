@@ -5,7 +5,7 @@
 	groups them, and how many of this month's planillas are read. Then one row per meta, the furthest from its goal first, with
 	a bar and the people missing; the ones waiting say which figure; then each
 	meta's evolution. The metas are read from GET resumen, the planillas
-	from GET planillas. A row or a chart's name opens the meta's panel; closing it gives the focus back.
+	from App's GET planillas. A row or a chart's name opens the meta's panel; closing it gives the focus back.
 -->
 <template>
 	<section class="estadistica-resumen">
@@ -110,7 +110,6 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import GoalMeter from './GoalMeter.vue'
 import MetricChart from './MetricChart.vue'
-import { ocsGet, warnError } from '../api.js'
 import { monthName } from '../aps/dates.js'
 import { formatValue, seriesOf } from '../charts.js'
 import metas from '../composables/metas.js'
@@ -123,11 +122,9 @@ export default {
 
 	mixins: [metas],
 
-	data() {
-		return {
-			/** The current year's planillas; null until read. */
-			planillas: null,
-		}
+	props: {
+		/** The current year's planillas, as App read them; null without an answer. */
+		planillas: { type: Object, default: null },
 	},
 
 	computed: {
@@ -182,14 +179,6 @@ export default {
 			}
 			return series.size ? [...series.values()].join(' · ') : `Metas Sanitarias ${this.resumen.anio}: sin cifras todavía`
 		},
-	},
-
-	async mounted() {
-		try {
-			this.planillas = await ocsGet('planillas')
-		} catch (error) {
-			warnError('could not read the planillas', error)
-		}
 	},
 
 	methods: {

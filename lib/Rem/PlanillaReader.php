@@ -41,6 +41,9 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * @psalm-type Planilla = array{serie: string, anio: int, mes: int, estab: int, rows: list<Row>}
  */
 final class PlanillaReader {
+	/** How a serie is named, «Serie BM»: a regex fragment. */
+	public const SERIE = 'Serie (BM|BS|A|D|P)\b';
+
 	private const NOT_A_FORM = 'El archivo no es un formulario REM del DEIS: su hoja NOMBRE no dice la serie (A, BM, BS, D o P), el año y la versión del formulario.';
 
 	/**
@@ -79,7 +82,7 @@ final class PlanillaReader {
 		$rows = iterator_to_array($xlsx->rows('NOMBRE'));
 		$cell = static fn (int $row, int $column): string => trim($rows[$row][$column] ?? '');
 
-		if (preg_match('/^SERIE (BM|BS|A|D|P)\b/i', $cell(17, 2), $serie) !== 1
+		if (preg_match('/^' . self::SERIE . '/i', $cell(17, 2), $serie) !== 1
 			|| preg_match('/^20\d{2}$/', $cell(7, 2)) !== 1
 			|| preg_match(self::VERSION, $cell(9, 1), $version) !== 1
 			|| strlen($version[1]) > self::MAX_VERSION) {

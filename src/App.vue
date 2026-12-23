@@ -49,7 +49,7 @@
 						hay cifras REM propias. Aparecerán cuando el instalador configure el establecimiento.
 					</NcNoteCard>
 
-					<EstadisticaResumen v-if="view === 'resumen'" />
+					<EstadisticaResumen v-if="view === 'resumen'" :planillas="planillas" />
 					<!-- The builder mounts when Consultar first opens and then stays mounted,
 					     so a consulta half-built survives a look at the tableros; the lists
 					     are read afresh each time they open. -->
@@ -186,6 +186,8 @@ export default {
 			/** The pregunta the address reopens in Consultar; null for the builder as it stands. */
 			preguntaId: null,
 			builderOpened: false,
+			/** The current year's planillas, which the Resumen counts; null until read. */
+			planillas: null,
 			/** The refused planillas, which the menu counts. */
 			refused: 0,
 			settingsUrl: getCurrentUser()?.isAdmin ? generateUrl('/settings/admin/estadistica') : null,
@@ -217,16 +219,17 @@ export default {
 	created() {
 		this.route()
 		window.addEventListener('hashchange', this.route)
-		this.countRefused()
+		this.readPlanillas()
 	},
 
 	methods: {
-		/** The menu's count; without an answer it shows none, and «Planillas REM» says why. */
-		async countRefused() {
+		/** The counts of the menu and the Resumen; without an answer they show none, and «Planillas REM» says why. */
+		async readPlanillas() {
 			try {
-				this.refused = (await ocsGet('planillas')).rechazadas
+				this.planillas = await ocsGet('planillas')
+				this.refused = this.planillas.rechazadas
 			} catch (error) {
-				warnError('could not count the refused planillas', error)
+				warnError('could not read the planillas', error)
 			}
 		},
 

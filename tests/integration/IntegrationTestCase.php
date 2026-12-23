@@ -60,6 +60,14 @@ abstract class IntegrationTestCase extends TestCase {
 	/** @var array<string, ?string> app-config keys this test wrote, with what to put back (null = absent) */
 	private array $restore = [];
 
+	/** A clock stopped at $time. */
+	final protected function clockAt(int $time): ITimeFactory {
+		$clock = $this->createStub(ITimeFactory::class);
+		$clock->method('getTime')->willReturn($time);
+
+		return $clock;
+	}
+
 	/** The fuentes over $window, which a test clocks. */
 	final protected function sourcesOn(YearWindow $window): Sources {
 		return new Sources(

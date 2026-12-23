@@ -215,8 +215,8 @@ class Planillas {
 	 * «leida», «rechazada» (with motivo), «en_llenado», «falta», «deis» (no
 	 * planilla, and DEIS published the month's figures) or null (not begun).
 	 * The newest saved file of a serie and month gives them; cifras says where
-	 * the month's figures come from. A file with no serie or month to place it
-	 * by is in otros. mes is the last month of $anio that has begun.
+	 * the month's figures come from. A file with no serie, month or year the
+	 * route answers to place it by is in otros. mes is the last month of $anio that has begun.
 	 *
 	 * @return Year
 	 * @throws RefusedException
@@ -252,7 +252,7 @@ class Planillas {
 			// '' is the context of a file Nextcloud did not hand over: not read yet either.
 			$judged = $row !== null && (int)$row['mtime'] === $file->getMTime() && $row['context'] !== '';
 			$named = preg_match('/^(20\d{2})-(0[1-9]|1[0-2])\b/', $file->getName(), $month) === 1;
-			$serie = $row['serie'] ?? (preg_match('/\bSerie (BM|BS|A|D|P)\b/i', "$carpeta/{$file->getName()}", $match) === 1 ? strtoupper($match[1]) : null);
+			$serie = $row['serie'] ?? (preg_match('/\b' . PlanillaReader::SERIE . '/i', "$carpeta/{$file->getName()}", $match) === 1 ? strtoupper($match[1]) : null);
 			$of = isset($row['anio']) ? (int)$row['anio'] : ($named ? (int)$month[1] : null);
 			$mes = isset($row['mes']) ? (int)$row['mes'] : ($named ? (int)$month[2] : null);
 			$state = match (true) {
@@ -270,7 +270,9 @@ class Planillas {
 				'context' => (string)($row['context'] ?? ''),
 			];
 
-			if ($serie === null || $of === null || $mes === null || ($serie === 'P' && $mes % 6 !== 0)) {
+			// A year the route refuses has no screen of its own: the file is listed apart.
+			$shown = $of !== null && $of >= YearWindow::EARLIEST && $of <= $current + 1;
+			if ($serie === null || !$shown || $mes === null || ($serie === 'P' && $mes % 6 !== 0)) {
 				$loose[] = $entry;
 				continue;
 			}
@@ -279,9 +281,7 @@ class Planillas {
 			if ($row !== null && $row['error'] === null && $row['estab'] !== null) {
 				$read["$serie $of $mes"] = true;
 			}
-			if ($of <= $current + 1) {
-				$anios[$of] = true;
-			}
+			$anios[$of] = true;
 		}
 		ksort($anios);
 
@@ -506,9 +506,9 @@ class Planillas {
 				},
 			);
 			// A blank form keeps what it says, with no establishment: it counts for nothing.
-			$this->record($file, $this->contextOf($form, $context), $form, $planilla, null);
+			$this->record($file, $this->contextOf($form, $context, $missing), $form, $planilla, null);
 		} catch (RefusedException $e) {
-			$this->record($file, $missing === null ? $this->contextOf($form, $context) : self::judged("?$missing", $context), $form, null, $e->getMessage());
+			$this->record($file, $this->contextOf($form, $context, $missing), $form, null, $e->getMessage());
 		} catch (Throwable $e) {
 			$this->logger->warning('Reading the planilla {name} failed', ['name' => $file->getName(), 'exception' => $e]);
 			$this->record($file, $context, null, null, 'La planilla no se pudo leer por un error interno; el detalle quedó en el registro del servidor.');
@@ -517,8 +517,15 @@ class Planillas {
 		}
 	}
 
-	/** @param ?array{serie: string, anio: int, version: string} $form what the file's NOMBRE sheet says, null for no REM form */
-	private function contextOf(?array $form, string $context): string {
+	/**
+	 * @param ?array{serie: string, anio: int, version: string} $form what the file's NOMBRE sheet says, null for no REM form
+	 * @param ?string $missing the version whose diccionario the reading asked for and this install lacks
+	 */
+	private function contextOf(?array $form, string $context, ?string $missing): string {
+		if ($missing !== null) {
+			return self::judged("?$missing", $context);
+		}
+
 		return $form === null ? $context : self::judged(FormVersions::nameOf($form['serie'], $form['anio'], $form['version']), $context);
 	}
 

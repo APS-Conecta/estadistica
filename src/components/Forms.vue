@@ -1,4 +1,8 @@
 <!--
+  - SPDX-FileCopyrightText: 2026 APS Conecta
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<!--
 	«Planillas REM»: the five series by the twelve months of a year, each
 	month's state told by an icon and a word, and the newest planilla of a
 	serie and month in a panel: its reason, file, folder, version, where the
@@ -157,7 +161,7 @@ const STATES = {
 const SOURCES = { planilla: 'De la planilla del establecimiento', deis: 'Datos públicos del DEIS' }
 
 export default {
-	name: 'EstadisticaPlanillas',
+	name: 'RemForms',
 
 	components: { NcAppSidebar, NcButton, NcIconSvgWrapper, NcNoteCard },
 

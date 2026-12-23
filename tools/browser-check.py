@@ -2543,10 +2543,11 @@ def planillas_walk(page, where, state):
     page.get_by_role("button", name="2026", exact=True).click()
     with page.expect_response(re.compile(r"planillas\?anio=2027")):
         page.get_by_role("button", name="2027", exact=True).click()
-    state["held"].fulfill(
-        json={"ocs": {"meta": {"status": "ok"}, "data": planillas_answer(2026)}}
-    )
-    page.wait_for_load_state("networkidle")
+    with page.expect_response(re.compile(r"planillas\?anio=2026")) as late:
+        state["held"].fulfill(
+            json={"ocs": {"meta": {"status": "ok"}, "data": planillas_answer(2026)}}
+        )
+    late.value.finished()
     if (
         not page.locator(".estadistica-forms__grid caption")
         .inner_text()

@@ -298,7 +298,8 @@ final class PlanillasTest extends IntegrationTestCase {
 
 		self::assertSame([['marzo.xlsm', 'leido', 'A', 3], ['sin acceso.xlsm', 'rechazado', null, null]], $this->states());
 		self::assertSame('No se pudo leer el archivo de Nextcloud; se vuelve a intentar en la próxima hora.', $this->planillas()->status()['files'][1]['error']);
-		$others = $this->planillasFor(self::UID, $rootFolder)->year()['otros'];
+		// The clock at the form's year, so that marzo has a place in the grid.
+		$others = $this->planillasFor(self::UID, $rootFolder, $this->clock(self::YEAR . '-07-15'))->year()['otros'];
 		self::assertSame(['en_llenado'], array_column($others, 'estado'), 'not handed over yet is not read yet');
 	}
 
@@ -438,10 +439,7 @@ final class PlanillasTest extends IntegrationTestCase {
 
 	/** The fuentes as they are served in May of $year. */
 	private function sourcesIn(int $year): Sources {
-		$clock = $this->createStub(ITimeFactory::class);
-		$clock->method('getTime')->willReturn(gmmktime(12, 0, 0, 5, 1, $year));
-
-		return $this->sourcesOn(new YearWindow($this->appConfig(), $clock));
+		return $this->sourcesOn(new YearWindow($this->appConfig(), $this->clockAt(gmmktime(12, 0, 0, 5, 1, $year))));
 	}
 
 	/** DEIS's diccionario at $path, as the yearly zip of $anio brings it, read the way a REM load reads it. */
@@ -498,7 +496,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			$this->db()->executeStatement("UPDATE *PREFIX*estadistica_dictionary SET checked_at = 1 WHERE $years AND anio = 2027");
 			$counted();
 			self::assertSame(1, (int)$this->db()->executeQuery("SELECT checked_at FROM *PREFIX*estadistica_dictionary WHERE $years AND anio = 2027")->fetchOne(), 'a stored version is not read again');
-			foreach (['estadistica_code', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
+			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = 2026 AND serie = 'BS'");
 			}
 			$counted();
@@ -507,7 +505,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertSame(FormVersions::dictionaryFile('SBS_27_V1.1'), $sources->one('rem-bs', 2027)['catalogo']['diccionario'], 'the newest version held');
 
 			// A zip whose diccionario cannot be read: the version's stays in use, and the zip's is not asked for again.
-			foreach (['estadistica_code', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
+			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
 			}
 			$broken = (string)tempnam(sys_get_temp_dir(), 'broken');
@@ -523,7 +521,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertSame('DICCIONARIO CODIGOS SBS_27_V1.0.xlsm', $catalogo['diccionario']);
 			self::assertFalse($listed($catalogo), 'the zip\'s diccionario wins');
 		} finally {
-			foreach (['estadistica_code', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
+			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
 			}
 		}
@@ -671,12 +669,9 @@ final class PlanillasTest extends IntegrationTestCase {
 		self::assertSame([['marzo.xlsm', 'rechazado', 'A', 3]], $this->states());
 	}
 
-	/** A clock at $date (UTC), for the months that have begun. */
+	/** A clock at noon of $date (UTC), for the months that have begun. */
 	private function clock(string $date): ITimeFactory {
-		$time = $this->createStub(ITimeFactory::class);
-		$time->method('getTime')->willReturn((int)strtotime($date . ' 12:00 UTC'));
-
-		return $time;
+		return $this->clockAt((int)strtotime($date . ' 12:00 UTC'));
 	}
 
 	/**
@@ -753,9 +748,7 @@ final class PlanillasTest extends IntegrationTestCase {
 		$this->put('2027-01 Serie A.xlsm', self::official('form', 'SA_27_V1.0'), 1790000000);
 		$this->put('cualquiera.xlsm', self::official('form', 'SA_27_V1.0'), 1790000000);
 		// A figure typed with neither the code nor the month is not a blank form.
-		$this->put('2027-02 Serie A.xlsm', $this->copy($this->filled(self::official('form', 'SA_27_V1.0'), 'FEBRERO', ['A03' => ['D20' => 3]]), static function (string $part, string $xml): string {
-			return (string)preg_replace('~<c r="(?:[C-H]3|B6)"([^>]*?)(?:/>|>.*?</c>)~s', '', $xml);
-		}), 1790000000);
+		$this->put('2027-02 Serie A.xlsm', $this->figureAlone(), 1790000000);
 		$this->planillas()->scan();
 
 		$year = $this->planillasFor(self::UID, time: $this->clock('2027-03-15'))->year(2027);
@@ -767,6 +760,57 @@ final class PlanillasTest extends IntegrationTestCase {
 		self::assertSame(1, $year['rechazadas']);
 		$states = array_column($this->planillas()->status()['files'], 'state', 'name');
 		self::assertSame(['en_llenado', 'en_llenado', 'rechazado'], [$states['2027-01 Serie A.xlsm'], $states['cualquiera.xlsm'], $states['2027-02 Serie A.xlsm']]);
+	}
+
+	public function testAFormWaitingForItsVersionIsJudgedAgainOnceItArrivesBlankOrNot(): void {
+		$this->put('cualquiera.xlsm', self::official('form', 'SA_27_V1.0'), 1790000000);
+		$this->put('2027-02 Serie A.xlsm', $this->figureAlone(), 1790000000);
+		$this->planillas()->scan();
+		$states = fn (): array => array_column($this->planillas()->status()['files'], 'state', 'name');
+		self::assertEquals(['cualquiera.xlsm' => 'en_llenado', '2027-02 Serie A.xlsm' => 'en_llenado'], $states());
+
+		$this->hold('SA_27_V1.0');
+		$this->planillas()->scan();
+
+		self::assertEquals(['cualquiera.xlsm' => 'en_llenado', '2027-02 Serie A.xlsm' => 'rechazado'], $states());
+		self::assertStringContainsString('no trae el código del establecimiento', (string)array_column($this->planillas()->status()['files'], 'error', 'name')['2027-02 Serie A.xlsm']);
+	}
+
+	/** DEIS's 2027 Serie A form with a figure typed and neither the code nor the month. */
+	private function figureAlone(): string {
+		return $this->copy($this->filled(self::official('form', 'SA_27_V1.0'), 'FEBRERO', ['A03' => ['D20' => 3]]), static function (string $part, string $xml): string {
+			return (string)preg_replace('~<c r="(?:[C-H]3|B6)"([^>]*?)(?:/>|>.*?</c>)~s', '', $xml);
+		});
+	}
+
+	public function testAFileOfAYearNoScreenOffersIsListedApartAndGetsNoButton(): void {
+		foreach (['2008-01 Serie A.xlsm', '2098-01 Serie A.xlsm'] as $name) {
+			$this->folder->newFile($name, 'no es un formulario');
+		}
+		$this->planillas()->scan();
+		$planillas = $this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'));
+
+		$year = $planillas->year();
+
+		self::assertSame([self::YEAR - 1, self::YEAR], $year['anios']);
+		self::assertEqualsCanonicalizing(['2008-01 Serie A.xlsm', '2098-01 Serie A.xlsm'], array_column(array_column($year['otros'], 'archivo'), 'nombre'));
+		self::assertSame(['rechazada', 'rechazada'], array_column($year['otros'], 'estado'));
+		foreach ($year['otros'] as $other) {
+			self::assertStringContainsString('no es una planilla Excel', (string)$other['motivo']);
+		}
+		self::assertSame(2, $year['rechazadas']);
+
+		foreach ([2009, 2097] as $inside) {
+			self::assertSame($inside, $planillas->year($inside)['anio']);
+		}
+		foreach ([2008, 2098] as $outside) {
+			try {
+				$planillas->year($outside);
+				self::fail("the year $outside was answered");
+			} catch (RefusedException $e) {
+				self::assertSame('El año de las planillas debe estar entre 2009 y 2097.', $e->getMessage());
+			}
+		}
 	}
 
 	public function testTheLinkToAFileFollowsWhatThePersonMayDoWithIt(): void {

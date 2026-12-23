@@ -83,9 +83,8 @@ function planillas() {
 }
 
 async function shown(response = ok(answer()), options = {}) {
-	// GET resumen is asked first, then GET planillas.
-	axios.get.mockReturnValueOnce(response).mockReturnValueOnce(ok(planillas()))
-	const wrapper = mount(Resumen, options)
+	axios.get.mockReturnValueOnce(response)
+	const wrapper = mount(Resumen, { props: { planillas: planillas() }, ...options })
 	await flushPromises()
 	return wrapper
 }
@@ -107,8 +106,8 @@ beforeEach(() => {
 })
 
 describe('Resumen — what is below, above and missing (#196)', () => {
-	it('counts no planillas when GET planillas fails', async () => {
-		axios.get.mockReturnValueOnce(ok(answer())).mockReturnValueOnce(refused(500))
+	it('counts no planillas without an answer of them', async () => {
+		axios.get.mockReturnValueOnce(ok(answer()))
 		const wrapper = mount(Resumen)
 		await flushPromises()
 
@@ -119,7 +118,7 @@ describe('Resumen — what is below, above and missing (#196)', () => {
 	it('counts the metas below, above and waiting, and the planillas of the month read', async () => {
 		const wrapper = await shown()
 
-		expect(axios.get).toHaveBeenCalledTimes(2)
+		expect(axios.get).toHaveBeenCalledTimes(1)
 		expect(axios.get).toHaveBeenNthCalledWith(1, RESUMEN, { params: {} })
 		expect(wrapper.find('h2').text()).toBe('Metas Sanitarias 2026')
 		expect(counts(wrapper)).toEqual(['2 bajo la meta', '2 sobre la meta', '3 esperan un dato', '1 de 3 planillas de junio de 2026 leídas'])

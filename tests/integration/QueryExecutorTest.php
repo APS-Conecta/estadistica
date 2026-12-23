@@ -27,7 +27,6 @@ use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCA\Estadistica\Xlsx\XlsxReader;
 use OCP\AppFramework\Http;
-use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
 use OCP\IAppConfig;
 use OCP\IRequest;
@@ -330,8 +329,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 	 * route's wiring is smoke's (scripts/smoke.sh).
 	 */
 	public function testTheControllerAnswersWithTheConfiguredCodeAndRefusesTamperingInSpanish(): void {
-		$time = $this->createStub(ITimeFactory::class);
-		$time->method('getTime')->willReturn(gmmktime(12, 0, 0, 6, 1, 2099));
+		$time = $this->clockAt(gmmktime(12, 0, 0, 6, 1, 2099));
 		$controller = new ApiController(
 			Server::get(IRequest::class),
 			Server::get(Sources::class),
