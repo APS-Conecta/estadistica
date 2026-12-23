@@ -56,6 +56,6 @@ member is cut by its publisher: 615 establishments missing, the last row cut, th
   - A código no dictionary explains is «sin descripción», counted per (año, serie) when the serie loads.
   - The rules that read a dictionary were measured on the 2017–2026 files; DictionaryParser states them.
 - **Establishments.** `estadistica_establishment` is DEIS's Base de Establecimientos, header-locked by its field
-  names, stored once and joined by the six-digit code (Register). A peer group is a filter over it.
+  names, stored once and joined by the six-digit code (Register). A consulta groups by its attributes.
 - `estadistica_rem` and `estadistica_ingest` are unchanged. A dictionary or register that cannot be read never holds
   back the figures: it is recorded and shown, and the previous one keeps serving.

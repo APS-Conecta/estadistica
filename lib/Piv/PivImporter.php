@@ -27,9 +27,8 @@ use Throwable;
  *   refused file leaves every corte as it was.
  * - An admin's figures for this install's own establishment, typed in the
  *   admin section for the corte of 31 December of a year. They win over
- *   FONASA's for that establishment's own series only; the country and the
- *   peer groups stay FONASA's published counts (owner, Slice 8). A file
- *   loaded later does not touch them.
+ *   FONASA's for that establishment's own series only (owner, Slice 8). A
+ *   file loaded later does not touch them.
  *
  * Each write queues a rebuild of the stored Resumen in its own transaction
  * (ResumenJob, docs/adr/0009): a refused file or a write rolled back queues

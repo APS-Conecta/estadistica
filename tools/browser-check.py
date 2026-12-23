@@ -2086,26 +2086,165 @@ def resumen_theme(page, theme):
     ]
 
 
+def with_metas_figures(answer):
+    """GET resumen with every figure of the year before the metas': Meta I below its goal, Meta V above it, the rest
+    waiting."""
+    year = answer["anio"] - 1
+    # código: meta_nacional, numerador, denominador, porcentaje, cumple
+    figures = {"I": (90, 18, 31, 58.06, False), "V": (50, 30, 50, 60, True)}
+    for meta in answer["metas"]:
+        if not meta["manual"]:
+            meta["historico"] = [
+                {
+                    "anio": year,
+                    "estado": None,
+                    "cierre": None,
+                    "meses": historico_months(year, 6),
+                    "ruta": historico_ruta(year),
+                }
+            ]
+        if meta["codigo"] in figures:
+            nacional, numerador, denominador, porcentaje, cumple = figures[
+                meta["codigo"]
+            ]
+            meta.update(
+                meta_nacional=nacional,
+                meta_comprometida=None,
+                estado=None,
+                numerador=numerador,
+                denominador=denominador,
+                porcentaje=porcentaje,
+                cumple=cumple,
+                datos_al=f"{year}-06",
+            )
+        else:
+            meta.update(porcentaje=None, cumple=None)
+    return answer, year
+
+
+def metas_figures(page, where, year):
+    """The routed answer as the table says it: the groups, Meta I's and Meta V's cells, and the earlier year."""
+    failures = []
+    groups = [
+        g.strip() for g in page.locator(".estadistica-goals__group").all_inner_texts()
+    ]
+    expected = ["Bajo la meta (1)", "Sobre la meta (1)", "Esperan un dato (6)"]
+    if groups != expected:
+        failures.append(f"{where}: the metas table is grouped {groups!r}")
+    cells = {}
+    for codigo in ("I", "V"):
+        row = page.locator(".estadistica-goals__meta").filter(
+            has=page.get_by_role("button", name=re.compile(rf"^{codigo}\. "))
+        )
+        cells[codigo] = [
+            " ".join(c.split()) for c in row.locator("td").all_inner_texts()
+        ]
+    wanted = [
+        "58,1 %",
+        "18 de 31",
+        # 90 % of 31 is 27.9: 9.9 people missing, rounded up.
+        "10",
+        "90 % nacional",
+        f"junio de {year}",
+    ]
+    if cells["I"] != wanted:
+        failures.append(f"{where}: Meta I's cells are {cells['I']!r}, not {wanted!r}")
+    if cells["V"][:3] != ["60 %", "30 de 50", "Alcanzada"]:
+        failures.append(f"{where}: Meta V's cells are {cells['V']!r}")
+    if (
+        f"se calculan con las cifras de {year}"
+        not in page.locator(".estadistica-goals").inner_text()
+    ):
+        failures.append(f"{where}: the view does not say the figures are of {year}")
+    names = page.locator(".estadistica-goals__open").evaluate_all(
+        "(buttons) => buttons.map((button) => { const text = button.querySelector('.button-vue__text');"
+        " return { title: button.title, said: text.textContent.trim().replace(/\\s+/g, ' '),"
+        " height: text.getBoundingClientRect().height, font: parseFloat(getComputedStyle(text).fontSize) } })"
+    )
+    for name in names:
+        # One line is under twice the letter; two lines are over it.
+        if name["height"] > 2 * name["font"]:
+            failures.append(
+                f"{where}: the name «{name['said']}» takes more than a line"
+            )
+        if name["title"] != name["said"]:
+            failures.append(
+                f"{where}: the name «{name['said']}» has the title {name['title']!r}"
+            )
+    return failures
+
+
+def metas_beside_the_panel(page, where):
+    """With the panel open on a desktop the table stays a table, without «Meta exigida» and «Datos a»."""
+    failures = []
+    table = page.locator(".estadistica-goals__table")
+    try:
+        table.locator("thead th").nth(4).wait_for(state="hidden", timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: beside the panel the table keeps «Meta exigida»")
+    if not table.locator("thead").is_visible():
+        failures.append(f"{where}: beside the panel the metas table turned into cards")
+    shown = table.evaluate(
+        "(table) => [...table.querySelectorAll('thead th:nth-child(n+5), td:nth-child(n+5)')]"
+        ".filter((cell) => cell.getClientRects().length).length"
+    )
+    if shown:
+        failures.append(
+            f"{where}: beside the panel {shown} cells of «Meta exigida» and «Datos a» show"
+        )
+    over = table.evaluate(
+        "(table) => { const edge = table.closest('.estadistica-goals').getBoundingClientRect().right;"
+        " return [...table.querySelectorAll('tr')].filter((row) => row.getBoundingClientRect().right > edge + 1).length }"
+    )
+    if over:
+        failures.append(
+            f"{where}: beside the panel {over} rows overflow the table's container"
+        )
+    return failures
+
+
+def calculo_facts(sidebar, where):
+    """Each fact of «Cálculo» has its value on its own line, to its right."""
+    facts = sidebar.locator("[role=tabpanel]:not([aria-hidden=true]) dl dt")
+    pairs = facts.evaluate_all(
+        "(terms) => terms.map((dt) => { const dd = dt.nextElementSibling, a = dt.getBoundingClientRect(),"
+        " b = dd?.tagName === 'DD' ? dd.getBoundingClientRect() : null;"
+        " return [dt.innerText, b !== null && Math.abs(a.top - b.top) < 2 && b.left >= a.right - 1] })"
+    )
+    if not pairs:
+        return [f"{where}: the Cálculo tab has no fact ([role=tabpanel] dl dt)"]
+    return [
+        f"{where}: the value of «{term}» is not beside it"
+        for term, beside in pairs
+        if not beside
+    ]
+
+
 def metas_rows(page, where):
-    """Metas Sanitarias as one table (#195): each group's heading, a row opening its panel by keyboard, the panel's
-    three tabs, and on a phone the rows as cards."""
+    """Metas Sanitarias as one table (#195), over figures of the year before: the groups and their figures, one line
+    per meta, a row opening its panel by keyboard, the panel's three tabs, the table beside the open panel, and on a
+    phone the rows as cards."""
+    shown = {}
+    resumen = "**/apps/estadistica/api/v1/resumen*"
+
+    def synthetic(route):
+        response = route.fetch()
+        body = response.json()
+        body["ocs"]["data"], shown["year"] = with_metas_figures(body["ocs"]["data"])
+        route.fulfill(response=response, json=body)
+
+    page.route(resumen, synthetic)
     navigation_entry(page, "Metas Sanitarias").click()
     button = page.locator(".estadistica-goals__open").first
     try:
         button.wait_for(timeout=30_000)
     except PlaywrightTimeout:
+        page.unroute(resumen, synthetic)
         return [
             f"{where}: Metas Sanitarias shows no meta row (.estadistica-goals__open)"
         ]
-    failures = []
-    groups = page.locator(".estadistica-goals__group").all_inner_texts()
-    if not groups or any(
-        not group.strip().startswith(
-            ("Bajo la meta", "Sobre la meta", "Esperan un dato")
-        )
-        for group in groups
-    ):
-        failures.append(f"{where}: the metas table is grouped {groups!r}")
+    page.unroute(resumen, synthetic)
+    failures = metas_figures(page, where, shown["year"])
     page.screenshot(path=str(SHOTS / f"{where}-metas-tabla.png"), full_page=True)
     failures += letters(page, f"{where}, the metas table")
     button.focus()
@@ -2119,6 +2258,7 @@ def metas_rows(page, where):
     tabs = [tab.strip() for tab in sidebar.locator("[role=tab]").all_inner_texts()]
     if tabs != ["Avance", "Por mes", "Cálculo"]:
         failures.append(f"{where}: the panel's tabs are {tabs!r}")
+    failures += metas_beside_the_panel(page, where)
     page.screenshot(path=str(SHOTS / f"{where}-metas-panel.png"), full_page=True)
     failures += letters(page, f"{where}, a meta's panel open")
     sidebar.get_by_role("tab", name="Cálculo").click()
@@ -2127,6 +2267,7 @@ def metas_rows(page, where):
         r"casilla|c[óo]digo", said, re.IGNORECASE
     ):
         failures.append(f"{where}: the Cálculo tab shows {said[:200]!r}")
+    failures += calculo_facts(sidebar, where)
     page.screenshot(path=str(SHOTS / f"{where}-metas-calculo.png"), full_page=True)
     page.keyboard.press("Escape")
     try:
@@ -2231,11 +2372,9 @@ def dark_views(browser, name):
     ]
 
 
-def with_a_historico(answer):
-    """GET resumen with its first REM meta given a figure for March and two comparable years, for the detail alone."""
-    anio = answer["anio"]
-    meta = next(meta for meta in answer["metas"] if not meta["manual"])
-    months = lambda year, count: [
+def historico_months(year, count):
+    """The first months of a year, month m as m of 12."""
+    return [
         {
             "mes": f"{year}-{m:02d}",
             "numerador": m,
@@ -2244,6 +2383,10 @@ def with_a_historico(answer):
         }
         for m in range(1, count + 1)
     ]
+
+
+def historico_ruta(year):
+    """A ruta over one synthetic código of the REM's sheet A02."""
     codigo = {
         "codigo": "A0200002",
         "hoja": "A02",
@@ -2252,7 +2395,7 @@ def with_a_historico(answer):
         "columnas": {"col06": "Total"},
         "nota": None,
     }
-    ruta = lambda year: {
+    return {
         "numerador": {
             "fuente": "rem-a",
             "nombre": "REM Serie A",
@@ -2263,6 +2406,12 @@ def with_a_historico(answer):
         },
         "denominador": None,
     }
+
+
+def with_a_historico(answer):
+    """GET resumen with its first REM meta given a figure for March and two comparable years, for the detail alone."""
+    anio = answer["anio"]
+    meta = next(meta for meta in answer["metas"] if not meta["manual"])
     meta.update(
         estado=None,
         mes=f"{anio}-03",
@@ -2277,15 +2426,15 @@ def with_a_historico(answer):
                 "anio": anio - 1,
                 "estado": None,
                 "cierre": 100.0,
-                "meses": months(anio - 1, 12),
-                "ruta": ruta(anio - 1),
+                "meses": historico_months(anio - 1, 12),
+                "ruta": historico_ruta(anio - 1),
             },
             {
                 "anio": anio,
                 "estado": None,
                 "cierre": None,
-                "meses": months(anio, 3),
-                "ruta": ruta(anio),
+                "meses": historico_months(anio, 3),
+                "ruta": historico_ruta(anio),
             },
         ],
     )

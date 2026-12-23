@@ -1,7 +1,8 @@
 <!--
 	Metas Sanitarias (#195): one table of the newest metas, read from GET
 	resumen alone, grouped as below, above and waiting for a figure. A meta's
-	row opens its panel (DetailSidebar). On a phone each row reads as a card.
+	row opens its panel (DetailSidebar). On a phone each row reads as a card;
+	between a phone and a desktop two columns are left to the panel.
 -->
 <template>
 	<section class="estadistica-goals">
@@ -45,7 +46,11 @@
 						class="estadistica-goals__meta"
 						@click="open(meta, 'avance', $event.currentTarget.querySelector('button'))">
 						<th scope="row">
-							<NcButton class="estadistica-goals__open" variant="tertiary-no-background" alignment="start">
+							<NcButton
+								class="estadistica-goals__open"
+								variant="tertiary-no-background"
+								alignment="start"
+								:title="`${meta.codigo}. ${meta.nombre}`">
 								{{ meta.codigo }}. {{ meta.nombre }}
 							</NcButton>
 						</th>
@@ -177,27 +182,30 @@ export default {
 	text-align: start;
 }
 
-/* The name is the resolution's own, whole: it wraps inside its button. */
+/* One line per meta: the name takes what the figures leave and ends in an ellipsis; its title says it whole. */
 .estadistica-goals__open {
 	max-inline-size: 100%;
-	height: auto;
-}
-
-.estadistica-goals__open :deep(.button-vue__text) {
-	white-space: normal;
-	text-align: start;
 }
 
 .estadistica-goals__table tbody th:first-child {
-	inline-size: 40%;
+	inline-size: 100%;
+	max-inline-size: 0;
 }
 
-.estadistica-goals__table td:not([data-label='Resultado']) {
+.estadistica-goals__table td {
 	white-space: nowrap;
 }
 
+/* Beside the panel: «Meta exigida» and «Datos a» give their room to the name. */
+@container (min-width: 560.02px) and (max-width: 900px) {
+	.estadistica-goals__table thead th:nth-child(n+5),
+	.estadistica-goals__table td:nth-child(n+5) {
+		display: none;
+	}
+}
+
 /* On a phone each row is a card: the name, then a labelled line per figure. */
-@container (max-width: 760px) {
+@container (max-width: 560px) {
 	.estadistica-goals__table thead {
 		display: none;
 	}
@@ -218,6 +226,16 @@ export default {
 
 	.estadistica-goals__table tbody th:first-child {
 		inline-size: auto;
+		max-inline-size: none;
+	}
+
+	.estadistica-goals__open {
+		height: auto;
+	}
+
+	.estadistica-goals__open :deep(.button-vue__text) {
+		white-space: normal;
+		text-align: start;
 	}
 
 	.estadistica-goals__table td {

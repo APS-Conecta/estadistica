@@ -68,7 +68,7 @@ export default {
 				this.meta.resolucion && { label: 'Evaluación', value: this.meta.resolucion.evaluacion },
 				{ label: 'Meta nacional', value: percent(this.meta.meta_nacional) },
 				{ label: 'Meta comprometida', value: this.meta.meta_comprometida === null ? 'Sin definir' : percent(this.meta.meta_comprometida) },
-				minima && { label: `Mínimo ${this.anio}`, value: minima.porcentaje === null ? `Sin mínimo: ${minima.motivo}.` : percent(minima.porcentaje) },
+				minima && { label: `Mínimo ${this.anio}`, value: minima.porcentaje === null ? `Sin mínimo: ${minima.motivo}.` : `${percent(minima.porcentaje)}${minima.motivo ? ` (${minima.motivo})` : ''}` },
 			].filter(Boolean)
 		},
 	},
@@ -121,12 +121,25 @@ export default {
 	margin: 0;
 }
 
-.estadistica-route dt {
-	font-weight: bold;
+/* One fact a line, label then value: the server's reset makes dt and dd inline blocks of its own widths. */
+.estadistica-route dl {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--default-grid-baseline) calc(var(--default-grid-baseline) * 3);
 }
 
+.estadistica-route dt,
 .estadistica-route dd {
-	margin: 0 0 var(--default-grid-baseline);
+	display: block;
+	width: auto;
+	margin: 0;
+	padding: 0;
+	text-align: start;
+	white-space: normal;
+}
+
+.estadistica-route dt {
+	font-weight: bold;
 }
 
 .estadistica-route__regla p {

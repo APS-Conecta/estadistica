@@ -252,7 +252,7 @@
         "/ocs/v2.php/apps/estadistica/api/v1/fuentes/{id}": {
             "get": {
                 "operationId": "api-fuente",
-                "summary": "One fuente, with its catálogo. For rem-a and rem-p, one year's hojas, secciones, prestaciones (código and label) and columns (col01…col50 and label), from that year's DICCIONARIO CODIGOS or, for a year without one, from the nearest later year's (etiquetas_de). For establecimientos, the values a peer group is chosen from, each with how many establishments carry it. For piv, FONASA's cortes, newest first, each with how many establishments and inscritos it holds. For an Archivo de la unidad, the values each of its dimensions holds (dimensiones: name → sorted values).",
+                "summary": "One fuente, with its catálogo. For rem-a and rem-p, one year's hojas, secciones, prestaciones (código and label) and columns (col01…col50 and label), from that year's DICCIONARIO CODIGOS or, for a year without one, from the nearest later year's (etiquetas_de). For establecimientos, the register attributes a consulta groups by, each value with how many establishments carry it. For piv, FONASA's cortes, newest first, each with how many establishments and inscritos it holds. For an Archivo de la unidad, the values each of its dimensions holds (dimensiones: name → sorted values).",
                 "description": "An anio outside 2009 to the current year cannot be a REM year, and is refused rather than answered with an empty catálogo (epi's blank lesson: an empty answer is only for a question that was understood).",
                 "tags": [
                     "api"

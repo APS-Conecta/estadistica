@@ -30,8 +30,8 @@ use PHPUnit\Framework\TestCase;
  * spec, the DEIS code or the executor refuses. And the preguntas and tableros
  * routes (a8): a save answers 201, and SavedContent's three refusals answer
  * 404, 403 and 422, each with its sentence. And GET indicadores (a12, a14):
- * the configured establishment and the peer traits reach the evaluator, and
- * a question it cannot read is a Spanish 400 before any SQL. And GET resumen
+ * the configured establishment reaches the evaluator, and a question it
+ * cannot read is a Spanish 400 before any SQL. And GET resumen
  * (docs/adr/0009): the configured establishment or the one a DEIS code names,
  * and a code that is not one is a Spanish 400.
  */

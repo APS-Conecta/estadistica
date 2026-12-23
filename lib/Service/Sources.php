@@ -95,7 +95,7 @@ class Sources {
 	/**
 	 * One fuente with its catálogo: for REM, one year's hojas, secciones,
 	 * prestaciones and columns (the newest loaded year when none is asked
-	 * for); for the establishments, the values a peer group is chosen from;
+	 * for); for the establishments, the values of the attributes a consulta groups by;
 	 * for the PIV, FONASA's cortes; for an Archivo de la unidad, the values
 	 * each of its dimensions holds.
 	 *

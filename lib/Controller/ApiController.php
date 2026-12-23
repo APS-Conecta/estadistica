@@ -112,8 +112,8 @@ class ApiController extends OCSController {
 	 * secciones, prestaciones (código and label) and columns (col01…col50 and
 	 * label), from that year's DICCIONARIO CODIGOS or, for a year without one,
 	 * from the nearest later year's (etiquetas_de). For establecimientos, the
-	 * values a peer group is chosen from, each with how many establishments
-	 * carry it. For piv, FONASA's cortes, newest first, each with how many
+	 * register attributes a consulta groups by, each value with how many
+	 * establishments carry it. For piv, FONASA's cortes, newest first, each with how many
 	 * establishments and inscritos it holds. For an Archivo de la unidad, the
 	 * values each of its dimensions holds (dimensiones: name → sorted values).
 	 *

@@ -46,7 +46,6 @@
 - **Typed by hand for this install's own establishment only** (owner, Slice 8). An admin types its inscritos per
   age band × Mujeres/Hombres for the corte of 31 December of a year:
   - a typed cell wins over FONASA's, cell by cell, for that establishment's own series;
-  - the country and the peer groups stay FONASA's published counts;
   - a file loaded later leaves the typed cells alone;
   - with no establishment configured, typing is refused in Spanish.
 - **Which corte a meta year reads** (`Population::pick`). It reads 31-12-(*t* − 1) as stored. Failing that, it reads
@@ -62,12 +61,12 @@
 ## Consequences
 
 - Each new corte is a manual step for an admin, once a year. The admin section shows which cortes are loaded.
-- A staff member can check the local denominators against FONASA's certificate and correct them. The national and
-  peer comparison cannot be bent by one install's typing.
+- A staff member can check the local denominators against FONASA's certificate and correct them. What one install
+  types counts for its own series alone.
 - Sex filters see only Mujeres and Hombres. Meta II's denominator (mujeres 25–64) therefore has no transmasculine
   share, although its numerator counts col02 (Decisions → Metas 2026 specifics).
-- A comuna's administrative codes in FONASA's file count in the national total and in no peer group, because the
-  register does not have them.
+- A comuna's administrative codes in FONASA's file count in the national total and under no register attribute,
+  because the register does not have them.
 
 ## Amendment (2026-11-05, owner grill): no prorrateo
 
@@ -78,5 +77,5 @@
   - A meta whose range cuts a band has no denominador until a denominador comprometido is typed for that year. In
     2027 that covers Metas II, III and IV.
   - The 1.03 growth for a missing corte stays, because the OOTT prescribe it.
-- **Consequences.** Metas II–IV show no percentage, local, national or peer, until the admin types their official
+- **Consequences.** Metas II–IV show no percentage until the admin types their official
   denominators. The metas view and the Resumen (docs/adr/0009) name what is missing.

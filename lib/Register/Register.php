@@ -15,7 +15,7 @@ use Throwable;
 /**
  * The establishments, stored once: estadistica_establishment, which every
  * REM row joins by its code for tipo, dependencia, nivel, comuna, servicio and
- * región (acceptance a5). A peer group is a filter over it.
+ * región (acceptance a5). A consulta groups by those attributes.
  *
  * It is replaced whole, in one transaction, by the newest Base de
  * Establecimientos DEIS publishes (DeisRepository's daily check) or by one an
@@ -24,7 +24,7 @@ use Throwable;
  *
  * ponytail: an establishment REM reports and the register does not have yet
  * (23 of 3,005 in 2026 Serie A, opened after the 2025 file was cut) resolves
- * nothing, so it is left out of every peer group and is not counted anywhere.
+ * nothing: a consulta grouped by an attribute counts it under none.
  * The upgrade is to count them per (año, serie) at load time, as the códigos
  * without a label are (Catalog).
  *
@@ -34,7 +34,7 @@ class Register {
 	/** What the stored register is: where it came from, its year, when, and how many. */
 	public const KEY = 'register';
 
-	/** The attributes a peer group is chosen by, each with the plural the fuente names it by. */
+	/** The attributes a consulta groups by, each with the plural the fuente names it by. */
 	private const DIMENSIONS = [
 		'tipos' => 'tipo',
 		'dependencias' => 'dependencia',
@@ -98,8 +98,8 @@ class Register {
 	}
 
 	/**
-	 * Each attribute's values, with how many establishments carry each: what
-	 * a peer group is chosen from.
+	 * Each attribute's values, with how many establishments carry each: the
+	 * fuente's catálogo.
 	 *
 	 * @return array<string, list<array{valor: string, establecimientos: int}>>
 	 */

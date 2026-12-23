@@ -69,8 +69,8 @@ final class QuerySpec {
 	public const METRICS = ['suma', 'promedio_establecimiento'];
 
 	/**
-	 * The establishment traits a peer group of the metas is chosen by, and a
-	 * series is grouped by. They are estadistica_establishment's own column names.
+	 * The establishment traits a series is grouped by. They are
+	 * estadistica_establishment's own column names.
 	 */
 	public const TRAITS = ['tipo', 'dependencia', 'nivel', 'servicio', 'region', 'comuna'];
 

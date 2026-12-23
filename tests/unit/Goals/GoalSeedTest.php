@@ -250,6 +250,13 @@ final class GoalSeedTest extends TestCase {
 		self::assertNull(GoalSeed::parse(self::minimal(), 2026)['nota']);
 	}
 
+	public function testAReglaOfExactly2000CharactersIsKeptWhole(): void {
+		$seed = self::minimal();
+		$seed['indicadores'][0]['resolucion'] = ['numerador' => 'N', 'denominador' => 'D', 'evaluacion' => 'E', 'regla' => str_repeat('ñ', 2000)];
+
+		self::assertSame(str_repeat('ñ', 2000), GoalSeed::parse($seed, 2026)['indicadores'][0]['resolucion']['regla']);
+	}
+
 	/** @return iterable<string, array{0: callable(array<string, mixed>): array<string, mixed>, 1: string}> */
 	public static function refusals(): iterable {
 		$meta = static fn (array $seed, array $changes): array => ['indicadores' => [$changes + $seed['indicadores'][0], $seed['indicadores'][1]]] + $seed;
@@ -281,6 +288,12 @@ final class GoalSeedTest extends TestCase {
 		yield 'a meta mínima both closing and fixed' => [fn (array $s): array => $meta($s, ['meta_minima' => ['brecha' => 30, 'fija' => 80]]), 'Meta I: meta_minima lleva brecha'];
 		yield 'a meta mínima with a piso_hasta and no piso' => [fn (array $s): array => $meta($s, ['meta_minima' => ['brecha' => 40, 'piso_hasta' => 40]]), 'Meta I: meta_minima lleva piso_hasta solo con piso'];
 		yield 'a meta mínima with an unknown key' => [fn (array $s): array => $meta($s, ['meta_minima' => ['techo' => 90]]), 'Meta I: meta_minima no admite «techo»'];
+		$texts = ['numerador' => 'N', 'denominador' => 'D', 'evaluacion' => 'E', 'regla' => 'R'];
+		$sinRegla = 'Meta I: resolucion: regla es un texto de hasta 2000 caracteres.';
+		yield 'a resolucion as a list' => [fn (array $s): array => $meta($s, ['resolucion' => ['x']]), 'Meta I: resolucion es un objeto con numerador, denominador, evaluacion y regla.'];
+		yield 'a resolucion without regla' => [fn (array $s): array => $meta($s, ['resolucion' => array_diff_key($texts, ['regla' => ''])]), $sinRegla];
+		yield 'a resolucion with an unknown key' => [fn (array $s): array => $meta($s, ['resolucion' => $texts + ['formula' => 'a/b']]), 'Meta I: resolucion no admite «formula»'];
+		yield 'a regla over 2000 characters' => [fn (array $s): array => $meta($s, ['resolucion' => ['regla' => str_repeat('ñ', 2001)] + $texts]), $sinRegla];
 		yield 'comprometido false' => [fn (array $s): array => $meta($s, ['denominador' => ['comprometido' => false]]), '"comprometido" solo puede ser true'];
 	}
 

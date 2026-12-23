@@ -6,7 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Query;
 
-use LogicException;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\RemReader;
 use OCA\Estadistica\Service\Archivos;
@@ -19,13 +18,13 @@ use OCA\Estadistica\Service\Archivos;
  *   sets: columns col01…col50, DIMENSIONS, TRAITS, METRICS. Nothing the caller
  *   typed is written into it, so two consultas that differ only in their
  *   values compile to the same SQL (QueryCompilerTest).
- * - **One statement per series.** The local, national and peer statements
- *   differ only in who is counted: the local establishment (r.estab = ?),
- *   everyone, or the establishments whose register row has the chosen traits.
+ * - **One statement per series.** The local and national statements differ
+ *   only in who is counted: the local establishment (r.estab = ?) or
+ *   everyone.
  * - **The local series is DEIS overlaid by planillas** (docs/adr/0010): it
  *   reads local(), where the newest planilla of a serie and month stands in
- *   for every DEIS row of its establishment. The national and peer series,
- *   and so their informantes, read DEIS's rows alone.
+ *   for every DEIS row of its establishment. The national series, and so its
+ *   informantes, reads DEIS's rows alone.
  * - **Only reported cells count.** A row's value is its reported cells among
  *   the chosen columns, summed; grouped by columna, the columns are unpivoted
  *   (LATERAL VALUES) instead, one value per cell. An empty cell is NULL, never
@@ -67,8 +66,8 @@ final class QueryCompiler {
 
 	/**
 	 * @param list<string> $codigos what the filtros resolved to (QueryExecutor)
-	 * @param array<string, int|string> $who [] for the country; ['estab' => code] for the local
-	 *                                       establishment; trait → value for a peer group
+	 * @param array{estab?: int} $who [] for the country; ['estab' => code] for the local
+	 *                                establishment
 	 * @return Compiled
 	 */
 	public static function compile(QuerySpec $spec, array $codigos, array $who): array {
@@ -103,17 +102,6 @@ final class QueryCompiler {
 		if (isset($who['estab'])) {
 			$sql .= ' AND r.estab = ?';
 			$params[] = $who['estab'];
-		} elseif ($who !== []) {
-			$traits = [];
-			foreach ($who as $trait => $value) {
-				// The one set of names that does not come through QuerySpec.
-				if (!in_array($trait, QuerySpec::TRAITS, true)) {
-					throw new LogicException("Not a peer trait: $trait");
-				}
-				$traits[] = "p.$trait = ?";
-				$params[] = $value;
-			}
-			$sql .= ' AND r.estab IN (SELECT p.estab FROM *PREFIX*estadistica_establishment p WHERE ' . implode(' AND ', $traits) . ')';
 		}
 
 		$outer[] = self::METRIC[$spec->metrica] . ' AS valor';
