@@ -44,7 +44,7 @@
 						v-for="meta in group.metas"
 						:key="meta.codigo"
 						class="estadistica-goals__meta"
-						@click="open(meta, 'avance', $event.currentTarget.querySelector('button'))">
+						@click="open(meta, $event.currentTarget.querySelector('button'))">
 						<th scope="row">
 							<NcButton
 								class="estadistica-goals__open"
@@ -77,7 +77,6 @@
 				v-if="panel"
 				:key="panel.opening"
 				:meta="panel.meta"
-				:tab="panel.tab"
 				:anio="resumen.anio"
 				:referencia="resumen.referencia"
 				@close="close" />

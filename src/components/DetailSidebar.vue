@@ -107,14 +107,12 @@ export default {
 		/** GET resumen's anio and referencia. */
 		anio: { type: Number, required: true },
 		referencia: { type: String, required: true },
-		/** The tab it opens on: 'avance', 'mes' or 'calculo'. */
-		tab: { type: String, default: 'avance' },
 	},
 
 	emits: ['close'],
 
 	data() {
-		return { active: this.tab, mdiViewGridOutline, mdiChartLine, mdiDatabaseOutline }
+		return { active: 'avance', mdiViewGridOutline, mdiChartLine, mdiDatabaseOutline }
 	},
 
 	computed: {

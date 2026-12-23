@@ -2098,6 +2098,9 @@ def with_metas_figures(answer):
             )
         else:
             meta.update(porcentaje=None, cumple=None)
+        if meta["codigo"] == "VII":
+            for month in meta["historico"][0]["meses"]:
+                month.update(denominador=0, porcentaje=None)
     return answer, year
 
 
@@ -2221,6 +2224,19 @@ def calculo_facts(sidebar, where):
     ]
 
 
+def escape_gives_focus_back(page, opener, where):
+    """Escape on an open panel: the sidebar detaches and the focus is back on the button that opened it."""
+    failures = []
+    page.keyboard.press("Escape")
+    try:
+        page.locator("aside.app-sidebar").wait_for(state="detached", timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: Escape did not close the panel")
+    if not opener.evaluate("(button) => document.activeElement === button"):
+        failures.append(f"{where}: closing the panel did not give the focus back")
+    return failures
+
+
 def metas_rows(page, where):
     """Metas Sanitarias as one table (#195), over figures of the year before: the groups and their figures, every name
     whole, a row opening its panel by keyboard, the panel's three tabs, the table beside the open panel, and on a
@@ -2264,15 +2280,7 @@ def metas_rows(page, where):
         failures.append(f"{where}: the Cálculo tab shows {said[:200]!r}")
     failures += calculo_facts(sidebar, where)
     page.screenshot(path=str(SHOTS / f"{where}-metas-calculo.png"), full_page=True)
-    page.keyboard.press("Escape")
-    try:
-        sidebar.wait_for(state="detached", timeout=10_000)
-    except PlaywrightTimeout:
-        failures.append(f"{where}: Escape did not close the meta's panel")
-    if not button.evaluate("(button) => document.activeElement === button"):
-        failures.append(
-            f"{where}: closing the panel did not give the focus back to the row"
-        )
+    failures += escape_gives_focus_back(page, button, f"{where}, a meta's row")
     size = page.viewport_size
     page.set_viewport_size({"width": 390, "height": 800})
     head = page.locator(".estadistica-goals__table thead")
@@ -2360,6 +2368,7 @@ def resumen_rows(page, where):
         "VI": "Faltan 13 personas para llegar a la meta nacional (72 %).",
         "V": "Alcanzada",
         "II": "Falta el denominador oficial de",
+        "VII": "El denominador es 0.",
     }
     failures += [
         f"{where}: Meta {codigo}'s row reads {rows.get(codigo)!r}, without {text!r}"
@@ -2402,15 +2411,9 @@ def resumen_rows(page, where):
         failures.append(f"{where}: a press on Meta V's row opened another panel")
     failures += names_whole(page, names, metas, f"{where}, beside the panel")
     page.screenshot(path=str(SHOTS / f"{where}-resumen-panel.png"), full_page=True)
-    page.keyboard.press("Escape")
-    try:
-        sidebar.wait_for(state="detached", timeout=10_000)
-    except PlaywrightTimeout:
-        failures.append(f"{where}: Escape did not close the panel on the Resumen")
-    if not row.locator("button").evaluate("(b) => document.activeElement === b"):
-        failures.append(
-            f"{where}: closing the panel did not give the focus back to Meta V's name"
-        )
+    failures += escape_gives_focus_back(
+        page, row.locator("button"), f"{where}, Meta V's name on the Resumen"
+    )
     size = page.viewport_size
     page.set_viewport_size({"width": 390, "height": 800})
     failures += letters(page, f"{where}, the Resumen at 390 px")
@@ -2649,17 +2652,9 @@ def resumen_detail(browser, name, scheme):
                 failures.append(
                     f"{where}: an evolution's name opened the detail on {selected()!r}"
                 )
-        page.keyboard.press("Escape")
-        try:
-            sidebar.wait_for(state="detached", timeout=10_000)
-        except PlaywrightTimeout:
-            failures.append(
-                f"{where}: Escape did not close the detail opened by {what}"
-            )
-        if not opener.evaluate("(button) => document.activeElement === button"):
-            failures.append(
-                f"{where}: closing the detail opened by {what} did not give the focus back to its button"
-            )
+        failures += escape_gives_focus_back(
+            page, opener, f"{where}, the detail opened by {what}"
+        )
     if "estadistica-detalle.js" not in fetched:
         failures.append(
             f"{where}: the detail opened without fetching its chunk estadistica-detalle.js"

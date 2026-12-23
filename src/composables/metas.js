@@ -22,7 +22,7 @@ export default {
 			resumen: null,
 			missing: false,
 			failed: '',
-			/** The open panel's meta, the tab it opened on and its opening count ({meta, tab, opening}); opener is the button that opened it. */
+			/** The open panel's meta, and its opening count ({meta, opening}); opener is the button that opened it. */
 			panel: null,
 			opener: null,
 		}
@@ -63,8 +63,8 @@ export default {
 	},
 
 	methods: {
-		open(meta, tab, opener) {
-			this.panel = { meta, tab, opening: (this.panel?.opening ?? 0) + 1 }
+		open(meta, opener) {
+			this.panel = { meta, opening: (this.panel?.opening ?? 0) + 1 }
 			this.opener = opener
 		},
 

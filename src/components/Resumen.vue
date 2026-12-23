@@ -46,7 +46,7 @@
 						:key="meta.codigo"
 						class="estadistica-resumen__meta"
 						:class="{ 'estadistica-resumen__meta--waiting': meta.cumple === null }"
-						@click="open(meta, 'avance', $event.currentTarget.querySelector('button'))">
+						@click="open(meta, $event.currentTarget.querySelector('button'))">
 						<div>
 							<NcButton class="estadistica-resumen__abrir" variant="tertiary-no-background" alignment="start">
 								{{ nameOf(meta) }}
@@ -78,7 +78,7 @@
 								class="estadistica-resumen__abrir"
 								variant="tertiary-no-background"
 								alignment="start"
-								@click="open(chart.meta, 'avance', $event.currentTarget)">
+								@click="open(chart.meta, $event.currentTarget)">
 								{{ nameOf(chart.meta) }}
 							</NcButton>
 						</h4>
@@ -98,7 +98,6 @@
 				v-if="panel"
 				:key="panel.opening"
 				:meta="panel.meta"
-				:tab="panel.tab"
 				:anio="resumen.anio"
 				:referencia="resumen.referencia"
 				@close="close" />
@@ -266,7 +265,8 @@ export default {
 	padding: 0;
 }
 
-.estadistica-resumen__abrir :deep(.button-vue__text) {
+/* Outranks NcButton's own inline padding for a button with no icon, which would push the name off that line. */
+.estadistica-resumen .estadistica-resumen__abrir.button-vue :deep(.button-vue__wrapper .button-vue__text) {
 	padding: 0;
 	white-space: normal;
 	text-align: start;

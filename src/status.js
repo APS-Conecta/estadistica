@@ -138,7 +138,8 @@ export function countedTextOf(meta) {
 
 /**
  * Which figure a meta waits for: the one an admin types, the one the engine's
- * estado names, else the side of the current year no month has.
+ * estado names, else the denominador of the month countedOf shows (missing, or
+ * 0), else, with no month counted, what the current year never had.
  *
  * @param meta one of GET resumen's metas
  */
@@ -149,10 +150,11 @@ export function lackingOf(meta) {
 	if (meta.estado) {
 		return `${capitalized(meta.estado)}.`
 	}
-	const meses = meta.historico.at(-1)?.meses ?? []
-	const sides = ['numerador', 'denominador'].filter((side) => meses.every((mes) => mes[side] === null))
-	if (sides.length === 2) {
-		return 'Faltan el numerador y el denominador.'
+	const counted = countedOf(meta)
+	if (counted) {
+		return counted.denominador === null ? 'Falta el denominador.' : 'El denominador es 0.'
 	}
-	return sides.length ? `Falta el ${sides[0]}.` : 'Sin informar.'
+	return meta.historico.at(-1)?.meses.some((mes) => mes.denominador !== null)
+		? 'Falta el numerador.'
+		: 'Faltan el numerador y el denominador.'
 }

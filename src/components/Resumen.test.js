@@ -145,6 +145,7 @@ describe('Resumen — what is below, above and missing (#196)', () => {
 			meta('III', { historico: [year(2026, [[null, 40, null]])] }),
 			meta('IX', { historico: [year(2026, [[1, null, null]])] }),
 			meta('X', { historico: [year(2026, [[null, 4, null], [1, null, null]])] }),
+			meta('XI', { historico: [year(2026, [[6, 0, null], [null, 0, null]])] }),
 		)
 		Object.assign(data.metas[6], { porcentaje: null, cumple: null })
 		const wrapper = await shown(ok(data))
@@ -156,9 +157,11 @@ describe('Resumen — what is below, above and missing (#196)', () => {
 		expect(row(wrapper, 'III').text()).toContain('Falta el numerador.')
 		expect(row(wrapper, 'IX').text()).toContain('Falta el denominador.')
 		expect(row(wrapper, 'IX').text()).toContain('1 persona ya contada.')
-		expect(row(wrapper, 'X').text()).toContain('Sin informar.')
+		expect(row(wrapper, 'X').text()).toContain('Falta el denominador.')
+		expect(row(wrapper, 'XI').text()).toContain('El denominador es 0.')
+		expect(row(wrapper, 'XI').text()).toContain('6 personas ya contadas.')
 		expect(row(wrapper, 'VIII').text()).toContain('Falta el cumplimiento que informa quien administra Estadística.')
-		for (const codigo of ['II', 'III', 'IV.A', 'VI', 'VIII', 'IX', 'X']) {
+		for (const codigo of ['II', 'III', 'IV.A', 'VI', 'VIII', 'IX', 'X', 'XI']) {
 			expect(row(wrapper, codigo).text(), `Meta ${codigo}`).not.toContain('%')
 			expect(row(wrapper, codigo).find('[role="meter"]').exists(), `Meta ${codigo}`).toBe(false)
 		}
