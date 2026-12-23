@@ -167,7 +167,7 @@ class Catalog {
 	/**
 	 * (año, serie)'s labels as the builder browses them: hojas, their
 	 * secciones, each with its columns and prestaciones, in the planilla's
-	 * order. A year without a dictionary shows the nearest later year's, which
+	 * order. A year without a dictionary shows the nearest later year's, else the nearest earlier one's, which
 	 * etiquetas_de names. That dictionary may list códigos the year did not
 	 * report yet.
 	 *
@@ -327,19 +327,10 @@ class Catalog {
 			];
 		}
 
-		// labelsFrom names the dictionary a year's catálogo comes from, its own or the
-		// nearest later year's of the same serie, not where every label comes from.
+		// labelsFrom names the dictionary a year's catálogo comes from (labelYear),
+		// not where every label comes from.
 		foreach ($status as $i => $row) {
-			if ($row['codes'] > 0) {
-				$status[$i]['labelsFrom'] = $row['anio'];
-				continue;
-			}
-			foreach (array_reverse($status) as $later) {
-				if ($later['serie'] === $row['serie'] && $later['anio'] > $row['anio'] && $later['codes'] > 0) {
-					$status[$i]['labelsFrom'] = $later['anio'];
-					break;
-				}
-			}
+			$status[$i]['labelsFrom'] = $this->labelYear($row['anio'], $row['serie']);
 		}
 
 		return $status;
@@ -373,7 +364,7 @@ class Catalog {
 			&& (int)$row['member_size'] === $member['size'];
 	}
 
-	/** $anio's labels and dictionary rows, both series: a year the window let go (RemImporter::forget, inside its transaction). */
+	/** $anio's labels and dictionary rows, every serie: a year the window let go (RemImporter::forget, inside its transaction). */
 	public function forget(int $anio): void {
 		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_code WHERE anio = ?', [$anio]);
 		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_dictionary WHERE anio = ?', [$anio]);
@@ -552,8 +543,8 @@ class Catalog {
 	 * scope: its own, else the nearest later one's, else none. Each código's
 	 * label follows resolve().
 	 */
-	private function labelYear(int $anio, string $serie): ?int {
-		return $this->hasLabels($anio, $serie) ? $anio : $this->nearestLater($anio, $serie);
+	public function labelYear(int $anio, string $serie): ?int {
+		return $this->hasLabels($anio, $serie) ? $anio : $this->nearestLater($anio, $serie) ?? $this->nearestEarlier($anio, $serie);
 	}
 
 	private function hasLabels(int $anio, string $serie): bool {
@@ -565,6 +556,17 @@ class Catalog {
 		$result->closeCursor();
 
 		return $has;
+	}
+
+	private function nearestEarlier(int $anio, string $serie): ?int {
+		$result = $this->db->executeQuery(
+			'SELECT max(anio) FROM *PREFIX*estadistica_code WHERE serie = ? AND anio < ?',
+			[$serie, $anio],
+		);
+		$from = $result->fetchOne();
+		$result->closeCursor();
+
+		return $from === null || $from === false ? null : (int)$from;
 	}
 
 	private function nearestLater(int $anio, string $serie): ?int {

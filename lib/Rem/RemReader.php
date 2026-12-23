@@ -10,7 +10,7 @@ use Generator;
 use OCA\Estadistica\Exception\RefusedException;
 
 /**
- * The rows of one Serie A or P member, normalized across the eras DEIS has
+ * The rows of one series' member, normalized across the eras DEIS has
  * published in (research §DEIS REM extract):
  *
  * - the same 57-column header every year, compared case-insensitively (2009

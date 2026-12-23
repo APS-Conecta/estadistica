@@ -8,6 +8,7 @@ namespace OCA\Estadistica\Tests\Unit\Catalog;
 
 use OCA\Estadistica\Catalog\DictionaryParser;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\ZipDirectory;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
@@ -43,10 +44,10 @@ class DictionaryParserTest extends TestCase {
 			'2020, .xlsx' => ['DICCIONARIOS/SA_20_V1.2-CODIGOS.xlsx', 'A'],
 			'2020 P' => ['DICCIONARIOS/SP_20_V1.0 CODIGOS.xlsm', 'P'],
 			'2017' => ['DICCIONARIOS/SA-17_V1.5_CODIGOS.xlsm', 'A'],
-			'SBS' => ['Diccionarios/DICCIONARIO CODIGOS SBS_26_V1.1.xlsm', null],
-			'SBM' => ['Diccionarios/DICCIONARIO CODIGO SBM_23_V1.3.xlsm', null],
-			'SD' => ['Diccionarios/DICCIONARIO CODIGOS SD_26_V1.0.xlsm', null],
-			'BM 2017' => ['DICCIONARIOS/BM-17_V1.2 CODIGOS.xlsm', null],
+			'SBS' => ['Diccionarios/DICCIONARIO CODIGOS SBS_26_V1.1.xlsm', 'BS'],
+			'SBM' => ['Diccionarios/DICCIONARIO CODIGO SBM_23_V1.3.xlsm', 'BM'],
+			'SD' => ['Diccionarios/DICCIONARIO CODIGOS SD_26_V1.0.xlsm', 'D'],
+			'BM 2017' => ['DICCIONARIOS/BM-17_V1.2 CODIGOS.xlsm', 'BM'],
 			'BIFF, 2016' => ['SERIE_REM_2016/DICCIONARIOS/SA_16_V1.2-CODIGOS.xls', null],
 			'outside the folder' => ['SA_26_V1.2.xlsm', null],
 		];
@@ -56,7 +57,7 @@ class DictionaryParserTest extends TestCase {
 	public function testTheDictionaryIsFoundUnderEveryNameDeisHasUsedAndNoOther(string $name, ?string $serie): void {
 		$zip = ZipDirectory::read(new LocalRange(ZipFixture::zip([$name => 'x', 'Datos/SerieA2026.csv' => 'a'])));
 
-		foreach (['A', 'P'] as $asked) {
+		foreach (FormVersions::SERIES as $asked) {
 			$member = DictionaryParser::member($zip, $asked);
 			self::assertSame($asked === $serie ? $name : null, $member['name'] ?? null, "Serie $asked");
 		}

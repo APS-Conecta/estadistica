@@ -8,16 +8,23 @@ namespace OCA\Estadistica\Tests\Integration;
 
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Catalog\Catalog;
+use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormVersions;
+use OCA\Estadistica\Query\QueryExecutor;
+use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Rem\LocalRange;
+use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Rem\ZipDirectory;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
+use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\TeamFolder;
+use OCA\Estadistica\Service\YearWindow;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCP\App\IAppManager;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\Events\InvalidateMountCacheEvent;
 use OCP\Files\File;
@@ -366,6 +373,69 @@ final class PlanillasTest extends IntegrationTestCase {
 	/** @return list<int> one per file: 1 while its verdict is the marked one */
 	private function judgedAt(): array {
 		return array_map('intval', $this->db()->executeQuery('SELECT checked_at FROM *PREFIX*estadistica_planilla ORDER BY name')->fetchAll(\PDO::FETCH_COLUMN));
+	}
+
+	/**
+	 * #198: a 2027 planilla is offered and asked while DEIS has published
+	 * nothing of 2027, its catálogo borrowed from the last year's diccionario.
+	 * Once DEIS publishes a month, the fuente names both origins.
+	 */
+	public function testA2027PlanillaIsOfferedAndAskedWhileDeisHasPublishedNothingOf2027(): void {
+		$years = 'anio IN (2026, 2027) AND serie = \'D\'';
+		if ((int)$this->db()->executeQuery("SELECT (SELECT count(*) FROM *PREFIX*estadistica_ingest WHERE $years) + (SELECT count(*) FROM *PREFIX*estadistica_dictionary WHERE $years)")->fetchOne() > 0) {
+			self::markTestSkipped('this instance already holds Serie D of 2026 or 2027; run the integration suite on a throwaway instance');
+		}
+		$on = function (int $year): Sources {
+			$clock = $this->createStub(ITimeFactory::class);
+			$clock->method('getTime')->willReturn(gmmktime(12, 0, 0, 5, 1, $year));
+
+			return $this->sourcesOn(new YearWindow($this->appConfig(), $clock));
+		};
+		$sources = $on(2027);
+		$executor = new QueryExecutor($this->db(), Server::get(Catalog::class), $sources);
+		try {
+			// DEIS's diccionario of Serie D as a 2026 zip brings it: nothing of 2027 is published.
+			$range = new LocalRange(ZipFixture::zip(['Diccionarios/DICCIONARIO CODIGOS SD_26_V1.0.xlsm' => (string)file_get_contents(self::official('dictionary', 'SD_27_V1.0'))]));
+			Server::get(Catalog::class)->load($range, ZipDirectory::read($range), 2026, 'D');
+			$this->hold('SD_27_V1.0');
+			$this->put('marzo D.xlsm', $this->filled(self::official('form', 'SD_27_V1.0'), 'MARZO', ['D15' => ['G13' => 2, 'C13' => 2]]), 1790000000);
+			$this->planillas()->scan();
+
+			$fuente = $sources->one('rem-d', 2027);
+
+			self::assertSame([Sources::ORIGIN_PLANILLA, '2027-03', 'ok'], [$fuente['origen'], $fuente['fecha_corte'], $fuente['estado']]);
+			self::assertSame(
+				[['anio' => 2027, 'fecha_corte' => '2027-03', 'filas' => 1, 'estado' => 'ok', 'sin_descripcion' => 0, 'etiquetas_de' => 2026]],
+				$fuente['anios'],
+			);
+			self::assertSame(2026, $fuente['catalogo']['etiquetas_de']);
+			self::assertContains('D15', array_column($fuente['catalogo']['hojas'], 'hoja'));
+			$answer = $executor->answer(QuerySpec::from([
+				'fuente' => 'rem-d',
+				'periodo' => ['desde' => '2027-03', 'hasta' => '2027-03'],
+				'filtros' => ['hoja' => 'D15', 'codigos' => ['15080014'], 'columnas' => ['col01']],
+				'agrupar' => ['mes'],
+			], 2027), Server::get(EstablishmentConfig::class)->get());
+			self::assertSame([['2027-03', 2.0]], array_map(static fn (array $punto): array => [$punto['grupo'][0], $punto['valor']], $answer['series']['local']));
+			self::assertSame(Sources::ORIGIN_PLANILLA, $answer['fuente']['origen']);
+
+			self::assertSame([], $on(2026)->one('rem-d', 2026)['anios'], 'a year that has not begun is not offered');
+
+			Server::get(RemImporter::class)->import(new LocalRange(ZipFixture::zip([
+				'SerieD2027.csv' => ZipFixture::member(2027, ['900001'], ['15080014'], 1),
+			])), 2027, 'D', IngestState::ORIGIN_DEIS);
+			$both = $sources->one('rem-d', 2027);
+
+			self::assertSame([Sources::ORIGIN_DEIS . ' y ' . Sources::ORIGIN_PLANILLA, '2027-03'], [$both['origen'], $both['fecha_corte']]);
+			self::assertSame([2027], array_column($both['anios'], 'anio'));
+
+			$this->provision(EstablishmentConfig::KEY_DEIS, '');
+			self::assertSame(Sources::ORIGIN_DEIS, $sources->one('rem-d', 2027)['origen'], 'with no establishment, no planilla is «ours»');
+		} finally {
+			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
+				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
+			}
+		}
 	}
 
 	/**

@@ -46,7 +46,7 @@ final class QueryExecutorTest extends TestCase {
 			return [];
 		});
 		$sources = $this->createMock(Sources::class);
-		$sources->method('all')->willReturnCallback(function () use (&$log): array {
+		$sources->method('served')->willReturnCallback(function () use (&$log): array {
 			$log[] = 'fuente';
 			return [['id' => 'rem-a']];
 		});

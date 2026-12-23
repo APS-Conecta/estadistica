@@ -31,7 +31,6 @@ use OCA\Estadistica\Register\RegisterParser;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
-use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\SavedContent;
@@ -408,7 +407,7 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	private function sources(?ITimeFactory $clock = null): Sources {
-		return new Sources(Server::get(IngestStateMapper::class), Server::get(Catalog::class), Server::get(Register::class), $this->window($clock), Server::get(PivImporter::class), Server::get(Archivos::class));
+		return $this->sourcesOn($this->window($clock));
 	}
 
 	/** The stored Resumen, on this test's clock unless $clock says otherwise. */

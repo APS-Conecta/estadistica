@@ -53,7 +53,7 @@ use OCP\Lock\LockedException;
  *    Spanish while the admin is still looking;
  * 3. it is streamed on into IAppData as drops/<año>.zip.
  *
- * A workbook is a zip too: one with no Serie A or P is read as the Base de
+ * A workbook is a zip too: one with no REM serie is read as the Base de
  * Establecimientos, and refused in Spanish if it is not one either. The year
  * comes from the rows, not the file name, which may say anything.
  *
@@ -175,7 +175,7 @@ class DroppedFiles {
 		try {
 			$xlsx = XlsxReader::open($local);
 		} catch (RefusedException) {
-			throw new RefusedException('El ZIP no trae la Serie A ni la Serie P del REM, y tampoco es la Base de Establecimientos del DEIS.');
+			throw new RefusedException('El ZIP no trae ninguna serie del REM, y tampoco es la Base de Establecimientos del DEIS.');
 		}
 
 		return $this->register->replace(RegisterParser::parse($xlsx)['rows'], IngestState::ORIGIN_FILE, null);

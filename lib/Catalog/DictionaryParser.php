@@ -65,15 +65,15 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  */
 final class DictionaryParser {
 	/**
-	 * A Serie A or P dictionary DEIS ships inside the year's zip, as a workbook
+	 * A serie's dictionary DEIS ships inside the year's zip, as a workbook
 	 * this app can read (2017 onward): «Diccionarios/DICCIONARIO CODIGOS
 	 * SA_26_V1.2.xlsm», «DICCIONARIOS/SA-17_V1.5_CODIGOS.xlsm», «SP_20_V1.0
-	 * CODIGOS.xlsm»… The letters after the S must be A or P and a two-digit
-	 * year must follow, which SBS, SBM, SD and BM never do. 2009–2016 ship
+	 * CODIGOS.xlsm»… The serie's letters after the S (A, BM, BS, D or P) come
+	 * before a two-digit year; 2017 writes BM without the S. 2009–2016 mostly ship
 	 * BIFF .xls, which is not read: those years borrow their labels
 	 * (Catalog).
 	 */
-	public const MEMBER = '~(?:^|/)diccionarios/(?:[^/]*[\s_-])?s([ap])[-_ ]?\d{2}[^/]*\.xls[xm]$~i';
+	public const MEMBER = '~(?:^|/)diccionarios/(?:[^/]*[\s_-])?(?|s(a|bm|bs|d|p)|(bm))[-_ ]?\d{2}[^/]*\.xls[xm]$~i';
 
 	/** A hoja of a serie: A01, A11a, A30AR, P1, B, B17, BM18A, D15. NOMBRE, Control and MACROS are not. */
 	private const SHEET = '/^([APD]\d|B(M?\d|$))/i';

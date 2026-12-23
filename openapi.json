@@ -50,7 +50,7 @@
         "/ocs/v2.php/apps/estadistica/api/v1/fuentes": {
             "get": {
                 "operationId": "api-fuentes",
-                "summary": "Every fuente this install holds: REM Serie A and P, year by year (the configured establishment's rows alone), the establishments, and FONASA's Población Inscrita Validada (piv). Each says where it comes from (origen: datos públicos DEIS, or FONASA), up to when (fecha_corte: YYYY-MM for REM, the newest corte's YYYY-MM-DD for the PIV), how many rows it holds, and whether it is whole (estado: ok, incompleto, sin datos). A REM year also says how many of its códigos no dictionary explains (sin_descripcion) and whose dictionary labels it (etiquetas_de). These are of tipo sistema, with no archivo.",
+                "summary": "Every fuente this install holds: the five REM series, year by year (the configured establishment's rows alone), the establishments, and FONASA's Población Inscrita Validada (piv). Each says where it comes from (origen: datos públicos DEIS, or FONASA), up to when (fecha_corte: YYYY-MM for REM, the newest corte's YYYY-MM-DD for the PIV), how many rows it holds, and whether it is whole (estado: ok, incompleto, sin datos). A REM year also says how many of its códigos no dictionary explains (sin_descripcion) and whose dictionary labels it (etiquetas_de). These are of tipo sistema, with no archivo.",
                 "description": "Then each Archivo de la unidad, by name: id archivo-<id>, tipo archivo, origen «archivo de la unidad, guardado el DD-MM-AAAA», fecha_corte its last month with a figure (YYYY-MM), and its archivo: the reason its last read was refused (rechazo, null when it was read) and when (rechazado_el, Unix seconds), its dimensions and its number columns (docs/adr/0011).",
                 "tags": [
                     "api"
@@ -77,7 +77,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The fuentes, REM Serie A, REM Serie P, the establishments, the PIV, then the Archivos de la unidad",
+                        "description": "The fuentes, REM Series A, BM, BS, D and P, the establishments, the PIV, then the Archivos de la unidad",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -252,7 +252,7 @@
         "/ocs/v2.php/apps/estadistica/api/v1/fuentes/{id}": {
             "get": {
                 "operationId": "api-fuente",
-                "summary": "One fuente, with its catálogo. For rem-a and rem-p, one year's hojas, secciones, prestaciones (código and label) and columns (col01…col50 and label), from that year's DICCIONARIO CODIGOS or, for a year without one, from the nearest later year's (etiquetas_de). For establecimientos, the register attributes a consulta groups by, each value with how many establishments carry it. For piv, FONASA's cortes, newest first, each with how many establishments and inscritos it holds. For an Archivo de la unidad, the values each of its dimensions holds (dimensiones: name → sorted values).",
+                "summary": "One fuente, with its catálogo. For a REM serie, one year's hojas, secciones, prestaciones (código and label) and columns (col01…col50 and label), from that year's DICCIONARIO CODIGOS or, for a year without one, from the nearest later year's, else the nearest earlier one's (etiquetas_de). For establecimientos, the register attributes a consulta groups by, each value with how many establishments carry it. For piv, FONASA's cortes, newest first, each with how many establishments and inscritos it holds. For an Archivo de la unidad, the values each of its dimensions holds (dimensiones: name → sorted values).",
                 "description": "An anio outside 2009 to the current year cannot be a REM year, and is refused rather than answered with an empty catálogo (epi's blank lesson: an empty answer is only for a question that was understood).",
                 "tags": [
                     "api"
@@ -269,7 +269,7 @@
                     {
                         "name": "id",
                         "in": "path",
-                        "description": "rem-a, rem-p, establecimientos, piv or archivo-<id>",
+                        "description": "rem-a, rem-bm, rem-bs, rem-d, rem-p, establecimientos, piv or archivo-<id>",
                         "required": true,
                         "schema": {
                             "type": "string",

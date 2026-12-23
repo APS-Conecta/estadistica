@@ -13,6 +13,8 @@ use OCA\Estadistica\Catalog\DictionaryParser;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Query\QueryExecutor;
+use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RangeReader;
@@ -20,6 +22,7 @@ use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Rem\ZipDirectory;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
+use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCP\Files\AppData\IAppDataFactory;
@@ -112,6 +115,54 @@ class RemImportTest extends IntegrationTestCase {
 		$this->years[] = $year;
 
 		return $year;
+	}
+
+	/**
+	 * #198: BM, BS and D load from the same zip and answer a consulta by month
+	 * under their diccionario's labels; a serie with no row of ours is «sin
+	 * datos», not an error. The diccionarios are DEIS's own, unchanged.
+	 */
+	public function testBmBsAndDLoadAndAnswerByMonthUnderTheDiccionariosLabels(): void {
+		$series = [
+			'BM' => ['80301036', 'BM18A', 'Hematocrito (proc. aut.)'],
+			'BS' => ['01010014', 'B', 'Consulta Medicina General'],
+			'D' => ['15080014', 'D15', 'Purita +Pro 1 (PP1)'],
+		];
+		$members = [];
+		foreach ($series as $serie => [$codigo]) {
+			$members["Datos/Serie{$serie}2098.csv"] = ZipFixture::member(2098, ZipFixture::establishments(2), [$codigo]);
+			$members["Diccionarios/DICCIONARIO CODIGOS S{$serie}_98_V1.0.xlsm"] = (string)file_get_contents(self::official('dictionary', "S{$serie}_27_V1.0"));
+		}
+		$zip = ZipFixture::zip($members);
+		$local = Server::get(EstablishmentConfig::class)->get();
+		$ask = static fn (string $serie, string $codigo): array => Server::get(QueryExecutor::class)->answer(QuerySpec::from([
+			'fuente' => 'rem-' . strtolower($serie),
+			'periodo' => ['desde' => '2098-01', 'hasta' => '2098-02'],
+			'filtros' => ['codigos' => [$codigo], 'columnas' => ['col01']],
+			'agrupar' => ['mes'],
+		], 2098), $local);
+
+		foreach ($series as $serie => [$codigo, $hoja, $prestacion]) {
+			self::assertNull($this->import($zip, 2098, $serie)->getLastError(), $serie);
+
+			$answer = $ask($serie, $codigo);
+
+			self::assertSame([['2098-01', 1.0], ['2098-02', 2.0]], array_map(
+				static fn (array $punto): array => [$punto['grupo'][0], $punto['valor']],
+				$answer['series']['local'],
+			), "$serie by month: ZipFixture's col01 is the month");
+			self::assertSame($hoja, $answer['etiquetas']['codigos'][0]['hoja']);
+			self::assertStringEndsWith($prestacion, $answer['etiquetas']['codigos'][0]['prestacion']);
+		}
+
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900009');
+		$local = Server::get(EstablishmentConfig::class)->get();
+		foreach ($series as $serie => [$codigo]) {
+			$state = $this->import($zip, 2098, $serie);
+			self::assertSame([null, 0], [$state->getLastError(), $state->getRowCount()], $serie);
+			self::assertSame(Sources::EMPTY, array_column(Server::get(Sources::class)->one('rem-' . strtolower($serie), 2026)['anios'], 'estado', 'anio')[2098], $serie);
+			self::assertSame([], $ask($serie, $codigo)['series']['local'], $serie);
+		}
 	}
 
 	/** #197: the date a serie reaches is our centre's own last month with a figure. */
@@ -413,7 +464,6 @@ class RemImportTest extends IntegrationTestCase {
 		$year = $this->dropYear();
 		$this->putInFiles(self::UID, self::DROPPED, ZipFixture::zip([
 			"SERIE_REM_$year/SerieA$year.csv" => ZipFixture::member($year, ZipFixture::establishments(3)),
-			"SERIE_REM_$year/SerieBS$year.csv" => 'never read',
 			"SERIE_REM_$year/SerieP$year.csv" => ZipFixture::member($year, ZipFixture::establishments(2), ['P1206010'], 1),
 		]));
 

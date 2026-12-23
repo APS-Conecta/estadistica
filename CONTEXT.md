@@ -9,14 +9,14 @@ public API say them in Spanish. The code around them is English, and its ADRs ci
 ## What is published
 
 **REM** — the Resúmenes Estadísticos Mensuales every establishment reports to DEIS, and DEIS publishes for the whole
-country, one zip per year. This app reads two of its series whole and keeps the establishment's rows alone
+country, one zip per year. This app reads its five series whole and keeps the establishment's rows alone
 (docs/adr/0014).
 _Avoid_: planilla, when the published figures are meant. The planilla is what a center fills in; this app reads the
 establishment's own, and fills nothing in.
 
 **Serie** — **A**, **BM**, **BS** and **D** are monthly. **P** is a corte: its rows carry only months 6 and 12, and
-count people in control on that date, not during the month. DEIS's published figures of BS, BM and D are not read; a
-planilla of any of the five is.
+count people in control on that date, not during the month. DEIS's published figures and the planillas of all five are
+read. A zip of an earlier year may lack a serie, which then has no figure of DEIS's that year.
 
 **Hoja, sección, prestación, columna** — how a REM figure is addressed: a hoja (`A03`), a sección of it, a prestación
 by its código (six to sixteen characters; REM's have at least eight, `02010420`), and a columna (`col01`…`col50`). A
@@ -39,11 +39,11 @@ atención, servicio de salud, región and comuna, which the catalogue of establi
 the diccionario of the versión de formulario it says it is. For each serie and month it covers, the newest saved
 planilla is the local series, and DEIS's figures for that month are not. Its origen is «planilla del establecimiento».
 
-**Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-p`, `establecimientos` (the Base
-de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the publisher, «datos públicos
+**Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-bm`, `rem-bs`, `rem-d`, `rem-p`,
+`establecimientos` (the Base de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the publisher, «datos públicos
 DEIS» or «FONASA»; «planilla del establecimiento» for the months a planilla covers) and its **fecha de corte**, the
-date its data was cut. A
-REM year's is the establishment's own last month with a written number in DEIS's figures. A Serie A meta's local
+date its data was cut. A REM year's is the establishment's own last month with a written number: DEIS's figures or a planilla's, as GET fuentes
+and a consulta serve it, which then name both origins; the metas and the Resumen keep DEIS's alone. A Serie A meta's local
 series ends at its last month with a written number in that serie, planillas included (`fecha_corte_local` in the
 API). No consulta
 asks the register: it is read beside the REM.

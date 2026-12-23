@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **DEIS's figures of BM, BS and D** (#198): the three are loaded from the yearly zip like A and P, each a fuente of its
+  own, and an install that had already loaded a year reads them at the next daily check. Consultar offers every year and
+  month that has a figure of the establishment's, from DEIS or from a planilla, and names both origins.
 - **The suite's team folder «REM» is read** (#201): planillas are read at any depth from it, also when whoever chose a
   folder is disabled, and from the folder an administrator chose, its subfolders included.
 - **Each planilla is read with its own version's diccionario** (#200): the five series are read, each with the

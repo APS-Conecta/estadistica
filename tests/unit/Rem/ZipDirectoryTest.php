@@ -40,20 +40,24 @@ class ZipDirectoryTest extends TestCase {
 	}
 
 	/** @dataProvider deisNames */
-	public function testEveryNameDeisHasUsedIsFoundAndNoOtherSeriesIs(string $a, string $p): void {
+	public function testEveryNameDeisHasUsedIsFoundForEachSerie(string $a, string $p): void {
+		$of = static fn (string $serie): string => str_replace('SerieA', "Serie$serie", $a);
 		$range = new LocalRange(ZipFixture::zip([
-			'SerieBS2024.csv' => 'bs',
+			$of('BS') => 'bs',
 			$a => 'a',
-			'SerieBM2024.csv' => 'bm',
-			'SerieD2024.csv' => 'd',
+			$of('BM') => 'bm',
+			$of('D') => 'd',
 			$p => 'p',
 			'DICCIONARIOS/SA_24_V1.2.xlsm' => 'x',
 		]));
 		$zip = ZipDirectory::read($range);
 
-		self::assertSame(['A', 'P'], $zip->series());
+		self::assertSame(['A', 'BM', 'BS', 'D', 'P'], $zip->series());
 		self::assertSame($a, $zip->member('A')['name']);
 		self::assertSame($p, $zip->member('P')['name']);
+		foreach (['BM', 'BS', 'D'] as $serie) {
+			self::assertSame($of($serie), $zip->member($serie)['name']);
+		}
 	}
 
 	/** 2024's shape: the local header says nothing; the directory says everything. */
