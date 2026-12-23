@@ -353,6 +353,15 @@ expect "$BODY" '"estado":"falta el denominador oficial de ' \
 	"a 2027 meta over the centre's figure says it lacks it" \
 	"no 2027 meta says it lacks the centre's denominador"
 
+# «Planillas REM»: the year's states, for every account (#202).
+fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$BASE/ocs/v2.php/apps/$APP/api/v1/planillas"
+is "$CODE" '200' \
+	"any user reads the planillas over OCS (200)" \
+	"the planillas did NOT answer 200 — is the route registered?"
+expect "$BODY" '"serie":"BS"' \
+	"the planillas list each serie" \
+	"the planillas do NOT list Serie BS"
+
 fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$RESUMEN?establecimiento=900002"
 is "$CODE" '422' \
 	"the Resumen of another establishment is refused with 422" \

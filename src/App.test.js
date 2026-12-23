@@ -5,18 +5,23 @@ import App from './App.vue'
 
 // Each view's module records when it is first evaluated: a static import would
 // record all five the moment App.vue loads.
-const { loaded, tab, user, served } = vi.hoisted(() => {
+const { loaded, tab, user, served, get } = vi.hoisted(() => {
 	const loaded = []
 	const tab = (view, name) => () => {
 		loaded.push(view)
 		// __esModule: Vue's async loader takes `default` only from a module namespace.
 		return { __esModule: true, default: { name, render: () => null } }
 	}
-	return { loaded, tab, user: { isAdmin: false }, served: { administers: false } }
+	const served = { administers: false, rechazadas: 0 }
+	const get = vi.fn(async (url) => ({ data: { ocs: { data: url.endsWith('/resumen')
+		? { anio: 2026, nombre: 'Metas Sanitarias 2026', referencia: '', establecimiento: '900001', metas: [], nota: null }
+		: { anio: 2026, mes: 6, rechazadas: served.rechazadas, series: [{ serie: 'A', meses: [{ mes: 6, estado: 'leida' }] }] } } } }))
+	return { loaded, tab, user: { isAdmin: false }, served, get }
 })
 
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => user }))
-vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => `/index.php${url}` }))
+vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => `/index.php${url}`, generateOcsUrl: (url) => `/ocs/v2.php${url}` }))
+vi.mock('@nextcloud/axios', () => ({ default: { get } }))
 vi.mock('@nextcloud/initial-state', () => ({
 	loadState: (app, key, fallback) => ({ establishment: { configured: true }, administers: served.administers })[key] ?? fallback,
 }))
@@ -26,6 +31,7 @@ vi.mock('./components/Dashboard.vue', tab('tableros', 'EstadisticaDashboard'))
 vi.mock('./components/GoalSettings.vue', tab('configuracion', 'GoalSettings'))
 vi.mock('./components/Goals.vue', tab('metas', 'SanitaryGoals'))
 vi.mock('./components/Resumen.vue', tab('resumen', 'EstadisticaResumen'))
+vi.mock('./components/Forms.vue', tab('planillas', 'RemForms'))
 
 const entries = (wrapper) => wrapper.findAll('.app-navigation a')
 const entry = (wrapper, label) => entries(wrapper).find((a) => a.text() === label)
@@ -41,16 +47,29 @@ describe('App', () => {
 	beforeEach(() => {
 		user.isAdmin = false
 		served.administers = false
+		served.rechazadas = 0
 		// The address carries the view (#127): each test opens the page at none.
 		window.history.replaceState(null, '', '/')
 		// Nextcloud's page holds the skip links NcContent adds.
 		document.body.innerHTML = '<div id="skip-actions"></div>'
 	})
 
-	it('lists the five views in the navigation, the last three under «Análisis», opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
+	it('counts the refused planillas beside «Planillas REM», and none when there are none', async () => {
+		const none = mount(App)
+		await flushPromises()
+		expect(none.find('.app-navigation .counter-bubble__counter').exists()).toBe(false)
+		none.unmount()
+
+		served.rechazadas = 2
 		const wrapper = mount(App)
 		await flushPromises()
-		expect(menu(wrapper)).toEqual(['Resumen', 'Metas Sanitarias', 'Análisis', 'Consultar', 'Preguntas', 'Tableros'])
+		expect(wrapper.find('.app-navigation .counter-bubble__counter').text()).toBe('2')
+	})
+
+	it('lists the six views in the navigation, the last three under «Análisis», opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
+		const wrapper = mount(App)
+		await flushPromises()
+		expect(menu(wrapper)).toEqual(['Resumen', 'Metas Sanitarias', 'Planillas REM', 'Análisis', 'Consultar', 'Preguntas', 'Tableros'])
 		expect(current(wrapper)).toEqual(['Resumen'])
 		expect(title(wrapper)).toBe('Resumen')
 		expect(wrapper.findComponent({ name: 'EstadisticaResumen' }).exists()).toBe(true)
@@ -125,5 +144,34 @@ describe('App', () => {
 		expect(card.props('type')).toBe('error')
 		expect(card.text()).toContain('No se pudo cargar esta vista.')
 		expect(wrapper.findComponent({ name: 'EstadisticaDashboard' }).exists()).toBe(false)
+	})
+
+	it('asks GET planillas once for the menu\'s count and the Resumen\'s, and shows neither when it fails', async () => {
+		// The real Resumen, in a fresh App: the other tests replace it.
+		vi.doUnmock('./components/Resumen.vue')
+		vi.resetModules()
+		const { default: FreshApp } = await import('./App.vue')
+		const asked = () => get.mock.calls.filter(([url]) => url.endsWith('/planillas')).length
+		const counts = (wrapper) => wrapper.findAll('.estadistica-resumen__cuentas li').map((li) => li.text().replace(/\s+/g, ' '))
+
+		served.rechazadas = 2
+		get.mockClear()
+		const wrapper = mount(FreshApp)
+		await vi.waitFor(() => expect(counts(wrapper)).toHaveLength(4))
+		expect(asked()).toBe(1)
+		expect(counts(wrapper).at(-1)).toBe('1 de 1 planillas de junio de 2026 leídas')
+		expect(wrapper.find('.app-navigation .counter-bubble__counter').text()).toBe('2')
+		wrapper.unmount()
+
+		const answers = get.getMockImplementation()
+		get.mockImplementation(async (url) => url.endsWith('/planillas') ? Promise.reject(new Error('HTTP 500')) : answers(url))
+		const failed = mount(FreshApp)
+		await vi.waitFor(() => expect(counts(failed)).not.toHaveLength(0))
+		await flushPromises()
+		expect(counts(failed)).toEqual(['0 bajo la meta', '0 sobre la meta', '0 esperan un dato'])
+		expect(failed.find('.app-navigation .counter-bubble__counter').exists()).toBe(false)
+		expect(failed.text()).toContain('Metas Sanitarias 2026')
+		failed.unmount()
+		get.mockImplementation(answers)
 	})
 })

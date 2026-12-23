@@ -15,6 +15,7 @@ use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Service\EstablishmentConfig;
+use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
@@ -73,6 +74,7 @@ final class ApiControllerTest extends TestCase {
 			$this->saved,
 			$this->goals,
 			$this->resumen,
+			$this->createStub(Planillas::class),
 		);
 	}
 

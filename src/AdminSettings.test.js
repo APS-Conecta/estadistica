@@ -326,19 +326,21 @@ describe('AdminSettings — the planilla folder and each planilla\'s state (ADR-
 			{ name: 'marzo corregida.xlsm', mtime: 1790000060, state: 'leido', serie: 'A', anio: 2026, mes: 3, error: null },
 			{ name: 'marzo.xlsm', mtime: 1790000000, state: 'reemplazado', serie: 'A', anio: 2026, mes: 3, error: null },
 			{ name: 'otro cesfam.xlsm', mtime: 1790000000, state: 'rechazado', serie: null, anio: null, mes: null, error: 'La planilla es del establecimiento 900002, no del configurado en esta instalación (900001).' },
+			{ name: 'en blanco.xlsm', mtime: 1790000000, state: 'en_llenado', serie: 'A', anio: 2027, mes: null, error: null },
 		],
 	}
 
-	it('lists every file: read with its serie and month, superseded, or refused with the reason', async () => {
+	it('lists every file: read with its serie and month, superseded, or refused with the reason, or blank', async () => {
 		const wrapper = await section({ ingests: [], dictionaries: [], register: null, deis, planillas })
 
 		expect(wrapper.text()).toContain('Carpeta: «/Planillas REM», en los archivos de estadistica.')
 		const rows = wrapper.findAll('.estadistica-admin__planillas tbody tr').map((row) => row.text())
-		expect(rows).toHaveLength(3)
+		expect(rows).toHaveLength(4)
 		expect(rows[0]).toContain('marzo corregida.xlsm')
 		expect(rows[0]).toContain('Leída: Serie A, marzo de 2026')
 		expect(rows[1]).toContain('Reemplazada por una más reciente de la Serie A, marzo de 2026')
 		expect(rows[2]).toContain('Rechazada: La planilla es del establecimiento 900002')
+		expect(rows[3]).toContain('En llenado')
 		wrapper.unmount()
 	})
 

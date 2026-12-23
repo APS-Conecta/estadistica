@@ -17,6 +17,7 @@ use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Service\EstablishmentConfig;
+use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
@@ -76,6 +77,7 @@ class ApiController extends OCSController {
 		private SavedContent $saved,
 		private GoalEvaluator $goals,
 		private ResumenStore $resumen,
+		private Planillas $planillas,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -529,6 +531,38 @@ class ApiController extends OCSController {
 			return new DataResponse($this->resumen->read($this->local($establecimiento)));
 		} catch (DoesNotExistException) {
 			return new DataResponse([], Http::STATUS_NOT_FOUND);
+		} catch (RefusedException $e) {
+			return $this->refuse($e->getMessage());
+		}
+	}
+
+	/**
+	 * «Planillas REM»: the planillas of one year, serie by month, for every
+	 * account. A month's estado is «leida», «rechazada» (motivo, the Spanish
+	 * reason), «en_llenado» (DEIS's blank form, or saved and not read yet),
+	 * «falta», «deis» (no planilla, and DEIS published the month's figures) or
+	 * null (not begun); P has June and December alone. cifras says where the
+	 * month's figures come from («planilla», «deis» or null). No figure is
+	 * served. archivo names the newest saved file of that serie and month, its
+	 * folder and its version de formulario; enlace (a path of this
+	 * Nextcloud) is given only when the person who asks can reach the file
+	 * themselves, and puede_editar is their own permission on it. otros are the
+	 * files no serie and month can be told of. rechazadas counts the refused
+	 * ones of every year. mes is the last month of the year that has begun, and
+	 * anios the years to offer.
+	 *
+	 * @param ?int $anio the year, the current one when omitted
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}}>}>, otros: list<array{estado: string, motivo: ?string, archivo: array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The year's planillas
+	 * 422: Understood and refused, a year out of range — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/planillas')]
+	public function planillas(?int $anio = null): DataResponse {
+		try {
+			return new DataResponse($this->planillas->year($anio));
 		} catch (RefusedException $e) {
 			return $this->refuse($e->getMessage());
 		}

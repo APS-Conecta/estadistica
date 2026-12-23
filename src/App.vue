@@ -11,6 +11,9 @@
 						<template #icon>
 							<NcIconSvgWrapper :path="item.icon" />
 						</template>
+						<template v-if="item.id === 'planillas' && refused" #counter>
+							<NcCounterBubble :count="refused" :title="`Planillas rechazadas: ${refused}`" />
+						</template>
 					</NcAppNavigationItem>
 				</template>
 			</template>
@@ -46,7 +49,7 @@
 						hay cifras REM propias. Aparecerán cuando el instalador configure el establecimiento.
 					</NcNoteCard>
 
-					<EstadisticaResumen v-if="view === 'resumen'" />
+					<EstadisticaResumen v-if="view === 'resumen'" :planillas="planillas" />
 					<!-- The builder mounts when Consultar first opens and then stays mounted,
 					     so a consulta half-built survives a look at the tableros; the lists
 					     are read afresh each time they open. -->
@@ -62,6 +65,7 @@
 						@open="(id) => show('tableros', id)"
 						@gone="follow('tableros', null)" />
 					<SanitaryGoals v-if="view === 'metas'" />
+					<RemForms v-if="view === 'planillas'" @refused="refused = $event" />
 					<GoalSettings v-if="view === 'configuracion'" />
 				</template>
 			</div>
@@ -80,10 +84,11 @@ import NcAppNavigationCaption from '@nextcloud/vue/components/NcAppNavigationCap
 import NcAppNavigationItem from '@nextcloud/vue/components/NcAppNavigationItem'
 import NcAppNavigationList from '@nextcloud/vue/components/NcAppNavigationList'
 import NcContent from '@nextcloud/vue/components/NcContent'
+import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { safeError } from './api.js'
-import { mdiBookmarkOutline, mdiBullseyeArrow, mdiChartBox, mdiCogOutline, mdiMagnify, mdiViewGridOutline } from './icons.js'
+import { ocsGet, safeError, warnError } from './api.js'
+import { mdiBookmarkOutline, mdiBullseyeArrow, mdiChartBox, mdiCogOutline, mdiFileTableOutline, mdiMagnify, mdiViewGridOutline } from './icons.js'
 
 // A tab whose chunk cannot be fetched shows this in its place, not an empty page.
 // inheritAttrs: false — the loader's error and the tab's props stay off the card.
@@ -100,6 +105,7 @@ const lazyTab = (loader) => defineAsyncComponent({ loader, errorComponent: TabLo
 const EstadisticaResumen = lazyTab(() => import(/* webpackChunkName: "resumen" */ './components/Resumen.vue'))
 const EstadisticaDashboard = lazyTab(() => import(/* webpackChunkName: "tableros" */ './components/Dashboard.vue'))
 const SanitaryGoals = lazyTab(() => import(/* webpackChunkName: "metas" */ './components/Goals.vue'))
+const RemForms = lazyTab(() => import(/* webpackChunkName: "planillas" */ './components/Forms.vue'))
 const GoalSettings = lazyTab(() => import(/* webpackChunkName: "configuracion" */ './components/GoalSettings.vue'))
 const QueryBuilder = lazyTab(() => import(/* webpackChunkName: "consultar" */ './components/QueryBuilder.vue'))
 const SavedQuestions = lazyTab(() => import(/* webpackChunkName: "preguntas" */ './components/Questions.vue'))
@@ -108,6 +114,7 @@ const SavedQuestions = lazyTab(() => import(/* webpackChunkName: "preguntas" */ 
 const VIEWS = [
 	{ id: 'resumen', nombre: 'Resumen', icon: mdiChartBox },
 	{ id: 'metas', nombre: 'Metas Sanitarias', icon: mdiBullseyeArrow },
+	{ id: 'planillas', nombre: 'Planillas REM', icon: mdiFileTableOutline },
 	{ id: 'consultar', nombre: 'Consultar', icon: mdiMagnify, caption: 'Análisis' },
 	{ id: 'preguntas', nombre: 'Preguntas', icon: mdiBookmarkOutline },
 	{ id: 'tableros', nombre: 'Tableros', icon: mdiViewGridOutline },
@@ -153,6 +160,7 @@ export default {
 	components: {
 		EstadisticaDashboard,
 		EstadisticaResumen,
+		RemForms,
 		GoalSettings,
 		NcAppContent,
 		NcAppNavigation,
@@ -160,6 +168,7 @@ export default {
 		NcAppNavigationItem,
 		NcAppNavigationList,
 		NcContent,
+		NcCounterBubble,
 		NcIconSvgWrapper,
 		NcNoteCard,
 		QueryBuilder,
@@ -177,6 +186,10 @@ export default {
 			/** The pregunta the address reopens in Consultar; null for the builder as it stands. */
 			preguntaId: null,
 			builderOpened: false,
+			/** The current year's planillas, which the Resumen counts; null until read. */
+			planillas: null,
+			/** The refused planillas, which the menu counts. */
+			refused: 0,
 			settingsUrl: getCurrentUser()?.isAdmin ? generateUrl('/settings/admin/estadistica') : null,
 		}
 		try {
@@ -206,9 +219,20 @@ export default {
 	created() {
 		this.route()
 		window.addEventListener('hashchange', this.route)
+		this.readPlanillas()
 	},
 
 	methods: {
+		/** The counts of the menu and the Resumen; without an answer they show none, and «Planillas REM» says why. */
+		async readPlanillas() {
+			try {
+				this.planillas = await ocsGet('planillas')
+				this.refused = this.planillas.rechazadas
+			} catch (error) {
+				warnError('could not read the planillas', error)
+			}
+		},
+
 		/** Opens the view the address names; an address the app doesn't know opens the Resumen as #/resumen. */
 		route() {
 			const route = routeOf(window.location.hash, this.VIEWS)

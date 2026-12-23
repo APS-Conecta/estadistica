@@ -37,9 +37,13 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  *
  * @psalm-import-type Row from RemReader
  * @psalm-type Layout = array{name: string, entries: list<array{codigo: string, hoja: string, fila: int, celdas: array<int, int>}>}
+ * @psalm-type Form = array{serie: string, anio: int, version: string, codigo: string, mes: ?int}
  * @psalm-type Planilla = array{serie: string, anio: int, mes: int, estab: int, rows: list<Row>}
  */
 final class PlanillaReader {
+	/** How a serie is named, «Serie BM»: a regex fragment. */
+	public const SERIE = 'Serie (BM|BS|A|D|P)\b';
+
 	private const NOT_A_FORM = 'El archivo no es un formulario REM del DEIS: su hoja NOMBRE no dice la serie (A, BM, BS, D o P), el año y la versión del formulario.';
 
 	/**
@@ -65,9 +69,11 @@ final class PlanillaReader {
 
 	/**
 	 * Which form a workbook's NOMBRE sheet says it is: serie (B17), year (B7)
-	 * and version (A9), or null when it does not say them.
+	 * and version (A9), or null when it does not say them. With them, what it
+	 * says of who filled it: the digits of codigo (C3:H3) and mes (B6), ''
+	 * and null on DEIS's blank form.
 	 *
-	 * @return ?array{serie: string, anio: int, version: string}
+	 * @return ?Form
 	 */
 	public static function form(XlsxReader $xlsx): ?array {
 		if (!in_array('NOMBRE', $xlsx->sheets(), true)) {
@@ -76,32 +82,38 @@ final class PlanillaReader {
 		$rows = iterator_to_array($xlsx->rows('NOMBRE'));
 		$cell = static fn (int $row, int $column): string => trim($rows[$row][$column] ?? '');
 
-		if (preg_match('/^SERIE (BM|BS|A|D|P)\b/i', $cell(17, 2), $serie) !== 1
+		if (preg_match('/^' . self::SERIE . '/i', $cell(17, 2), $serie) !== 1
 			|| preg_match('/^20\d{2}$/', $cell(7, 2)) !== 1
 			|| preg_match(self::VERSION, $cell(9, 1), $version) !== 1
 			|| strlen($version[1]) > self::MAX_VERSION) {
 			return null;
 		}
 
-		return ['serie' => strtoupper($serie[1]), 'anio' => (int)$cell(7, 2), 'version' => $version[1]];
+		return [
+			'serie' => strtoupper($serie[1]),
+			'anio' => (int)$cell(7, 2),
+			'version' => $version[1],
+			'codigo' => implode('', array_map(static fn (int $column): string => $cell(3, $column), range(3, 8))),
+			'mes' => self::MONTHS[mb_strtoupper($cell(6, 2))] ?? null,
+		];
 	}
 
 	/**
 	 * @param string $establishment the configured six-digit code, '' when there is none
 	 * @param callable(int, string, string): ?Layout $layout the diccionario of (año, serie, versión), or null when this install holds none of that version
-	 * @return Planilla
+	 * @return ?Planilla null for DEIS's blank form, which nobody has filled: no code, no month and no figure
 	 * @throws RefusedException the planilla is refused whole, with the Spanish reason
 	 */
-	public static function read(XlsxReader $xlsx, string $establishment, callable $layout): array {
+	public static function read(XlsxReader $xlsx, string $establishment, callable $layout): ?array {
 		$form = self::form($xlsx);
 		if ($form === null) {
 			throw new RefusedException(self::NOT_A_FORM);
 		}
-		['serie' => $serie, 'anio' => $anio, 'version' => $version] = $form;
-		$nombre = iterator_to_array($xlsx->rows('NOMBRE'));
-		$cell = static fn (int $row, int $column): string => trim($nombre[$row][$column] ?? '');
-
-		$code = implode('', array_map(static fn (int $column): string => $cell(3, $column), range(3, 8)));
+		['serie' => $serie, 'anio' => $anio, 'version' => $version, 'codigo' => $code, 'mes' => $mes] = $form;
+		$dictionary = $layout($anio, $serie, $version);
+		if ($code === '' && $mes === null && ($dictionary === null || self::rows($xlsx, $dictionary['entries'], 0, 0) === [])) {
+			return null;
+		}
 		if (preg_match('/^\d{6}$/', $code) !== 1) {
 			throw new RefusedException('La planilla no trae el código del establecimiento (hoja NOMBRE, un dígito en cada celda de C3 a H3).');
 		}
@@ -112,12 +124,10 @@ final class PlanillaReader {
 			throw new RefusedException(sprintf('La planilla es del establecimiento %s, no del configurado en esta instalación (%s).', $code, $establishment));
 		}
 
-		$mes = self::MONTHS[mb_strtoupper($cell(6, 2))] ?? null;
 		if ($mes === null) {
 			throw new RefusedException('La planilla no dice su mes (hoja NOMBRE, celda B6).');
 		}
 
-		$dictionary = $layout($anio, $serie, $version);
 		if ($dictionary === null) {
 			throw new RefusedException(sprintf(
 				'No hay diccionario de la versión %s del formulario de %d de la Serie %s, así que la planilla no se puede leer.',

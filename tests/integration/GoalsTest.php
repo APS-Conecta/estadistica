@@ -167,7 +167,7 @@ class GoalsTest extends IntegrationTestCase {
 			self::markTestSkipped('this instance already holds a Base de Establecimientos; run the integration suite on a throwaway instance');
 		}
 		$this->ownsRegister = true;
-		$this->clock = $this->at(gmmktime(12, 0, 0, 12, 15, 2099));
+		$this->clock = $this->clockAt(gmmktime(12, 0, 0, 12, 15, 2099));
 		Server::get(IJobList::class)->remove(ResumenJob::class);
 
 		Server::get(Register::class)->replace(RegisterParser::parse(XlsxReader::open(XlsxFixture::register([
@@ -375,13 +375,6 @@ class GoalsTest extends IntegrationTestCase {
 	/** The planilla folder read the way the job reads it. */
 	private function scan(): void {
 		$this->planillasFor('admin')->scan();
-	}
-
-	private function at(int $time): ITimeFactory {
-		$clock = $this->createStub(ITimeFactory::class);
-		$clock->method('getTime')->willReturn($time);
-
-		return $clock;
 	}
 
 	private function window(?ITimeFactory $clock = null): YearWindow {
@@ -1199,7 +1192,7 @@ class GoalsTest extends IntegrationTestCase {
 		$this->rebuild();
 		$first = $stored();
 
-		$this->rebuild($this->at(gmmktime(13, 0, 0, 12, 15, 2099)));
+		$this->rebuild($this->clockAt(gmmktime(13, 0, 0, 12, 15, 2099)));
 
 		self::assertCount(1, $first);
 		self::assertSame($first, $stored());
@@ -1225,7 +1218,7 @@ class GoalsTest extends IntegrationTestCase {
 		$stored = $this->api()->resumen()->getData();
 		$this->fonasa('31-12-2098');
 
-		$this->rebuild($this->at(gmmktime(12, 0, 0, 12, 15, 2097)));
+		$this->rebuild($this->clockAt(gmmktime(12, 0, 0, 12, 15, 2097)));
 
 		self::assertSame($stored, $this->api()->resumen()->getData());
 		self::assertSame(['builtAt' => gmmktime(12, 0, 0, 12, 15, 2099), 'error' => 'El año de las metas (anio) debe estar entre 2009 y 2098.'], $this->admin()->ingests()->getData()['resumen']);
@@ -1388,6 +1381,7 @@ class GoalsTest extends IntegrationTestCase {
 			Server::get(SavedContent::class),
 			$this->evaluator(),
 			$this->resumen(),
+			Server::get(Planillas::class),
 		);
 	}
 

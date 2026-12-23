@@ -19,6 +19,7 @@ use OCA\Estadistica\Register\RegisterParser;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Service\EstablishmentConfig;
+use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
@@ -26,7 +27,6 @@ use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCA\Estadistica\Xlsx\XlsxReader;
 use OCP\AppFramework\Http;
-use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\DB\Exception;
 use OCP\IAppConfig;
 use OCP\IRequest;
@@ -329,8 +329,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 	 * route's wiring is smoke's (scripts/smoke.sh).
 	 */
 	public function testTheControllerAnswersWithTheConfiguredCodeAndRefusesTamperingInSpanish(): void {
-		$time = $this->createStub(ITimeFactory::class);
-		$time->method('getTime')->willReturn(gmmktime(12, 0, 0, 6, 1, 2099));
+		$time = $this->clockAt(gmmktime(12, 0, 0, 6, 1, 2099));
 		$controller = new ApiController(
 			Server::get(IRequest::class),
 			Server::get(Sources::class),
@@ -340,6 +339,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 			Server::get(SavedContent::class),
 			Server::get(GoalEvaluator::class),
 			Server::get(ResumenStore::class),
+			Server::get(Planillas::class),
 		);
 
 		$answered = $controller->consultas(['fuente' => 'rem-a', 'periodo' => ['desde' => '2099-01', 'hasta' => '2099-01'], 'filtros' => ['codigos' => ['02010420'], 'columnas' => ['col04']]]);
