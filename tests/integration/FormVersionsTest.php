@@ -343,7 +343,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 			self::assertSame([null], array_values(array_unique($this->inUse())), 'it starts with none');
 
 			foreach (self::OFFICIAL as $name) {
-				self::assertSame(['nombre' => $name, 'added' => true], $this->byHand($name, self::official('form', $name), self::official('dictionary', $name)));
+				self::assertSame(['name' => $name, 'added' => true], $this->byHand($name, self::official('form', $name), self::official('dictionary', $name)));
 			}
 		} finally {
 			$config->deleteSystemValue('has_internet_connection');
@@ -358,7 +358,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 		$this->byHand('SD_27_V1.0', self::official('form', 'SD_27_V1.0'), self::official('dictionary', 'SD_27_V1.0'));
 
 		// Another pair under the same names.
-		self::assertSame(['nombre' => 'SD_27_V1.0', 'added' => false], $this->byHand('SD_27_V1.0', self::official('form', 'SP_27_V1.0'), self::official('dictionary', 'SP_27_V1.0')));
+		self::assertSame(['name' => 'SD_27_V1.0', 'added' => false], $this->byHand('SD_27_V1.0', self::official('form', 'SP_27_V1.0'), self::official('dictionary', 'SP_27_V1.0')));
 
 		$this->assertKeptAsPublished('SD_27_V1.0');
 	}
@@ -456,7 +456,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 	/**
 	 * The pair put in the chooser's Files under DEIS's names for $name, and chosen there.
 	 *
-	 * @return array{nombre: string, added: bool}
+	 * @return array{name: string, added: bool}
 	 */
 	private function byHand(string $name, string $form, string $dictionary, ?string $formAs = null): array {
 		$uid = $this->byHandUser();

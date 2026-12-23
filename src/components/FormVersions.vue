@@ -151,13 +151,13 @@ export default {
 		},
 
 		/** What a load that was not refused did with the version. */
-		said({ nombre, added, inUse }) {
+		said({ name, added, inUse }) {
 			if (!added) {
-				return `${nombre} ya estaba guardada: no se reemplaza.`
+				return `${name} ya estaba guardada: no se reemplaza.`
 			}
-			return inUse.some((form) => form.name === nombre)
-				? `${nombre} quedó en uso.`
-				: `${nombre} quedó guardada; sigue en uso una versión más nueva de esa serie.`
+			return inUse.some((form) => form.name === name)
+				? `${name} quedó en uso.`
+				: `${name} quedó guardada; sigue en uso una versión más nueva de esa serie.`
 		},
 	},
 }

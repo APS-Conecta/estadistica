@@ -32,7 +32,7 @@ class HandLoad {
 	}
 
 	/**
-	 * @return array{nombre: string, added: bool} the version, and false when it was already held
+	 * @return array{name: string, added: bool} the version, and false when it was already held
 	 * @throws RefusedException with the Spanish reason; nothing is stored
 	 */
 	public function load(string $form, string $dictionary): array {
@@ -49,7 +49,7 @@ class HandLoad {
 				$this->copy($file, $path);
 			}
 
-			return ['nombre' => $name[1], 'added' => $this->versions->add($name[1], ...$paths)];
+			return ['name' => $name[1], 'added' => $this->versions->add($name[1], ...$paths)];
 		} finally {
 			array_map('unlink', array_filter($paths, 'is_file'));
 		}
