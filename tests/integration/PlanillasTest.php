@@ -11,6 +11,7 @@ use OCA\Estadistica\BackgroundJob\PlanillaJob;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Catalog\DictionaryParser;
 use OCA\Estadistica\Db\IngestState;
+use OCA\Estadistica\Exception\ForbiddenException;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Query\QueryExecutor;
@@ -156,12 +157,18 @@ final class PlanillasTest extends IntegrationTestCase {
 	private function teamFolder(): Folder {
 		$this->teamFolder = trim(implode('', $this->occ('groupfolders:create', TeamFolder::MOUNT_POINT)));
 		$this->occ('groupfolders:group', $this->teamFolder, 'admin', 'read', 'write', 'delete');
-		// occ ran in another process: this one must read the person's mounts again.
+
+		return $this->rereadTeamFolder();
+	}
+
+	/** The team folder «REM» once occ, which ran in another process, has changed it. */
+	private function rereadTeamFolder(): Folder {
+		// This process must read the person's mounts again.
 		Server::get(IEventDispatcher::class)->dispatchTyped(new InvalidateMountCacheEvent(null));
 		Server::get(ISetupManager::class)->tearDown();
 		$folder = Server::get(IRootFolder::class)->getUserFolder(self::UID)->get(TeamFolder::MOUNT_POINT);
 		self::assertInstanceOf(Folder::class, $folder);
-		// setUp's handle belongs to the mounts just torn down.
+		// An older handle of the chosen folder belongs to the mounts just torn down.
 		$chosen = Server::get(IRootFolder::class)->getUserFolder(self::UID)->get(self::FOLDER);
 		self::assertInstanceOf(Folder::class, $chosen);
 		$this->folder = $chosen;
@@ -1074,6 +1081,235 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertSame([''], array_column($this->told('estadistica-planillas-otro'), 2), 'no link to a file they cannot open');
 		} finally {
 			Server::get(IUserSession::class)->setUser(null);
+			$other->delete();
+		}
+	}
+
+	/** «Crear» as $uid presses it on $date. */
+	private function crear(string $uid, string $date, int $anio, string $serie, int $mes): string {
+		return $this->planillasFor($uid, time: $this->clock($date))->create($anio, $serie, $mes)['enlace'];
+	}
+
+	/** The one file at $path of $folder. */
+	private static function fileAt(Folder $folder, string $path): File {
+		$file = $folder->get($path);
+		self::assertInstanceOf(File::class, $file);
+
+		return $file;
+	}
+
+	public function testCrearPutsDeisBlankFormInTheTeamFolderByteForByteAndTellsNobody(): void {
+		$this->hold('SA_27_V1.0');
+		$team = $this->teamFolder();
+		$this->actingAs(self::UID);
+		$year = fn (): array => self::cell($this->planillasFor(self::UID, time: $this->clock('2027-03-15'))->year(2027), 'A', 3);
+		self::assertSame(['falta', true], [$year()['estado'], $year()['crear']]);
+
+		$enlace = $this->crear(self::UID, '2027-03-15', 2027, 'A', 3);
+
+		$file = self::fileAt($team, '2027/Serie A/2027-03 Serie A.xlsm');
+		self::assertSame('/f/' . $file->getId() . '?openfile=true', $enlace);
+		self::assertSame(hash_file('sha256', self::official('form', 'SA_27_V1.0')), hash('sha256', $file->getContent()));
+		self::assertFalse($this->folder->nodeExists('2027'), 'the team folder, not the chosen one');
+		self::assertSame(1, self::runJobs(PlanillaJob::class), 'the written form is a save');
+		self::assertSame([], $this->told());
+		self::assertSame([['2027-03 Serie A.xlsm', 'en_llenado', 'A', null]], $this->states());
+		self::assertSame(['en_llenado', false], [$year()['estado'], $year()['crear']]);
+	}
+
+	public function testAPlanillaOpensInEuroOfficesEditorWhenThatAppIsOn(): void {
+		$forThePerson = true;
+		$apps = $this->createStub(IAppManager::class);
+		$apps->method('isEnabledForAnyone')->willReturnCallback(static fn (string $app): bool => $app === 'eurooffice');
+		$apps->method('isEnabledForUser')->willReturnCallback(static function (string $app) use (&$forThePerson): bool {
+			return $forThePerson && $app === 'eurooffice';
+		});
+		$this->hold('SA_27_V1.0');
+		$planillas = $this->planillasFor(self::UID, time: $this->clock('2027-03-15'), apps: $apps);
+
+		$enlace = $planillas->create(2027, 'A', 3)['enlace'];
+
+		$id = self::fileAt($this->folder, '2027/Serie A/2027-03 Serie A.xlsm')->getId();
+		self::assertSame('/apps/eurooffice/' . $id, $enlace);
+		self::assertSame($enlace, self::cell($planillas->year(2027), 'A', 3)['archivo']['enlace'], 'the panel opens it the same way');
+
+		// On for others, off for this person.
+		$forThePerson = false;
+		self::assertSame("/f/$id?openfile=true", $planillas->create(2027, 'A', 3)['enlace']);
+		self::assertSame("/f/$id?openfile=true", self::cell($planillas->year(2027), 'A', 3)['archivo']['enlace']);
+	}
+
+	public function testCrearOpensAFileThatIsThereAndWritesNothing(): void {
+		// No versión de formulario is held: nothing is needed to open what is there.
+		$there = $this->put('2027-03 Serie A.xlsm', (string)__FILE__, 1790000000, $this->planillas()->serieFolder($this->folder, 2027, 'A'));
+
+		$enlace = $this->crear(self::UID, '2027-03-15', 2027, 'A', 3);
+
+		self::assertSame('/f/' . $there->getId() . '?openfile=true', $enlace);
+		$file = self::fileAt($this->folder, '2027/Serie A/2027-03 Serie A.xlsm');
+		self::assertSame([file_get_contents((string)__FILE__), 1790000000], [$file->getContent(), $file->getMTime()]);
+	}
+
+	public function testWithoutATeamFolderCrearUsesTheChosenFolder(): void {
+		$this->hold('SP_27_V1.0');
+
+		$this->crear(self::UID, '2027-06-01', 2027, 'P', 6);
+
+		self::assertSame(
+			hash_file('sha256', self::official('form', 'SP_27_V1.0')),
+			hash('sha256', self::fileAt($this->folder, '2027/Serie P/2027-06 Serie P.xlsm')->getContent()),
+		);
+	}
+
+	/** @return array<string, array{string, int, string, int, string}> the date, then the planilla asked and a word of the refusal */
+	public static function notToBeCreated(): array {
+		return [
+			'next month' => ['2027-03-31', 2027, 'A', 4, 'no empieza'],
+			'next year' => ['2026-12-31', 2027, 'A', 1, 'no empieza'],
+			'Serie P outside June and December' => ['2027-12-15', 2027, 'P', 3, 'junio y diciembre'],
+			'no such serie' => ['2027-03-15', 2027, 'C', 1, 'junio y diciembre'],
+			'no such month' => ['2028-03-15', 2027, 'A', 13, 'junio y diciembre'],
+			'a year no screen offers' => ['2027-03-15', 2029, 'A', 1, 'El año'],
+			'no form of that year' => ['2027-03-15', 2026, 'A', 3, 'formulario oficial'],
+		];
+	}
+
+	#[DataProvider('notToBeCreated')]
+	public function testCrearRefusesAPlanillaThatCannotBeAndWritesNothing(string $date, int $anio, string $serie, int $mes, string $why): void {
+		$this->hold('SA_27_V1.0');
+
+		try {
+			$this->crear(self::UID, $date, $anio, $serie, $mes);
+			self::fail('it was not refused');
+		} catch (RefusedException $e) {
+			self::assertStringContainsString($why, $e->getMessage());
+		}
+		self::assertSame([], $this->folder->getDirectoryListing());
+	}
+
+	public function testCrearIsForWhoeverMayWriteInTheFolder(): void {
+		$this->hold('SA_27_V1.0');
+		$team = $this->teamFolder();
+		$this->occ('group:add', 'estadistica-lectores');
+		$made = [];
+		try {
+			foreach (['estadistica-lector', 'estadistica-ajeno'] as $uid) {
+				$made[$uid] = self::newUser($uid);
+			}
+			$this->occ('group:adduser', 'estadistica-lectores', 'estadistica-lector');
+			$this->occ('groupfolders:group', (string)$this->teamFolder, 'estadistica-lectores', 'read');
+			Server::get(IEventDispatcher::class)->dispatchTyped(new InvalidateMountCacheEvent(null));
+
+			foreach (array_keys($made) as $uid) {
+				$year = $this->planillasFor($uid, time: $this->clock('2027-03-15'))->year(2027);
+				self::assertFalse(self::cell($year, 'A', 1)['crear'], "$uid is offered «Crear»");
+				try {
+					$this->crear($uid, '2027-03-15', 2027, 'A', 1);
+					self::fail("$uid created a planilla");
+				} catch (ForbiddenException $e) {
+					self::assertStringContainsString('permiso', $e->getMessage());
+				}
+			}
+			self::assertSame([], $team->getDirectoryListing());
+			$year = $this->planillasFor(self::UID, time: $this->clock('2027-03-15'))->year(2027);
+			self::assertSame(
+				[true, true, false, false],
+				[self::cell($year, 'A', 1)['crear'], self::cell($year, 'A', 3)['crear'], self::cell($year, 'A', 4)['crear'], self::cell($year, 'P', 6)['crear']],
+				'begun months of a serie whose form is held',
+			);
+		} finally {
+			foreach ($made as $user) {
+				$user->delete();
+			}
+			$this->occ('group:delete', 'estadistica-lectores');
+		}
+	}
+
+	/** A second create() would prove nothing: a session's advisory lock is re-entrant. */
+	private function assertNoAdvisoryLockHeld(): void {
+		self::assertSame(0, (int)$this->db()->executeQuery("SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")->fetchOne());
+	}
+
+	public function testCrearRefusesAFolderWhereThePlanillaGoes(): void {
+		$this->hold('SA_27_V1.0');
+		$this->planillas()->serieFolder($this->folder, 2027, 'A')->newFolder('2027-03 Serie A.xlsm');
+
+		try {
+			$this->crear(self::UID, '2027-03-15', 2027, 'A', 3);
+			self::fail('it was not refused');
+		} catch (RefusedException $e) {
+			self::assertStringContainsString('hay una carpeta llamada «2027-03 Serie A.xlsm»', $e->getMessage());
+		}
+		$there = $this->folder->get('2027/Serie A/2027-03 Serie A.xlsm');
+		self::assertInstanceOf(Folder::class, $there);
+		self::assertSame([], $there->getDirectoryListing());
+		$this->assertNoAdvisoryLockHeld();
+	}
+
+	public function testCrearIsRefusedByASubfolderThePersonMayNotCreateIn(): void {
+		$this->hold('SA_27_V1.0');
+		$this->planillas()->serieFolder($this->teamFolder(), 2027, 'A');
+		$this->occ('groupfolders:permissions', (string)$this->teamFolder, '--enable');
+		$this->occ('groupfolders:permissions', (string)$this->teamFolder, '--user', self::UID, '--', '2027/Serie A', '-create', '-write');
+		$team = $this->rereadTeamFolder();
+		$serie = $team->get('2027/Serie A');
+		self::assertInstanceOf(Folder::class, $serie);
+		self::assertSame([true, true, false], [$team->isCreatable(), $team->isUpdateable(), $serie->isCreatable()]);
+
+		try {
+			$this->crear(self::UID, '2027-03-15', 2027, 'A', 3);
+			self::fail('it was not refused');
+		} catch (ForbiddenException $e) {
+			self::assertStringContainsString('permiso', $e->getMessage());
+		}
+		self::assertSame([], $serie->getDirectoryListing());
+		$this->assertNoAdvisoryLockHeld();
+	}
+
+	/** Each press is a process of its own; both are held at the lock until both wait for it. */
+	public function testTwoPeoplePressingAtOnceMakeOneFileAndBothGetIt(): void {
+		$this->hold('SA_27_V1.0');
+		$team = $this->teamFolder();
+		$other = self::newUser('estadistica-crear');
+		$processes = [];
+		try {
+			$this->occ('group:adduser', 'admin', 'estadistica-crear');
+			$this->db()->executeQuery('SELECT pg_advisory_lock(hashtext(?))', [Planillas::CREATE_LOCK])->closeCursor();
+			try {
+				foreach ([self::UID, 'estadistica-crear'] as $uid) {
+					$command = [PHP_BINARY, __DIR__ . '/crear-planilla.php', $uid, (string)strtotime('2027-03-15 12:00 UTC'), '2027', 'A', '3'];
+					$process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes);
+					self::assertIsResource($process);
+					$processes[] = [$process, $pipes[1]];
+				}
+				$deadline = microtime(true) + 60;
+				do {
+					$waiting = (int)$this->db()->executeQuery("SELECT COUNT(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")->fetchOne();
+					$alive = array_filter($processes, static fn (array $press): bool => proc_get_status($press[0])['running']);
+				} while ($waiting < 2 && count($alive) === 2 && microtime(true) < $deadline);
+				self::assertSame(2, $waiting, 'both presses wait for one another');
+				self::assertFalse($team->nodeExists('2027'), 'nothing is written while they wait');
+			} finally {
+				$this->db()->executeQuery('SELECT pg_advisory_unlock(hashtext(?))', [Planillas::CREATE_LOCK])->closeCursor();
+			}
+
+			$said = [];
+			foreach ($processes as [$process, $output]) {
+				$said[] = (string)stream_get_contents($output);
+				proc_close($process);
+			}
+			$processes = [];
+			$file = self::fileAt($team, '2027/Serie A/2027-03 Serie A.xlsm');
+			sort($said);
+			$enlace = '/f/' . $file->getId() . '?openfile=true';
+			self::assertSame(["0 $enlace"], [$said[0]], implode("\n", $said));
+			self::assertMatchesRegularExpression('~^[1-9]\d* ' . preg_quote($enlace, '~') . '$~', $said[1]);
+			self::assertCount(1, self::fileAt($team, '2027/Serie A/2027-03 Serie A.xlsm')->getParent()->getDirectoryListing());
+		} finally {
+			foreach ($processes as [$process]) {
+				proc_terminate($process);
+				proc_close($process);
+			}
 			$other->delete();
 		}
 	}

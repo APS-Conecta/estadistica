@@ -12,6 +12,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - **«Configuración» → «Formularios del DEIS»** (#209): per serie, the version in use and since when, the last look at
   DEIS and what failed; «Cargar una versión a mano» takes the form and its diccionario from the person's Files and
   checks them as the daily look does, so an install without internet can start.
+- **«Crear»** (#203): on a month without a planilla, whoever may write in the planilla folder puts DEIS's blank form,
+  unchanged, at «<año>/Serie <serie>/<año>-<mes> Serie <serie>.xlsm» of the team folder «REM», without one of the chosen
+  folder, and it opens in Euro-Office. A file already there opens and nothing is written, also when two people press at
+  once. `POST /api/v1/planillas` serves it. With Euro-Office on for the person, «Crear» and the planilla panel's link
+  open its editor (Files opens no `.xlsm` in it by default).
 - **Whoever saves a refused planilla is told why** (#204): saving a spreadsheet in a planilla folder queues its
   reading, and a refusal notifies the person who saved it, with the reason and a link to the file. Each saved version
   is told once; the notification goes away once the file is read. A file saved by no known person, and the reading of

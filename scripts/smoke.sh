@@ -407,6 +407,21 @@ expect "$BODY" '"serie":"BS"' \
 	"the planillas list each serie" \
 	"the planillas do NOT list Serie BS"
 
+# «Crear» (#203): the write behind the button, refused to whoever cannot write in the planilla folder.
+CREAR="$BASE/ocs/v2.php/apps/$APP/api/v1/planillas"
+is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -o /dev/null -w '%{http_code}' \
+	-X POST -d "anio=$(($(date -u +%Y) - 1))&serie=A&mes=1" "$CREAR")" '403' \
+	"a user who cannot write in the planilla folder cannot «Crear» (403)" \
+	"«Crear» did NOT refuse a user who cannot write in the planilla folder with 403"
+fetch "$DELEGATE" "$DELEGATE_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' \
+	-X POST -d "anio=$(($(date -u +%Y) + 1))&serie=A&mes=12" "$CREAR"
+is "$CODE" '422' \
+	"«Crear» refuses a month that has not begun (422)" \
+	"«Crear» did NOT refuse a month that has not begun with 422"
+expect "$BODY" 'Ese mes' \
+	"the 422 is the Spanish sentence" \
+	"the 422 does NOT carry the Spanish sentence"
+
 fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$RESUMEN?establecimiento=900002"
 is "$CODE" '422' \
 	"the Resumen of another establishment is refused with 422" \

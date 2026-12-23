@@ -25,6 +25,7 @@ use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Service\YearWindow;
+use OCP\App\IAppManager;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
 use OCP\Files\AppData\IAppDataFactory;
@@ -201,7 +202,7 @@ abstract class IntegrationTestCase extends TestCase {
 	}
 
 	/** The planilla folder as the app wires it, chosen by $uid the way the FilePicker drives it; $rootFolder stands in for the instance's Files. */
-	final protected function planillasFor(string $uid, ?IRootFolder $rootFolder = null, ?ITimeFactory $time = null): Planillas {
+	final protected function planillasFor(string $uid, ?IRootFolder $rootFolder = null, ?ITimeFactory $time = null, ?IAppManager $apps = null): Planillas {
 		return new Planillas(
 			Server::get(IDBConnection::class),
 			Server::get(IAppConfig::class),
@@ -216,6 +217,7 @@ abstract class IntegrationTestCase extends TestCase {
 			Server::get(IJobList::class),
 			Server::get(TeamFolder::class),
 			Server::get(INotificationManager::class),
+			$apps ?? Server::get(IAppManager::class),
 		);
 	}
 
