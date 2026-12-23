@@ -73,6 +73,10 @@ test-browser:
 instance-up:
 	$(COMPOSE) up -d --wait
 	$(OCC) app:enable estadistica
+	# The suite keeps its REM in a team folder; the integration suite creates one. Docker creates
+	# custom_apps/ root-owned for this repo's bind mount, and the App Store installs there.
+	$(COMPOSE) exec nextcloud chown www-data:www-data /var/www/html/custom_apps
+	$(OCC) app:enable groupfolders 2>/dev/null || $(OCC) app:install groupfolders
 	# Restart AFTER enabling: the web workers cache the route collection and the
 	# enabled-app state in APCu for an hour, and occ (CLI SAPI) cannot invalidate
 	# it — without this every estadistica route answers 404 / OCS 998 on a fresh

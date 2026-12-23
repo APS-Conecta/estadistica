@@ -14,18 +14,26 @@ use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\ZipDirectory;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
+use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
+use OCP\App\IAppManager;
+use OCP\EventDispatcher\IEventDispatcher;
+use OCP\Files\Events\InvalidateMountCacheEvent;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\ISetupManager;
+use OCP\Files\Mount\IMountManager;
+use OCP\IUserManager;
 use OCP\Server;
+use Psr\Container\ContainerInterface;
 use ZipArchive;
 
 /**
- * The planilla folder against the instance's real Files and PostgreSQL:
- * chosen by path, read by the job's scan, each file's state, and the figures
- * stored apart from DEIS's (docs/adr/0010). The forms are XlsxFixture's, in
+ * The planilla folders, the team folder «REM» and the chosen one, against the
+ * instance's real Files and PostgreSQL: read by the job's scan, each file's
+ * state, and the figures stored apart from DEIS's (docs/adr/0010). The forms are XlsxFixture's, in
  * DEIS's 2026 Serie A layout, dated 2096: that year belongs to this test, and
  * its diccionario is stored the way a REM load stores it (Catalog::load). The
  * versiones de formulario tests fill temporary copies of DEIS's blank 2027 forms.
@@ -41,6 +49,9 @@ final class PlanillasTest extends IntegrationTestCase {
 
 	private Folder $folder;
 
+	/** The id of the team folder «REM» a test created, to delete it. */
+	private ?string $teamFolder = null;
+
 	protected function setUp(): void {
 		parent::setUp();
 		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
@@ -54,6 +65,9 @@ final class PlanillasTest extends IntegrationTestCase {
 
 	protected function tearDown(): void {
 		$this->folder->delete();
+		if ($this->teamFolder !== null) {
+			$this->occ('groupfolders:delete', $this->teamFolder, '--force');
+		}
 		$this->appConfig()->deleteKey(Application::APP_ID, Planillas::KEY_OWNER);
 		$this->appConfig()->deleteKey(Application::APP_ID, Planillas::KEY_FOLDER);
 		// No folder: the scan forgets every planilla it read.
@@ -79,18 +93,19 @@ final class PlanillasTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A 2096 form of this establishment, saved in the folder as $name at $mtime.
+	 * A 2096 form of this establishment, saved in $folder (the chosen one by default) as $name at $mtime.
 	 *
 	 * @param array<string, array<int, int|array{string, int}>> $figures a figure, or a formula and the value it shows
 	 * @param array<string, int|string|null> $nombre
 	 */
-	private function save(string $name, array $figures, int $mtime, array $nombre = []): File {
-		return $this->put($name, XlsxFixture::form2026('A', $figures, ['B7' => self::YEAR, ...$nombre]), $mtime);
+	private function save(string $name, array $figures, int $mtime, array $nombre = [], ?Folder $folder = null): File {
+		return $this->put($name, XlsxFixture::form2026('A', $figures, ['B7' => self::YEAR, ...$nombre]), $mtime, $folder);
 	}
 
-	/** The workbook at $path, saved in the folder as $name at $mtime. */
-	private function put(string $name, string $path, int $mtime): File {
-		$file = $this->folder->nodeExists($name) ? $this->folder->get($name) : $this->folder->newFile($name);
+	/** The workbook at $path, saved in $folder (the chosen one by default) as $name at $mtime. */
+	private function put(string $name, string $path, int $mtime, ?Folder $folder = null): File {
+		$folder ??= $this->folder;
+		$file = $folder->nodeExists($name) ? $folder->get($name) : $folder->newFile($name);
 		self::assertInstanceOf(File::class, $file);
 		$file->putContent((string)file_get_contents($path));
 		$file->touch($mtime);
@@ -117,6 +132,86 @@ final class PlanillasTest extends IntegrationTestCase {
 			static fn (array $row): array => [$row['col01'], $row['col02'], $row['col03']],
 			$rows,
 		));
+	}
+
+	/** The suite's team folder «REM», as its Provisionador creates it, as `admin`, a member, reaches it. */
+	private function teamFolder(): Folder {
+		$this->teamFolder = trim(implode('', $this->occ('groupfolders:create', TeamFolder::MOUNT_POINT)));
+		$this->occ('groupfolders:group', $this->teamFolder, 'admin', 'read', 'write', 'delete');
+		// occ ran in another process: this one must read the person's mounts again.
+		Server::get(IEventDispatcher::class)->dispatchTyped(new InvalidateMountCacheEvent(null));
+		Server::get(ISetupManager::class)->tearDown();
+		$folder = Server::get(IRootFolder::class)->getUserFolder(self::UID)->get(TeamFolder::MOUNT_POINT);
+		self::assertInstanceOf(Folder::class, $folder);
+		// setUp's handle belongs to the mounts just torn down.
+		$chosen = Server::get(IRootFolder::class)->getUserFolder(self::UID)->get(self::FOLDER);
+		self::assertInstanceOf(Folder::class, $chosen);
+		$this->folder = $chosen;
+
+		return $folder;
+	}
+
+	public function testThePlanillasOfTheTeamFolderAndOfTheChosenOneAreReadAtAnyDepth(): void {
+		$serie = $this->planillas()->serieFolder($this->teamFolder(), self::YEAR, 'A');
+		$this->save('marzo.xlsm', ['01010101' => [1 => 5]], 1790000000, folder: $serie);
+		$this->save('abril.xlsm', ['01010101' => [1 => 6]], 1790000000, ['B6' => 'ABRIL']);
+		$older = $this->planillas()->serieFolder($this->folder, self::YEAR, 'A');
+		$this->save('mayo.xlsm', ['01010101' => [1 => 7]], 1790000000, ['B6' => 'MAYO'], $older);
+
+		$this->planillas()->scan();
+
+		self::assertSame([['mayo.xlsm', 'leido', 'A', 5], ['abril.xlsm', 'leido', 'A', 4], ['marzo.xlsm', 'leido', 'A', 3]], $this->states());
+		self::assertSame('/' . self::FOLDER, $this->planillas()->status()['folder']);
+	}
+
+	public function testAChosenFolderThatIsTheTeamFolderListsEachFileOnce(): void {
+		$this->save('marzo.xlsm', ['01010101' => [1 => 5]], 1790000000, folder: $this->teamFolder());
+		$this->planillas()->choose('/' . TeamFolder::MOUNT_POINT);
+
+		$this->planillas()->scan();
+
+		self::assertSame([['marzo.xlsm', 'leido', 'A', 3]], $this->states());
+	}
+
+	public function testTheTeamFolderIsStillReadWhenWhoeverChoseTheFolderIsDisabled(): void {
+		$users = Server::get(IUserManager::class);
+		$uid = 'estadistica-planillas-chooser';
+		$chooser = $users->get($uid) ?? $users->createUser($uid, bin2hex(random_bytes(12)) . 'Aa1!');
+		try {
+			Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder('planillas');
+			$this->planillasFor($uid)->choose('/planillas');
+			$chooser->setEnabled(false);
+			$this->save('marzo.xlsm', ['01010101' => [1 => 5]], 1790000000, folder: $this->teamFolder());
+
+			$this->planillas()->scan();
+
+			self::assertSame([['marzo.xlsm', 'leido', 'A', 3]], $this->states());
+		} finally {
+			$chooser->delete();
+		}
+	}
+
+	public function testTheSubfoldersOfAYearAndSerieAreMadeOnce(): void {
+		$made = $this->planillas()->serieFolder($this->folder, self::YEAR, 'BM');
+
+		self::assertSame($made->getId(), $this->planillas()->serieFolder($this->folder, self::YEAR, 'BM')->getId());
+		self::assertTrue($this->folder->nodeExists(self::YEAR . '/Serie BM'));
+
+		$this->folder->newFile((string)(self::YEAR + 1), 'no es una carpeta');
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('hay un archivo llamado «' . (self::YEAR + 1) . '»');
+		$this->planillas()->serieFolder($this->folder, self::YEAR + 1, 'BM');
+	}
+
+	public function testThereIsNoTeamFolderWithoutTheAppOrWithoutOneNamedRem(): void {
+		$this->teamFolder = trim(implode('', $this->occ('groupfolders:create', 'REM antiguo')));
+		self::assertNull(Server::get(TeamFolder::class)->find(), 'another team folder is not the REM one');
+
+		$off = $this->createStub(IAppManager::class);
+		$off->method('isEnabledForAnyone')->willReturn(false);
+		$container = $this->createMock(ContainerInterface::class);
+		$container->expects(self::never())->method('get');
+		self::assertNull((new TeamFolder($off, $container, Server::get(IRootFolder::class), Server::get(IMountManager::class)))->find());
 	}
 
 	public function testAPlanillaSavedInTheFolderIsReadAndItsFiguresKeptApartFromDeis(): void {

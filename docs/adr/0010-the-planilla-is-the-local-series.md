@@ -1,6 +1,6 @@
 # ADR-0010 — The establishment's planilla is its local series wherever it exists
 
-- **Status:** accepted (2026-11-05, owner grill); amended 2026-12-22 (APS-Conecta/estadistica#200)
+- **Status:** accepted (2026-11-05, owner grill); amended 2026-12-22 (APS-Conecta/estadistica#200) and by ADR-0013
 - **Affects:** a new planilla reader in `lib/Rem/`, the local series of `rem-a` and `rem-p`, the admin section,
   `lib/BackgroundJob/`
 
@@ -19,7 +19,7 @@
 ## Decision
 
 - **The planilla is DEIS's own form**, `.xlsm` or `.xlsx`, for one serie (A, BM, BS, D or P) and one month. The
-  establishment saves it in the folder the admin chooses. It is read with the diccionario of the version it says it is
+  establishment saves it in one of the folders of ADR-0013. It is read with the diccionario of the version it says it is
   (ADR-0012), else the yearly zip's when that is the same version, and its macros never run. An empty cell, and a total
   whose cells are all empty, are sin informar; no formula is recalculated.
 - **Refused whole, with a Spanish reason,** when its establishment code is not the configured one (suite ADR-0009), or
