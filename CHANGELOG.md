@@ -34,6 +34,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An upgrade reads the stored diccionarios again** (#214): each year and serie with a stored diccionario is queued
+  once, so the labels shown are the ones this release reads (A09's index rows with their number).
 - **The centre's own planillas move the metas to their year** (#215): the Resumen's current year is the latest with a
   figure of the establishment, from a planilla or from DEIS, so a saved 2027 planilla counts 2027 before DEIS
   publishes it. A meta whose serie has no figure of that year yet reads «sin informar».
