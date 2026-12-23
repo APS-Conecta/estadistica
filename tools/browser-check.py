@@ -2123,7 +2123,9 @@ def metas_rows(page, where):
     failures += letters(page, f"{where}, a meta's panel open")
     sidebar.get_by_role("tab", name="Cálculo").click()
     said = sidebar.locator("[role=tabpanel]:not([aria-hidden=true])").inner_text()
-    if "Referencia:" not in said or re.search(r"casilla|c[óo]digo", said, re.I):
+    if "Referencia:" not in said or re.search(
+        r"casilla|c[óo]digo", said, re.IGNORECASE
+    ):
         failures.append(f"{where}: the Cálculo tab shows {said[:200]!r}")
     page.screenshot(path=str(SHOTS / f"{where}-metas-calculo.png"), full_page=True)
     page.keyboard.press("Escape")
