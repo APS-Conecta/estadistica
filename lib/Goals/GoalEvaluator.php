@@ -410,7 +410,7 @@ class GoalEvaluator {
 		return $this->executor->readOnly(function () use ($specs, $years, $estab): array {
 			$answers = [];
 			foreach ($specs as $id => $spec) {
-				$answers[$id] = $this->executor->series($spec, $spec->codigos, ['estab' => $estab]);
+				$answers[$id] = $this->executor->series($spec, $spec->codigos, $estab);
 			}
 			$own = [];
 			foreach ($years as $anio) {

@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Tests\Integration;
 
 use OCA\Estadistica\AppInfo\Application;
+use OCA\Estadistica\BackgroundJob\RemJob;
 use OCA\Estadistica\BackgroundJob\ResumenJob;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Controller\AdminController;
@@ -53,6 +54,7 @@ use OCP\IRequest;
 use OCP\Migration\IOutput;
 use OCP\Server;
 use Psr\Log\LoggerInterface;
+use ReflectionMethod;
 use ZipArchive;
 
 /**
@@ -174,15 +176,17 @@ class GoalsTest extends IntegrationTestCase {
 			XlsxFixture::establishment(900003, ['tipo' => 'Posta de Salud Rural (PSR)']),
 		])))['rows'], IngestState::ORIGIN_DEIS, 2098);
 
+		// The loads store the configured establishment's rows alone.
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
 		foreach (self::loads() as [$year, $serie, $rows, $labels]) {
 			$this->load($year, $serie, $rows, $labels);
 		}
 
 		$this->goals()->store(self::seed());
-		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
 	}
 
 	protected function tearDown(): void {
+		$this->appConfig()->deleteKey(Application::APP_ID, RemImporter::KEY_ESTAB);
 		foreach (self::YEARS as $year) {
 			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary', 'estadistica_goal', 'estadistica_commitment'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [$year]);
@@ -470,10 +474,9 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * #25: only 900003 reported December, and 900001's own Serie A ends in
-	 * October (its November row is blank), so its Meta I has no figure after
-	 * October. December's one row reaches three quarters of November's one,
-	 * so the fuente's fecha de corte stays December's.
+	 * #25, #197: our Serie A ends in October (our November row is blank), so
+	 * Meta I has no figure after October, and the fuente's fecha de corte is
+	 * ours too, whoever reported later.
 	 */
 	public function testTheLocalSeriesEndsAtItsOwnLastReportedMonth(): void {
 		$answer = $this->evaluator()->evaluate(2099, Server::get(EstablishmentConfig::class)->get());
@@ -483,29 +486,62 @@ class GoalsTest extends IntegrationTestCase {
 		self::assertSame([null, null], [$meses[11]['numerador'], $meses[11]['porcentaje']]);
 		self::assertSame([7.0, 12.0, 58.33], [$meses[9]['numerador'], $meses[9]['denominador'], $meses[9]['porcentaje']], 'October is its own');
 		self::assertSame(['rem-a' => '2099-10', 'rem-p' => '2099-12'], $answer['fecha_corte_local']);
-		self::assertSame('2099-12', $answer['fuentes'][0]['fecha_corte'], 'the fuente\'s fecha de corte stays');
+		self::assertSame('2099-10', $answer['fuentes'][0]['fecha_corte']);
 	}
 
 	/**
-	 * #25: once 900002 and 900003 also report November, December's one row
-	 * (900003's) falls short of three quarters of November's three. The
-	 * fuente's fecha de corte,
-	 * which Consultar's «cifras hasta» and default end month read, is
-	 * November's. The local series still ends at 900001's own October.
+	 * #197: an install upgraded from a version that stored the whole country
+	 * holds other establishments' rows. The job removes them, and every meta
+	 * and consulta answers what it answered before. A planilla's rows are
+	 * never removed.
 	 */
-	public function testAMonthFewEstablishmentsReportedIsPastTheCountrysFechaDeCorte(): void {
-		$base = array_values(array_filter(self::loads(), static fn (array $load): bool => $load[0] === 2099 && $load[1] === 'A'))[0];
-		// On a código no meta counts, so no figure changes.
-		$this->load(2099, 'A', $base[2]
-			. ZipFixture::row(2099, 11, '900002', '01010101', [8 => '1'])
-			. ZipFixture::row(2099, 11, '900003', '01010101', [8 => '1']), $base[3]);
+	public function testTheUpgradeRemovesOtherCentresAndOurFiguresStay(): void {
+		$this->fonasa('31-12-2098');
+		$this->planilla('enero.xlsm', 'ENERO', ['02010420' => [8 => 6]], self::SAVED);
+		$this->scan();
+		$this->db()->executeStatement(
+			'INSERT INTO *PREFIX*estadistica_rem (serie, anio, mes, estab, codigo, col01, col08) '
+			. "VALUES ('A', 2099, 2, 900002, '02010420', NULL, 500), ('A', 2099, 12, 900002, '02010321', NULL, 700), ('P', 2099, 12, 900002, 'P1206010', 900, NULL), ('A', 2098, 12, 900002, '02010420', NULL, 40)",
+		);
+		$this->db()->executeStatement(
+			'INSERT INTO *PREFIX*estadistica_planilla_rem (file_id, serie, anio, mes, estab, codigo, col08) VALUES (-197, ?, 2099, 1, 900002, ?, 9)',
+			['A', '02010420'],
+		);
+		$this->provision(DeisRepository::KEY_CHECKED_AT, (string)time());
+		$answers = function (): array {
+			$metas = $this->api()->indicadores(2099, '')->getData();
 
-		$answer = $this->evaluator()->evaluate(2099, Server::get(EstablishmentConfig::class)->get());
-		$meses = array_column($answer['indicadores'], null, 'codigo')['I']['meses'];
+			return [
+				array_column($metas['indicadores'], null, 'codigo'),
+				$metas['fecha_corte_local'],
+				array_map(static fn (array $card): array => self::card($card), $this->api()->resumen()->getData()['metas']),
+				$this->api()->consultas(['fuente' => 'rem-a', 'periodo' => ['desde' => '2098-01', 'hasta' => '2099-12'], 'filtros' => ['codigos' => ['02010420', '02010321'], 'columnas' => ['col08']], 'agrupar' => ['mes']])->getData()['series'],
+			];
+		};
+		$others = fn (): int => (int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_rem WHERE estab <> 900001 AND anio BETWEEN 2096 AND 2099')->fetchOne();
+		// The state as the version that stored the whole country left it.
+		$this->db()->executeStatement("UPDATE *PREFIX*estadistica_ingest SET row_count = 1000, fecha_corte = '2099-12' WHERE anio = 2099 AND serie = 'A'");
+		$this->provision(DeisRepository::KEY_ETAGS, '{"2099":"\\"kept\\""}');
+		Server::get(IJobList::class)->remove(ResumenJob::class);
+		$before = $answers();
+		self::assertGreaterThan(0, $others());
 
-		self::assertSame([7.0, 12.0, 58.33], [$meses[9]['numerador'], $meses[9]['denominador'], $meses[9]['porcentaje']], 'the local series is unchanged');
-		self::assertSame(['rem-a' => '2099-10', 'rem-p' => '2099-12'], $answer['fecha_corte_local']);
-		self::assertSame(['2099-11', '2099-11'], [$answer['fuentes'][0]['fecha_corte'], array_column($answer['fuentes'][0]['anios'], 'fecha_corte', 'anio')[2099]]);
+		try {
+			(new ReflectionMethod(RemJob::class, 'run'))->invoke(Server::get(RemJob::class), null);
+
+			self::assertSame(0, $others());
+			self::assertSame($before, $answers());
+			$state = Server::get(IngestStateMapper::class)->findOrNew(2099, 'A');
+			$ours = (int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*estadistica_rem WHERE anio = 2099 AND serie = 'A'")->fetchOne();
+			self::assertSame([$ours, '2099-10', false], [$state->getRowCount(), $state->getFechaCorte(), $state->getPending()], 'what is stored, nothing to read again');
+			self::assertNotNull($state->getLastSuccess());
+			$this->appConfig()->clearCache(true);
+			self::assertTrue($this->appConfig()->hasKey(Application::APP_ID, DeisRepository::KEY_ETAGS));
+			self::assertTrue(Server::get(IJobList::class)->has(ResumenJob::class, null), 'the stored Resumen carries the old fecha de corte');
+			self::assertSame(1, (int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_planilla_rem WHERE file_id = -197')->fetchOne(), 'a planilla\'s rows stay');
+		} finally {
+			$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_rem WHERE file_id = -197');
+		}
 	}
 
 	/**
@@ -703,7 +739,7 @@ class GoalsTest extends IntegrationTestCase {
 
 		self::assertSame('GoalsTest', $resumen['referencia']);
 		$cards = array_column($resumen['metas'], null, 'codigo');
-		self::assertSame(['2099-10', 'datos públicos DEIS', '2099-12'], [$cards['I']['mes'], $cards['I']['origen'], $cards['I']['fecha_corte']], 'October comes from the 2099 zip, which 900003 cut in December');
+		self::assertSame(['2099-10', 'datos públicos DEIS', '2099-10'], [$cards['I']['mes'], $cards['I']['origen'], $cards['I']['fecha_corte']], 'October comes from the 2099 zip, whose last figure of 900001 is October\'s');
 		self::assertSame([null, null], [$cards['VIII']['origen'], $cards['VIII']['fecha_corte']], 'a manual meta has no month');
 		$i = self::historico($cards['I']);
 		$february = array_column($i[2098]['meses'], null, 'mes')['2098-02'];
@@ -1017,8 +1053,8 @@ class GoalsTest extends IntegrationTestCase {
 	 * 15-02-2100, 2099 is over. While REM-P 2099 reaches only June, Meta T's
 	 * base is still 2098: half the gap from 10 % to 80 is 45 %. Once
 	 * December 2099 is loaded, its 45 de 350 = 12.86 % is the base: 46.4 %.
-	 * Meta I's 2099 has its December too (900003's), but 900001 reported up
-	 * to October: no cierre to start from, and it says so.
+	 * Meta I's 2099 reaches only October for 900001, whoever reported
+	 * December (#197): its base stays 2098, the last year it closed.
 	 */
 	public function testTheBaseYearMovesOnceItsDecemberIsPublished(): void {
 		$this->clock = $this->at(gmmktime(12, 0, 0, 2, 15, 2100));
@@ -1033,7 +1069,7 @@ class GoalsTest extends IntegrationTestCase {
 		$this->load(2099, 'P', $p2099, self::LABELS_P);
 		$minima = $this->minima();
 		self::assertSame(['porcentaje' => 46.4, 'base' => 2099, 'motivo' => null], $minima['T']);
-		self::assertSame(['porcentaje' => null, 'base' => 2099, 'motivo' => 'no hay cierre comparable de 2099'], $minima['I']);
+		self::assertSame(['porcentaje' => 70.0, 'base' => 2098, 'motivo' => null], $minima['I']);
 	}
 
 	/** @return array<string, ?array<string, mixed>> each card's meta mínima, by codigo, as GET resumen serves it */
@@ -1248,8 +1284,8 @@ class GoalsTest extends IntegrationTestCase {
 		$meses = array_column(self::historico($i)[2099]['meses'], null, 'mes');
 		self::assertSame([
 			'2099-01' => [6.0, 9.0, 66.67, 'planilla del establecimiento', '2099-12-01'],
-			'2099-02' => [6.0, 12.0, 50.0, 'datos públicos DEIS', '2099-12'],
-			'2099-03' => [9.0, 12.0, 75.0, 'datos públicos DEIS', '2099-12'],
+			'2099-02' => [6.0, 12.0, 50.0, 'datos públicos DEIS', '2099-10'],
+			'2099-03' => [9.0, 12.0, 75.0, 'datos públicos DEIS', '2099-10'],
 			'2099-11' => [10.0, 12.0, 83.33, 'planilla del establecimiento', '2099-12-02'],
 		], array_map(
 			static fn (array $mes): array => [$mes['numerador'], $mes['denominador'], $mes['porcentaje'], $mes['origen'], $mes['fecha_corte']],
@@ -1337,7 +1373,7 @@ class GoalsTest extends IntegrationTestCase {
 		$this->scan();
 		self::assertSame(1, self::queued());
 		$this->rebuild();
-		self::assertSame(['numerador' => 4.0, 'origen' => 'datos públicos DEIS', 'fecha_corte' => '2099-12'], $january(), 'January is DEIS\'s again: 2 + 1 + 1');
+		self::assertSame(['numerador' => 4.0, 'origen' => 'datos públicos DEIS', 'fecha_corte' => '2099-10'], $january(), 'January is DEIS\'s again: 2 + 1 + 1');
 	}
 
 	/** @param array<string, mixed> $card @return list<mixed> what a Resumen card shows: mes, N, D, %, cumple and estado */

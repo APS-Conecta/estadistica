@@ -64,7 +64,7 @@ class AdminController extends Controller {
 	}
 
 	/**
-	 * The first year of national history this install keeps. Widening makes the
+	 * The first year of REM history this install keeps. Widening makes the
 	 * REM job look the new years up at DEIS within the hour, rather than at the
 	 * next daily check, and load them in the background, one (año, serie) at a
 	 * time. Narrowing makes it drop the years left outside. This only records

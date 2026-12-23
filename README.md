@@ -10,7 +10,7 @@ Cifras REM del establecimiento y el avance de las Metas Sanitarias
 
 ## Qué hace
 
-- Guarda las cifras REM que el DEIS publica para todos los establecimientos del país, etiquetadas con el diccionario oficial de cada año, y en Consultar, Preguntas y Tableros muestra solo las del establecimiento.
+- De las cifras REM que el DEIS publica, guarda solo las del establecimiento, etiquetadas con el diccionario oficial de cada año.
 - Sigue mes a mes las Metas Sanitarias de Atención Primaria (Metas I a VIII) en las vistas Resumen y Metas Sanitarias, y el widget «Metas sanitarias» de la página de inicio de Nextcloud las muestra desde la que está más lejos de cumplir.
 - Responde consultas armadas en cuatro pasos en Consultar, sobre las series REM A y P o sobre un Archivo de la unidad; una consulta se guarda como pregunta, y las preguntas se reúnen en tableros. Otras aplicaciones usan las mismas fuentes, consultas, preguntas y tableros por la API OCS que describe `openapi.json`.
 - Guarda solo conteos agregados que publican el DEIS y FONASA, o que el establecimiento escribe en su propia planilla REM o en sus Archivos de la unidad, y no toca datos de pacientes.
@@ -41,7 +41,6 @@ openapi.json        contrato de la API OCS, generado desde el controlador
 ## Requisitos
 
 - Nextcloud 34, PHP 8.2 a 8.5 y PostgreSQL 18 o posterior; ningún otro motor de base de datos ([ADR-0002](docs/adr/0002-postgresql-only.md)). Los declara `appinfo/info.xml`.
-- Unos 4,9 GB de base de datos para la ventana por defecto de cuatro años (27,3 millones de filas, medido el 2026-09-29), y otro tanto en cada respaldo.
 - Para instalar a mano: `curl`, `signify-openbsd` (en otras distribuciones, `signify`) y `sha256sum`.
 - Para desarrollar: Docker con Compose, GNU Make, Node.js 20, 22 o 24 con npm (`engines` de `package.json`), y Python 3.12 con Playwright para Python 1.64.1 y sus navegadores Chromium y Firefox (`.github/workflows/ci.yml`).
 

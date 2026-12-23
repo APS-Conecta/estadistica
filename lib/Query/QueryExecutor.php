@@ -44,10 +44,7 @@ use Throwable;
  * @psalm-type Respuesta = array{series: array{local: ?list<Punto>, nacional: ?list<Punto>, pares: ?list<Punto>}, etiquetas: array{local: ?string, pares: ?array<string, string>, codigos: list<Etiqueta>}, fuente: Fuente}
  */
 class QueryExecutor {
-	/**
-	 * Research measured a national-history consulta at ≈ 5–6 s cold over 18
-	 * years, so this fits one.
-	 */
+	/** A statement's limit. */
 	public const TIMEOUT_MS = 10_000;
 
 	/** PostgreSQL's query_canceled: a statement_timeout raises it, and so does pg_cancel_backend(). */
@@ -78,7 +75,7 @@ class QueryExecutor {
 		// and the same loads.
 		return $this->readOnly(function () use ($spec, $local): array {
 			$codigos = $this->codes($spec);
-			$series = $this->series($spec, $codigos, ['estab' => (int)$local->deisCode]);
+			$series = $this->series($spec, $codigos, (int)$local->deisCode);
 
 			$anio = $spec->lastYear();
 			$labels = array_map(
@@ -230,11 +227,10 @@ class QueryExecutor {
 	 * it runs only there.
 	 *
 	 * @param list<string> $codigos
-	 * @param array{estab?: int} $who [] for the country; ['estab' => code]
 	 * @return list<Punto>
 	 */
-	public function series(QuerySpec $spec, array $codigos, array $who): array {
-		return $this->points($spec, QueryCompiler::compile($spec, $codigos, $who));
+	public function series(QuerySpec $spec, array $codigos, int $estab): array {
+		return $this->points($spec, QueryCompiler::compile($spec, $codigos, $estab));
 	}
 
 	/**
@@ -286,7 +282,7 @@ class QueryExecutor {
 	}
 
 	/** The SQL test that a row has a written number in some column. */
-	private static function written(): string {
+	public static function written(): string {
 		$cells = implode(', ', array_map(static fn (int $i): string => sprintf('col%02d', $i), range(1, RemReader::COLUMNS)));
 
 		return "COALESCE($cells) IS NOT NULL";

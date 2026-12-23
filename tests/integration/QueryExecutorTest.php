@@ -82,13 +82,15 @@ class QueryExecutorTest extends IntegrationTestCase {
 			XlsxFixture::establishment(900003, ['tipo' => 'Posta de Salud Rural (PSR)']),
 		])))['rows'], IngestState::ORIGIN_DEIS, 2098);
 
+		// The local establishment is read from app config, written as occ writes it; the loads store its rows alone.
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
 		$importer = Server::get(RemImporter::class);
 		$member = ZipFixture::header()
 			. ZipFixture::row(2099, 1, '900001', '02010420', [4 => '10', 5 => '5'])
 			. ZipFixture::row(2099, 1, '900001', '03500366', [4 => '1'])
 			. ZipFixture::row(2099, 1, '900001', '03500400', [4 => '100'])
 			. ZipFixture::row(2099, 1, '900001', '09000001', [4 => '1000'])
-			. ZipFixture::row(2099, 2, '900001', '02010420', [4 => '20'])
+			. ZipFixture::row(2099, 2, '900001', '02010420', [1 => '7', 4 => '20', 50 => '3'])
 			. ZipFixture::row(2099, 1, '900002', '02010420', [4 => '30', 5 => '10'])
 			. ZipFixture::row(2099, 2, '900002', '02010420', [1 => '7'])
 			. ZipFixture::row(2099, 1, '900003', '02010420', [4 => '6'])
@@ -97,15 +99,13 @@ class QueryExecutorTest extends IntegrationTestCase {
 			'Datos/SerieA2099.csv' => $member,
 			self::DICTIONARY => (string)file_get_contents(XlsxFixture::dictionary()),
 		])), 2099, 'A', IngestState::ORIGIN_FILE);
-		self::assertSame(9, $state->getRowCount(), 'the 2099 fixture loads');
+		self::assertSame(5, $state->getRowCount(), 'the 2099 fixture loads, 900001\'s rows alone');
 
 		$state = $importer->import(new LocalRange(ZipFixture::zip(['SerieA2098.csv' => ZipFixture::header()
 			. ZipFixture::row(2098, 11, '900002', '02010420', [4 => '8'])
 			. ZipFixture::row(2098, 12, '900001', '02010420', [4 => '2'])])), 2098, 'A', IngestState::ORIGIN_FILE);
-		self::assertSame(2, $state->getRowCount(), 'the 2098 fixture loads');
+		self::assertSame(1, $state->getRowCount(), 'the 2098 fixture loads');
 
-		// The local establishment is read from app config, written as occ writes it.
-		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
 	}
 
 	protected function tearDown(): void {
@@ -114,6 +114,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [$year]);
 			}
 		}
+		$this->appConfig()->deleteKey('estadistica', RemImporter::KEY_ESTAB);
 		if ($this->ownsRegister) {
 			$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_establishment');
 			Server::get(IAppConfig::class)->deleteKey('estadistica', Register::KEY);
@@ -146,14 +147,12 @@ class QueryExecutorTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The country's series, with the códigos answer() resolves for $spec.
+	 * Our series as answer() gives it.
 	 *
 	 * @return list<array{grupo: list<int|string|null>, valor: float, informantes: int}>
 	 */
-	private function country(QuerySpec $spec): array {
-		$codigos = $spec->codigos ?: array_column($this->executor->answer($spec, $this->local())['etiquetas']['codigos'], 'codigo');
-
-		return $this->executor->readOnly(fn (): array => $this->executor->series($spec, $codigos, []));
+	private function ours(QuerySpec $spec): array {
+		return $this->executor->answer($spec, $this->local())['series']['local'];
 	}
 
 	/** A consulta that asks to compare is answered with our series alone, the local one from config. */
@@ -191,7 +190,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 		]);
 		$answer = $this->executor->answer($byHoja, $this->local());
 
-		self::assertSame([[[2098], 10.0, 2], [[2099], 167.0, 3]], self::flat($this->country($byHoja)));
+		self::assertSame([[[2098], 2.0, 1], [[2099], 131.0, 1]], self::flat($this->ours($byHoja)));
 		self::assertSame(['02010420', '03500366', '03500400', '06900300'], array_column($answer['etiquetas']['codigos'], 'codigo'));
 
 		$onlyBorrowing = self::spec([
@@ -199,47 +198,46 @@ class QueryExecutorTest extends IntegrationTestCase {
 			'filtros' => ['hoja' => 'A03', 'columnas' => ['col04']],
 			'agrupar' => [],
 		]);
-		self::assertSame([[[], 10.0, 2]], self::flat($this->country($onlyBorrowing)), '2098 alone reads its hoja from 2099\'s dictionary');
+		self::assertSame([[[], 2.0, 1]], self::flat($this->ours($onlyBorrowing)), '2098 alone reads its hoja from 2099\'s dictionary');
 
 		$bySeccion = self::spec([
 			'periodo' => ['desde' => '2099-01', 'hasta' => '2099-12'],
 			'filtros' => ['hoja' => 'A03', 'seccion' => 'SECCIÓN A: PRIMERA SECCIÓN', 'columnas' => ['col04']],
 			'agrupar' => [],
 		]);
-		self::assertSame([[[], 67.0, 3]], self::flat($this->country($bySeccion)), 'sección B\'s 100 is out');
+		self::assertSame([[[], 31.0, 1]], self::flat($this->ours($bySeccion)), 'sección B\'s 100 is out');
 	}
 
 	/**
 	 * Every grouping and both metrics, from the rows above: a cell counts once
-	 * and only where it was reported, and an establishment is informante only
-	 * with a reported cell among the chosen columns (900002's February col01
-	 * is not one). A total of nothing reported is no point, not 0.
+	 * and only where it was reported, and the establishment is informante only
+	 * with a reported cell among the chosen columns. A total of nothing reported is no point, not 0.
 	 */
 	public function testEveryGroupingAndMetricCountsEachReportedCellOnce(): void {
 		foreach ([
-			[[], [[[], 86.0, 3]]],
-			[['anio'], [[[2099], 86.0, 3]]],
-			[['mes'], [[['2099-01'], 62.0, 3], [['2099-02'], 24.0, 2]]],
-			[['codigo'], [[['02010420'], 85.0, 3], [['03500366'], 1.0, 1]]],
-			[['columna'], [[['col04'], 67.0, 3], [['col05'], 19.0, 3]]],
-			[['servicio'], [[['Servicio de Salud Dos'], 40.0, 1], [['Servicio de Salud Uno'], 46.0, 2]]],
-			[['tipo'], [[[self::CESFAM], 76.0, 2], [['Posta de Salud Rural (PSR)'], 10.0, 1]]],
+			[[], [[[], 36.0, 1]]],
+			[['anio'], [[[2099], 36.0, 1]]],
+			[['mes'], [[['2099-01'], 16.0, 1], [['2099-02'], 20.0, 1]]],
+			[['codigo'], [[['02010420'], 35.0, 1], [['03500366'], 1.0, 1]]],
+			[['columna'], [[['col04'], 31.0, 1], [['col05'], 5.0, 1]]],
+			[['servicio'], [[['Servicio de Salud Uno'], 36.0, 1]]],
+			[['tipo'], [[[self::CESFAM], 36.0, 1]]],
 		] as [$agrupar, $expected]) {
 			$changes = [
 				'filtros' => ['codigos' => ['02010420', '03500366'], 'columnas' => ['col04', 'col05']],
 				'agrupar' => $agrupar,
 			];
-			$suma = $this->country(self::spec($changes));
+			$suma = $this->ours(self::spec($changes));
 			self::assertSame($expected, self::flat($suma), 'suma by ' . implode(', ', $agrupar));
 
-			$promedio = $this->country(self::spec($changes + ['metrica' => 'promedio_establecimiento']));
+			$promedio = $this->ours(self::spec($changes + ['metrica' => 'promedio_establecimiento']));
 			self::assertEqualsWithDelta(array_map(static fn (array $point): float => $point[1] / $point[2], $expected), array_column($promedio, 'valor'), 1e-9, 'promedio by ' . implode(', ', $agrupar));
 			self::assertSame(array_column($expected, 2), array_column($promedio, 'informantes'));
 		}
 
 		foreach (['suma', 'promedio_establecimiento'] as $metrica) {
 			$nothing = self::spec(['filtros' => ['codigos' => ['06900300'], 'columnas' => ['col04', 'col05']], 'agrupar' => [], 'metrica' => $metrica]);
-			self::assertSame([], $this->country($nothing), "$metrica of a código nobody reported");
+			self::assertSame([], $this->ours($nothing), "$metrica of a código nobody reported");
 		}
 	}
 
@@ -249,37 +247,11 @@ class QueryExecutorTest extends IntegrationTestCase {
 			'filtros' => ['hoja' => 'A03', 'columnas' => array_map(static fn (int $col): string => sprintf('col%02d', $col), range(1, 50))],
 		];
 
-		self::assertSame([[['2099-01'], 162.0, 3], [['2099-02'], 34.0, 3]], self::flat($this->country(self::spec($changes))));
+		self::assertSame([[['2099-01'], 116.0, 1], [['2099-02'], 30.0, 1]], self::flat($this->ours(self::spec($changes))));
 		self::assertSame(
-			[[['col01'], 7.0, 1], [['col04'], 167.0, 3], [['col05'], 19.0, 3], [['col50'], 3.0, 1]],
-			self::flat($this->country(self::spec(['agrupar' => ['columna']] + $changes))),
+			[[['col01'], 7.0, 1], [['col04'], 131.0, 1], [['col05'], 5.0, 1], [['col50'], 3.0, 1]],
+			self::flat($this->ours(self::spec(['agrupar' => ['columna']] + $changes))),
 		);
-	}
-
-	/**
-	 * #27: a national consulta of a whole hoja with all 50 columns answers
-	 * within the limit. On the default window (30.1 M rows) unpivoting every
-	 * cell before counting the distinct establishments ran 60 s; here 100,000
-	 * rows with every cell reported, and a limit scaled down with them,
-	 * reproduce it.
-	 */
-	public function testEveryColumnOfAWholeHojaAnswersWithinTheLimit(): void {
-		$columns = array_map(static fn (int $col): string => sprintf('col%02d', $col), range(1, 50));
-		// Row g is month 1 + g % 12, código g / 12 % 3 and establishment 910000 + g / 36: one row per key.
-		$this->db()->executeStatement(
-			'INSERT INTO *PREFIX*estadistica_rem (serie, anio, mes, estab, codigo, ' . implode(', ', $columns) . ')'
-			. " SELECT 'A', 2099, 1 + g % 12, 910000 + g / 36, (ARRAY['02010420', '03500366', '03500400'])[1 + g / 12 % 3], "
-			. implode(', ', array_fill(0, 50, '1')) . ' FROM generate_series(0, 99999) AS g',
-		);
-		$spec = self::spec([
-			'periodo' => ['desde' => '2099-01', 'hasta' => '2099-12'],
-			'filtros' => ['hoja' => 'A03', 'columnas' => $columns],
-		]);
-
-		$points = $this->executor->readOnly(fn (): array => $this->executor->series($spec, ['02010420', '03500366', '03500400', '06900300'], []), 2000);
-
-		self::assertCount(12, $points);
-		self::assertSame(100000 * 50 + 162.0 + 34.0, array_sum(array_column($points, 'valor')), 'every generated cell, and the fixture\'s January and February');
 	}
 
 	/**
@@ -327,11 +299,9 @@ class QueryExecutorTest extends IntegrationTestCase {
 		]);
 
 		self::assertSame([
-			[['Servicio de Salud Dos', 'col04'], 30.0, 1],
-			[['Servicio de Salud Dos', 'col05'], 10.0, 1],
-			[['Servicio de Salud Uno', 'col04'], 16.0, 2],
+			[['Servicio de Salud Uno', 'col04'], 10.0, 1],
 			[['Servicio de Salud Uno', 'col05'], 5.0, 1],
-		], self::flat($this->country($spec)));
+		], self::flat($this->ours($spec)));
 	}
 
 	/** Meta I's window: a periodo across a year stays in the calendar's order, and its labels say whose they are. */
@@ -406,7 +376,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 		}
 
 		self::assertFalse($this->db()->inTransaction(), 'the failed transaction was rolled back');
-		self::assertSame(9, (int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_rem WHERE anio = ?', [2099])->fetchOne(), 'the rows are untouched');
+		self::assertSame(5, (int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_rem WHERE anio = ?', [2099])->fetchOne(), 'the rows are untouched');
 	}
 
 	/**

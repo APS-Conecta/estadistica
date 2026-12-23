@@ -35,8 +35,8 @@ final class Establishment implements JsonSerializable {
 	/**
 	 * A DEIS establishment code has six digits (every EstablecimientoCodigo in
 	 * the register since 2014); a comuna CUT has five. Anything else is a
-	 * mistake in the site file, and reading it as configured would set a wrong
-	 * «local» series beside the national one.
+	 * mistake in the site file, and reading a mistaken code as configured would
+	 * keep another establishment's rows (docs/adr/0014).
 	 *
 	 * @throws RefusedException
 	 */
