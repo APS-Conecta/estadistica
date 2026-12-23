@@ -13,7 +13,6 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   diccionario of the version it says it is, else the yearly zip's when that is the same one. A file of a version the
   install does not hold is refused, naming it, and read by itself once it arrives; a new version makes no read month be
   judged again. A total whose cells are empty reads «sin informar». After the upgrade every planilla is read once more.
-
 - **DEIS's new form versions arrive by themselves** (#199): the daily check reads DEIS's REM page and keeps each blank
   form of the five series with its diccionario, once the two agree. The administration section lists the version in
   use per serie and why a newer one is not.
