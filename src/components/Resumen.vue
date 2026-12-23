@@ -23,6 +23,9 @@
 		</p>
 
 		<template v-else>
+			<NcButton class="estadistica-resumen__informe" href="#/informe">
+				Informe del mes
+			</NcButton>
 			<h2>{{ resumen.nombre }}</h2>
 			<p class="estadistica-resumen__hint">
 				{{ freshness }}
@@ -167,18 +170,6 @@ export default {
 				return has(series) ? [{ meta, percentage, series }] : []
 			})
 		},
-
-		/** Up to which month each REM series the metas count has data, said once: «REM Serie A: datos a octubre de 2026», Serie P's as its corte; with none, that there are no figures yet. */
-		freshness() {
-			const series = new Map()
-			for (const meta of this.resumen.metas) {
-				const numerador = meta.historico.at(-1)?.ruta?.numerador
-				if (numerador && meta.datos_al && !series.has(numerador.fuente)) {
-					series.set(numerador.fuente, `${numerador.nombre}: ${numerador.fuente === 'rem-p' ? 'corte de' : 'datos a'} ${monthName(meta.datos_al)}`)
-				}
-			}
-			return series.size ? [...series.values()].join(' · ') : `Metas Sanitarias ${this.resumen.anio}: sin cifras todavía`
-		},
 	},
 
 	methods: {
@@ -209,6 +200,10 @@ export default {
 .estadistica-resumen h3,
 .estadistica-resumen h4 {
 	margin: 0;
+}
+
+.estadistica-resumen__informe {
+	align-self: flex-end;
 }
 
 .estadistica-resumen__hint,

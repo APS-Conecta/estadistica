@@ -20,6 +20,9 @@
 		</p>
 
 		<template v-else>
+			<NcButton class="estadistica-goals__informe" href="#/informe">
+				Informe del mes
+			</NcButton>
 			<h2>{{ resumen.nombre }}</h2>
 			<p v-if="earlierText" class="estadistica-goals__hint">
 				{{ earlierText }}
@@ -57,10 +60,10 @@
 							{{ meta.porcentaje === null ? statusOf(meta).label : percent(meta.porcentaje) }}
 						</td>
 						<td :data-label="COLUMNS[2]">
-							{{ people(meta) }}
+							{{ peopleOf(meta) }}
 						</td>
 						<td :data-label="COLUMNS[3]">
-							{{ meta.cumple ? 'Alcanzada' : figure(missingOf(meta)) }}
+							{{ shortfallOf(meta) }}
 						</td>
 						<td :data-label="COLUMNS[4]">
 							{{ percent(targetOf(meta)) }} <small>{{ meta.meta_comprometida === null ? 'nacional' : 'comprometida' }}</small>
@@ -90,7 +93,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { monthName } from '../aps/dates.js'
 import { formatValue } from '../charts.js'
 import metas from '../composables/metas.js'
-import { countedOf, missingOf, nameOf, statusOf, targetOf } from '../status.js'
+import { nameOf, peopleOf, shortfallOf, statusOf, targetOf } from '../status.js'
 
 const COLUMNS = ['Meta', 'Resultado', 'Personas', 'Faltan', 'Meta exigida', 'Datos a']
 
@@ -106,30 +109,15 @@ export default {
 	},
 
 	methods: {
-		missingOf,
 		monthName,
 		nameOf,
+		peopleOf,
+		shortfallOf,
 		statusOf,
 		targetOf,
 
-		figure(value) {
-			return value === null ? '—' : formatValue(value)
-		},
-
 		percent(value) {
 			return `${formatValue(value)} %`
-		},
-
-		/**
-		 * «1.806 de 3.187»; a meta with no percentage shows the numerador already counted.
-		 *
-		 * @param meta
-		 */
-		people(meta) {
-			if (meta.porcentaje !== null) {
-				return meta.denominador === null ? '—' : `${formatValue(meta.numerador)} de ${formatValue(meta.denominador)}`
-			}
-			return this.figure(countedOf(meta)?.numerador ?? null)
 		},
 	},
 }
@@ -146,6 +134,10 @@ export default {
 .estadistica-goals > p,
 .estadistica-goals > h2 {
 	margin: 0;
+}
+
+.estadistica-goals__informe {
+	align-self: flex-end;
 }
 
 .estadistica-goals__hint {

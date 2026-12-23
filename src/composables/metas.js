@@ -10,6 +10,7 @@
  */
 import { defineAsyncComponent } from 'vue'
 import { ocsGet, ocsMessageFrom, warnError } from '../api.js'
+import { monthName } from '../aps/dates.js'
 
 // The panel, its chart and the app sidebar are their own chunk, fetched on the first click (#43's way).
 const DetailSidebar = defineAsyncComponent(() => import(/* webpackChunkName: "detalle" */ '../components/DetailSidebar.vue'))
@@ -35,6 +36,18 @@ export default {
 			const year = Math.max(...years)
 			const { anio } = this.resumen
 			return years.length && year < anio ? `Las Metas Sanitarias ${anio} se calculan con las cifras de ${year}, hasta que se lean planillas de ${anio}.` : ''
+		},
+
+		/** Up to which month each REM series the metas count has data, said once: «REM Serie A: datos a octubre de 2026», Serie P's as its corte; with none, that there are no figures yet. */
+		freshness() {
+			const series = new Map()
+			for (const meta of this.resumen.metas) {
+				const numerador = meta.historico.at(-1)?.ruta?.numerador
+				if (numerador && meta.datos_al && !series.has(numerador.fuente)) {
+					series.set(numerador.fuente, `${numerador.nombre}: ${numerador.fuente === 'rem-p' ? 'corte de' : 'datos a'} ${monthName(meta.datos_al)}`)
+				}
+			}
+			return series.size ? [...series.values()].join(' · ') : `Metas Sanitarias ${this.resumen.anio}: sin cifras todavía`
 		},
 
 		/** The metas below their goal, above it and waiting for a figure. */

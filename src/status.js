@@ -4,7 +4,7 @@
  * colour alone; its kind picks Nextcloud's status pair.
  */
 import { formatValue } from './charts.js'
-import { mdiAlertCircleOutline, mdiCheck, mdiClose, mdiMinusCircleOutline } from './icons.js'
+import { mdiAlertCircleOutline, mdiCheck, mdiClockOutline, mdiClose, mdiDatabaseOutline, mdiFileOutline, mdiMinusCircleOutline } from './icons.js'
 
 /** One icon per kind of status. */
 export const ICONS = {
@@ -12,6 +12,15 @@ export const ICONS = {
 	error: mdiClose,
 	warning: mdiAlertCircleOutline,
 	pending: mdiMinusCircleOutline,
+}
+
+/** Each estado GET planillas answers: its word, its icon and what «Planillas REM»'s panel says of it. */
+export const PLANILLA_STATES = {
+	leida: { label: 'Leída', icon: mdiCheck, about: 'Sus cifras ya se usan.' },
+	rechazada: { label: 'Rechazada', icon: mdiAlertCircleOutline, about: 'Sus cifras no se usan hasta corregirla.' },
+	en_llenado: { label: 'En llenado', icon: mdiFileOutline, about: 'El formulario está en blanco, o se guardó y todavía no se lee.' },
+	falta: { label: 'Falta', icon: mdiClockOutline, about: 'Todavía no hay planilla de este mes.' },
+	deis: { label: 'DEIS', icon: mdiDatabaseOutline, about: 'No hay planilla propia: se usan las cifras publicadas por el DEIS.' },
 }
 
 /**
@@ -74,6 +83,32 @@ export function missingOf(meta) {
 	}
 	// In hundredths of a point, so a whole answer is not rounded up by the binary fraction.
 	return Math.ceil(Math.round(Math.round(targetOf(meta) * 100) * meta.denominador - meta.numerador * 10000) / 10000)
+}
+
+/**
+ * «1.806 de 3.187»; a meta with no percentage shows the numerador already counted, «—» with none.
+ *
+ * @param meta one of GET resumen's metas
+ */
+export function peopleOf(meta) {
+	if (meta.porcentaje !== null) {
+		return meta.denominador === null ? '—' : `${formatValue(meta.numerador)} de ${formatValue(meta.denominador)}`
+	}
+	const counted = countedOf(meta)?.numerador ?? null
+	return counted === null ? '—' : formatValue(counted)
+}
+
+/**
+ * missingOf as a table writes it: «Alcanzada» for a meta that cumple, «—» with no people to count.
+ *
+ * @param meta one of GET resumen's metas
+ */
+export function shortfallOf(meta) {
+	if (meta.cumple) {
+		return 'Alcanzada'
+	}
+	const missing = missingOf(meta)
+	return missing === null ? '—' : formatValue(missing)
 }
 
 const capitalized = (text) => `${text[0].toUpperCase()}${text.slice(1)}`

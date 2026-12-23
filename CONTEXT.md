@@ -123,6 +123,9 @@ Servicio de Salud fixes the meta comprometida.
 **Configuración** — the part of the app's menu for whoever administers Estadística. Its page «Metas Sanitarias» types
 what the REM does not give, the proyección and the meta comprometida, each under the year it belongs to.
 
+**Informe del mes** — the Resumen's figures and the state of the month's planillas on one page made for the
+browser's print. It counts nothing of its own.
+
 **Cumplimiento informado** — a meta with no figures (Meta VIII) is its typed numerador over its typed denominador,
 or the percentage typed before them.
 

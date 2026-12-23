@@ -2,11 +2,11 @@
 	<NcContent appName="estadistica">
 		<NcAppNavigation aria-label="Estadística">
 			<template #list>
-				<template v-for="item in VIEWS" :key="item.id">
+				<template v-for="item in VIEWS.filter((view) => !view.unlisted)" :key="item.id">
 					<NcAppNavigationCaption v-if="item.caption" :name="item.caption" />
 					<NcAppNavigationItem
 						:name="item.nombre"
-						:active="view === item.id"
+						:active="view === item.id || (view === 'informe' && item.id === 'resumen')"
 						@click.prevent="show(item.id)">
 						<template #icon>
 							<NcIconSvgWrapper :path="item.icon" />
@@ -65,6 +65,7 @@
 						@open="(id) => show('tableros', id)"
 						@gone="follow('tableros', null)" />
 					<SanitaryGoals v-if="view === 'metas'" />
+					<MonthReport v-if="view === 'informe'" :establishment="establishment" :planillas="planillas" />
 					<RemForms v-if="view === 'planillas'" @refused="refused = $event" />
 					<GoalSettings v-if="view === 'configuracion'" />
 				</template>
@@ -105,6 +106,7 @@ const lazyTab = (loader) => defineAsyncComponent({ loader, errorComponent: TabLo
 const EstadisticaResumen = lazyTab(() => import(/* webpackChunkName: "resumen" */ './components/Resumen.vue'))
 const EstadisticaDashboard = lazyTab(() => import(/* webpackChunkName: "tableros" */ './components/Dashboard.vue'))
 const SanitaryGoals = lazyTab(() => import(/* webpackChunkName: "metas" */ './components/Goals.vue'))
+const MonthReport = lazyTab(() => import(/* webpackChunkName: "informe" */ './components/Report.vue'))
 const RemForms = lazyTab(() => import(/* webpackChunkName: "planillas" */ './components/Forms.vue'))
 const GoalSettings = lazyTab(() => import(/* webpackChunkName: "configuracion" */ './components/GoalSettings.vue'))
 const QueryBuilder = lazyTab(() => import(/* webpackChunkName: "consultar" */ './components/QueryBuilder.vue'))
@@ -118,6 +120,8 @@ const VIEWS = [
 	{ id: 'consultar', nombre: 'Consultar', icon: mdiMagnify, caption: 'Análisis' },
 	{ id: 'preguntas', nombre: 'Preguntas', icon: mdiBookmarkOutline },
 	{ id: 'tableros', nombre: 'Tableros', icon: mdiViewGridOutline },
+	// «Informe del mes» is reached from the Resumen and Metas Sanitarias, not from the navigation.
+	{ id: 'informe', nombre: 'Informe del mes', unlisted: true },
 ]
 
 /** The view of whoever administers Estadística, last in the navigation. */
@@ -160,6 +164,7 @@ export default {
 	components: {
 		EstadisticaDashboard,
 		EstadisticaResumen,
+		MonthReport,
 		RemForms,
 		GoalSettings,
 		NcAppContent,
@@ -378,5 +383,40 @@ export default {
 	z-index: 1;
 	background-color: var(--color-main-background);
 	color: var(--color-text-maxcontrast);
+}
+
+/* The browser's print, where «Informe del mes» is also saved as PDF: one Carta page's margins, without the
+   suite's bar, the app's menu or a panel, and the content as long as it is instead of scrolling inside itself. */
+@page {
+	size: letter;
+	margin: 12mm;
+}
+
+@media print {
+	#header,
+	.app-estadistica .app-navigation,
+	.app-estadistica .app-navigation-toggle,
+	.app-estadistica .app-sidebar,
+	.app-estadistica .estadistica-heading {
+		display: none !important;
+	}
+
+	/* .app-estadistica is Nextcloud's #content and NcContent inside it, both flex boxes. */
+	html:has(.app-estadistica),
+	body:has(.app-estadistica),
+	.app-estadistica,
+	.app-estadistica .app-content {
+		display: block !important;
+		position: static !important;
+		width: auto !important;
+		height: auto !important;
+		margin: 0 !important;
+		background: none !important;
+		overflow: visible !important;
+	}
+
+	.app-estadistica .estadistica-app {
+		padding: 0;
+	}
 }
 </style>
