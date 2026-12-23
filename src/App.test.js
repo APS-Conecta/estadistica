@@ -5,24 +5,25 @@ import App from './App.vue'
 
 // Each view's module records when it is first evaluated: a static import would
 // record all five the moment App.vue loads.
-const { loaded, tab, user } = vi.hoisted(() => {
+const { loaded, tab, user, served } = vi.hoisted(() => {
 	const loaded = []
 	const tab = (view, name) => () => {
 		loaded.push(view)
 		// __esModule: Vue's async loader takes `default` only from a module namespace.
 		return { __esModule: true, default: { name, render: () => null } }
 	}
-	return { loaded, tab, user: { isAdmin: false } }
+	return { loaded, tab, user: { isAdmin: false }, served: { administers: false } }
 })
 
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => user }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => `/index.php${url}` }))
 vi.mock('@nextcloud/initial-state', () => ({
-	loadState: (app, key, fallback) => (key === 'establishment' ? { configured: true } : fallback),
+	loadState: (app, key, fallback) => ({ establishment: { configured: true }, administers: served.administers })[key] ?? fallback,
 }))
 vi.mock('./components/QueryBuilder.vue', tab('consultar', 'QueryBuilder'))
 vi.mock('./components/Questions.vue', tab('preguntas', 'SavedQuestions'))
 vi.mock('./components/Dashboard.vue', tab('tableros', 'EstadisticaDashboard'))
+vi.mock('./components/GoalSettings.vue', tab('configuracion', 'GoalSettings'))
 vi.mock('./components/Goals.vue', tab('metas', 'SanitaryGoals'))
 vi.mock('./components/Resumen.vue', tab('resumen', 'EstadisticaResumen'))
 
@@ -39,6 +40,7 @@ const title = (wrapper) => wrapper.find('.estadistica-heading h2').text()
 describe('App', () => {
 	beforeEach(() => {
 		user.isAdmin = false
+		served.administers = false
 		// The address carries the view (#127): each test opens the page at none.
 		window.history.replaceState(null, '', '/')
 		// Nextcloud's page holds the skip links NcContent adds.
@@ -75,6 +77,24 @@ describe('App', () => {
 		expect(wrapper.findComponent({ name: 'SanitaryGoals' }).exists()).toBe(true)
 		expect(wrapper.findComponent({ name: 'SavedQuestions' }).exists()).toBe(false)
 		expect(wrapper.findComponent({ name: 'EstadisticaResumen' }).exists()).toBe(false)
+	})
+
+	it('offers «Configuración», last, to whoever administers Estadística only; anyone else\'s #/configuracion opens the Resumen', async () => {
+		window.history.replaceState(null, '', '#/configuracion')
+		const staff = mount(App)
+		await flushPromises()
+		expect(menu(staff)).not.toContain('Configuración')
+		expect(window.location.hash).toBe('#/resumen')
+		staff.unmount()
+
+		served.administers = true
+		window.history.replaceState(null, '', '#/configuracion')
+		const some = mount(App)
+		await flushPromises()
+		expect(menu(some).at(-1)).toBe('Configuración')
+		expect(title(some)).toBe('Configuración')
+		expect(some.findComponent({ name: 'GoalSettings' }).exists()).toBe(true)
+		some.unmount()
 	})
 
 	it('offers «Ajustes de Estadística», the app\'s admin settings page, to an administrator only', async () => {

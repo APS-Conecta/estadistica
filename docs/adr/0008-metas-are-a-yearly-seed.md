@@ -44,9 +44,10 @@
 - **Month by month.** A Serie A route adds up from its periodo's first month to the month shown, and no further than
   its last. A Serie P route shows the latest corte up to that month. A Serie A month after the meta year's fecha de
   corte has no figure yet, rather than repeating the last one.
-- **The commitments are the establishment's** (a10, a11), typed in the admin section as a delegated write: the meta
-  comprometida of each meta, the denominador comprometido of a meta counted over people (it wins over the
-  inscritos), and the cumplimiento of a manual meta. They are kept per year and per establishment.
+- **The commitments are the establishment's** (a10, a11), typed in Configuración as a delegated write: the meta
+  comprometida of each meta; the numerador and denominador the REM does not give (a figure the REM gives is refused);
+  the proyección to December; and Meta II's «Cumple la de <año>». They are kept per establishment and per the year
+  each figure belongs to, and a write changes only what it names.
 - **Only the establishment** (#195): each meta is counted for the configured establishment, and
   `GET /api/v1/indicadores` refuses any other. Its published `nacional`, `pares` and `aviso` fields are null.
 - **Per meta only** (owner, Slice 9). Each meta shows its %, its gaps in points to the meta comprometida and the meta
@@ -62,7 +63,7 @@
 
 ## Consequences
 
-- Each October an admin loads the new year's file, and types the commitments. A shipped correction of a year
+- Each October an admin loads the new year's file, and whoever administers Estadística types the commitments. A shipped correction of a year
   replaces it only with a higher version.
 - A seed stays valid only while QuerySpec accepts it, which is why the spec only grows (M2 contract notes).
 - A meta over people shows no % at all until FONASA's corte is loaded, and says so.

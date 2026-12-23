@@ -59,9 +59,10 @@ use OCP\AppFramework\Db\DoesNotExistException;
  *   by that year's diccionario as POST consultas labels it
  *   (QueryExecutor::label), and the metas' referencia.
  * - **Meta mínima** (Res. Exenta 732): the lowest meta comprometida the
- *   meta's seed rule allows: a fixed figure, or one from the cierre of its
- *   base year, the last complete one of the histórico (base()), and for
- *   Meta II that year's meta comprometida (minimum()).
+ *   meta's seed rule allows: a fixed figure, or one from the projection to
+ *   December of the year before the metas', typed in Configuración, else the
+ *   last figure read of that year (projection()), and for Meta II whether that
+ *   year's commitment is met (minimum()).
  *
  * Built here, the one way; ResumenStore keeps the configured
  * establishment's once per change.
@@ -84,6 +85,9 @@ use OCP\AppFramework\Db\DoesNotExistException;
 class Resumen {
 	public const NOT_COMPARABLE = 'sin datos comparables';
 
+	/** The origen of a month counted over a figure the REM does not give. */
+	public const TYPED = 'escrito en Configuración';
+
 	public function __construct(
 		private Goals $goals,
 		private GoalEvaluator $evaluator,
@@ -99,6 +103,18 @@ class Resumen {
 	 * @throws RefusedException
 	 */
 	public function build(Establishment $local): array {
+		return $this->detail($local)[0];
+	}
+
+	/**
+	 * build(), and by meta which figures of the current year were typed
+	 * because the REM gives none (GoalEvaluator::history).
+	 *
+	 * @return array{0: Respuesta, 1: list<array{numerador: bool, denominador: bool}>}
+	 * @throws DoesNotExistException no metas are loaded
+	 * @throws RefusedException
+	 */
+	public function detail(Establishment $local): array {
 		$anio = $this->goals->years()[0] ?? null;
 		$metas = $anio === null ? null : $this->goals->get($anio);
 		if ($anio === null || $metas === null) {
@@ -117,6 +133,8 @@ class Resumen {
 			$moved[$year] = GoalSeed::shift($metas, $year - $anio)['indicadores'];
 		}
 		$cards = [];
+		// What Configuración typed about December of the year before the metas'.
+		$projected = $estab === null ? [] : $this->goals->commitments($anio - 1, $estab);
 		foreach ($metas['indicadores'] as $i => $indicador) {
 			$fuente = $fuentes[$indicador['numerador']['fuente'] ?? ''] ?? null;
 			$saved = $planillas[Sources::REM[$fuente['id'] ?? ''] ?? ''] ?? [];
@@ -132,18 +150,15 @@ class Resumen {
 					'numerador' => self::ruta($moved[$year][$i]['numerador'], $fuentes, $label),
 					'denominador' => $fonasa ? self::population($fuentes[Sources::PIV]) : self::ruta($moved[$year][$i]['denominador'], $fuentes, $label),
 				];
-				$historico[] = self::year($counted['indicadores'][$i], $counted['carried'][$i], $year, $comparable, $year < $this->window->currentYear(), $fuente, $ruta, $saved);
+				$historico[] = self::year($counted['indicadores'][$i], $counted['carried'][$i], $year, $comparable, $year < $this->window->currentYear(), $fuente, $ruta, $saved, in_array(true, $counted['typed'][$i], true));
 			}
 			$meta = $history[$current]['indicadores'][$i];
-			$base = self::base($historico, $fuente, $this->window->currentYear());
-			// Only Meta II's rule reads the base year's meta comprometida.
-			$previous = $base === null || $estab === null || ($indicador['meta_minima']['brecha_si_cumplio'] ?? null) === null
-				? null
-				: $this->goals->commitments($base['anio'], $estab)[$indicador['codigo']]['meta'] ?? null;
-			$cards[] = self::card($meta, $current, $history[$current]['fecha_corte_local'], $historico, $fuente, $saved, self::minimum($indicador['meta_minima'], $meta, $base, $previous));
+			$own = $projected[$indicador['codigo']] ?? null;
+			$minimum = self::minimum($indicador['meta_minima'], $indicador['meta_nacional'], $own['proyeccion'] ?? self::projection($historico, $anio - 1), $anio, $own['cumplio'] ?? false);
+			$cards[] = self::card($meta, $current, $history[$current]['fecha_corte_local'], $historico, $fuente, $saved, $minimum, in_array(true, $history[$current]['typed'][$i], true));
 		}
 
-		return self::response($anio, $metas['nombre'], $metas['referencia'], $local->isConfigured() ? $local->deisCode : null, $cards);
+		return [self::response($anio, $metas['nombre'], $metas['referencia'], $local->isConfigured() ? $local->deisCode : null, $cards), $history[$current]['typed']];
 	}
 
 	/**
@@ -168,9 +183,10 @@ class Resumen {
 	 * @param ?Fuente $fuente the numerador's, as GET fuentes serves it
 	 * @param array<string, string> $planillas the months a planilla covers in the numerador's serie, each with the day it was saved
 	 * @param ?Minima $minima its meta mínima (minimum())
+	 * @param bool $typed whether a figure of the current year was typed in Configuración
 	 * @return Tarjeta
 	 */
-	public static function card(array $meta, int $anio, ?array $fechaCorteLocal, array $historico, ?array $fuente, array $planillas, ?array $minima): array {
+	public static function card(array $meta, int $anio, ?array $fechaCorteLocal, array $historico, ?array $fuente, array $planillas, ?array $minima, bool $typed = false): array {
 		$last = null;
 		foreach ($meta['meses'] as $mes) {
 			$last = $mes['porcentaje'] === null ? $last : $mes;
@@ -193,98 +209,79 @@ class Resumen {
 			'porcentaje' => $porcentaje,
 			'cumple' => $porcentaje === null ? null : $porcentaje >= ($meta['meta_comprometida'] ?? $meta['meta_nacional']),
 			'historico' => $meta['manual'] ? [] : $historico,
-			...self::origin($fuente, $last['mes'] ?? null, $planillas),
+			...self::origin($fuente, $last['mes'] ?? null, $planillas, $typed),
 			'meta_minima' => $minima,
 		];
 	}
 
 	/**
 	 * A meta's meta mínima (Res. Exenta 732): the lowest meta comprometida
-	 * its seed's rule allows. A fija minimum is that figure, from no base year
-	 * (VII, VIII). Else it starts from $base's cierre: a base at or above the
-	 * meta nacional is kept, one up to the rule's piso_hasta takes its piso,
-	 * and any other closes the rule's brecha of the gap:
-	 * brecha_si_cumplio when the base reached $previous, brecha when not, and
-	 * when none is typed brecha too, saying why; never under its piso.
-	 * Computed exactly in ten-thousandths of a point,
-	 * as the cierre has two decimals (GoalEvaluator) and the rule whole
-	 * percents, then half up to one decimal. No figure, no minimum: the
-	 * motivo says why. Null when the seed writes no rule.
+	 * its seed's rule allows. A fija minimum is that figure, from no
+	 * projection (VII, VIII). Else it starts from $projection, the coverage
+	 * projected to December of the year before $anio: one at or above the meta
+	 * nacional is kept, one up to the rule's piso_hasta takes its piso, and
+	 * any other closes the rule's brecha of the gap, or brecha_si_cumplio when
+	 * $cumplio; never under its piso. Computed exactly in ten-thousandths of a
+	 * point, as the projection is read to two decimals and the rule writes
+	 * whole percents, then half up to one decimal. No projection, no minimum:
+	 * the motivo says why. Null when the seed writes no rule.
 	 *
 	 * @param ?Regla $rule
-	 * @param Meta $meta the current year's, as its card reads it
-	 * @param ?Historico $base the meta's base year (base()); null when the ventana holds none
-	 * @param ?float $previous the base year's meta comprometida for this meta
+	 * @param int $anio the metas' year
 	 * @return ?Minima
 	 */
-	public static function minimum(?array $rule, array $meta, ?array $base, ?float $previous): ?array {
+	public static function minimum(?array $rule, float $nacional, ?float $projection, int $anio, bool $cumplio): ?array {
 		if ($rule === null) {
 			return null;
 		}
 		if ($rule['fija'] !== null) {
 			return ['porcentaje' => (float)$rule['fija'], 'base' => null, 'motivo' => null];
 		}
-		$none = static fn (?int $anio, string $motivo): array => ['porcentaje' => null, 'base' => $anio, 'motivo' => $motivo];
-		if ($base === null) {
-			return $none(null, 'no hay cierre comparable');
-		}
-		if ($base['cierre'] === null) {
-			$estado = $base['estado'];
-
-			return $none($base['anio'], $estado === null || $estado === self::NOT_COMPARABLE ? sprintf('no hay cierre comparable de %d', $base['anio']) : $estado);
+		if ($projection === null) {
+			return ['porcentaje' => null, 'base' => $anio - 1, 'motivo' => sprintf('falta la proyección a diciembre de %d', $anio - 1)];
 		}
 
-		$cierre = (int)round($base['cierre'] * 100) * 100;
-		$nacional = (int)round($meta['meta_nacional'] * 100) * 100;
-		$brecha = $previous !== null && $base['cierre'] >= $previous ? $rule['brecha_si_cumplio'] ?? $rule['brecha'] : $rule['brecha'];
-		$fixed = $rule['piso_hasta'] !== null && $cierre <= $rule['piso_hasta'] * 10000;
+		$from = (int)round($projection * 100) * 100;
+		$goal = (int)round($nacional * 100) * 100;
+		$brecha = $cumplio ? $rule['brecha_si_cumplio'] ?? $rule['brecha'] : $rule['brecha'];
 		$minimum = match (true) {
-			$cierre >= $nacional => $cierre,
-			$fixed => (int)$rule['piso'] * 10000,
-			default => $cierre + intdiv(($nacional - $cierre) * (int)$brecha, 100),
+			$from >= $goal => $from,
+			$rule['piso_hasta'] !== null && $from <= $rule['piso_hasta'] * 10000 => (int)$rule['piso'] * 10000,
+			default => $from + intdiv(($goal - $from) * (int)$brecha, 100),
 		};
 		$minimum = max($minimum, ($rule['piso'] ?? 0) * 10000);
-		$why = $rule['brecha_si_cumplio'] !== null && $previous === null && !$fixed && $cierre < $nacional
-			? sprintf('sin la meta comprometida %d, se cierra el %d %% de la brecha', $base['anio'], (int)$rule['brecha'])
-			: null;
 
-		return ['porcentaje' => intdiv($minimum + 500, 1000) / 10.0, 'base' => $base['anio'], 'motivo' => $why];
+		return ['porcentaje' => intdiv($minimum + 500, 1000) / 10.0, 'base' => $anio - 1, 'motivo' => null];
 	}
 
 	/**
-	 * A meta's base year for its meta mínima: the last year of its histórico
-	 * that is over and whose fuente's load reaches its December, the
-	 * establishment's own, so the base moves to a year once that December is
-	 * loaded. Null when there is none, and for a manual meta, which has no
-	 * fuente.
+	 * The last figure read of $year: the % of its last month with one, in the
+	 * histórico, so only of a year that compares; null without one.
 	 *
 	 * @param list<Historico> $historico
-	 * @param ?Fuente $fuente the numerador's
-	 * @return ?Historico
 	 */
-	private static function base(array $historico, ?array $fuente, int $currentYear): ?array {
-		$base = null;
-		foreach ($historico as $year) {
-			$december = sprintf('%d-12', $year['anio']);
-			if ($year['anio'] < $currentYear && self::origin($fuente, $december, [])['fecha_corte'] === $december) {
-				$base = $year;
-			}
-		}
+	public static function projection(array $historico, int $year): ?float {
+		$meses = array_column($historico, 'meses', 'anio')[$year] ?? [];
+		$read = array_values(array_filter(array_column($meses, 'porcentaje'), 'is_float'));
 
-		return $base;
+		return $read === [] ? null : end($read);
 	}
 
 	/**
 	 * Where a month's figures come from (docs/adr/0010): a month a planilla
 	 * covers is «planilla del establecimiento», with the day its file was
 	 * saved (YYYY-MM-DD); any other is its fuente's origen, with the fecha
-	 * de corte of that year's load (YYYY-MM); nothing without one.
+	 * de corte of that year's load (YYYY-MM); nothing without one. A month
+	 * counted over a figure typed in Configuración says so.
 	 *
 	 * @param ?Fuente $fuente
 	 * @param array<string, string> $planillas YYYY-MM → the day its planilla was saved
 	 * @return array{origen: ?string, fecha_corte: ?string}
 	 */
-	public static function origin(?array $fuente, ?string $mes, array $planillas): array {
+	public static function origin(?array $fuente, ?string $mes, array $planillas, bool $typed = false): array {
+		if ($typed && $mes !== null) {
+			return ['origen' => self::TYPED, 'fecha_corte' => null];
+		}
 		if (isset($planillas[$mes ?? ''])) {
 			return ['origen' => Sources::ORIGIN_PLANILLA, 'fecha_corte' => $planillas[$mes]];
 		}
@@ -338,7 +335,7 @@ class Resumen {
 	 * @param array<string, string> $planillas the months a planilla covers in the numerador's serie, for origin()
 	 * @return Historico
 	 */
-	public static function year(array $meta, array $carried, int $anio, bool $comparable, bool $over, ?array $fuente, array $ruta, array $planillas): array {
+	public static function year(array $meta, array $carried, int $anio, bool $comparable, bool $over, ?array $fuente, array $ruta, array $planillas, bool $typed = false): array {
 		if (!$comparable) {
 			return ['anio' => $anio, 'estado' => self::NOT_COMPARABLE, 'cierre' => null, 'meses' => [], 'ruta' => $ruta];
 		}
@@ -349,7 +346,7 @@ class Resumen {
 			if (!$cortes || in_array(substr($mes['mes'], 5), ['06', '12'], true)) {
 				$numerador = in_array($mes['mes'], $carried['numerador'], true) ? null : $mes['numerador'];
 				$denominador = in_array($mes['mes'], $carried['denominador'], true) ? null : $mes['denominador'];
-				$meses[] = ['mes' => $mes['mes'], 'numerador' => $numerador, 'denominador' => $denominador, 'porcentaje' => $numerador === null || $denominador === null ? null : $mes['porcentaje'], ...self::origin($fuente, $mes['mes'], $planillas)];
+				$meses[] = ['mes' => $mes['mes'], 'numerador' => $numerador, 'denominador' => $denominador, 'porcentaje' => $numerador === null || $denominador === null ? null : $mes['porcentaje'], ...self::origin($fuente, $mes['mes'], $planillas, $typed)];
 			}
 		}
 

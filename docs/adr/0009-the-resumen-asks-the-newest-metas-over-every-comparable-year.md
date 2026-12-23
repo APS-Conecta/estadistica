@@ -41,20 +41,19 @@
 - **People are counted only from official figures** (ADR-0007 amendment). A meta whose denominador is the figure
   the center types (2027's II, III and IV), or whose age range cuts a PIV band, shows a percentage only where the
   admin typed that year's denominador comprometido.
-- **Meta mínima from the last cierre.** The minimum each meta's rule allows is computed from the last complete
-  year's cierre, under the newest metas, and is shown as a reference. A rule with a fixed minimum (Metas VII and
-  VIII) needs no cierre. Meta II's rule asks 50 % from a base of 40 % or less; above it, it depends on whether the
-  center reached its previous meta comprometida. Without one typed, the Resumen applies the stricter branch and
-  says why.
+- **Meta mínima from the proyección.** The minimum each meta's rule allows is computed from the proyección to
+  December of the year before the metas': the one typed in Configuración, else the last figure read of that year.
+  It is shown as a reference. A rule with a fixed minimum (Metas VII and VIII) needs none. Meta II's rule asks 50 %
+  from 40 % or less; above it, it depends on «Cumple la de <año>», ticked in Configuración. Unticked, the Resumen
+  applies the stricter branch.
 
 ## Consequences
 
 - The metas view and the Resumen read the same stored Resumen. Each Resumen label names its metas year
   («Meta V 2027»).
 - A figure changes only when DEIS or a planilla changes, and it changes for every reader at once.
-- Metas II–IV show only their numerador in the Resumen, past years included, and no meta mínima, until the admin
-  types those years' official denominators. The Resumen names the year and meta each one is missing. A year with no
-  seed, or whose own seed has no meta of that código (2026 for III and IV), takes no typed denominador, so there they
-  show only their numerador.
+- Metas II–IV show only their numerador in the Resumen, past years included, until Configuración holds those years'
+  official denominators. The Resumen names the year and meta each one is missing. Configuración takes a denominador of
+  the year being counted for every meta of the newest seed, also one that year's own seed lacks (2026 for III and IV).
 - A past year drops out as «sin datos comparables» whenever DEIS relabels a código of the ruta, even cosmetically
   beyond case, accents and plurals.

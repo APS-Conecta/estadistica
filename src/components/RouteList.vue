@@ -68,7 +68,7 @@ export default {
 				this.meta.resolucion && { label: 'Evaluación', value: this.meta.resolucion.evaluacion },
 				{ label: 'Meta nacional', value: percent(this.meta.meta_nacional) },
 				{ label: 'Meta comprometida', value: this.meta.meta_comprometida === null ? 'Sin definir' : percent(this.meta.meta_comprometida) },
-				minima && { label: `Mínimo ${this.anio}`, value: minima.porcentaje === null ? `Sin mínimo: ${minima.motivo}.` : `${percent(minima.porcentaje)}${minima.motivo ? ` (${minima.motivo})` : ''}` },
+				minima && { label: `Mínimo ${this.anio}`, value: minima.porcentaje === null ? `Sin mínimo: ${minima.motivo}.` : percent(minima.porcentaje) },
 			].filter(Boolean)
 		},
 	},

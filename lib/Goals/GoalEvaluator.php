@@ -33,6 +33,8 @@ use OCP\AppFramework\Utility\ITimeFactory;
  *   year (Population: its corte rule, whole bands only), each age group times
  *   its prevalence; or the establishment's commitment alone. A committed
  *   figure wins over FONASA's (docs/adr/0007).
+ * - **Typed figures.** A numerador, or a REM denominator, typed in
+ *   Configuración counts only while the REM gives none that year.
  * - Every REM route is asked through QueryExecutor, in one read-only snapshot,
  *   with the statement a consulta compiles to (docs/adr/0006), so a meta shows
  *   the numbers POST consultas would give for the same códigos (a15).
@@ -54,7 +56,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
  * @psalm-type Respuesta = array{anios: list<int>, anio: int, nombre: string, referencia: string, nota: ?string, diccionarios: array<string, string>, version: int, establecimiento: ?string, pares: ?array<string, string>, aviso: ?string, fuentes: list<Fuente>, fecha_corte_local: ?array<string, ?string>, indicadores: list<Meta>}
  */
 class GoalEvaluator {
-	private const NO_COMMITMENT = ['meta' => null, 'denominador' => null, 'cumplimiento' => null];
+	private const NO_COMMITMENT = ['meta' => null, 'denominador' => null, 'cumplimiento' => null, 'numerador' => null, 'proyeccion' => null, 'cumplio' => null];
 
 	public function __construct(
 		private Goals $goals,
@@ -96,15 +98,15 @@ class GoalEvaluator {
 	 * the establishment, from a planilla or from DEIS, and never past the
 	 * metas' own, which it is with no figure at all: October's metas of next
 	 * year are counted over this year's figures. Every year is asked in one read-only snapshot.
-	 * Each year reads its own denominador comprometido, the official figure
-	 * of that year; the meta comprometida and the cumplimiento informado stay
-	 * the metas year's. Beside each meta, the months its local Serie P
+	 * Each year reads the figures typed for it (Goals::figures), the official
+	 * ones of that year; the meta comprometida and the cumplimiento informado
+	 * stay the metas year's. Beside each meta, the months its local Serie P
 	 * figure only carries an earlier corte (carried()); and, the same beside
 	 * every year, the months the establishment's planillas cover
 	 * (QueryExecutor::planillas), read in that snapshot.
 	 *
 	 * @param Metas $metas
-	 * @return array<int, array{indicadores: list<Meta>, carried: list<Carried>, fecha_corte_local: ?array<string, ?string>, planillas: array<string, array<string, string>>}> by year, oldest first; the last is the current year
+	 * @return array<int, array{indicadores: list<Meta>, carried: list<Carried>, typed: list<array{numerador: bool, denominador: bool}>, fecha_corte_local: ?array<string, ?string>, planillas: array<string, array<string, string>>}> by year, oldest first; the last is the current year
 	 * @throws RefusedException
 	 */
 	public function history(array $metas, int $firstYear, Establishment $local): array {
@@ -113,11 +115,12 @@ class GoalEvaluator {
 		$newest = $estab === null ? [] : $this->goals->commitments($metas['anio'], $estab);
 		$years = [];
 		foreach (range(min($firstYear, $current), $current) as $year) {
-			$own = $estab === null ? [] : $this->goals->commitments($year, $estab);
+			$figures = $estab === null ? [] : $this->goals->figures($metas, $year, $estab);
 			$commitments = [];
 			foreach ($metas['indicadores'] as $meta) {
 				$codigo = $meta['codigo'];
-				$commitments[$codigo] = ['denominador' => $own[$codigo]['denominador'] ?? null] + ($newest[$codigo] ?? self::NO_COMMITMENT);
+				// The figures typed in Configuración are the year's (Goals::figures); the meta comprometida is the metas'.
+				$commitments[$codigo] = ($figures[$codigo] ?? []) + ($newest[$codigo] ?? self::NO_COMMITMENT);
 			}
 			$years[$year] = [GoalSeed::shift($metas, $year - $metas['anio']), $commitments];
 		}
@@ -130,7 +133,7 @@ class GoalEvaluator {
 	 * two loads, then counted month by month.
 	 *
 	 * @param non-empty-array<int, array{0: Metas, 1: array<string, Commitment>}> $years each year's metas and commitments, by year
-	 * @return array<int, array{indicadores: list<Meta>, carried: list<Carried>, fecha_corte_local: ?array<string, ?string>, planillas: array<string, array<string, string>>}>
+	 * @return array<int, array{indicadores: list<Meta>, carried: list<Carried>, typed: list<array{numerador: bool, denominador: bool}>, fecha_corte_local: ?array<string, ?string>, planillas: array<string, array<string, string>>}>
 	 * @throws RefusedException
 	 */
 	private function count(array $years, ?int $estab): array {
@@ -147,12 +150,15 @@ class GoalEvaluator {
 
 			$indicadores = [];
 			$carried = [];
+			$standIns = [];
 			foreach ($metas['indicadores'] as $meta) {
 				$commitment = $commitments[$meta['codigo']] ?? self::NO_COMMITMENT;
-				$indicadores[] = self::indicator($meta, $commitment, $answers, $inscritos, $estab !== null, $anio, $months, $localThrough);
+				$standIn = null;
+				$indicadores[] = self::indicator($meta, $commitment, $answers, $inscritos, $estab !== null, $anio, $months, $localThrough, $standIn);
+				$standIns[] = $standIn;
 				$carried[] = self::carried($meta, $answers, $anio, $months);
 			}
-			$counted[$anio] = ['indicadores' => $indicadores, 'carried' => $carried, 'fecha_corte_local' => $own[$anio] ?? null, 'planillas' => $planillas];
+			$counted[$anio] = ['indicadores' => $indicadores, 'carried' => $carried, 'typed' => $standIns, 'fecha_corte_local' => $own[$anio] ?? null, 'planillas' => $planillas];
 		}
 
 		return $counted;
@@ -195,9 +201,11 @@ class GoalEvaluator {
 	 * @param array<int, list<Punto>> $answers each route's series of the establishment, by spl_object_id of its QuerySpec; none without one
 	 * @param ?Inscritos $inscritos the establishment's
 	 * @param ?int $localThrough the establishment's own last reported month (YYYYMM)
+	 * @param ?array{numerador: bool, denominador: bool} $typed set to which figures the typed ones stand in for
 	 * @return Meta
 	 */
-	public static function indicator(array $meta, array $commitment, array $answers, ?array $inscritos, bool $configured, int $anio, int $months, ?int $localThrough): array {
+	public static function indicator(array $meta, array $commitment, array $answers, ?array $inscritos, bool $configured, int $anio, int $months, ?int $localThrough, ?array &$typed = null): array {
+		$typed = ['numerador' => false, 'denominador' => false];
 		$counted = in_array($meta['base'], [GoalSeed::BASE_POPULATION, GoalSeed::BASE_COMMITTED], true);
 		$indicator = [
 			'codigo' => $meta['codigo'],
@@ -211,7 +219,8 @@ class GoalEvaluator {
 			'numerador' => $meta['ruta']['numerador'],
 			'denominador' => $meta['ruta']['denominador'],
 			'manual' => $meta['manual'],
-			'cumplimiento' => $meta['manual'] ? $commitment['cumplimiento'] : null,
+			// A manual meta is its numerador over its denominador once both are typed, the percentage typed before until then.
+			'cumplimiento' => $meta['manual'] ? self::percent($commitment['numerador'] ?? null, $commitment['denominador']) ?? $commitment['cumplimiento'] : null,
 			'denominador_comprometido' => $counted ? $commitment['denominador'] : null,
 			'poblacion' => null,
 			'meses' => [],
@@ -226,6 +235,13 @@ class GoalEvaluator {
 			: null;
 
 		$committed = $configured ? $commitment['denominador'] : null;
+		// A figure typed in Configuración stands in only while the REM gives none.
+		if ($configured) {
+			$numerador = self::standIn($numerador, $commitment['numerador'] ?? null, $months, $typed['numerador']);
+		}
+		if ($configured && $meta['base'] === GoalSeed::BASE_REM) {
+			$denominador = self::standIn($denominador, $committed, $months, $typed['denominador']);
+		}
 		if ($meta['base'] === GoalSeed::BASE_POPULATION) {
 			$whole = array_filter($meta['poblacion'], static fn (array $group): bool => !Population::whole($group['desde'], $group['hasta'])) === [];
 			$fonasa = $committed === null && $whole;
@@ -253,6 +269,18 @@ class GoalEvaluator {
 		}
 
 		return $indicator;
+	}
+
+	/**
+	 * $rem, or $value at every month when $rem has no figure at all.
+	 *
+	 * @param ?list<?float> $rem
+	 * @return ?list<?float>
+	 */
+	private static function standIn(?array $rem, ?float $value, int $months, bool &$used): ?array {
+		$used = $value !== null && array_filter($rem ?? [], 'is_float') === [];
+
+		return $used ? array_fill(0, $months, $value) : $rem;
 	}
 
 	/**

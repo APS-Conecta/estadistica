@@ -72,7 +72,7 @@ function answer(changes = {}) {
 		nota: null,
 		metas: [
 			meta('I', 'Recuperación del Desarrollo Psicomotor', { numerador: 2, denominador: 3, porcentaje: 66.67, cumple: false, meta_nacional: 90 }),
-			meta('V', 'Compensación de Diabetes Mellitus 2', { meta_minima: { porcentaje: 62.5, base: 2026, motivo: 'se cierra el 40 % de la brecha' } }),
+			meta('V', 'Compensación de Diabetes Mellitus 2', { meta_minima: { porcentaje: 62.5, base: 2026, motivo: null } }),
 			meta('VI', 'Compensación de Hipertensión Arterial', { meta_comprometida: 75, numerador: 5910, denominador: 7767, porcentaje: 76.09, cumple: true }),
 			meta('VII', 'Enfermedades respiratorias', { meta_nacional: 80, numerador: 4, denominador: 10, porcentaje: 40, cumple: false }),
 			meta('II', 'Cobertura de tamizaje', {
@@ -164,7 +164,7 @@ describe('Goals — one table of the metas (#195)', () => {
 
 		await tab(wrapper, 'Cálculo')
 		const text = showing(wrapper).text().replace(/\s+/g, ' ')
-		for (const said of ['Numerador de la resolución.', 'Se cuenta en el REM P4.', 'Denominador de la resolución.', 'Es la cifra que escribe el centro.', 'Dos evaluaciones al año', '62,5 % (se cierra el 40 % de la brecha)', 'Regla de la resolución.', 'Res. Exenta 732.']) {
+		for (const said of ['Numerador de la resolución.', 'Se cuenta en el REM P4.', 'Denominador de la resolución.', 'Es la cifra que escribe el centro.', 'Dos evaluaciones al año', '62,5 %', 'Regla de la resolución.', 'Res. Exenta 732.']) {
 			expect(text).toContain(said)
 		}
 		expect(text).not.toMatch(/casilla|c[oó]digo|P4180300/i)

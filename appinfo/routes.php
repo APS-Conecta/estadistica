@@ -16,6 +16,7 @@ return [
 		['name' => 'admin#drop', 'url' => '/admin/drop', 'verb' => 'POST'],
 		['name' => 'admin#ingests', 'url' => '/admin/ingests', 'verb' => 'GET'],
 		['name' => 'admin#piv', 'url' => '/admin/piv', 'verb' => 'PUT'],
+		['name' => 'admin#metas', 'url' => '/admin/goals', 'verb' => 'GET'],
 		['name' => 'admin#goals', 'url' => '/admin/goals', 'verb' => 'PUT'],
 		['name' => 'admin#planillas', 'url' => '/admin/planillas', 'verb' => 'PUT'],
 		['name' => 'admin#archivo', 'url' => '/admin/archivos', 'verb' => 'POST'],

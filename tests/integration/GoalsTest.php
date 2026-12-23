@@ -17,6 +17,7 @@ use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Domain\Establishment;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormCheck;
+use OCA\Estadistica\Goals\Configuracion;
 use OCA\Estadistica\Goals\GoalEvaluator;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Goals\Resumen;
@@ -410,6 +411,11 @@ class GoalsTest extends IntegrationTestCase {
 		return $this->sourcesOn($this->window($clock));
 	}
 
+	/** «Configuración», on this test's clock. */
+	private function configuracion(): Configuracion {
+		return new Configuracion($this->goals(), $this->evaluator(), new Resumen($this->goals(), $this->evaluator(), Server::get(Catalog::class), $this->window(), $this->sources()), Server::get(EstablishmentConfig::class), $this->window());
+	}
+
 	/** The stored Resumen, on this test's clock unless $clock says otherwise. */
 	private function resumen(?ITimeFactory $clock = null): ResumenStore {
 		$clock ??= $this->clock;
@@ -448,7 +454,17 @@ class GoalsTest extends IntegrationTestCase {
 
 	/** @param list<mixed> $commitments */
 	private function commit(array $commitments): void {
-		$this->goals()->commit(2099, $commitments);
+		$this->commitFor(2099, $commitments);
+	}
+
+	/** @param list<mixed> $commitments */
+	private function commitFor(int $anio, array $commitments): void {
+		$this->goals()->commit($anio, $commitments);
+	}
+
+	/** @return array<string, mixed> the card of $codigo, as GET resumen serves it */
+	private function card(string $codigo): array {
+		return array_column($this->api()->resumen()->getData()['metas'], null, 'codigo')[$codigo];
 	}
 
 	/**
@@ -513,7 +529,7 @@ class GoalsTest extends IntegrationTestCase {
 			return [
 				array_column($metas['indicadores'], null, 'codigo'),
 				$metas['fecha_corte_local'],
-				array_map(static fn (array $card): array => self::card($card), $this->api()->resumen()->getData()['metas']),
+				array_map(static fn (array $card): array => self::figures($card), $this->api()->resumen()->getData()['metas']),
 				$this->api()->consultas(['fuente' => 'rem-a', 'periodo' => ['desde' => '2098-01', 'hasta' => '2099-12'], 'filtros' => ['codigos' => ['02010420', '02010321'], 'columnas' => ['col08']], 'agrupar' => ['mes']])->getData()['series'],
 			];
 		};
@@ -667,11 +683,11 @@ class GoalsTest extends IntegrationTestCase {
 		$resumen = $response->getData();
 		self::assertSame([2099, '900001'], [$resumen['anio'], $resumen['establecimiento']], 'the newest metas, for this install\'s establishment');
 		$cards = array_column($resumen['metas'], null, 'codigo');
-		self::assertSame(['2099-10', 7.0, 12.0, 58.33, true, null], self::card($cards['I']));
-		self::assertSame(['2099-12', 45.0, 350.0, 12.86, false, null], self::card($cards['T']));
-		self::assertSame([null, null, null, null, null, 'falta el denominador oficial de 2099'], self::card($cards['II']));
-		self::assertSame([null, null, null, 100.0, true, null], self::card($cards['VIII']));
-		self::assertSame([null, null, null, null, null, 'falta el denominador oficial de 2099'], self::card($cards['C']), 'no commitment typed, so no denominador');
+		self::assertSame(['2099-10', 7.0, 12.0, 58.33, true, null], self::figures($cards['I']));
+		self::assertSame(['2099-12', 45.0, 350.0, 12.86, false, null], self::figures($cards['T']));
+		self::assertSame([null, null, null, null, null, 'falta el denominador oficial de 2099'], self::figures($cards['II']));
+		self::assertSame([null, null, null, 100.0, true, null], self::figures($cards['VIII']));
+		self::assertSame([null, null, null, null, null, 'falta el denominador oficial de 2099'], self::figures($cards['C']), 'no commitment typed, so no denominador');
 		self::assertSame(['I' => '2099-10', 'II' => '2099-12', 'T' => '2099-12', 'C' => '2099-10', 'VIII' => null], array_column($resumen['metas'], 'datos_al', 'codigo'));
 
 		$indicadores = array_column($this->api()->indicadores(null, '')->getData()['indicadores'], null, 'codigo');
@@ -841,7 +857,7 @@ class GoalsTest extends IntegrationTestCase {
 
 		self::assertSame([2100, 'Metas de prueba 2100'], [$resumen['anio'], $resumen['nombre']]);
 		$i = array_column($resumen['metas'], null, 'codigo')['I'];
-		self::assertSame(['2099-10', 7.0, 12.0, 58.33, false, null], self::card($i));
+		self::assertSame(['2099-10', 7.0, 12.0, 58.33, false, null], self::figures($i));
 		self::assertSame([2096, 2097, 2098, 2099], array_keys(self::historico($i)));
 		self::assertSame('falta el denominador oficial de 2099', array_column($resumen['metas'], null, 'codigo')['II']['estado']);
 	}
@@ -874,7 +890,7 @@ class GoalsTest extends IntegrationTestCase {
 		self::assertSame(2099, $current());
 		$cards = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo');
 		self::assertSame('2099-01', $cards['I']['mes']);
-		self::assertSame([null, null, null, null, null, null], self::card($cards['T']));
+		self::assertSame([null, null, null, null, null, null], self::figures($cards['T']));
 		$metas = $this->api()->indicadores(null, '')->getData();
 		$i = array_column($metas['indicadores'], null, 'codigo')['I']['meses'][0];
 		self::assertSame([2099, '2099-01', 2.0], [$metas['anio'], $i['mes'], $i['numerador']]);
@@ -959,7 +975,7 @@ class GoalsTest extends IntegrationTestCase {
 
 		$counted = static fn (array $card): ?float => array_values(array_filter(array_column($card['historico'][array_key_last($card['historico'])]['meses'], 'numerador'), 'is_float'))[0] ?? null;
 		foreach (['II' => 15.0, 'III' => 6.0, 'IV' => 4.0] as $codigo => $first) {
-			self::assertSame([null, null, null, null, null, 'falta el denominador oficial de 2027'], self::card($before[$codigo]), "Meta $codigo without its denominador");
+			self::assertSame([null, null, null, null, null, 'falta el denominador oficial de 2027'], self::figures($before[$codigo]), "Meta $codigo without its denominador");
 			self::assertSame($first, $counted($before[$codigo]), "Meta $codigo shows its numerador");
 		}
 		self::assertSame([
@@ -970,7 +986,7 @@ class GoalsTest extends IntegrationTestCase {
 			'V' => ['2027-12', 8.0, 20.0, 40.0, false, null],
 			'VI' => ['2027-12', 12.0, 30.0, 40.0, false, null],
 			'VII' => ['2027-12', 8.0, 10.0, 80.0, true, null],
-		], array_map(self::card(...), array_diff_key($after, ['VIII' => null])));
+		], array_map(self::figures(...), array_diff_key($after, ['VIII' => null])));
 	}
 
 	/**
@@ -1010,65 +1026,46 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * #51, Res. Exenta 732: each meta's meta mínima starts from the cierre of
-	 * its base year, the last one over with its December published: 2098 on
-	 * 15-12-2099. Meta I closes 30 % of the gap from 2098's 50 % to 90: 62 %.
-	 * Meta T, under Meta II's rule without its floor, closes 40 % of the gap
-	 * from 10 % to 80, 38 %, while no 2098 meta comprometida is typed, and
-	 * says so; 30 %, 31 %, once 2098's 10 % reached the typed one; 40 % again
-	 * once it did not. Meta II has no 2098 figure, so no minimum, and says
-	 * why. Meta VIII is 100 %; Meta C's seed writes no rule, so it has none.
-	 * A base up to the rule's piso_hasta takes its piso, and a fija minimum is
-	 * that figure from any base.
+	 * Res. Exenta 732: a meta mínima follows the projection to December of the
+	 * year before the metas'. It starts as the last figure read of 2098, Meta
+	 * I's 50 %, and follows what is typed; Meta II's rule reads «Cumple la de
+	 * 2098». A meta comprometida under it is kept.
 	 */
-	public function testTheMetaMinimaStartsFromItsBaseYearsCierre(): void {
-		$this->fonasa('31-12-2097');
+	public function testTheMetaMinimaFollowsTheProjection(): void {
 		$this->fonasa('31-12-2098');
-		$this->goals()->store(self::ruled(['I' => ['brecha' => 30, 'piso' => 60], 'II' => ['brecha' => 50], 'T' => ['brecha' => 40, 'brecha_si_cumplio' => 30], 'VIII' => ['fija' => 100]]));
+		$this->goals()->store(self::ruled(['I' => ['brecha' => 30, 'piso' => 60], 'T' => ['brecha' => 40, 'brecha_si_cumplio' => 30], 'VIII' => ['fija' => 100]]));
 		$this->goals()->store(self::seed(2098));
-		$shown = static fn (?float $porcentaje, ?int $base, ?string $motivo = null): array => ['porcentaje' => $porcentaje, 'base' => $base, 'motivo' => $motivo];
+		$shown = static fn (?float $porcentaje, ?int $base = 2098, ?string $motivo = null): array => ['porcentaje' => $porcentaje, 'base' => $base, 'motivo' => $motivo];
+		$rows = fn (): array => array_column($this->configuracion()->view()['metas'], null, 'codigo');
 
-		self::assertSame([
-			'I' => $shown(62.0, 2098),
-			'II' => $shown(null, 2098, 'falta el denominador oficial de 2098'),
-			'T' => $shown(38.0, 2098, 'sin la meta comprometida 2098, se cierra el 40 % de la brecha'),
-			'C' => null,
-			'VIII' => $shown(100.0, null),
-		], $this->minima());
+		self::assertSame($shown(62.0), $this->minima()['I'], 'from the 50 % read');
+		self::assertSame(['valor' => 50.0, 'typed' => false], $rows()['I']['proyeccion']);
+		self::assertSame($shown(100.0, null), $this->minima()['VIII']);
+		self::assertNull($rows()['VIII']['proyeccion'], 'a fija minimum has none');
 
-		$this->goals()->commit(2098, [['codigo' => 'T', 'meta' => 10]]);
-		self::assertSame($shown(31.0, 2098), $this->minima()['T'], '2098\'s 10 % reached the 10 % committed');
-		$this->goals()->commit(2098, [['codigo' => 'T', 'meta' => 10.01]]);
-		self::assertSame($shown(38.0, 2098), $this->minima()['T'], 'and not 10.01 %');
+		$this->admin()->goals(2098, [['codigo' => 'I', 'proyeccion' => 70], ['codigo' => 'T', 'proyeccion' => 10]]);
+		self::assertSame($shown(76.0), $this->minima()['I']);
+		self::assertSame(['valor' => 70.0, 'typed' => true], $rows()['I']['proyeccion']);
+		self::assertSame($shown(38.0), $this->minima()['T']);
+		$this->admin()->goals(2098, [['codigo' => 'T', 'cumplio' => true]]);
+		self::assertSame([$shown(31.0), true], [$this->minima()['T'], $rows()['T']['cumplio']]);
 
-		$this->goals()->store(self::ruled(['I' => ['fija' => 80], 'T' => ['brecha' => 40, 'brecha_si_cumplio' => 30, 'piso' => 20, 'piso_hasta' => 10]]));
-		$minima = $this->minima();
-		self::assertSame($shown(80.0, null), $minima['I'], 'fija, from a base of 50 %');
-		self::assertSame($shown(20.0, 2098), $minima['T'], '10 % is at most piso_hasta');
+		self::assertSame(Http::STATUS_OK, $this->admin()->goals(2099, [['codigo' => 'I', 'meta' => 60]])->getStatus());
+		self::assertSame(60.0, $rows()['I']['comprometida'], 'under the minimum, and kept');
+
+		$this->admin()->goals(2098, [['codigo' => 'I', 'proyeccion' => null]]);
+		self::assertSame($shown(62.0), $this->minima()['I'], 'back to the figure read');
 	}
 
-	/**
-	 * #51: the base year moves to a year once its December is published. On
-	 * 15-02-2100, 2099 is over. While REM-P 2099 reaches only June, Meta T's
-	 * base is still 2098: half the gap from 10 % to 80 is 45 %. Once
-	 * December 2099 is loaded, its 45 de 350 = 12.86 % is the base: 46.4 %.
-	 * Meta I's 2099 reaches only October for 900001, whoever reported
-	 * December (#197): its base stays 2098, the last year it closed.
-	 */
-	public function testTheBaseYearMovesOnceItsDecemberIsPublished(): void {
-		$this->clock = $this->at(gmmktime(12, 0, 0, 2, 15, 2100));
-		$this->fonasa('31-12-2097');
-		$this->fonasa('31-12-2098');
-		$this->goals()->store(self::ruled(['I' => ['brecha' => 50], 'T' => ['brecha' => 50]]));
-		[[, , $p2099]] = array_values(array_filter(self::loads(), static fn (array $load): bool => $load[0] === 2099 && $load[1] === 'P'));
-		$this->load(2099, 'P', ZipFixture::row(2099, 6, '900001', 'P1206010', [1 => '30', 2 => '2']) . ZipFixture::row(2099, 6, '900001', 'P1206020', [1 => '8']), self::LABELS_P);
+	/** A row typed before the update keeps its figures. */
+	public function testACommitmentTypedBeforeTheUpdateIsKept(): void {
+		$this->db()->executeStatement('INSERT INTO *PREFIX*estadistica_commitment (anio, codigo, estab, meta, denominador, cumplimiento, updated_at) VALUES (2099, ?, 900001, 75, NULL, 80, 1)', ['VIII']);
 
-		self::assertSame(['porcentaje' => 45.0, 'base' => 2098, 'motivo' => null], $this->minima()['T'], 'December 2099 not published yet');
+		$this->commit([['codigo' => 'VIII', 'numerador' => 1]]);
 
-		$this->load(2099, 'P', $p2099, self::LABELS_P);
-		$minima = $this->minima();
-		self::assertSame(['porcentaje' => 46.4, 'base' => 2099, 'motivo' => null], $minima['T']);
-		self::assertSame(['porcentaje' => 70.0, 'base' => 2098, 'motivo' => null], $minima['I']);
+		$row = $this->goals()->commitments(2099, 900001)['VIII'];
+		self::assertSame([75.0, 80.0, 1.0, null], [$row['meta'], $row['cumplimiento'], $row['numerador'], $row['cumplio']]);
+		self::assertSame(80.0, $this->card('VIII')['porcentaje']);
 	}
 
 	/** @return array<string, ?array<string, mixed>> each card's meta mínima, by codigo, as GET resumen serves it */
@@ -1179,7 +1176,7 @@ class GoalsTest extends IntegrationTestCase {
 	public function testTheStoredResumenStaysUntilAChangeRebuildsIt(): void {
 		$this->rebuild();
 		$stored = $this->api()->resumen()->getData();
-		self::assertSame([null, null, null, null, null, null], self::card(array_column($stored['metas'], null, 'codigo')['T']), 'no corte yet, so no denominador');
+		self::assertSame([null, null, null, null, null, null], self::figures(array_column($stored['metas'], null, 'codigo')['T']), 'no corte yet, so no denominador');
 
 		$this->fonasa('31-12-2098');
 		self::assertSame($stored, $this->api()->resumen()->getData(), 'FONASA\'s file queues a rebuild and the stored Resumen keeps serving');
@@ -1188,7 +1185,7 @@ class GoalsTest extends IntegrationTestCase {
 
 		$this->rebuild();
 		$cards = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo');
-		self::assertSame(['2099-12', 45.0, 350.0, 12.86, false, null], self::card($cards['T']));
+		self::assertSame(['2099-12', 45.0, 350.0, 12.86, false, null], self::figures($cards['T']));
 		self::assertSame(50.0, $cards['I']['meta_comprometida']);
 	}
 
@@ -1254,7 +1251,7 @@ class GoalsTest extends IntegrationTestCase {
 		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
 
 		$t = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo')['T'];
-		self::assertSame(['2099-12', 45.0, 350.0, 12.86, false, null], self::card($t));
+		self::assertSame(['2099-12', 45.0, 350.0, 12.86, false, null], self::figures($t));
 		self::assertNull($this->resumen()->status(), 'nothing stored for 900001');
 
 		$this->provision(EstablishmentConfig::KEY_DEIS, '');
@@ -1278,7 +1275,7 @@ class GoalsTest extends IntegrationTestCase {
 		$this->rebuild();
 
 		$i = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo')['I'];
-		self::assertSame(['2099-11', 10.0, 12.0, 83.33, false, null], self::card($i));
+		self::assertSame(['2099-11', 10.0, 12.0, 83.33, false, null], self::figures($i));
 		self::assertSame(['2099-11', 'planilla del establecimiento', '2099-12-02'], [$i['datos_al'], $i['origen'], $i['fecha_corte']]);
 		$meses = array_column(self::historico($i)[2099]['meses'], null, 'mes');
 		self::assertSame([
@@ -1376,7 +1373,7 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	/** @param array<string, mixed> $card @return list<mixed> what a Resumen card shows: mes, N, D, %, cumple and estado */
-	private static function card(array $card): array {
+	private static function figures(array $card): array {
 		return [$card['mes'], $card['numerador'], $card['denominador'], $card['porcentaje'], $card['cumple'], $card['estado']];
 	}
 
@@ -1396,40 +1393,193 @@ class GoalsTest extends IntegrationTestCase {
 
 	/**
 	 * a10: the commitments are a delegated admin write, through the section's
-	 * controller; each refusal is Spanish and writes nothing. The delegation
-	 * itself (a delegate 200, an outsider 403) is smoke's: only core's
-	 * middleware on a real request decides it.
+	 * controller; each refusal is Spanish and writes nothing. A write changes
+	 * only the figures it names. The delegation itself (a delegate 200, an
+	 * outsider 403) is smoke's: only core's middleware on a real request
+	 * decides it.
 	 */
 	public function testTheCommitmentsAreWrittenThroughTheAdminSection(): void {
 		$admin = $this->admin();
+		$this->goals()->store(self::ruled(['II' => ['brecha' => 40, 'brecha_si_cumplio' => 30], 'VIII' => ['fija' => 100]]));
 
 		$saved = $admin->goals(2099, [['codigo' => 'I', 'meta' => 75.5]]);
 		self::assertSame(Http::STATUS_OK, $saved->getStatus());
-		self::assertContains(['anio' => 2099, 'codigo' => 'I', 'meta' => 75.5, 'denominador' => null, 'cumplimiento' => null], $saved->getData()['local']['commitments']);
+		self::assertSame(75.5, array_column($saved->getData()['metas'], null, 'codigo')['I']['comprometida']);
 
 		foreach ([
-			'no metas that year' => [2098, [['codigo' => 'I', 'meta' => 50]], 'No hay Metas Sanitarias cargadas para 2098.'],
+			'no metas that year' => [2097, [['codigo' => 'I', 'meta' => 50]], 'No hay Metas Sanitarias cargadas para 2097.'],
 			'a meta the year lacks' => [2099, [['codigo' => 'IX', 'meta' => 50]], 'Cada compromiso nombra una meta de 2099: I, II, T, C, VIII.'],
-			'a REM denominator' => [2099, [['codigo' => 'I', 'denominador' => 10]], 'El denominador de la Meta I sale de las cifras REM: no se compromete.'],
+			'a numerador the REM gives' => [2099, [['codigo' => 'I', 'numerador' => 10]], 'El numerador de la Meta I sale del REM: se corrige en la planilla.'],
+			'a denominador the REM gives' => [2099, [['codigo' => 'I', 'denominador' => 10]], 'El denominador de la Meta I sale del REM: se corrige en la planilla.'],
 			'a computed meta\'s cumplimiento' => [2099, [['codigo' => 'II', 'cumplimiento' => 80]], 'La Meta II se calcula de las cifras: su cumplimiento no se escribe a mano.'],
-			'a manual meta\'s denominator' => [2099, [['codigo' => 'VIII', 'denominador' => 1]], 'La Meta VIII se informa a mano: no tiene denominador.'],
+			'a projection for a fija minimum' => [2099, [['codigo' => 'VIII', 'proyeccion' => 80]], 'El mínimo de la Meta VIII no sale de una proyección.'],
+			'a tick for a meta whose rule has none' => [2099, [['codigo' => 'I', 'cumplio' => true]], 'El mínimo de la Meta I no depende de cumplir la anterior.'],
+			'a tick as text' => [2099, [['codigo' => 'II', 'cumplio' => 'si']], '«Cumple» de la Meta II se marca o no se marca.'],
 			'a percentage over 100' => [2099, [['codigo' => 'I', 'meta' => 101]], 'La meta comprometida de la Meta I es un porcentaje de 0 a 100.'],
+			'a projection over 100' => [2099, [['codigo' => 'II', 'proyeccion' => 101]], 'La proyección de la Meta II es un porcentaje de 0 a 100.'],
 			'a figure as text' => [2099, [['codigo' => 'II', 'denominador' => '200']], 'El denominador comprometido de la Meta II es un número de personas, de cero para arriba.'],
 			'a meta twice' => [2099, [['codigo' => 'I', 'meta' => 1], ['codigo' => 'I', 'meta' => 2]], 'El compromiso de la Meta I viene dos veces.'],
 		] as $case => [$year, $commitments, $sentence]) {
 			$refused = $admin->goals($year, $commitments);
 			self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, $sentence], [$refused->getStatus(), $refused->getData()['message']], $case);
 		}
-		self::assertSame(['I' => ['meta' => 75.5, 'denominador' => null, 'cumplimiento' => null]], $this->goals()->commitments(2099, 900001), 'every refusal left the commitment as it was');
+		$typed = fn (): array => array_map(static fn (array $row): array => array_filter($row, static fn (mixed $value): bool => $value !== null), $this->goals()->commitments(2099, 900001));
+		self::assertSame(['I' => ['meta' => 75.5]], $typed(), 'every refusal left the commitment as it was');
 
-		$admin->goals(2099, []);
-		self::assertSame([], $this->goals()->commitments(2099, 900001), 'an empty list clears the year');
+		$admin->goals(2099, [['codigo' => 'II', 'denominador' => 200]]);
+		$admin->goals(2099, [['codigo' => 'II', 'cumplio' => true]]);
+		self::assertSame(['I' => ['meta' => 75.5], 'II' => ['denominador' => 200.0, 'cumplio' => true]], $typed(), 'a key or meta left out stays');
+
+		$admin->goals(2099, [['codigo' => 'I', 'meta' => null]]);
+		self::assertSame(['II'], array_keys($typed()), 'null clears');
 
 		$this->occ('config:app:delete', 'estadistica', EstablishmentConfig::KEY_DEIS);
 		$this->appConfig()->clearCache(true);
 		$refused = $admin->goals(2099, [['codigo' => 'I', 'meta' => 50]]);
 		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $refused->getStatus());
 		self::assertStringContainsString('no se ha configurado el establecimiento', $refused->getData()['message']);
+	}
+
+	/**
+	 * «Metas Sanitarias» of Configuración: what the REM gives is read, the rest
+	 * is typed and counts. Meta I is 7 de 12 from the REM; Meta C's numerador
+	 * too, its denominador typed. VIII keeps the percentage typed before until numerador
+	 * and denominador are both typed, and a numerador larger than its
+	 * denominador is kept as typed.
+	 */
+	public function testConfiguracionReadsTheRemAndTakesOnlyWhatItDoesNotGive(): void {
+		$rows = fn (): array => array_column($this->configuracion()->view()['metas'], null, 'codigo');
+		$this->commit([['codigo' => 'VIII', 'cumplimiento' => 80]]);
+
+		$view = $this->configuracion()->view();
+		self::assertSame([2099, 2099, true], [$view['anio'], $view['anio_cifras'], $view['establecimiento']]);
+		$before = $rows();
+		self::assertSame([['valor' => 7.0, 'rem' => true], ['valor' => 12.0, 'rem' => true]], [$before['I']['numerador'], $before['I']['denominador']]);
+		self::assertSame([true, ['valor' => null, 'rem' => false]], [$before['C']['numerador']['rem'], $before['C']['denominador']]);
+		self::assertSame([['valor' => null, 'rem' => false], 80.0], [$before['VIII']['numerador'], $before['VIII']['cumplimiento']]);
+		self::assertSame(80.0, $this->card('VIII')['porcentaje'], 'the percentage typed before counts');
+
+		$this->admin()->goals(2099, [['codigo' => 'VIII', 'numerador' => 3]]);
+		self::assertSame(80.0, $this->card('VIII')['porcentaje'], 'still, with a numerador alone');
+		$this->admin()->goals(2099, [['codigo' => 'VIII', 'denominador' => 2]]);
+		self::assertSame(150.0, $this->card('VIII')['porcentaje']);
+		self::assertSame(['valor' => 3.0, 'rem' => false], $rows()['VIII']['numerador']);
+
+		self::assertSame(Http::STATUS_OK, $this->admin()->goals(2099, [['codigo' => 'II', 'denominador' => 400]])->getStatus());
+		self::assertSame(['valor' => 400.0, 'rem' => false], $rows()['II']['denominador']);
+
+		// A meta whose códigos 900001 never reported: both figures are typed, count, and say so.
+		$seed = self::seed();
+		$none = ['fuente' => 'rem-a', 'periodo' => ['desde' => '2099-01', 'hasta' => '2099-12'], 'sumar' => [['codigos' => ['99999999'], 'columnas' => ['col08']]]];
+		$seed['indicadores'][] = ['codigo' => 'N', 'nombre' => 'Sin cifras', 'indicador' => 'Sin cifras', 'meta_nacional' => 50, 'numerador' => $none, 'denominador' => $none];
+		$this->goals()->store($seed);
+		self::assertSame([['valor' => null, 'rem' => false], ['valor' => null, 'rem' => false]], [$rows()['N']['numerador'], $rows()['N']['denominador']]);
+
+		$this->admin()->goals(2099, [['codigo' => 'N', 'numerador' => 3, 'denominador' => 4]]);
+		$card = $this->card('N');
+		self::assertSame([3.0, 4.0, 75.0, 'escrito en Configuración'], [$card['numerador'], $card['denominador'], $card['porcentaje'], $card['origen']]);
+		self::assertSame(['valor' => 3.0, 'rem' => false], $rows()['N']['numerador']);
+	}
+
+	/**
+	 * The 2027 Metas III and IV, which 2026's seed does not know, take their
+	 * denominador of the year being counted: 2098 here, under 2099's metas.
+	 */
+	public function testAMetaOfTheNewestMetasTakesADenominadorOfTheYearCounted(): void {
+		$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_goal WHERE anio = 2099');
+		$this->goals()->store(self::seed(2098));
+		$newest = self::seed();
+		$newest['indicadores'][] = ['codigo' => 'III', 'nombre' => 'Tres', 'indicador' => 'Contra lo que dice el centro', 'meta_nacional' => 65, 'numerador' => $newest['indicadores'][0]['numerador'], 'denominador' => ['comprometido' => true]];
+		$this->goals()->store($newest);
+
+		$this->commitFor(2098, [['codigo' => 'III', 'denominador' => 10]]);
+
+		self::assertSame(10.0, $this->goals()->commitments(2098, 900001, 2099)['III']['denominador']);
+		$year = array_column($this->card('III')['historico'], null, 'anio')[2098];
+		self::assertSame(10.0, array_column($year['meses'], 'denominador', 'mes')['2098-12']);
+	}
+
+	/** Meta VIII's figures are the metas' year's, whatever year is counted over them: 2099 under 2100's metas. */
+	public function testAManualMetasFiguresBelongToTheMetasYear(): void {
+		$this->goals()->store(self::seed(2100));
+		$this->commit([['codigo' => 'VIII', 'cumplimiento' => 90]]);
+
+		$this->admin()->goals(2100, [['codigo' => 'VIII', 'numerador' => 1, 'denominador' => 2]]);
+
+		self::assertSame(50.0, $this->card('VIII')['porcentaje']);
+		self::assertSame(90.0, $this->evaluate()['VIII']['cumplimiento']);
+		$this->db()->executeStatement('INSERT INTO *PREFIX*estadistica_rem (serie, anio, mes, estab, codigo, col08) VALUES (\'A\', 2100, 1, 900001, \'02010420\', 1)');
+		$this->rebuild();
+		self::assertSame(50.0, $this->card('VIII')['porcentaje'], '2100 is the year counted');
+	}
+
+	/** 2100's T is another meta than 2099's: REM routes with no figures, typed in Configuración over 2099. */
+	public function testAFigureTypedForTheNewestMetasStaysWithTheirOwnMeta(): void {
+		$this->fonasa('31-12-2098');
+		$this->goals()->store(self::otherT());
+
+		$this->admin()->goals(2099, [['codigo' => 'T', 'numerador' => 3, 'denominador' => 4]]);
+
+		self::assertSame(75.0, $this->card('T')['porcentaje']);
+		self::assertSame([45.0, 350.0, 12.86], self::december($this->evaluate()['T']));
+	}
+
+	/**
+	 * A row typed before the update is its own year's: 2099's T keeps it and
+	 * 2100's T, another meta, never reads it; 2100's C, counted against a
+	 * commitment as 2099's, still does.
+	 */
+	public function testADenominadorTypedBeforeTheUpdateIsItsOwnYears(): void {
+		$this->fonasa('31-12-2098');
+		$this->goals()->store(self::otherT());
+		foreach (['T' => 400, 'C' => 20] as $codigo => $denominador) {
+			$this->db()->executeStatement('INSERT INTO *PREFIX*estadistica_commitment (anio, codigo, estab, denominador, updated_at) VALUES (2099, ?, 900001, ?, 1)', [$codigo, $denominador]);
+		}
+		$rows = fn (): array => array_column($this->configuracion()->view()['metas'], null, 'codigo');
+
+		self::assertSame([45.0, 400.0, 11.25], self::december($this->evaluate()['T']));
+		self::assertSame(['valor' => null, 'rem' => false], $rows()['T']['denominador']);
+		self::assertSame(['valor' => 20.0, 'rem' => false], $rows()['C']['denominador']);
+		self::assertSame(20.0, $this->card('C')['denominador']);
+
+		$this->admin()->goals(2099, [['codigo' => 'T', 'numerador' => 3, 'denominador' => 4]]);
+
+		self::assertSame([45.0, 400.0, 11.25], self::december($this->evaluate()['T']), 'the 400 is still stored');
+		self::assertSame(['valor' => 4.0, 'rem' => false], $rows()['T']['denominador']);
+	}
+
+	/** A Serie P meta whose cortes never hold both sides: the REM still gives each, and neither is typed over. */
+	public function testARemFigureNoMonthWithANumeradorHoldsIsLockedToo(): void {
+		$seed = self::seed();
+		$route = static fn (string $codigo): array => ['fuente' => 'rem-p', 'periodo' => ['desde' => '2099-01', 'hasta' => '2099-12'], 'sumar' => [['codigos' => [$codigo], 'columnas' => ['col01']]]];
+		$seed['indicadores'][] = ['codigo' => 'P', 'nombre' => 'Cortes', 'indicador' => 'Cortes', 'meta_nacional' => 50, 'numerador' => $route('88888801'), 'denominador' => $route('88888802')];
+		$this->goals()->store($seed);
+		foreach ([[12, '88888801', 5], [6, '88888802', 8]] as [$mes, $codigo, $value]) {
+			$this->db()->executeStatement('INSERT INTO *PREFIX*estadistica_rem (serie, anio, mes, estab, codigo, col01) VALUES (\'P\', 2099, ?, 900001, ?, ?)', [$mes, $codigo, $value]);
+		}
+
+		self::assertSame(['valor' => 8.0, 'rem' => true], array_column($this->configuracion()->view()['metas'], null, 'codigo')['P']['denominador']);
+		$refused = $this->admin()->goals(2099, [['codigo' => 'P', 'denominador' => 3]]);
+		self::assertSame('El denominador de la Meta P sale del REM: se corrige en la planilla.', $refused->getData()['message'] ?? null);
+	}
+
+	/** @return array<string, mixed> 2100's metas, T counted by REM códigos 900001 never reported */
+	private static function otherT(): array {
+		$seed = self::seed(2100);
+		$none = ['fuente' => 'rem-a', 'periodo' => ['desde' => '2100-01', 'hasta' => '2100-12'], 'sumar' => [['codigos' => ['99999999'], 'columnas' => ['col08']]]];
+		$seed['indicadores'][2] = ['numerador' => $none, 'denominador' => $none] + $seed['indicadores'][2];
+
+		return $seed;
+	}
+
+	/**
+	 * @param array<string, mixed> $meta one of GET indicadores'
+	 * @return list<?float> December's numerador, denominador and %
+	 */
+	private static function december(array $meta): array {
+		$mes = array_column($meta['meses'], null, 'mes')['2099-12'];
+
+		return [$mes['numerador'], $mes['denominador'], $mes['porcentaje']];
 	}
 
 	/**
@@ -1478,7 +1628,7 @@ class GoalsTest extends IntegrationTestCase {
 		self::assertSame(Http::STATUS_OK, $response->getStatus());
 		self::assertSame(['metas' => ['anio' => $next, 'version' => 1, 'indicadores' => 5]], $response->getData());
 		self::assertSame(['I', 'II', 'T', 'C', 'VIII'], array_column(Server::get(Goals::class)->get($next)['indicadores'], 'codigo'));
-		self::assertContains($next, array_column($this->admin()->ingests()->getData()['metas']['years'], 'anio'), 'the section lists the new year');
+		self::assertContains($next, Server::get(Goals::class)->years());
 
 		// A second file for the year replaces the first whole.
 		$corrected = self::seed($next);
@@ -1514,7 +1664,7 @@ class GoalsTest extends IntegrationTestCase {
 			Server::get(Catalog::class),
 			Server::get(Register::class),
 			$this->piv(),
-			$this->goals(),
+			$this->configuracion(),
 			$this->planillasFor('admin'),
 			$this->resumen(),
 			$this->archivosFor('admin'),

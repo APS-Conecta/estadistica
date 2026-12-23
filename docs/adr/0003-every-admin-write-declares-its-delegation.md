@@ -5,7 +5,7 @@
 
 ## Context
 
-The admin section edits:
+The admin section and the app's Configuración edit:
 - the history window;
 - metas comprometidas and committed denominators;
 - the yearly metas seed;

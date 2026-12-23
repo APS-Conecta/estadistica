@@ -66,6 +66,26 @@ final class SchemaTest extends IntegrationTestCase {
 		self::assertContains($column, $this->archivoColumns());
 	}
 
+	/** An install upgraded past the step before gets the columns «Configuración» types into. */
+	public function testTheCommitmentsStepAddsItsColumnsOnAnInstallThatLacksThem(): void {
+		$columns = fn (): array => $this->db()->executeQuery(
+			'SELECT column_name FROM information_schema.columns WHERE table_name = ?',
+			[$this->prefixedTable('estadistica_commitment')],
+		)->fetchFirstColumn();
+		$key = fn (): array => $this->db()->executeQuery(
+			'SELECT indexname, indexdef FROM pg_indexes WHERE tablename = ? AND indexdef LIKE ?',
+			[$this->prefixedTable('estadistica_commitment'), 'CREATE UNIQUE INDEX%'],
+		)->fetch();
+		$name = $key()['indexname'];
+		$this->db()->executeStatement("ALTER TABLE *PREFIX*estadistica_commitment DROP CONSTRAINT $name, DROP COLUMN metas, DROP COLUMN numerador, DROP COLUMN proyeccion, DROP COLUMN cumplio");
+		$this->db()->executeStatement('ALTER TABLE *PREFIX*estadistica_commitment ADD PRIMARY KEY (anio, codigo, estab)');
+
+		$this->runStep('000020Date20261223000000');
+
+		self::assertSame([], array_diff(['metas', 'numerador', 'proyeccion', 'cumplio'], $columns()));
+		self::assertStringEndsWith('(anio, codigo, estab, metas)', $key()['indexdef']);
+	}
+
 	/** @dataProvider serieTables */
 	public function testASerieTakesTwoLetters(string $table): void {
 		self::assertSame(2, $this->serieLength($table));

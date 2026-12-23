@@ -125,7 +125,7 @@ class ResumenStore {
 	}
 
 	/**
-	 * What the admin section shows: when the stored Resumen was computed, and
+	 * What Configuración shows: when the stored Resumen was computed, and
 	 * why the last rebuild failed. Null without an establishment, or before
 	 * any rebuild.
 	 *
