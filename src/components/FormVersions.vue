@@ -4,7 +4,7 @@
 -->
 <!--
 	«Configuración» → «Formularios del DEIS», for whoever administers
-	Estadística: per serie the version de formulario in use and since when, the
+	Estadística: per serie the versión de formulario in use and since when, the
 	last look at DEIS and what failed, and a version loaded by hand, its form
 	and its diccionario picked one after the other in the person's Files
 	(docs/adr/0012).

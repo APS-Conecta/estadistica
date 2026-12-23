@@ -453,11 +453,12 @@ def archivos_section(page):
     )
 
 
-def pick_in_files(page, path):
-    """The platform's file picker replaced to hand over `path`, as a person's pick in Files does."""
+def pick_in_files(page, *paths):
+    """The platform's file picker replaced to hand over `paths`, one per opening, as a person's picks in Files do; the
+    last one again on every later opening."""
     page.evaluate(
-        "(path) => { window.OC.dialogs.filepicker = (title, callback) => callback(path) }",
-        path,
+        "(paths) => { window.OC.dialogs.filepicker = (title, callback) => callback(paths.length > 1 ? paths.shift() : paths[0]) }",
+        list(paths),
     )
 
 
@@ -2752,14 +2753,6 @@ def forget_form_versions():
     occ("files:scan-app-data", "estadistica")
 
 
-def pick_in_turn(page, *paths):
-    """The platform's file picker replaced to hand over `paths`, one per opening."""
-    page.evaluate(
-        "(paths) => { window.OC.dialogs.filepicker = (title, callback) => callback(paths.shift()) }",
-        list(paths),
-    )
-
-
 def formularios_walk(page, where):
     """formularios_page's steps, over the files it puts in Files."""
     open_address(page, "#/configuracion")
@@ -2774,7 +2767,7 @@ def formularios_walk(page, where):
     form, dictionary = "/SD_27_V1.0.xlsm", "/DICCIONARIO CODIGOS SD_27_V1.0.xlsm"
 
     ASKED_REFUSALS.append("/apps/estadistica/admin/forms")
-    pick_in_turn(page, form, "/DICCIONARIO CODIGOS SP_27_V1.0.xlsm")
+    pick_in_files(page, form, "/DICCIONARIO CODIGOS SP_27_V1.0.xlsm")
     button.click()
     failures += says(
         section,
@@ -2789,7 +2782,7 @@ def formularios_walk(page, where):
         ("SD_27_V1.0 quedó en uso.", "a good pair"),
         ("SD_27_V1.0 ya estaba guardada: no se reemplaza.", "the same version again"),
     ):
-        pick_in_turn(page, form, dictionary)
+        pick_in_files(page, form, dictionary)
         button.click()
         failures += says(section, where, said, what)
         failures += says(serie, where, "SD_27_V1.0", what)
@@ -2797,7 +2790,7 @@ def formularios_walk(page, where):
 
     pattern = "**/apps/estadistica/admin/forms"
     page.route(pattern, lambda route: route.abort())
-    pick_in_turn(page, form, dictionary)
+    pick_in_files(page, form, dictionary)
     button.click()
     failures += says(
         section,
@@ -2822,6 +2815,75 @@ def formularios_walk(page, where):
     )
     page.unroute(pattern)
     ASKED_REFUSALS.remove("/apps/estadistica/admin/forms")
+    page.reload()
+
+    # A load kept behind a newer version, and a look that failed: neither is a state this instance reaches.
+    def answered(method, body):
+        page.route(
+            pattern,
+            lambda route: (
+                route.fulfill(json=body)
+                if route.request.method == method
+                else route.continue_()
+            ),
+        )
+
+    def forms(in_use, **rest):
+        return {
+            "inUse": [
+                {
+                    "serie": s,
+                    "name": in_use.get(s),
+                    "since": 1800000000 if s in in_use else None,
+                }
+                for s in ("A", "BM", "BS", "D", "P")
+            ],
+            "failures": [],
+            "error": None,
+            "checked": None,
+            **rest,
+        }
+
+    button.wait_for(timeout=30_000)
+    answered("POST", forms({"D": "SD_27_V1.1"}, name="SD_27_V1.0", added=True))
+    pick_in_files(page, form, dictionary)
+    button.click()
+    what = "a version older than the one in use"
+    failures += says(
+        section,
+        where,
+        "SD_27_V1.0 quedó guardada; sigue en uso una versión más nueva de esa serie.",
+        what,
+    )
+    failures += says(serie, where, "SD_27_V1.1", what)
+    page.unroute(pattern)
+
+    error = "No se pudo leer la página del REM del DEIS. Se volverá a intentar."
+    reason = (
+        "El diccionario publicado como SD_27_V1.1 dice ser SD_27_V1.0 (hoja NOMBRE)."
+    )
+    answered(
+        "GET",
+        forms(
+            {"D": "SD_27_V1.0"},
+            checked=1800014400,
+            error=error,
+            failures=[{"name": "SD_27_V1.1", "reason": reason}],
+        ),
+    )
+    page.reload()
+    what = "a look that failed"
+    # The date alone: the browser's time zone sets the hour.
+    failures += says(
+        section,
+        where,
+        "Última revisión del DEIS: 15-01-2027",
+        what,
+        exact=False,
+    )
+    failures += says(section, where, error, what)
+    failures += says(section, where, f"SD_27_V1.1 no está en uso. {reason}", what)
+    page.unroute(pattern)
     page.reload()
 
     size = page.viewport_size

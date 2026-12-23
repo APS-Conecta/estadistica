@@ -313,13 +313,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 	}
 
 	public function testAnInstallWithoutInternetMakesNoCall(): void {
-		$config = Server::get(IConfig::class);
-		$config->setSystemValue('has_internet_connection', false);
-		try {
-			$this->check();
-		} finally {
-			$config->deleteSystemValue('has_internet_connection');
-		}
+		$this->withoutInternet($this->check(...));
 
 		self::assertSame([], $this->requests);
 	}
@@ -336,18 +330,14 @@ final class FormVersionsTest extends IntegrationTestCase {
 	}
 
 	public function testAnInstallWithoutInternetTakesItsFiveFormsFromFilesAlone(): void {
-		$config = Server::get(IConfig::class);
-		$config->setSystemValue('has_internet_connection', false);
-		try {
+		$this->withoutInternet(function (): void {
 			$this->check();
 			self::assertSame([null], array_values(array_unique($this->inUse())), 'it starts with none');
 
 			foreach (self::OFFICIAL as $name) {
 				self::assertSame(['name' => $name, 'added' => true], $this->byHand($name, self::official('form', $name), self::official('dictionary', $name)));
 			}
-		} finally {
-			$config->deleteSystemValue('has_internet_connection');
-		}
+		});
 
 		self::assertSame([], $this->requests);
 		self::assertSame(['A' => 'SA_27_V1.0', 'BM' => 'SBM_27_V1.0', 'BS' => 'SBS_27_V1.0', 'D' => 'SD_27_V1.0', 'P' => 'SP_27_V1.0'], $this->inUse());
@@ -427,10 +417,52 @@ final class FormVersionsTest extends IntegrationTestCase {
 	}
 
 	public function testOnlyTheChoosersOwnFilesAreRead(): void {
-		$this->expectException(RefusedException::class);
-		$this->expectExceptionMessage('No se encontró ese archivo en tus archivos de Nextcloud.');
+		$other = Server::get(IUserManager::class)->createUser('forms-other-' . bin2hex(random_bytes(4)), bin2hex(random_bytes(12)) . 'Aa1!');
+		$form = FormVersions::formFile('SD_27_V1.0');
+		$dictionary = FormVersions::dictionaryFile('SD_27_V1.0');
+		try {
+			$this->putInFiles($other->getUID(), $form, self::official('form', 'SD_27_V1.0'));
+			$this->putInFiles($other->getUID(), $dictionary, self::official('dictionary', 'SD_27_V1.0'));
 
-		$this->handLoad()->load('/SD_27_V1.0.xlsm', '/' . FormVersions::dictionaryFile('SD_27_V1.0'));
+			foreach (['/', '/../../' . $other->getUID() . '/files/'] as $prefix) {
+				try {
+					$this->handLoad()->load($prefix . $form, $prefix . $dictionary);
+					self::fail("another person's files were read through $prefix");
+				} catch (RefusedException $e) {
+					self::assertSame('No se encontró ese archivo en tus archivos de Nextcloud.', $e->getMessage());
+				}
+				self::assertFalse(Server::get(FormVersions::class)->holds('SD_27_V1.0'));
+			}
+		} finally {
+			$other->delete();
+		}
+	}
+
+	public function testAFolderChosenByHandIsNotAForm(): void {
+		$uid = $this->byHandUser();
+		$folder = FormVersions::formFile('SD_27_V1.0');
+		$dictionary = FormVersions::dictionaryFile('SD_27_V1.0');
+		Server::get(IRootFolder::class)->getUserFolder($uid)->newFolder($folder);
+		$this->putInFiles($uid, $dictionary, self::official('dictionary', 'SD_27_V1.0'));
+
+		try {
+			$this->handLoad()->load('/' . $folder, '/' . $dictionary);
+			self::fail('a folder was taken as the form');
+		} catch (RefusedException $e) {
+			self::assertSame('Eso es una carpeta, no un archivo.', $e->getMessage());
+		}
+		self::assertFalse(Server::get(FormVersions::class)->holds('SD_27_V1.0'));
+	}
+
+	/** Runs $run on the instance set as one without internet. */
+	private function withoutInternet(callable $run): void {
+		$config = Server::get(IConfig::class);
+		$config->setSystemValue('has_internet_connection', false);
+		try {
+			$run();
+		} finally {
+			$config->deleteSystemValue('has_internet_connection');
+		}
 	}
 
 	private function assertKeptAsPublished(string $name): void {
