@@ -33,6 +33,8 @@ use OCP\AppFramework\Utility\ITimeFactory;
  *   year (Population: its corte rule, whole bands only), each age group times
  *   its prevalence; or the establishment's commitment alone. A committed
  *   figure wins over FONASA's (docs/adr/0007).
+ * - **Typed figures.** A numerador, or a REM denominator, typed in
+ *   Configuración counts only while the REM gives none that year.
  * - Every REM route is asked through QueryExecutor, in one read-only snapshot,
  *   with the statement a consulta compiles to (docs/adr/0006), so a meta shows
  *   the numbers POST consultas would give for the same códigos (a15).
