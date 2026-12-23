@@ -1,4 +1,8 @@
 /**
+ * SPDX-FileCopyrightText: 2026 APS Conecta
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+/**
  * What the two views of the metas share (#195): GET resumen, read once, and
  * the panel beside the view that shows one meta, which gives the focus back
  * to the button that opened it.

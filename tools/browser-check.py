@@ -1204,7 +1204,12 @@ def addresses(page, where, pregunta):
     open_address(page, "#/resumen")
     for name in ("Consultar", "Tableros", "Metas Sanitarias"):
         navigation_entry(page, name).click()
-    shows("Metas Sanitarias", "#/metas", shown["metas"], "Metas Sanitarias from the navigation")
+    shows(
+        "Metas Sanitarias",
+        "#/metas",
+        shown["metas"],
+        "Metas Sanitarias from the navigation",
+    )
     for step, name, view in (
         (page.go_back, "Tableros", "tableros"),
         (page.go_back, "Consultar", "consultar"),
@@ -2089,11 +2094,15 @@ def metas_rows(page, where):
     try:
         button.wait_for(timeout=30_000)
     except PlaywrightTimeout:
-        return [f"{where}: Metas Sanitarias shows no meta row (.estadistica-goals__open)"]
+        return [
+            f"{where}: Metas Sanitarias shows no meta row (.estadistica-goals__open)"
+        ]
     failures = []
     groups = page.locator(".estadistica-goals__group").all_inner_texts()
     if not groups or any(
-        not group.strip().startswith(("Bajo la meta", "Sobre la meta", "Esperan un dato"))
+        not group.strip().startswith(
+            ("Bajo la meta", "Sobre la meta", "Esperan un dato")
+        )
         for group in groups
     ):
         failures.append(f"{where}: the metas table is grouped {groups!r}")
@@ -2123,7 +2132,9 @@ def metas_rows(page, where):
     except PlaywrightTimeout:
         failures.append(f"{where}: Escape did not close the meta's panel")
     if not button.evaluate("(button) => document.activeElement === button"):
-        failures.append(f"{where}: closing the panel did not give the focus back to the row")
+        failures.append(
+            f"{where}: closing the panel did not give the focus back to the row"
+        )
     size = page.viewport_size
     page.set_viewport_size({"width": 390, "height": 800})
     head = page.locator(".estadistica-goals__table thead")
@@ -2140,7 +2151,9 @@ def metas_rows(page, where):
 def metas_typed_denominador(page, where):
     """Meta II of 2027, counted over the figure the centre types, says that figure lacks and no FONASA age bands (#188)."""
     open_address(page, "#/metas")
-    row = page.locator(".estadistica-goals__meta", has_text="II. ")
+    row = page.locator(".estadistica-goals__meta").filter(
+        has=page.get_by_role("button", name=re.compile(r"^II\. "))
+    )
     said = row.inner_text()
     row.locator("button").click()
     sidebar = page.locator("aside.app-sidebar")
@@ -2153,7 +2166,9 @@ def metas_typed_denominador(page, where):
         or "Es la cifra que escribe el centro" not in calculo
         or "tramos de FONASA" in calculo
     ):
-        return [f"{where}: Meta II's missing denominador reads {said!r} and {calculo[:200]!r}"]
+        return [
+            f"{where}: Meta II's missing denominador reads {said!r} and {calculo[:200]!r}"
+        ]
     return []
 
 
@@ -2355,7 +2370,11 @@ def resumen_detail(browser, name, scheme):
 
     sidebar.get_by_role("tab", name="Por mes").click()
     meses = sidebar.locator("[role=tabpanel]:not([aria-hidden=true])").inner_text()
-    if selected() != "Por mes" or "diciembre de" not in meses or "marzo de" not in meses:
+    if (
+        selected() != "Por mes"
+        or "diciembre de" not in meses
+        or "marzo de" not in meses
+    ):
         failures.append(f"{where}: the Por mes tab shows {meses[:200]!r}")
     failures += letters(
         page, f"{where}, the Por mes tab", [".estadistica-month-table__count"]
@@ -2815,7 +2834,7 @@ def main():
             fetched = chunks_fetched(page)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             failures += walk_the_navigation(page, fetched, "firefox")
-            failures += addresses(page, "firefox", metas, pregunta)
+            failures += addresses(page, "firefox", pregunta)
             failures += tablero_links(page, "firefox", tablero, token)
             failures += reopen(page, "firefox", token, pregunta)
             failures += replace(page, "firefox", token)
