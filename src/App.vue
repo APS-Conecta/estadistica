@@ -62,6 +62,7 @@
 						@open="(id) => show('tableros', id)"
 						@gone="follow('tableros', null)" />
 					<SanitaryGoals v-if="view === 'metas'" />
+					<GoalSettings v-if="view === 'configuracion'" />
 				</template>
 			</div>
 		</NcAppContent>
@@ -99,6 +100,7 @@ const lazyTab = (loader) => defineAsyncComponent({ loader, errorComponent: TabLo
 const EstadisticaResumen = lazyTab(() => import(/* webpackChunkName: "resumen" */ './components/Resumen.vue'))
 const EstadisticaDashboard = lazyTab(() => import(/* webpackChunkName: "tableros" */ './components/Dashboard.vue'))
 const SanitaryGoals = lazyTab(() => import(/* webpackChunkName: "metas" */ './components/Goals.vue'))
+const GoalSettings = lazyTab(() => import(/* webpackChunkName: "configuracion" */ './components/GoalSettings.vue'))
 const QueryBuilder = lazyTab(() => import(/* webpackChunkName: "consultar" */ './components/QueryBuilder.vue'))
 const SavedQuestions = lazyTab(() => import(/* webpackChunkName: "preguntas" */ './components/Questions.vue'))
 
@@ -110,6 +112,9 @@ const VIEWS = [
 	{ id: 'preguntas', nombre: 'Preguntas', icon: mdiBookmarkOutline },
 	{ id: 'tableros', nombre: 'Tableros', icon: mdiViewGridOutline },
 ]
+
+/** The view of whoever administers Estadística, last in the navigation. */
+const SETTINGS = { id: 'configuracion', nombre: 'Configuración', icon: mdiCogOutline }
 
 /**
  * A view's address: #/<view>, a tablero as #/tableros/<id>, and a
@@ -127,10 +132,11 @@ const ITEMS = { tableros: /^\d+$/, preguntas: /^\d+\/editar$/ }
  * The view, tablero and reopened pregunta an address names; null for an address the app doesn't know.
  *
  * @param hash
+ * @param views those the navigation offers
  */
-function routeOf(hash) {
+function routeOf(hash, views) {
 	const [, view, item] = /^#\/(\w+)(?:\/(\d+(?:\/editar)?))?$/.exec(hash) ?? []
-	if (!VIEWS.some((entry) => entry.id === view) || (item && !ITEMS[view]?.test(item))) {
+	if (!views.some((entry) => entry.id === view) || (item && !ITEMS[view]?.test(item))) {
 		return null
 	}
 	const number = item ? parseInt(item, 10) : null
@@ -147,6 +153,7 @@ export default {
 	components: {
 		EstadisticaDashboard,
 		EstadisticaResumen,
+		GoalSettings,
 		NcAppContent,
 		NcAppNavigation,
 		NcAppNavigationCaption,
@@ -162,7 +169,7 @@ export default {
 
 	data() {
 		const shared = {
-			VIEWS,
+			VIEWS: loadState('estadistica', 'administers', false) ? [...VIEWS, SETTINGS] : VIEWS,
 			mdiCogOutline,
 			view: VIEWS[0].id,
 			/** The tablero the address names; null for the list alone. */
@@ -186,7 +193,7 @@ export default {
 
 	computed: {
 		current() {
-			return VIEWS.find((item) => item.id === this.view)
+			return this.VIEWS.find((item) => item.id === this.view)
 		},
 	},
 
@@ -204,7 +211,7 @@ export default {
 	methods: {
 		/** Opens the view the address names; an address the app doesn't know opens the Resumen as #/resumen. */
 		route() {
-			const route = routeOf(window.location.hash)
+			const route = routeOf(window.location.hash, this.VIEWS)
 			if (!route) {
 				window.history.replaceState(null, '', addressOf('resumen'))
 			}

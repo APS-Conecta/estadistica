@@ -11,7 +11,7 @@ use OCA\Estadistica\Controller\AdminController;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormCheck;
-use OCA\Estadistica\Goals\Goals;
+use OCA\Estadistica\Goals\Configuracion;
 use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
 use OCA\Estadistica\Register\Register;
@@ -39,7 +39,7 @@ final class AdminControllerTest extends TestCase {
 
 	private PivImporter&MockObject $piv;
 
-	private Goals&MockObject $goals;
+	private Configuracion&MockObject $goals;
 
 	private Planillas&MockObject $planillas;
 
@@ -48,7 +48,7 @@ final class AdminControllerTest extends TestCase {
 		$this->deis = $this->createMock(DeisRepository::class);
 		$this->drops = $this->createMock(DroppedFiles::class);
 		$this->piv = $this->createMock(PivImporter::class);
-		$this->goals = $this->createMock(Goals::class);
+		$this->goals = $this->createMock(Configuracion::class);
 		$this->planillas = $this->createMock(Planillas::class);
 	}
 
@@ -105,28 +105,18 @@ final class AdminControllerTest extends TestCase {
 		self::assertSame([422, ['message' => 'Eso es un archivo, no una carpeta.']], [$response->getStatus(), $response->getData()]);
 	}
 
-	/** @return array<string, array{string}> */
-	public static function writes(): array {
-		return ['the PIV typed here' => ['piv'], 'the metas comprometidas' => ['goals']];
-	}
-
-	/**
-	 * Each typed write answers with the state it produced, read after the write.
-	 *
-	 * @dataProvider writes
-	 */
-	public function testATypedWriteAnswersWithTheStateReadAfterIt(string $action): void {
+	/** The typed PIV answers with the state it produced, read after the write. */
+	public function testATypedWriteAnswersWithTheStateReadAfterIt(): void {
 		$calls = [];
-		[$service, $write] = $action === 'piv' ? [$this->piv, 'enter'] : [$this->goals, 'commit'];
-		$service->method($write)->willReturnCallback(function () use (&$calls): void {
+		$this->piv->method('enter')->willReturnCallback(function () use (&$calls): void {
 			$calls[] = 'write';
 		});
-		$service->method('status')->willReturnCallback(function () use (&$calls): array {
+		$this->piv->method('status')->willReturnCallback(function () use (&$calls): array {
 			$calls[] = 'status';
 			return ['written' => true];
 		});
 
-		$response = $this->controller()->$action(2026, [['edad' => '0-4', 'sexo' => 'F', 'inscritos' => 10]]);
+		$response = $this->controller()->piv(2026, [['edad' => '0-4', 'sexo' => 'F', 'inscritos' => 10]]);
 
 		self::assertSame(['write', 'status'], $calls);
 		self::assertSame(['written' => true], $response->getData());

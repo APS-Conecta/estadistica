@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **«Configuración» → «Metas Sanitarias»** (#206): whoever administers Estadística completes, in the app, the
+  numerador and denominador the REM does not give, the projection to December, Meta II's «Cumple la de 2026» and each
+  meta comprometida; a figure from the REM is locked. The meta mínima follows the projection by Res. Exenta 732's
+  rules, no longer the last cierre. Meta VIII is its numerador over its denominador once both are typed. The section
+  «Metas Sanitarias» leaves the administration page; what was typed there is kept.
 - **The suite's team folder «REM» is read** (#201): planillas are read at any depth from it, also when whoever chose a
   folder is disabled, and from the folder an administrator chose, its subfolders included.
 - **Each planilla is read with its own version's diccionario** (#200): the five series are read, each with the

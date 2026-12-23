@@ -110,17 +110,25 @@ weight in the SEREMI's evaluation. No global cumplimiento is computed here.
 
 **Cierre** — a meta's value for a complete year: December's running sum for Serie A, the December corte for Serie P.
 
-**Meta mínima** — the lowest meta comprometida the resolución de metas allows the establishment, from its last
-cierre and the meta nacional, or the figure it fixes for every center (Metas VII and VIII). It is a reference: the
+**Proyección** — the percentage a meta is projected to reach at December of the year before the metas'. It starts as
+the last figure read of that year and can be typed in **Configuración**.
+
+**Meta mínima** — the lowest meta comprometida the resolución de metas allows the establishment, from its proyección
+and the meta nacional, or the figure it fixes for every center (Metas VII and VIII). It is a reference: the
 Servicio de Salud fixes the meta comprometida.
 
-**Cumplimiento informado** — a meta with no figures (Meta VIII) is a percentage an admin types.
+**Configuración** — the part of the app's menu for whoever administers Estadística. Its page «Metas Sanitarias» types
+what the REM does not give, the proyección and the meta comprometida, each under the year it belongs to.
+
+**Cumplimiento informado** — a meta with no figures (Meta VIII) is its typed numerador over its typed denominador,
+or the percentage typed before them.
 
 **PIV** — FONASA's Población Inscrita Validada, the people registered at each center, by age band and sex, at a
 **corte** (31 December). It is the denominador of the metas whose seed counts people from it; in 2027, Metas II, III
 and IV take the figure the center types instead. A year with no corte of its own reads the latest earlier one × 1.03,
 as the OOTT prescribe. A meta whose age range cuts a band has no denominador from the
-PIV. A **denominador comprometido** is the official one the center typed instead; it wins, for the local series only.
+PIV. A **denominador comprometido** is the official one the center typed instead; it wins over FONASA's, for the local series
+only. A figure the REM gives is never typed over.
 _Avoid_: prorrateado; no band is split.
 
 ## What this context has no word for

@@ -367,104 +367,6 @@
 		</NcSettingsSection>
 
 		<NcSettingsSection
-			name="Metas Sanitarias"
-			description="Las metas de cada año, con sus rutas en el REM: la aplicación trae las de 2026, y
-				las de un año nuevo se cargan como un archivo en «Cargar un archivo a mano». Aquí se escribe lo
-				que tu establecimiento comprometió.">
-			<p v-if="resumen && resumen.builtAt" class="estadistica-admin__hint">
-				El Resumen en uso se calculó el {{ when(resumen.builtAt) }}. Se calcula de nuevo en segundo plano
-				después de cada carga de cifras REM o de metas, y de cada cambio en lo comprometido o en la
-				población de tu establecimiento.
-			</p>
-			<NcNoteCard v-if="resumen && resumen.error" type="error">
-				No se pudo volver a calcular el Resumen: {{ resumen.error }}
-				{{ resumen.builtAt ? 'Sigue en uso el anterior.' : '' }}
-			</NcNoteCard>
-			<p v-if="!metasOfYear" class="estadistica-admin__hint">
-				Todavía no hay metas cargadas.
-			</p>
-
-			<template v-else>
-				<label class="estadistica-admin__field estadistica-admin__year">
-					Metas de
-					<select v-model="metasYear" :disabled="metasSaving">
-						<option v-for="year in metas.years" :key="year.anio" :value="year.anio">
-							{{ year.anio }}
-						</option>
-					</select>
-				</label>
-				<p class="estadistica-admin__hint">
-					{{ metasOfYear.nombre }}, versión {{ metasOfYear.version }}, cargadas el {{ when(metasOfYear.loadedAt) }}
-				</p>
-
-				<p v-if="!metas.local" class="estadistica-admin__hint">
-					Sin un establecimiento configurado no hay metas propias que comprometer.
-				</p>
-
-				<template v-else>
-					<p class="estadistica-admin__hint">
-						Lo que comprometió tu establecimiento (código DEIS {{ metas.local.deisCode }}) para
-						{{ metasYear }}: la meta comprometida de cada una, en porcentaje; el denominador de las que
-						cuentan personas: en las que lo escribe el centro (Metas II, III y IV de 2027) y en las de
-						rango de edad que corta los tramos de FONASA, solo así tienen denominador; en las demás, cuando
-						se comprometió otro que la población inscrita de FONASA; y el
-						cumplimiento de las que se informan a mano. Una casilla en blanco no compromete nada.
-					</p>
-
-					<NcNoteCard v-if="metasFailed" type="error">
-						{{ metasFailed }}
-					</NcNoteCard>
-
-					<NcNoteCard v-else-if="metasSaved" type="success">
-						Guardado.
-					</NcNoteCard>
-
-					<div class="estadistica-admin__scroll">
-						<table class="estadistica-admin__table">
-							<thead>
-								<tr>
-									<th>Meta</th>
-									<th>Meta nacional</th>
-									<th>Meta comprometida (%)</th>
-									<th>Denominador comprometido</th>
-									<th>Cumplimiento (%)</th>
-								</tr>
-							</thead>
-							<tbody>
-								<tr v-for="meta in metasOfYear.indicadores" :key="meta.codigo">
-									<th scope="row" class="estadistica-admin__label estadistica-admin__goal">
-										Meta {{ meta.codigo }}: {{ meta.nombre }}
-									</th>
-									<td>{{ count(meta.metaNacional) }} %</td>
-									<td v-for="field in COMMITTED" :key="field.id">
-										<input
-											v-if="field.applies(meta)"
-											v-model="commitments[meta.codigo][field.id]"
-											type="number"
-											min="0"
-											:max="field.max"
-											step="any"
-											class="estadistica-admin__cell"
-											:aria-label="`${field.label} de la Meta ${meta.codigo}`"
-											:disabled="metasSaving">
-									</td>
-								</tr>
-							</tbody>
-						</table>
-					</div>
-
-					<NcButton
-						:disabled="metasSaving"
-						variant="primary"
-						class="estadistica-admin__field"
-						@click="saveGoals">
-						Guardar
-					</NcButton>
-				</template>
-			</template>
-		</NcSettingsSection>
-
-		<NcSettingsSection
 			name="Cargar un archivo a mano"
 			description="Para lo que esta instalación no descarga sola: sube el archivo a Archivos y
 				elígelo aquí. Se revisa al momento, y un archivo que no sea uno de estos cuatro se rechaza sin
@@ -558,17 +460,6 @@ const SAMPLE = [
 	'2026-02;Sur;102;4',
 ].join('\r\n') + '\r\n'
 
-/**
- * What a commitment holds (Goals::commit): a percent for every meta, people for
- * a meta counted over people or only against a commitment, a percent typed for
- * a manual one.
- */
-const COMMITTED = [
-	{ id: 'meta', label: 'Meta comprometida', max: 100, applies: () => true },
-	{ id: 'denominador', label: 'Denominador comprometido', max: null, applies: (meta) => meta.base === 'poblacion' || meta.base === 'comprometido' },
-	{ id: 'cumplimiento', label: 'Cumplimiento', max: 100, applies: (meta) => meta.manual },
-]
-
 /** Every typed cell of the grid, empty. */
 function emptyCells() {
 	return Object.fromEntries(BANDS.flatMap((band) => SEXES.map((sex) => [cellKey(band.edad, sex.id), ''])))
@@ -619,14 +510,6 @@ export default {
 			pivFailed: '',
 			bands: BANDS,
 			sexes: SEXES,
-			metas: { years: [], local: null },
-			metasYear: null,
-			commitments: {},
-			metasSaving: false,
-			metasSaved: false,
-			metasFailed: '',
-			resumen: null,
-			COMMITTED,
 		}
 	},
 
@@ -654,7 +537,7 @@ export default {
 
 		registerText() {
 			if (!this.register || this.register.rows === 0) {
-				return 'Todavía no se ha cargado: sin ella las cifras no se pueden comparar con establecimientos parecidos. Se descarga del DEIS en la revisión diaria, o puedes elegirla aquí abajo.'
+				return 'Todavía no se ha cargado: es el registro de establecimientos del DEIS. Se descarga en la revisión diaria, o puedes elegirla aquí abajo.'
 			}
 			const source = this.register.origin === 'deis'
 				? `la ${this.register.year} del DEIS`
@@ -676,11 +559,6 @@ export default {
 			return this.forms.inUse
 				.map(({ serie, name }) => `Serie ${serie}, ${name ?? 'ninguno'}`)
 				.join('; ')
-		},
-
-		/** The metas the commitments grid shows. */
-		metasOfYear() {
-			return this.metas.years.find((year) => year.anio === this.metasYear) ?? null
 		},
 
 		/** The corte the grid shows: 31 December of the chosen year. */
@@ -709,10 +587,6 @@ export default {
 			this.fillPivCells()
 		},
 
-		metasYear() {
-			this.metasSaved = false
-			this.fillCommitments()
-		},
 	},
 
 	mounted() {
@@ -781,10 +655,6 @@ export default {
 				this.archivos = data.archivos
 				this.piv = data.piv
 				this.fillPivCells()
-				this.metas = data.metas
-				this.pickMetasYear()
-				this.fillCommitments()
-				this.resumen = data.resumen
 			} catch (error) {
 				warnError('could not read the ingest state', error)
 				this.ingestsFailed = await messageFrom(error, 'No se pudo leer el estado de las cargas. Recarga la página.')
@@ -826,9 +696,6 @@ export default {
 				const { data } = await axios.post(generateUrl('/apps/estadistica/admin/drop'), { path })
 				this.dropped = data
 				await this.loadIngests()
-				if (data.metas) {
-					this.metasYear = data.metas.anio
-				}
 			} catch (error) {
 				warnError('could not hand over the file', error)
 				this.dropFailed = await messageFrom(error, 'No se pudo recibir el archivo. Revisa la conexión e inténtalo de nuevo.')
@@ -1096,67 +963,6 @@ export default {
 		},
 
 		/**
-		 * The year the grid opens on: the one shown, while it is still loaded;
-		 * else the newest up to this year, as GET indicadores picks it.
-		 */
-		pickMetasYear() {
-			const years = this.metas.years.map((year) => year.anio)
-			if (!years.includes(this.metasYear)) {
-				this.metasYear = years.find((year) => year <= this.yearWindow.currentYear) ?? years[0] ?? null
-			}
-		},
-
-		/** The grid, from what was committed for the year it shows. */
-		fillCommitments() {
-			const saved = (this.metas.local?.commitments ?? []).filter((commitment) => commitment.anio === this.metasYear)
-			this.commitments = Object.fromEntries((this.metasOfYear?.indicadores ?? []).map((meta) => {
-				const commitment = saved.find((c) => c.codigo === meta.codigo)
-				return [meta.codigo, Object.fromEntries(COMMITTED.map((field) => [field.id, commitment?.[field.id] ?? '']))]
-			}))
-		},
-
-		/**
-		 * Sends the metas with something typed, and only those: the server
-		 * replaces the year's commitments with exactly this.
-		 */
-		async saveGoals() {
-			this.metasSaved = false
-			this.metasFailed = ''
-			const commitments = []
-			for (const meta of this.metasOfYear.indicadores) {
-				const commitment = { codigo: meta.codigo }
-				for (const field of COMMITTED) {
-					const typed = String(this.commitments[meta.codigo]?.[field.id] ?? '').trim()
-					if (typed === '' || !field.applies(meta)) {
-						continue
-					}
-					const value = Number(typed)
-					if (!Number.isFinite(value) || value < 0 || (field.max !== null && value > field.max)) {
-						this.metasFailed = `${field.label} de la Meta ${meta.codigo}: escribe un número de 0${field.max === null ? ' para arriba' : ` a ${field.max}`}, o deja la casilla en blanco.`
-						return
-					}
-					commitment[field.id] = value
-				}
-				if (Object.keys(commitment).length > 1) {
-					commitments.push(commitment)
-				}
-			}
-
-			this.metasSaving = true
-			try {
-				const { data } = await axios.put(generateUrl('/apps/estadistica/admin/goals'), { year: this.metasYear, commitments })
-				this.metas = data
-				this.fillCommitments()
-				this.metasSaved = true
-			} catch (error) {
-				warnError('could not save the commitments', error)
-				this.metasFailed = await messageFrom(error, 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.')
-			} finally {
-				this.metasSaving = false
-			}
-		},
-
-		/**
 		 * 2025-12-31 as FONASA writes it: 31-12-2025.
 		 *
 		 * @param corte
@@ -1227,9 +1033,5 @@ export default {
 
 .estadistica-admin__label {
 	white-space: normal;
-}
-
-.estadistica-admin__goal {
-	min-width: 12em;
 }
 </style>

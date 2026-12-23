@@ -6,7 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Unit\Goals;
 
-use OCA\Estadistica\Goals\GoalEvaluator;
 use OCA\Estadistica\Goals\GoalSeed;
 use OCA\Estadistica\Goals\Resumen;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -16,8 +15,8 @@ use PHPUnit\Framework\TestCase;
  * The Resumen's label rule (docs/adr/0009): a past year compares only when
  * its diccionario writes the ruta's labels as the current year's does, once
  * case, accents and plurals are folded. And its meta mínima rule (Res. Exenta
- * 732), as each meta's seed writes it, over a base year's cierre. The figures
- * are GoalsTest's.
+ * 732), as each meta's seed writes it, over the projection to December of the
+ * year before. The figures are GoalsTest's.
  */
 final class ResumenTest extends TestCase {
 	/** @return array<string, array{0: string, 1: string, 2: bool}> */
@@ -40,95 +39,59 @@ final class ResumenTest extends TestCase {
 	}
 
 	/**
-	 * Res. Exenta 732's rules, as the 2027 seed writes them, on each side of
-	 * every threshold. Computed exactly, half up to one
+	 * Res. Exenta 732's rules, with the figures the shipped 2027 seed writes,
+	 * on each side of every threshold. Computed exactly, half up to one
 	 * decimal: III's (40.1 + 65) ÷ 2 is 52.55, so 52.6.
 	 *
-	 * @return array<string, array{0: array<string, int>, 1: float, 2: float, 3: ?float, 4: array{porcentaje: ?float, base: ?int, motivo: ?string}}>
+	 * @return array<string, array{0: string, 1: float, 2: bool, 3: float}> codigo, projection, «Cumple la de 2026», minimum
 	 */
 	public static function rules(): array {
-		$i = ['brecha' => 30, 'piso' => 60];
-		$ii = ['brecha' => 40, 'brecha_si_cumplio' => 30, 'piso' => 50, 'piso_hasta' => 40];
-		$half = ['brecha' => 50];
-		$vii = ['fija' => 80];
-		$fixed = ['porcentaje' => 80.0, 'base' => null, 'motivo' => null];
-		$shown = static fn (float $porcentaje, ?string $motivo = null): array => ['porcentaje' => $porcentaje, 'base' => 2025, 'motivo' => $motivo];
-
 		return [
-			'I closes 30 % of the gap' => [$i, 90, 70.0, null, $shown(76.0)],
-			'I has a floor of 60 %' => [$i, 90, 30.0, null, $shown(60.0)],
-			'I at 90 % or more keeps the base' => [$i, 90, 90.0, null, $shown(90.0)],
-			'II reached its previous meta comprometida: 30 % of the gap to 80' => [$ii, 80, 60.0, 60.0, $shown(66.0)],
-			'II did not reach it: 40 %' => [$ii, 80, 60.0, 60.01, $shown(68.0)],
-			'II without one: 40 %, and why' => [$ii, 80, 60.0, null, $shown(68.0, 'sin la meta comprometida 2025, se cierra el 40 % de la brecha')],
-			'II from 35 % commits to 50 %' => [$ii, 80, 35.0, 35.01, $shown(50.0)],
-			'II from 40 % commits to 50 %, with no meta comprometida to read' => [$ii, 80, 40.0, null, $shown(50.0)],
-			'II from 41 %, met' => [$ii, 80, 41.0, 41.0, $shown(52.7)],
-			'II from 41 %, not met' => [$ii, 80, 41.0, 41.01, $shown(56.6)],
-			'II at 80 % keeps the base' => [$ii, 80, 80.0, null, $shown(80.0)],
-			'II over 80 % keeps the base' => [$ii, 80, 85.0, null, $shown(85.0)],
-			'III to VI close half the gap, exactly' => [$half, 65, 40.1, null, $shown(52.6)],
-			'III at its meta nacional keeps the base' => [$half, 65, 65.0, null, $shown(65.0)],
-			'IV below its meta nacional' => [$half, 26, 20.0, null, $shown(23.0)],
-			'IV at its meta nacional' => [$half, 26, 26.0, null, $shown(26.0)],
-			'V below its meta nacional' => [$half, 50, 40.0, null, $shown(45.0)],
-			'V at its meta nacional' => [$half, 50, 50.0, null, $shown(50.0)],
-			'VI below its meta nacional' => [$half, 72, 60.0, null, $shown(66.0)],
-			'VI at its meta nacional' => [$half, 72, 72.0, null, $shown(72.0)],
-			'VII is 80 %' => [$vii, 80, 70.0, null, $fixed],
-			'VII is 80 % from a base over it' => [$vii, 80, 85.5, null, $fixed],
+			'I closes 30 % of the gap' => ['I', 70.0, false, 76.0],
+			'I has a floor of 60 %' => ['I', 30.0, false, 60.0],
+			'I just under 90 % closes 30 %' => ['I', 89.0, false, 89.3],
+			'I at 90 % or more keeps it' => ['I', 90.0, false, 90.0],
+			'II from 40 % commits to 50 %' => ['II', 40.0, false, 50.0],
+			'II from 40 % commits to 50 %, the 2026 one met' => ['II', 40.0, true, 50.0],
+			'II just over 40 %, met' => ['II', 40.01, true, 52.0],
+			'II just over 40 %, not met' => ['II', 40.01, false, 56.0],
+			'II from 60 %, met: 30 % of the gap to 80' => ['II', 60.0, true, 66.0],
+			'II from 60 %, not met: 40 %' => ['II', 60.0, false, 68.0],
+			'II just under 80 %' => ['II', 79.0, false, 79.4],
+			'II at 80 % keeps it' => ['II', 80.0, false, 80.0],
+			'III closes half the gap, exactly' => ['III', 40.1, false, 52.6],
+			'III at its meta nacional keeps it' => ['III', 65.0, false, 65.0],
+			'IV below its meta nacional' => ['IV', 20.0, false, 23.0],
+			'IV at its meta nacional' => ['IV', 26.0, false, 26.0],
+			'V below its meta nacional' => ['V', 40.0, false, 45.0],
+			'V at its meta nacional' => ['V', 50.0, false, 50.0],
+			'VI below its meta nacional' => ['VI', 60.0, false, 66.0],
+			'VI over its meta nacional keeps it' => ['VI', 75.0, false, 75.0],
+			'VII is 80 %' => ['VII', 70.0, false, 80.0],
+			'VII is 80 % from over it' => ['VII', 85.5, false, 80.0],
+			'VIII is 100 %' => ['VIII', 40.0, false, 100.0],
 		];
 	}
 
-	/**
-	 * @param array<string, int> $rule
-	 * @param array{porcentaje: ?float, base: ?int, motivo: ?string} $expected
-	 */
 	#[DataProvider('rules')]
-	public function testEachMetaMinimaRule(array $rule, float $nacional, float $cierre, ?float $previous, array $expected): void {
-		self::assertSame($expected, self::minimum(['meta_minima' => $rule, 'meta_nacional' => $nacional], self::base(2025, $cierre), $previous));
+	public function testEachMetaMinimaRule(string $codigo, float $projection, bool $cumplio, float $expected): void {
+		[$rule, $nacional] = self::shipped($codigo);
+
+		self::assertSame(['porcentaje' => $expected, 'base' => $rule['fija'] === null ? 2026 : null, 'motivo' => null], Resumen::minimum($rule, $nacional, $projection, 2027, $cumplio));
 	}
 
-	/** A fixed minimum needs no cierre: VII's with no complete year, and VIII's, informed by hand. */
-	public function testAFixedMinimumNeedsNoBaseYear(): void {
-		$viii = ['codigo' => 'VIII', 'nombre' => 'Ocho', 'indicador' => 'El ocho', 'meta_nacional' => 100, 'manual' => true, 'meta_minima' => ['fija' => 100]];
-
-		self::assertSame(['porcentaje' => 100.0, 'base' => null, 'motivo' => null], self::minimum($viii, null, null));
-		self::assertSame(['porcentaje' => 80.0, 'base' => null, 'motivo' => null], self::minimum(['meta_minima' => ['fija' => 80], 'meta_nacional' => 80], null, null));
+	/** No projection, no minimum, and why, except a fixed one; a seed without the rule shows none. */
+	public function testAMetaWithNoProjectionHasNoMinimum(): void {
+		self::assertSame(['porcentaje' => null, 'base' => 2026, 'motivo' => 'falta la proyección a diciembre de 2026'], Resumen::minimum(...[...self::shipped('III'), null, 2027, false]));
+		self::assertSame(['porcentaje' => 80.0, 'base' => null, 'motivo' => null], Resumen::minimum(...[...self::shipped('VII'), null, 2027, false]));
+		self::assertNull(Resumen::minimum(null, 90.0, 50.0, 2027, false));
 	}
 
-	/** No figure, no minimum, and why; a seed without the rule shows none (docs/adr/0008: keys are only added). */
-	public function testAMetaWithNoFigureHasNoMinimum(): void {
-		$rule = ['meta_minima' => ['brecha' => 50]];
-		$none = static fn (?int $base, string $motivo): array => ['porcentaje' => null, 'base' => $base, 'motivo' => $motivo];
+	/** @return array{0: array<string, ?int>, 1: float} a meta's rule and meta nacional, from the shipped 2027 seed */
+	private static function shipped(string $codigo): array {
+		$seed = json_decode((string)file_get_contents(__DIR__ . '/../../../seeds/metas-2027.json'), true, 64, JSON_THROW_ON_ERROR);
+		$meta = array_column(GoalSeed::parse($seed, 2026)['indicadores'], null, 'codigo')[$codigo];
 
-		self::assertSame($none(2025, 'falta el denominador oficial de 2025'), self::minimum($rule, self::base(2025, null, 'falta el denominador oficial de 2025'), null));
-		self::assertSame($none(2025, 'no hay cierre comparable de 2025'), self::minimum($rule, self::base(2025, null, Resumen::NOT_COMPARABLE), null));
-		self::assertSame($none(2025, 'no hay cierre comparable de 2025'), self::minimum($rule, self::base(2025, null), null), 'December sin informar');
-		self::assertSame($none(null, 'no hay cierre comparable'), self::minimum($rule, null, null), 'no complete year in the ventana');
-		self::assertNull(self::minimum([], self::base(2025, 50.0), null));
-	}
-
-	/**
-	 * A meta of a 2026 seed with $changes, read by GoalSeed and counted by
-	 * GoalEvaluator, and its meta mínima over $base.
-	 *
-	 * @param array<string, mixed> $changes the meta's keys
-	 * @param ?array{anio: int, estado: ?string, cierre: ?float, meses: list<mixed>, ruta: array{numerador: null, denominador: null}} $base
-	 * @return ?array{porcentaje: ?float, base: ?int, motivo: ?string}
-	 */
-	private static function minimum(array $changes, ?array $base, ?float $previous): ?array {
-		$rem = ['fuente' => 'rem-a', 'periodo' => ['desde' => '2026-01', 'hasta' => '2026-12'], 'sumar' => [['codigos' => ['02010420'], 'columnas' => ['col08']]]];
-		$rutas = ($changes['manual'] ?? false) ? [] : ['numerador' => $rem, 'denominador' => $rem];
-		$meta = $changes + ['codigo' => 'I', 'nombre' => 'Uno', 'indicador' => 'El uno', 'meta_nacional' => 90] + $rutas;
-		$indicador = GoalSeed::parse(['anio' => 2026, 'version' => 1, 'nombre' => 'Metas de prueba', 'referencia' => 'Una prueba', 'diccionarios' => ['rem-a' => 'SA_26_V1.0'], 'indicadores' => [$meta]], 2026)['indicadores'][0];
-		$counted = GoalEvaluator::indicator($indicador, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], [], null, true, 2026, 12, 202612);
-
-		return Resumen::minimum($indicador['meta_minima'], $counted, $base, $previous);
-	}
-
-	/** @return array{anio: int, estado: ?string, cierre: ?float, meses: list<mixed>, ruta: array{numerador: null, denominador: null}} a year of the histórico as Resumen::year serves it */
-	private static function base(int $anio, ?float $cierre, ?string $estado = null): array {
-		return ['anio' => $anio, 'estado' => $estado, 'cierre' => $cierre, 'meses' => [], 'ruta' => ['numerador' => null, 'denominador' => null]];
+		return [$meta['meta_minima'], $meta['meta_nacional']];
 	}
 }

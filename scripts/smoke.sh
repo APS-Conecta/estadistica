@@ -111,7 +111,7 @@ cleanup() {
 	# needed: the commitments are cleared while the key still names it.
 	if [ -n "${METAS_ESTABLISHMENT:-}" ]; then
 		web_as admin "$ADMIN_TOKEN" -H 'OCS-APIRequest: true' -H 'Content-Type: application/json' -o /dev/null \
-			-X PUT --data '{"year":2026,"commitments":[]}' "$BASE/index.php/apps/$APP/admin/goals"
+			-X PUT --data '{"year":2027,"commitments":[{"codigo":"I","meta":null}]}' "$BASE/index.php/apps/$APP/admin/goals"
 		occ config:app:delete "$APP" deis_code >/dev/null 2>&1
 	fi
 	# A run that died halfway leaves what it saved: the admin deletes it first.
@@ -379,7 +379,7 @@ expect "$BODY" '(anio) debe estar entre 2009' \
 # check (a fabricated code, a2) and removed after. App-config values reach the
 # web process within a few seconds of occ writing them.
 GOALS="$BASE/index.php/apps/$APP/admin/goals"
-COMMITMENT='{"year":2026,"commitments":[{"codigo":"I","meta":75}]}'
+COMMITMENT='{"year":2027,"commitments":[{"codigo":"I","meta":75}]}'
 occ config:app:set "$APP" deis_code --value=900001 >/dev/null
 METAS_ESTABLISHMENT=1
 sleep 4
@@ -388,9 +388,22 @@ fetch "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" -H 'Content-Type: application/jso
 is "$CODE" '200' \
 	"a member of the delegated group commits a meta comprometida (200)" \
 	"a member of the delegated group could NOT commit a meta comprometida"
-expect "$BODY" '"codigo":"I","meta":75' \
+expect "$BODY" '"comprometida":75' \
 	"the commitment is kept as typed" \
 	"the commitment does NOT come back as typed"
+
+is "$(web_as admin "$ADMIN_TOKEN" -H "$OCSH" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}' \
+	-X PUT --data "$COMMITMENT" "$GOALS")" '200' \
+	"an administrator commits a meta comprometida (200)" \
+	"an administrator could NOT commit a meta comprometida"
+
+is "$(web_as "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_code}' "$GOALS")" '200' \
+	"a delegate reads Configuración (200)" \
+	"a delegate could NOT read Configuración"
+
+is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_code}' "$GOALS")" '403' \
+	"a user outside the delegated group cannot read Configuración (403)" \
+	"a user outside the delegated group was NOT refused Configuración with 403"
 
 is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}' \
 	-X PUT --data "$COMMITMENT" "$GOALS")" '403' \

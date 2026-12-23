@@ -66,6 +66,19 @@ final class SchemaTest extends IntegrationTestCase {
 		self::assertContains($column, $this->archivoColumns());
 	}
 
+	/** An install upgraded past the step before gets the columns «Configuración» types into. */
+	public function testTheCommitmentsStepAddsItsColumnsOnAnInstallThatLacksThem(): void {
+		$columns = fn (): array => $this->db()->executeQuery(
+			'SELECT column_name FROM information_schema.columns WHERE table_name = ?',
+			[$this->prefixedTable('estadistica_commitment')],
+		)->fetchFirstColumn();
+		$this->db()->executeStatement('ALTER TABLE *PREFIX*estadistica_commitment DROP COLUMN numerador, DROP COLUMN proyeccion, DROP COLUMN cumplio');
+
+		$this->runStep('000020Date20261223000000');
+
+		self::assertSame([], array_diff(['numerador', 'proyeccion', 'cumplio'], $columns()));
+	}
+
 	/** @dataProvider serieTables */
 	public function testASerieTakesTwoLetters(string $table): void {
 		self::assertSame(2, $this->serieLength($table));

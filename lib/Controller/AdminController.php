@@ -12,7 +12,7 @@ use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Form\FormCheck;
-use OCA\Estadistica\Goals\Goals;
+use OCA\Estadistica\Goals\Configuracion;
 use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
 use OCA\Estadistica\Register\Register;
@@ -54,7 +54,7 @@ class AdminController extends Controller {
 		private Catalog $catalog,
 		private Register $register,
 		private PivImporter $piv,
-		private Goals $goals,
+		private Configuracion $configuracion,
 		private Planillas $planillas,
 		private ResumenStore $resumen,
 		private Archivos $archivos,
@@ -105,7 +105,6 @@ class AdminController extends Controller {
 	 * silent (a4): a check that cannot reach DEIS must not read as a quiet day
 	 * (docs/adr/0005). And the PIV: FONASA's cortes, and this install's
 	 * establishment's figures, FONASA's beside the ones typed here. And the
-	 * metas: each year's, and this establishment's commitments. And the
 	 * planilla folder, with each file's state, and the Archivos de la unidad.
 	 * And the versión de formulario in use per serie, with what failed.
 	 */
@@ -117,7 +116,6 @@ class AdminController extends Controller {
 			'register' => $this->register->status(),
 			'deis' => $this->deis->status(),
 			'piv' => $this->piv->status(),
-			'metas' => $this->goals->status(),
 			'planillas' => $this->planillas->status(),
 			'archivos' => $this->archivos->status(),
 			'resumen' => $this->resumen->status(),
@@ -195,21 +193,21 @@ class AdminController extends Controller {
 		});
 	}
 
+	/** «Configuración» → «Metas Sanitarias», as Configuracion::view serves it. */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function metas(): JSONResponse {
+		return $this->attempt(fn (): array => $this->configuracion->view() + ['resumen' => $this->resumen->status()]);
+	}
+
 	/**
-	 * This install's establishment's commitments for the metas of $year, as an
-	 * admin typed them: each meta's meta comprometida (percent), the
-	 * denominador comprometido of a meta counted over people, and the
-	 * cumplimiento of a manual meta (VIII). They replace what was typed for
-	 * that year; a meta left out has none. Refused while no establishment is
-	 * configured (a10, a11, a12).
+	 * Writes what «Configuración» typed for $year, the year each figure
+	 * belongs to, and answers the page again. Only the keys an item carries
+	 * change. A numerador or denominador the REM gives is refused (a10, a11).
 	 *
-	 * @param list<mixed> $commitments each {codigo, meta?, denominador?, cumplimiento?}
+	 * @param list<mixed> $commitments each {codigo, meta?, denominador?, cumplimiento?, numerador?, proyeccion?, cumplio?}
 	 */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function goals(int $year = 0, array $commitments = []): JSONResponse {
-		return $this->attempt(function () use ($year, $commitments): array {
-			$this->goals->commit($year, $commitments);
-			return $this->goals->status();
-		});
+		return $this->attempt(fn (): array => $this->configuracion->save($year, $commitments) + ['resumen' => $this->resumen->status()]);
 	}
 }
