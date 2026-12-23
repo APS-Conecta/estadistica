@@ -1,8 +1,9 @@
 # estadistica's CI — the org template for a suite app: the code style and the unit suite in the
 # bare-PHP container behind aps-drift, the js suite (the release workflow builds and packs the
-# bundles on every pull request, .github/workflows/release.yml), and the smoke suite and
-# the browser check, each against a REAL provisioned instance — what no unit test can see.
-# Every job runs on every pull request with no path filter: main's ruleset requires them
+# bundles on every pull request, .github/workflows/release.yml), and the integration
+# suite, the smoke suite and the browser check, each against a REAL provisioned instance —
+# what no unit test can see.
+# Every job runs on every pull request with no path filter. main's ruleset requires jobs
 # by name (APS-Conecta/.github#16), so a rename here is a rename there.
 name: CI
 
@@ -21,26 +22,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: aps-common sibling
-        # aps-common is PRIVATE: the anonymous clone dies with 'could not read Username'.
-        # A read-only deploy key on aps-common: this job runs on
-        # pushed branches, so the secret it can reach reads one repo and writes nothing.
-        # GitHub's host key is pinned from api/meta.
-        # Without the secret the step degrades to that loud anonymous failure.
-        env:
-          APS_COMMON_DEPLOY_KEY: ${{ secrets.APS_COMMON_DEPLOY_KEY }}
-        run: |
-          if [ -n "${APS_COMMON_DEPLOY_KEY:-}" ]; then
-            dir="$(mktemp -d)"
-            trap 'rm -rf "$dir"' EXIT
-            printf '%s\n' "$APS_COMMON_DEPLOY_KEY" >"$dir/key"
-            chmod 600 "$dir/key"
-            echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >"$dir/known_hosts"
-            export GIT_SSH_COMMAND="ssh -i $dir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$dir/known_hosts -o StrictHostKeyChecking=yes"
-            git clone --depth 1 git@github.com:APS-Conecta/aps-common.git ../aps-common
-          else
-            git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common
-          fi
+      - uses: ./.github/actions/aps-common
+        with:
+          deploy-key: ${{ secrets.APS_COMMON_DEPLOY_KEY }}
       # Drift BEFORE the tests: `make test` runs in a root container whose composer
       # install copies aps-common into vendor/aps/common root-owned, and aps-sync's
       # rm -rf then dies with "Permission denied" (farmacia 773d0bf).
@@ -84,26 +68,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: aps-common sibling
-        # aps-common is PRIVATE: the anonymous clone dies with 'could not read Username'.
-        # A read-only deploy key on aps-common: this job runs on
-        # pushed branches, so the secret it can reach reads one repo and writes nothing.
-        # GitHub's host key is pinned from api/meta.
-        # Without the secret the step degrades to that loud anonymous failure.
-        env:
-          APS_COMMON_DEPLOY_KEY: ${{ secrets.APS_COMMON_DEPLOY_KEY }}
-        run: |
-          if [ -n "${APS_COMMON_DEPLOY_KEY:-}" ]; then
-            dir="$(mktemp -d)"
-            trap 'rm -rf "$dir"' EXIT
-            printf '%s\n' "$APS_COMMON_DEPLOY_KEY" >"$dir/key"
-            chmod 600 "$dir/key"
-            echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >"$dir/known_hosts"
-            export GIT_SSH_COMMAND="ssh -i $dir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$dir/known_hosts -o StrictHostKeyChecking=yes"
-            git clone --depth 1 git@github.com:APS-Conecta/aps-common.git ../aps-common
-          else
-            git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common
-          fi
+      - uses: ./.github/actions/aps-common
+        with:
+          deploy-key: ${{ secrets.APS_COMMON_DEPLOY_KEY }}
       - uses: actions/setup-node@v4
         with:
           node-version-file: package.json
@@ -116,6 +83,25 @@ jobs:
         run: make instance-up
       - name: Smoke (pages, delegation, refusals, icon, .htaccess, bundle, openapi regen)
         run: make smoke
+      - name: Tear down
+        if: always()
+        run: make instance-clean
+
+  integration:
+    name: Integration suite — real PostgreSQL (compose instance)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/aps-common
+        with:
+          deploy-key: ${{ secrets.APS_COMMON_DEPLOY_KEY }}
+      # phpunit in vendor/, which the instance mounts with the app
+      - run: make deps
+      - name: The throwaway instance (Nextcloud 34 + PostgreSQL 18, compose.dev.yaml)
+        run: make instance-up
+      - name: Integration suite
+        run: make test-integration
       - name: Tear down
         if: always()
         run: make instance-clean

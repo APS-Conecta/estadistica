@@ -40,6 +40,7 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
   `.github/workflows/ci.yml` pins; the org's agent rules check at the commit `.github/workflows/aps-agent-rules.yml` pins; the org's voice check at the commit and over the paths `.github/workflows/aps-voice-check.yml` names; `npm test`; `make bundles` (builds, then asserts every bundle,
   its `.LICENSE.txt` and each tab's chunk, that no bundle embeds a CSS source map, and the main bundle against `MAIN_BUDGET` in the `Makefile`); then
   `make test`;
+  `make instance-up && make test-integration`, then `make instance-clean`; then, on a fresh instance,
   `make instance-up && make smoke && make test-browser` (Playwright for Python at the version `ci.yml` pins, with Chromium and Firefox), then `make instance-clean`.
 - **`src/` changed → `npm run build`**: `js/` is build output, ignored — nothing to commit.
   Never commit `*.js.map` or `node_modules/`.

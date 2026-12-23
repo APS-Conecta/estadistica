@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 APS Conecta
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Clones aps-common beside the checkout, where the Makefile's APS looks for it: the one
+# definition every ci.yml job that needs the sibling uses.
+name: aps-common sibling
+description: Clone APS-Conecta/aps-common beside this repository
+inputs:
+  deploy-key:
+    description: Read-only deploy key on aps-common
+    required: false
+runs:
+  using: composite
+  steps:
+    # aps-common is PRIVATE: the anonymous clone dies with 'could not read Username'.
+    # A read-only deploy key on aps-common: the jobs run on
+    # pushed branches, so the secret they can reach reads one repo and writes nothing.
+    # GitHub's host key is pinned from api/meta.
+    # Without the secret the step degrades to that loud anonymous failure.
+    - shell: bash
+      env:
+        APS_COMMON_DEPLOY_KEY: ${{ inputs.deploy-key }}
+      run: |
+        if [ -n "${APS_COMMON_DEPLOY_KEY:-}" ]; then
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$APS_COMMON_DEPLOY_KEY" >"$dir/key"
+          chmod 600 "$dir/key"
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >"$dir/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $dir/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$dir/known_hosts -o StrictHostKeyChecking=yes"
+          git clone --depth 1 git@github.com:APS-Conecta/aps-common.git ../aps-common
+        else
+          git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common
+        fi
