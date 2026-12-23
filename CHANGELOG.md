@@ -13,6 +13,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   diccionario of the version it says it is, else the yearly zip's when that is the same one. A file of a version the
   install does not hold is refused, naming it, and read by itself once it arrives; a new version makes no read month be
   judged again. A total whose cells are empty reads «sin informar». After the upgrade every planilla is read once more.
+- **A «Metas sanitarias» dashboard widget** (#171): the newest metas, furthest from cumple first, each with its
+  percentage and its meta comprometida, or the meta nacional when none is typed. It links to the Resumen.
 - **DEIS's new form versions arrive by themselves** (#199): the daily check reads DEIS's REM page and keeps each blank
   form of the five series with its diccionario, once the two agree. The administration section lists the version in
   use per serie and why a newer one is not.
@@ -36,6 +38,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An upgrade reads the stored diccionarios again** (#214): each year and serie with a stored diccionario is queued
+  once, so the labels shown are the ones this release reads (A09's index rows with their number).
 - **The centre's own planillas move the metas to their year** (#215): the Resumen's current year is the latest with a
   figure of the establishment, from a planilla or from DEIS, so a saved 2027 planilla counts 2027 before DEIS
   publishes it. A meta whose serie has no figure of that year yet reads «sin informar».
