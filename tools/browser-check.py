@@ -2574,6 +2574,10 @@ def planillas_walk(page, where, state):
     grid.get_by_role(
         "button", name="Serie A, enero: Leída, repetida", exact=True
     ).click()
+    try:
+        page.wait_for_function(SETTLED_PANEL, timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: a repeated month's panel never took the focus")
     for text in (
         "2 planillas leídas dicen esta serie y este mes",
         "enero anterior.xlsm",
