@@ -3,6 +3,7 @@
  * (#83): pure, so every view reads a meta the same way. A status is one word and one icon, never
  * colour alone; its kind picks Nextcloud's status pair.
  */
+import { formatValue } from './charts.js'
 import { mdiAlertCircleOutline, mdiCheck, mdiClose, mdiMinusCircleOutline } from './icons.js'
 
 /** One icon per kind of status. */
@@ -12,15 +13,6 @@ export const ICONS = {
 	warning: mdiAlertCircleOutline,
 	pending: mdiMinusCircleOutline,
 }
-
-/** The Resumen's filters, in the order its tiles show them. */
-export const FILTERS = [
-	{ id: 'todas', label: 'Todas las metas' },
-	{ id: 'cumple', label: 'Cumplen', kind: 'success' },
-	{ id: 'no-cumple', label: 'No cumplen', kind: 'error' },
-	{ id: 'denominador', label: 'Falta el denominador', kind: 'warning' },
-	{ id: 'sin', label: 'Sin informar', kind: 'pending' },
-]
 
 /**
  * The target the meter and the gap show (CONTEXT.md, cumple): its meta comprometida when typed, else the meta nacional.
@@ -36,7 +28,7 @@ export const targetOf = (meta) => meta.meta_comprometida ?? meta.meta_nacional
  */
 export const targetNameOf = (meta) => meta.meta_comprometida === null ? 'meta nacional' : 'meta comprometida'
 
-const SIN_INFORMAR = { kind: 'pending', filter: 'sin', label: 'Sin informar' }
+const SIN_INFORMAR = { kind: 'pending', label: 'Sin informar' }
 
 /**
  * A meta's status. The engine's estado wins, as it says why there is no
@@ -45,18 +37,18 @@ const SIN_INFORMAR = { kind: 'pending', filter: 'sin', label: 'Sin informar' }
  * meta's porcentaje is its cumplimiento informado.
  *
  * @param {object} meta one of GET resumen's metas
- * @return {{kind: string, filter: string, label: string}}
+ * @return {{kind: string, label: string}}
  */
 export function statusOf(meta) {
 	if (meta.estado) {
-		return { kind: 'warning', filter: 'denominador', label: 'Falta el denominador oficial' }
+		return { kind: 'warning', label: 'Falta el denominador oficial' }
 	}
 	if (meta.porcentaje === null) {
 		return SIN_INFORMAR
 	}
 	return meta.cumple
-		? { kind: 'success', filter: 'cumple', label: 'Cumple' }
-		: { kind: 'error', filter: 'no-cumple', label: 'No cumple' }
+		? { kind: 'success', label: 'Cumple' }
+		: { kind: 'error', label: 'No cumple' }
 }
 
 /**
@@ -84,16 +76,85 @@ export function missingOf(meta) {
 	return Math.ceil(Math.round(Math.round(targetOf(meta) * 100) * meta.denominador - meta.numerador * 10000) / 10000)
 }
 
+const capitalized = (text) => `${text[0].toUpperCase()}${text.slice(1)}`
+
 /**
- * How many metas each filter keeps, by filter id; a filter that keeps none is absent.
+ * «I. Recuperación del Desarrollo Psicomotor».
  *
- * @param metas
+ * @param meta one of GET resumen's metas
  */
-export function countByFilter(metas) {
-	const counts = { todas: metas.length }
-	for (const meta of metas) {
-		const { filter } = statusOf(meta)
-		counts[filter] = (counts[filter] ?? 0) + 1
+export const nameOf = (meta) => `${meta.codigo}. ${meta.nombre}`
+
+/**
+ * targetNameOf as a chart's legend starts it.
+ *
+ * @param meta one of GET resumen's metas
+ */
+export const targetTitleOf = (meta) => capitalized(targetNameOf(meta))
+
+/**
+ * What a meta's meter measures, for a screen reader.
+ *
+ * @param meta one of GET resumen's metas
+ * @param {number} anio the metas year
+ */
+export const meterLabelOf = (meta, anio) => `Meta ${meta.codigo} ${anio} frente a su ${targetNameOf(meta)}`
+
+/**
+ * What a meta's chart shows, for a screen reader.
+ *
+ * @param meta one of GET resumen's metas
+ */
+export const chartLabelOf = (meta) => `Meta ${meta.codigo} por mes y año; sus valores están en «Por mes».`
+
+/**
+ * How far a judged meta is from its target, in people where it counts people.
+ *
+ * @param meta one of GET resumen's metas
+ */
+export function gapOf(meta) {
+	const goal = `la ${targetNameOf(meta)} (${formatValue(targetOf(meta))} %)`
+	if (meta.cumple) {
+		return `Alcanzada: llega a ${goal}.`
 	}
-	return counts
+	const missing = missingOf(meta)
+	return missing === null
+		? `Bajo ${goal}.`
+		: `${missing === 1 ? 'Falta 1 persona' : `Faltan ${formatValue(missing)} personas`} para llegar a ${goal}.`
+}
+
+/**
+ * The people a meta with no percentage has already counted; '' with none.
+ *
+ * @param meta one of GET resumen's metas
+ */
+export function countedTextOf(meta) {
+	const counted = countedOf(meta)
+	if (!counted) {
+		return ''
+	}
+	return counted.numerador === 1 ? '1 persona ya contada.' : `${formatValue(counted.numerador)} personas ya contadas.`
+}
+
+/**
+ * Which figure a meta waits for: the one an admin types, the one the engine's
+ * estado names, else the denominador of the month countedOf shows (missing, or
+ * 0), else, with no month counted, what the current year never had.
+ *
+ * @param meta one of GET resumen's metas
+ */
+export function lackingOf(meta) {
+	if (meta.manual) {
+		return 'Falta el cumplimiento que informa quien administra Estadística.'
+	}
+	if (meta.estado) {
+		return `${capitalized(meta.estado)}.`
+	}
+	const counted = countedOf(meta)
+	if (counted) {
+		return counted.denominador === null ? 'Falta el denominador.' : 'El denominador es 0.'
+	}
+	return meta.historico.at(-1)?.meses.some((mes) => mes.denominador !== null)
+		? 'Falta el numerador.'
+		: 'Faltan el numerador y el denominador.'
 }

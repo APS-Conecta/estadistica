@@ -292,7 +292,6 @@ export default {
 	[class*='__about'],
 	caption,
 	small,
-	.estadistica-meta__cuenta,
 	.estadistica-detail__cuenta,
 	.estadistica-month-table__count,
 	.estadistica-answer__who
