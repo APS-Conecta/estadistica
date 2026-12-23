@@ -115,14 +115,19 @@ class DeisRepositoryTest extends TestCase {
 		];
 	}
 
-	/** Publishes $year: Serie A and P, plus BS, D and a dictionary that are never read. */
-	private function publish(int $year, string $etag = '"1:0"', int $months = 2, bool $withP = true): void {
+	/**
+	 * Publishes $year: Serie A and P, a dictionary, and a member for each serie of $others.
+	 *
+	 * @param list<string> $others
+	 */
+	private function publish(int $year, string $etag = '"1:0"', int $months = 2, bool $withP = true, array $others = []): void {
 		$members = [
-			"SERIE_REM_$year/SerieBS$year.csv" => str_repeat("bs\r\n", 100),
 			"SERIE_REM_$year/SerieA$year.csv" => ZipFixture::member($year, ZipFixture::establishments(3), months: $months),
-			"SERIE_REM_$year/SerieD$year.csv" => str_repeat("d\r\n", 100),
 			"SERIE_REM_$year/DICCIONARIOS/SA_{$year}_V1.0.xlsm" => str_repeat('x', 100),
 		];
+		foreach ($others as $serie) {
+			$members["SERIE_REM_$year/Serie$serie$year.csv"] = str_repeat("$serie\r\n", 100);
+		}
 		if ($withP) {
 			$members["SERIE_REM_$year/SerieP$year.csv"] = ZipFixture::member($year, ZipFixture::establishments(2), ['P1206010'], 1);
 		}
@@ -309,9 +314,9 @@ class DeisRepositoryTest extends TestCase {
 		self::assertSame(['head 2026', 'get 2026', 'get 2026'], $this->methods(), 'a HEAD, then the tail and the directory');
 	}
 
-	/** a3, over HTTP: after the directory, only Serie A and P are fetched, never BS, D or a dictionary. */
-	public function testAfterTheDirectoryOnlySerieAAndPAreFetchedByRange(): void {
-		$this->publish(2026);
+	/** a3, over HTTP: after the directory, only the members asked for are fetched, never another serie's or a dictionary. */
+	public function testAfterTheDirectoryOnlyTheMembersAskedForAreFetchedByRange(): void {
+		$this->publish(2026, others: ['BS', 'D']);
 		$zip = $this->repository()->zip(2026);
 		$directory = ZipDirectory::read($zip);
 		foreach (['A', 'P'] as $serie) {
@@ -332,7 +337,7 @@ class DeisRepositoryTest extends TestCase {
 			foreach ($spans as [$first, $last]) {
 				$inside = $inside || ($from >= $first && $to <= $last);
 			}
-			self::assertTrue($inside, "bytes $from-$to fall outside the Serie A and P members");
+			self::assertTrue($inside, "bytes $from-$to fall outside the members asked for");
 		}
 		self::assertCount(2 + 2 * 2, $gets, 'the tail, the directory, then a header and a data range per member');
 
@@ -364,6 +369,32 @@ class DeisRepositoryTest extends TestCase {
 		self::assertSame([], $this->queued);
 		self::assertSame(['head 2026'], $this->methods(), 'a 304, and nothing read');
 		self::assertSame('"1:0"', $this->requests[0]['headers']['If-None-Match']);
+	}
+
+	/**
+	 * #198: an install that settled a year before BM, BS and D were read gets
+	 * them at the next check, though the zip is unchanged: migration step 19
+	 * deleted its kept ETags.
+	 */
+	public function testAYearSettledBeforeBmBsAndDWereReadIsReadAgainOnce(): void {
+		$this->config[YearWindow::KEY] = 2026;
+		$this->publish(2026, others: ['BM', 'BS', 'D']);
+		// What step 19 leaves: A and P judged, and no ETag kept.
+		$this->queued = ['2026-A', '2026-P'];
+		$this->load();
+		$deis = $this->repository();
+
+		$deis->check();
+
+		self::assertSame(['2026-BM', '2026-BS', '2026-D'], $this->queued);
+		$this->load();
+		$this->now += self::DAY;
+		$deis->check();
+		$this->requests = [];
+		$this->now += self::DAY;
+		$deis->check();
+		self::assertSame([], $this->queued);
+		self::assertSame(['head 2026'], $this->methods(), 'settled again: a 304, and nothing read');
 	}
 
 	/** a3: a changed CRC re-ingests; the ETag says when to look, the CRC says what changed. */

@@ -32,6 +32,7 @@ use OCP\ITempManager;
  * the diccionario's.
  *
  * @psalm-type Identity = array{name: string, serie: string, anio: int, version: string}
+ * @psalm-import-type Parsed from DictionaryParser
  */
 class FormVersions {
 	public const SERIES = ['A', 'BM', 'BS', 'D', 'P'];
@@ -95,15 +96,21 @@ class FormVersions {
 	 * @throws RefusedException
 	 */
 	public function layout(string $name): ?array {
-		if (!$this->holds($name)) {
-			return null;
-		}
-		$file = self::dictionaryFile($name);
+		return $this->holds($name) ? ['name' => self::dictionaryFile($name), 'entries' => $this->dictionary($name)['entries']] : null;
+	}
+
+	/**
+	 * The diccionario of $name, a held version, read whole.
+	 *
+	 * @return Parsed
+	 * @throws RefusedException
+	 */
+	public function dictionary(string $name): array {
 		$path = (string)$this->tempManager->getTemporaryFile('.xlsm');
 		try {
-			file_put_contents($path, $this->folder($name)?->getFile($file)->getContent());
+			file_put_contents($path, $this->folder($name)?->getFile(self::dictionaryFile($name))->getContent());
 
-			return ['name' => $file, 'entries' => DictionaryParser::parse(XlsxReader::open($path))['entries']];
+			return DictionaryParser::parse(XlsxReader::open($path));
 		} finally {
 			unlink($path);
 		}
@@ -119,23 +126,33 @@ class FormVersions {
 	 * @return list<array{serie: string, name: ?string, since: ?int}>
 	 */
 	public function inUse(): array {
-		$newest = [];
+		return array_map(function (string $serie): array {
+			$name = $this->newest($serie);
+
+			return [
+				'serie' => $serie,
+				'name' => $name,
+				'since' => $name === null ? null : $this->folder($name)?->getFile(self::SUMS)->getMTime(),
+			];
+		}, self::SERIES);
+	}
+
+	/** The newest version held of $serie, of $anio alone when given, or null. */
+	public function newest(string $serie, ?int $anio = null): ?string {
+		$newest = null;
 		foreach ($this->appData->getDirectoryListing() as $folder) {
 			$name = substr($folder->getName(), strlen(self::FOLDER_PREFIX));
 			if (!str_starts_with($folder->getName(), self::FOLDER_PREFIX) || !$this->holds($name)) {
 				continue;
 			}
-			$serie = self::identity($name)['serie'];
-			if (!isset($newest[$serie]) || self::newer($name, $newest[$serie])) {
-				$newest[$serie] = $name;
+			$identity = self::identity($name);
+			if ($identity['serie'] === $serie && ($anio === null || $identity['anio'] === $anio)
+				&& ($newest === null || self::newer($name, $newest))) {
+				$newest = $name;
 			}
 		}
 
-		return array_map(fn (string $serie): array => [
-			'serie' => $serie,
-			'name' => $newest[$serie] ?? null,
-			'since' => isset($newest[$serie]) ? $this->folder($newest[$serie])?->getFile(self::SUMS)->getMTime() : null,
-		], self::SERIES);
+		return $newest;
 	}
 
 	/** Whether $name is a later year, or a later version of the same year, than $than. */

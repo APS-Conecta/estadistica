@@ -24,7 +24,8 @@ use OCA\Estadistica\Service\YearWindow;
  *       "metrica":  "promedio_establecimiento"
  *     }
  *
- * - fuente is a fuente id from GET fuentes (rem-a, rem-p). It is the
+ * - fuente is a fuente id from GET fuentes (rem-a, rem-bm, rem-bs, rem-d,
+ *   rem-p). It is the
  *   discriminator M2's file fuentes extend (M2 contract notes).
  * - periodo is a range of months, which is how Meta I's October-to-September
  *   window crosses a year. It is required, because a consulta over every year

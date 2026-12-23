@@ -20,13 +20,13 @@ use OCA\Estadistica\Exception\RefusedException;
  */
 final class ZipDirectory {
 	/**
-	 * Every Serie A and P member name DEIS has used since 2009, under its four
-	 * directory prefixes and seven file-name patterns (research: SerieA2009.csv,
-	 * SerieA.txt, SerieA_txt.txt, SerieA_2019.txt, Datos/SerieA2024.csv…).
-	 * BS, BM and D never match: the letter after «serie» must be followed by
-	 * the year, «_txt» or the extension.
+	 * Every member name DEIS has used since 2009, of each of the five series,
+	 * under its four directory prefixes and seven file-name patterns (research:
+	 * SerieA2009.csv, SerieA.txt, SerieA_txt.txt, SerieA_2019.txt,
+	 * Datos/SerieBM2024.csv…). The serie must be followed by the year, «_txt»
+	 * or the extension.
 	 */
-	public const SERIES = '~(?:^|/)serie([ap])(?:_?\d{4}|_txt)?\.(?:csv|txt)$~i';
+	public const SERIES = '~(?:^|/)serie(a|bm|bs|d|p)(?:_?\d{4}|_txt)?\.(?:csv|txt)$~i';
 
 	private const NOT_A_ZIP = 'El archivo no es un ZIP (no se encontró su índice).';
 
@@ -91,7 +91,7 @@ final class ZipDirectory {
 		return $this->members;
 	}
 
-	/** @return list<string> the series this zip carries: 'A', 'P' or both, in that order */
+	/** @return list<string> the series this zip carries, of 'A', 'BM', 'BS', 'D' and 'P', in that order */
 	public function series(): array {
 		$found = [];
 		foreach ($this->members as $member) {
@@ -105,7 +105,7 @@ final class ZipDirectory {
 	}
 
 	/**
-	 * The one member of Serie $serie ('A' or 'P').
+	 * The one member of Serie $serie.
 	 *
 	 * @return Member
 	 * @throws RefusedException

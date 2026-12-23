@@ -11,16 +11,19 @@ use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Piv\PivImporter;
+use OCA\Estadistica\Query\QueryCompiler;
+use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Register\Register;
 use OCP\AppFramework\Db\DoesNotExistException;
+use OCP\IDBConnection;
 
 /**
  * The fuentes: what this install holds, where it comes from, up to when, and
  * how whole it is (acceptance a14). The builder shows them beside every
  * figure, and suite apps and M3 read them over OCS.
  *
- * M1's fuentes are system fuentes with fixed ids (M2 contract notes): REM
- * Serie A and P, the establishments, and FONASA's Población Inscrita Validada.
+ * M1's fuentes are system fuentes with fixed ids (M2 contract notes): the five
+ * REM series, the establishments, and FONASA's Población Inscrita Validada.
  * The origen is the publisher, whatever carried the file here: a dropped zip
  * holds DEIS's figures all the same. A PIV figure an admin typed is not
  * FONASA's, and no fuente counts it. Their tipo is «sistema», and their
@@ -29,6 +32,11 @@ use OCP\AppFramework\Db\DoesNotExistException;
  * Each Archivo de la unidad is a fuente too, `archivo-<id>`, of tipo
  * «archivo» (docs/adr/0011): its archivo says the reason its last read was
  * refused and when, and its dimensions and number columns.
+ *
+ * A REM fuente has two readings. all() is DEIS's loads alone, which the metas
+ * count their DEIS months by (Resumen::origin). served() and one(), what GET
+ * fuentes and a consulta serve, add the months the establishment's planillas
+ * hold a figure for, and name both origins.
  *
  * The payload is the public contract, so its keys are Spanish (the Naming
  * decision); the shapers are pure, so ApiContractTest reads the served keys
@@ -47,7 +55,7 @@ class Sources {
 	public const ORIGIN_PLANILLA = 'planilla del establecimiento';
 
 	/** Fuente id → the REM serie it is. */
-	public const REM = ['rem-a' => 'A', 'rem-p' => 'P'];
+	public const REM = ['rem-a' => 'A', 'rem-bm' => 'BM', 'rem-bs' => 'BS', 'rem-d' => 'D', 'rem-p' => 'P'];
 
 	public const REGISTER = 'establecimientos';
 
@@ -76,6 +84,8 @@ class Sources {
 		private YearWindow $window,
 		private PivImporter $piv,
 		private Archivos $archivos,
+		private EstablishmentConfig $establishment,
+		private IDBConnection $db,
 	) {
 	}
 
@@ -90,6 +100,13 @@ class Sources {
 			self::piv($this->piv->cortes()),
 			...array_map(self::archivo(...), $this->archivos->all()),
 		];
+	}
+
+	/** @return list<Fuente> all(), its REM fuentes with the planillas' months: as GET fuentes serves them */
+	public function served(): array {
+		$planillas = $this->planillas();
+
+		return array_map(fn (array $fuente): array => $this->withPlanillas($fuente, $planillas), $this->all());
 	}
 
 	/**
@@ -124,7 +141,7 @@ class Sources {
 			throw new DoesNotExistException(sprintf('No hay una fuente «%s».', $id));
 		}
 
-		$fuente = self::rem($id, $this->states->findAll(), $this->catalog->status());
+		$fuente = $this->withPlanillas(self::rem($id, $this->states->findAll(), $this->catalog->status()), $this->planillas());
 		$current = $this->window->currentYear();
 		$anio ??= $fuente['anios'][0]['anio'] ?? $current;
 		if ($anio < YearWindow::EARLIEST || $anio > $current) {
@@ -171,13 +188,23 @@ class Sources {
 			];
 		}
 
+		return self::summed($id, self::ORIGIN_DEIS, $anios);
+	}
+
+	/**
+	 * A REM fuente over its years.
+	 *
+	 * @param list<Anio> $anios newest first
+	 * @return Fuente
+	 */
+	private static function summed(string $id, string $origin, array $anios): array {
 		$loaded = array_filter($anios, static fn (array $anio): bool => $anio['filas'] > 0);
 		$cortes = array_filter(array_column($loaded, 'fecha_corte'));
 
 		return [
 			'id' => $id,
-			'nombre' => 'REM Serie ' . $serie,
-			'origen' => self::ORIGIN_DEIS,
+			'nombre' => 'REM Serie ' . self::REM[$id],
+			'origen' => $origin,
 			'fecha_corte' => $cortes === [] ? null : max($cortes),
 			'filas' => array_sum(array_column($anios, 'filas')),
 			'estado' => match (true) {
@@ -189,6 +216,71 @@ class Sources {
 			'tipo' => self::SYSTEM,
 			'archivo' => null,
 		];
+	}
+
+	/**
+	 * $fuente with the months of its serie's planillas, if it is a REM one
+	 * that has any. A year DEIS holds no row of ours for is the planillas'
+	 * alone; any other keeps DEIS's rows and reaches the later of the two
+	 * last months.
+	 *
+	 * @param Fuente $fuente
+	 * @param array<string, array<int, array{filas: int, mes: int}>> $planillas as planillas() reads them
+	 * @return Fuente
+	 */
+	private function withPlanillas(array $fuente, array $planillas): array {
+		$serie = self::REM[$fuente['id']] ?? '';
+		if (!isset($planillas[$serie])) {
+			return $fuente;
+		}
+
+		$anios = array_column($fuente['anios'], null, 'anio');
+		$deis = array_sum(array_column($fuente['anios'], 'filas')) > 0;
+		foreach ($planillas[$serie] as $anio => $own) {
+			$until = sprintf('%04d-%02d', $anio, $own['mes']);
+			if (($anios[$anio]['filas'] ?? 0) > 0) {
+				$anios[$anio]['fecha_corte'] = max($anios[$anio]['fecha_corte'], $until);
+				continue;
+			}
+			$anios[$anio] = [
+				'anio' => $anio,
+				'fecha_corte' => $until,
+				'filas' => $own['filas'],
+				'estado' => self::OK,
+				'sin_descripcion' => 0,
+				'etiquetas_de' => $this->catalog->labelYear($anio, $serie),
+			];
+		}
+		krsort($anios);
+
+		return self::summed($fuente['id'], $deis ? self::ORIGIN_DEIS . ' y ' . self::ORIGIN_PLANILLA : self::ORIGIN_PLANILLA, array_values($anios));
+	}
+
+	/**
+	 * The establishment's planilla rows with a written number, up to the
+	 * current year: serie → year → how many, and their last month.
+	 *
+	 * @return array<string, array<int, array{filas: int, mes: int}>>
+	 */
+	private function planillas(): array {
+		$local = $this->establishment->get();
+		if (!$local->isConfigured()) {
+			return [];
+		}
+
+		$result = $this->db->executeQuery(
+			'SELECT serie, anio, count(*) AS filas, max(mes) AS mes FROM *PREFIX*estadistica_planilla_rem '
+			. 'WHERE file_id IN (SELECT file_id FROM (' . QueryCompiler::PLANILLAS . ') n WHERE estab = ?) '
+			. 'AND anio <= ? AND ' . QueryExecutor::written() . ' GROUP BY serie, anio',
+			[(int)$local->deisCode, $this->window->currentYear()],
+		);
+		$years = [];
+		while (($row = $result->fetch()) !== false) {
+			$years[(string)$row['serie']][(int)$row['anio']] = ['filas' => (int)$row['filas'], 'mes' => (int)$row['mes']];
+		}
+		$result->closeCursor();
+
+		return $years;
 	}
 
 	/**

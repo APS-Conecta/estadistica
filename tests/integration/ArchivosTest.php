@@ -599,7 +599,7 @@ final class ArchivosTest extends IntegrationTestCase {
 		$seed['indicadores'][0]['numerador']['fuente'] = $id;
 
 		$this->expectException(RefusedException::class);
-		$this->expectExceptionMessage(sprintf('Meta %s, numerador: la fuente de una meta es rem-a o rem-p; un Archivo de la unidad nunca alimenta una meta.', $seed['indicadores'][0]['codigo']));
+		$this->expectExceptionMessage(sprintf('Meta %s, numerador: la fuente de una meta es rem-a, rem-bm, rem-bs, rem-d o rem-p; un Archivo de la unidad nunca alimenta una meta.', $seed['indicadores'][0]['codigo']));
 		Server::get(Goals::class)->store($seed);
 	}
 }

@@ -83,7 +83,7 @@ class QueryExecutor {
 				array_values($this->catalog->labels($anio, $spec->serie, $codigos)),
 			);
 
-			return self::response($series, $local->deisCode, $labels, array_column($this->sources->all(), null, 'id')[$spec->fuente]);
+			return self::response($series, $local->deisCode, $labels, array_column($this->sources->served(), null, 'id')[$spec->fuente]);
 		});
 	}
 
@@ -95,7 +95,7 @@ class QueryExecutor {
 	 * @throws RefusedException
 	 */
 	private function archivo(QuerySpec $spec): array {
-		$fuente = array_column($this->sources->all(), null, 'id')[$spec->fuente] ?? null;
+		$fuente = array_column($this->sources->served(), null, 'id')[$spec->fuente] ?? null;
 		if ($fuente === null) {
 			throw new RefusedException('La fuente ya no existe.');
 		}

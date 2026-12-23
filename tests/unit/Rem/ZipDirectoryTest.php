@@ -40,20 +40,24 @@ class ZipDirectoryTest extends TestCase {
 	}
 
 	/** @dataProvider deisNames */
-	public function testEveryNameDeisHasUsedIsFoundAndNoOtherSeriesIs(string $a, string $p): void {
+	public function testEveryNameDeisHasUsedIsFoundForEachSerie(string $a, string $p): void {
+		$of = static fn (string $serie): string => str_replace('SerieA', "Serie$serie", $a);
 		$range = new LocalRange(ZipFixture::zip([
-			'SerieBS2024.csv' => 'bs',
+			$of('BS') => 'bs',
 			$a => 'a',
-			'SerieBM2024.csv' => 'bm',
-			'SerieD2024.csv' => 'd',
+			$of('BM') => 'bm',
+			$of('D') => 'd',
 			$p => 'p',
 			'DICCIONARIOS/SA_24_V1.2.xlsm' => 'x',
 		]));
 		$zip = ZipDirectory::read($range);
 
-		self::assertSame(['A', 'P'], $zip->series());
+		self::assertSame(['A', 'BM', 'BS', 'D', 'P'], $zip->series());
 		self::assertSame($a, $zip->member('A')['name']);
 		self::assertSame($p, $zip->member('P')['name']);
+		foreach (['BM', 'BS', 'D'] as $serie) {
+			self::assertSame($of($serie), $zip->member($serie)['name']);
+		}
 	}
 
 	/** 2024's shape: the local header says nothing; the directory says everything. */
@@ -65,8 +69,8 @@ class ZipDirectoryTest extends TestCase {
 	}
 
 	/**
-	 * Acceptance a3: after the central directory, only the Serie A and P
-	 * members are read — never BS, BM, D or a dictionary.
+	 * Acceptance a3: after the central directory, only the members asked for
+	 * are read, never another serie's or a dictionary.
 	 */
 	public function testAfterTheDirectoryOnlyTheSerieMembersAreRead(): void {
 		$path = ZipFixture::zip([
@@ -96,7 +100,7 @@ class ZipDirectoryTest extends TestCase {
 			foreach ($spans as [$from, $to]) {
 				$inside = $inside || ($offset >= $from && $offset + $length <= $to);
 			}
-			self::assertTrue($inside, "a read at $offset (+$length) falls outside the Serie A and P members");
+			self::assertTrue($inside, "a read at $offset (+$length) falls outside the members asked for");
 		}
 		self::assertCount(2 + 2 * 2, $reads, 'the tail, the directory, then a header and a data stream per member');
 	}
