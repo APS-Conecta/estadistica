@@ -976,10 +976,6 @@ final class PlanillasTest extends IntegrationTestCase {
 		self::assertSame(['La planilla «rota.xlsx» fue rechazada'], array_column($this->told(), 0));
 	}
 
-	/**
-	 * A reading Nextcloud does not hand the file to is no verdict, so the save waits for one; a save
-	 * that lands during a reading waits for its own. The link is what its reader can open.
-	 */
 	public function testAPlanillaDeletedBeforeAnyReadingForgetsWhoSavedIt(): void {
 		$this->actingAs(self::UID);
 		$file = $this->saveRefused(1790000000);
@@ -1029,6 +1025,10 @@ final class PlanillasTest extends IntegrationTestCase {
 		return ['xlsb' => ['xlsb'], 'xltm' => ['xltm'], 'xltx' => ['xltx']];
 	}
 
+	/**
+	 * A reading Nextcloud does not hand the file to is no verdict, so the save waits for one; a save
+	 * that lands during a reading waits for its own. The link is what its reader can open.
+	 */
 	public function testASaveWaitsForAVerdictOnItsOwnVersion(): void {
 		$other = self::newUser('estadistica-planillas-otro');
 		try {
