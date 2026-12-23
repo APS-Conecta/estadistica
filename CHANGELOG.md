@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Two planillas of one month, or one saved under the wrong month, are pointed out** (#205): a month of «Planillas
+  REM» that two or more read files say warns «repetida» and names them; the newest still counts. A file whose name
+  starts with a month («2027-01 …») and whose NOMBRE sheet says another is refused: «La planilla dice febrero, pero
+  está guardada como enero.» The next hourly reading judges a renamed file again. A refused planilla's notification
+  opens it in Euro-Office when the person has it on.
 - **«Crear»** (#203): on a month without a planilla, whoever may write in the planilla folder puts DEIS's blank form,
   unchanged, at «<año>/Serie <serie>/<año>-<mes> Serie <serie>.xlsm» of the team folder «REM», without one of the chosen
   folder, and it opens in Euro-Office. A file already there opens and nothing is written, also when two people press at

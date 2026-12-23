@@ -2374,8 +2374,9 @@ def planillas_answer(anio, writes=True):
             "puede_editar": puede_editar,
         }
 
-    def cell(mes, estado, motivo=None, cifras=None, file=None):
+    def cell(mes, estado, motivo=None, cifras=None, file=None, repetidas=()):
         return {
+            "repetidas": list(repetidas),
             "crear": writes and estado in ("falta", "deis") and file is None,
             "mes": mes,
             "estado": estado,
@@ -2384,19 +2385,18 @@ def planillas_answer(anio, writes=True):
             "archivo": file,
         }
 
+    enero = [
+        archivo("enero.xlsm", "/f/11?openfile=true", True),
+        archivo("enero anterior.xlsm", None, False),
+    ]
     a = [
-        cell(
-            1,
-            "leida",
-            cifras="planilla",
-            file=archivo("enero.xlsm", "/f/11?openfile=true", True),
-        ),
+        cell(1, "leida", cifras="planilla", file=enero[0], repetidas=enero),
         cell(
             2,
             "rechazada",
-            "La planilla no dice su mes (hoja NOMBRE, celda B6).",
+            "La planilla dice febrero, pero está guardada como enero.",
             "deis",
-            archivo("febrero.xlsm", "/f/12?openfile=true", False),
+            archivo(f"{anio}-01 Serie A.xlsm", "/f/12?openfile=true", False),
         ),
         cell(3, "en_llenado", file=archivo("marzo.xlsm", None, False)),
     ] + [cell(mes, None) for mes in range(4, 13)]
@@ -2512,7 +2512,7 @@ def planillas_walk(page, where, state):
         for serie in ("A", "P", "BM")
     }
     if rows != {
-        "A": ["Leída", "Rechazada", "En llenado"] + [""] * 9,
+        "A": ["Leída, repetida", "Rechazada", "En llenado"] + [""] * 9,
         "P": [""] * 12,
         "BM": ["DEIS", "Crear"] + [""] * 10,
     }:
@@ -2522,6 +2522,9 @@ def planillas_walk(page, where, state):
         failures.append(f"{where}: the menu does not count the refused planilla")
     failures += says(
         page, where, "sin mes.xlsm: En llenado", "a file no month can be told of"
+    )
+    failures += says(
+        page, where, "Archivos fuera de la tabla", "the heading of the files apart"
     )
     page.screenshot(path=str(SHOTS / f"{where}-planillas-estados.png"), full_page=True)
 
@@ -2542,8 +2545,8 @@ def planillas_walk(page, where, state):
             f"{where}: opening the panel scrolled the page sideways by {page.evaluate('window.jumped')} px"
         )
     for text in (
-        "La planilla no dice su mes (hoja NOMBRE, celda B6).",
-        "febrero.xlsm",
+        "La planilla dice febrero, pero está guardada como enero.",
+        "2027-01 Serie A.xlsm",
         "REM / 2027 / Serie A",
         "Oficial del DEIS, versión 1.0",
         "Datos públicos del DEIS",
@@ -2568,7 +2571,25 @@ def planillas_walk(page, where, state):
         else [f"{where}: closing the panel lost the focus"]
     )
 
-    grid.get_by_role("button", name="Serie A, enero: Leída", exact=True).click()
+    grid.get_by_role(
+        "button", name="Serie A, enero: Leída, repetida", exact=True
+    ).click()
+    for text in (
+        "2 planillas leídas dicen esta serie y este mes",
+        "enero anterior.xlsm",
+    ):
+        failures += says(panel, where, text, "a repeated month's panel", exact=False)
+    repeated = panel.locator(".estadistica-forms__repetidas")
+    hrefs = [a.get_attribute("href") for a in repeated.locator("a").all()]
+    if (
+        repeated.locator("li").count() != 2
+        or len(hrefs) != 1
+        or not hrefs[0].endswith("/f/11?openfile=true")
+    ):
+        failures.append(
+            f"{where}: a repeated month does not name both and link only the reachable one: {hrefs}"
+        )
+    page.screenshot(path=str(SHOTS / f"{where}-planillas-repetida.png"))
     link = panel.get_by_role("link", name="Abrir en Euro-Office", exact=True)
     try:
         link.wait_for(timeout=10_000)

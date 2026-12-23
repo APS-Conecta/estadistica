@@ -45,6 +45,8 @@ figures) or empty (the month has not begun): the newest saved file of that serie
 month with no planilla, is offered to whoever may write in the planilla folder: it copies DEIS's blank form, unchanged,
 to «<año>/Serie <serie>/<año>-<mes> Serie <serie>.xlsm» there and opens it; a file already there opens as it is.
 Whoever saves a planilla that is refused is notified, with the reason.
+Two or more read planillas of one serie and month warn in that month and are all named; the newest counts. A file whose
+name starts with a month («2027-01 …») and whose NOMBRE sheet says another is refused.
 
 **Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-bm`, `rem-bs`, `rem-d`, `rem-p`,
 `establecimientos` (the Base de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the

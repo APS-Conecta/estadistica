@@ -31,6 +31,7 @@ use OCP\Files\NotPermittedException;
 use OCP\IAppConfig;
 use OCP\IDBConnection;
 use OCP\ITempManager;
+use OCP\IUser;
 use OCP\IUserSession;
 use OCP\Lock\LockedException;
 use OCP\Notification\IManager as INotificationManager;
@@ -48,7 +49,8 @@ use Throwable;
  * - **Reading** is the job's (RemJob): the team folder «REM» as no person
  *   (TeamFolder), and the chosen folder as the person who chose it, so of that
  *   one the job reads only what they can. Every file in either, at any depth,
- *   is listed. A new or changed one is read (PlanillaReader), every one when
+ *   is listed. A new or changed one is read (PlanillaReader), as is one
+ *   renamed to start with another month, every one when
  *   the configured establishment changes, and one refused for want of its
  *   version's diccionario when that arrives. A file no longer there is forgotten, rows
  *   and all. The folders are the single truth.
@@ -81,7 +83,7 @@ use Throwable;
  *
  * @psalm-type Status = array{folder: ?string, owner: ?string, error: ?string, files: list<array{name: string, mtime: int, state: string, serie: ?string, anio: ?int, mes: ?int, error: ?string}>}
  * @psalm-type PlanillaFile = array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}
- * @psalm-type Celda = array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?PlanillaFile, crear: bool}
+ * @psalm-type Celda = array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?PlanillaFile, repetidas: list<PlanillaFile>, crear: bool}
  * @psalm-type Year = array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<Celda>}>, otros: list<array{estado: string, motivo: ?string, archivo: PlanillaFile}>}
  */
 class Planillas {
@@ -197,7 +199,7 @@ class Planillas {
 			$this->db->executeQuery('SELECT pg_advisory_unlock(hashtext(?))', [self::CREATE_LOCK])->closeCursor();
 		}
 
-		return ['enlace' => $this->link($file->getId())];
+		return ['enlace' => $this->link($file->getId(), $this->userSession->getUser())];
 	}
 
 	/** @return list<int> the months $serie is reported in: P's June and December, every other serie's twelve */
@@ -222,10 +224,10 @@ class Planillas {
 
 	/**
 	 * The path of this Nextcloud that opens the file $id: Euro-Office's editor page, as Files opens no .xlsm in it by
-	 * default; with Euro-Office off for the person, the file in Files.
+	 * default; with Euro-Office off for $user, the file in Files.
 	 */
-	private function link(int $id): string {
-		return $this->apps->isEnabledForUser('eurooffice', $this->userSession->getUser()) ? "/apps/eurooffice/$id" : "/f/$id?openfile=true";
+	public function link(int $id, ?IUser $user): string {
+		return $this->apps->isEnabledForUser('eurooffice', $user) ? "/apps/eurooffice/$id" : "/f/$id?openfile=true";
 	}
 
 	/**
@@ -305,10 +307,10 @@ class Planillas {
 			$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_save WHERE id = ?', [$save]);
 		}
 
-		$result = $this->db->executeQuery('SELECT file_id, mtime, context FROM *PREFIX*estadistica_planilla');
+		$result = $this->db->executeQuery('SELECT file_id, name, mtime, context FROM *PREFIX*estadistica_planilla');
 		$known = [];
 		while (($row = $result->fetch()) !== false) {
-			$known[(int)$row['file_id']] = [(int)$row['mtime'], (string)$row['context']];
+			$known[(int)$row['file_id']] = [(int)$row['mtime'], (string)$row['context'], (string)$row['name']];
 		}
 		$result->closeCursor();
 
@@ -323,8 +325,10 @@ class Planillas {
 
 		$context = $this->context();
 		foreach ($files as $id => $file) {
-			[$mtime, $judged] = $known[$id] ?? [null, ''];
-			if ($mtime !== $file->getMTime() || !$this->stands($judged, $context)) {
+			[$mtime, $judged, $name] = $known[$id] ?? [null, '', ''];
+			// A rename saves nothing, and the month a name starts with is part of the verdict.
+			if ($mtime !== $file->getMTime() || !$this->stands($judged, $context)
+				|| PlanillaReader::namedMonth($name) !== PlanillaReader::namedMonth($file->getName())) {
 				$this->read($file, $context);
 			}
 		}
@@ -376,7 +380,8 @@ class Planillas {
 	 * «leida», «rechazada» (with motivo), «en_llenado», «falta», «deis» (no
 	 * planilla, and DEIS published the month's figures) or null (not begun).
 	 * The newest saved file of a serie and month gives them; cifras says where
-	 * the month's figures come from. crear: the person asking may make the
+	 * the month's figures come from. repetidas: the read files that say that
+	 * serie and month when there are two or more, newest, which counts, first. crear: the person asking may make the
 	 * month's planilla (create()). A file with no serie, month or year the
 	 * route answers to place it by is in otros. mes is the last month of $anio that has begun.
 	 *
@@ -399,13 +404,13 @@ class Planillas {
 		$files = $this->files();
 		uksort($files, static fn (int $a, int $b): int => [$files[$b][0]->getMTime(), $b] <=> [$files[$a][0]->getMTime(), $a]);
 
-		$placed = $read = $loose = [];
+		$placed = $read = $leidas = $loose = [];
 		$anios = [$current - 1 => true, $current => true];
 		foreach ($files as $id => [$file, $carpeta]) {
 			$row = $known[$id] ?? null;
 			// '' is the context of a file Nextcloud did not hand over: not read yet either.
 			$judged = $row !== null && (int)$row['mtime'] === $file->getMTime() && $row['context'] !== '';
-			$named = preg_match('/^(20\d{2})-(0[1-9]|1[0-2])\b/', $file->getName(), $month) === 1;
+			$named = preg_match(PlanillaReader::NAMED, $file->getName(), $month) === 1;
 			$serie = $row['serie'] ?? (preg_match('/\b' . PlanillaReader::SERIE . '/i', "$carpeta/{$file->getName()}", $match) === 1 ? strtoupper($match[1]) : null);
 			$of = isset($row['anio']) ? (int)$row['anio'] : ($named ? (int)$month[1] : null);
 			$mes = isset($row['mes']) ? (int)$row['mes'] : ($named ? (int)$month[2] : null);
@@ -431,6 +436,9 @@ class Planillas {
 				continue;
 			}
 			$placed["$serie $of $mes"] ??= $entry;
+			if ($state === 'leida') {
+				$leidas["$serie $of $mes"][] = $entry;
+			}
 			// A planilla read before and saved since keeps its figures until it is read again.
 			if ($row !== null && $row['error'] === null && $row['estab'] !== null) {
 				$read["$serie $of $mes"] = true;
@@ -459,6 +467,7 @@ class Planillas {
 					'motivo' => $entry['motivo'] ?? null,
 					'cifras' => isset($read[$key]) ? 'planilla' : ($published ? 'deis' : null),
 					'archivo' => $entry === null ? null : $this->shown($entry),
+					'repetidas' => count($leidas[$key] ?? []) > 1 ? array_map($this->shown(...), $leidas[$key]) : [],
 					'crear' => $form && $entry === null && $mes <= $begun,
 				];
 			}
@@ -497,7 +506,7 @@ class Planillas {
 			'nombre' => $entry['nombre'],
 			'carpeta' => str_replace('/', ' / ', $entry['carpeta']),
 			'version' => $version === false ? null : FormVersions::identity($version)['version'],
-			'enlace' => $nodes === [] ? null : $this->link($entry['id']),
+			'enlace' => $nodes === [] ? null : $this->link($entry['id'], $this->userSession->getUser()),
 			'puede_editar' => array_filter($nodes, static fn (Node $node): bool => $node->isUpdateable()) !== [],
 		];
 	}
@@ -673,6 +682,7 @@ class Planillas {
 
 					return $layout;
 				},
+				$file->getName(),
 			);
 			// A blank form keeps what it says, with no establishment: it counts for nothing.
 			$this->record($file, $save, $this->contextOf($form, $context, $missing), $form, $planilla, null);

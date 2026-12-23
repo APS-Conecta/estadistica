@@ -14,6 +14,7 @@ use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Exception\ForbiddenException;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormVersions;
+use OCA\Estadistica\Notification\Notifier;
 use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Rem\LocalRange;
@@ -37,6 +38,7 @@ use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\ISetupManager;
 use OCP\Files\Mount\IMountManager;
+use OCP\IURLGenerator;
 use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Notification\IManager as INotificationManager;
@@ -844,7 +846,17 @@ final class PlanillasTest extends IntegrationTestCase {
 			Server::get(IEventDispatcher::class)->dispatchTyped(new InvalidateMountCacheEvent(null));
 			$saved = $this->save('2096-01 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'ENERO'], $this->planillas()->serieFolder($team, self::YEAR, 'A'));
 			$this->save('2096-02 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'FEBRERO']);
+			// A second planilla of January, older and only in the chosen folder.
+			$this->save('enero.xlsm', ['01010101' => [1 => 5]], 1789000000, ['B6' => 'ENERO']);
 			$this->planillas()->scan();
+
+			$both = fn (string $uid): array => array_column(
+				self::cell($this->planillasFor($uid, time: $this->clock(self::YEAR . '-07-15'))->year(self::YEAR), 'A', 1)['repetidas'],
+				'enlace',
+				'nombre',
+			);
+			self::assertSame(['2096-01 Serie A.xlsm' => '/f/' . $saved->getId() . '?openfile=true', 'enero.xlsm' => null], $both('estadistica-lector'), 'both are named, the chosen one without a link');
+			self::assertSame(['2096-01 Serie A.xlsm' => null, 'enero.xlsm' => null], $both('estadistica-ajeno'), 'both are named to every account');
 
 			$seen = function (string $uid): array {
 				$year = $this->planillasFor($uid, time: $this->clock(self::YEAR . '-07-15'))->year(self::YEAR);
@@ -1312,6 +1324,75 @@ final class PlanillasTest extends IntegrationTestCase {
 			}
 			$other->delete();
 		}
+	}
+
+	public function testTwoReadPlanillasOfOneMonthAreNamedInItsCellUntilOneLeavesOrChangesItsMonth(): void {
+		$old = $this->save('enero.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'ENERO']);
+		$this->save('enero corregido.xlsm', ['01010101' => [1 => 7]], 1790000060, ['B6' => 'ENERO']);
+		// Neither a refused file nor the blank form says the month as a read one does.
+		$this->save('otro cesfam.xlsm', ['01010101' => [1 => 5]], 1790000120, ['B6' => 'ENERO', 'H3' => 2]);
+		$this->planillas()->scan();
+
+		$repeated = fn (int $mes): array => array_column(
+			self::cell($this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'))->year(self::YEAR), 'A', $mes)['repetidas'],
+			'nombre',
+		);
+		self::assertSame(['enero corregido.xlsm', 'enero.xlsm'], $repeated(1), 'the newest, which counts, comes first');
+		self::assertSame([], $repeated(2));
+
+		$this->save('enero.xlsm', ['01010101' => [1 => 5]], 1790000180, ['B6' => 'FEBRERO']);
+		$this->planillas()->scan();
+		self::assertSame([], $repeated(1), 'one changed its month');
+		self::assertSame([], $repeated(2), 'and is the only one of its new month');
+
+		$this->save('enero.xlsm', ['01010101' => [1 => 5]], 1790000240, ['B6' => 'ENERO']);
+		$this->planillas()->scan();
+		self::assertSame(['enero.xlsm', 'enero corregido.xlsm'], $repeated(1));
+
+		$old->delete();
+		self::assertSame([], $repeated(1), 'one left the folder, before any reading');
+	}
+
+	public function testAFileNamedForAnotherMonthThanItsNombreSheetSaysIsRefused(): void {
+		$this->actingAs(self::UID);
+		$file = $this->save('2096-01 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'FEBRERO']);
+		self::runJobs(PlanillaJob::class);
+
+		$why = 'La planilla dice febrero, pero está guardada como enero.';
+		self::assertSame([['2096-01 Serie A.xlsm', 'rechazado', 'A', 2]], $this->states());
+		self::assertSame($why, $this->planillas()->status()['files'][0]['error']);
+		self::assertSame([], $this->figures($file));
+		self::assertSame(['La planilla «2096-01 Serie A.xlsm» fue rechazada', $why], array_slice($this->told()[0], 0, 2));
+
+		// Renaming it saves nothing, and the next reading judges it by its new name.
+		$file->move($this->folder->getPath() . '/2096-02 Serie A.xlsm');
+		$this->planillas()->scan();
+		self::assertSame([['2096-02 Serie A.xlsm', 'leido', 'A', 2]], $this->states());
+	}
+
+	public function testAFileWithAnyOtherNameIsJudgedByItsNombreSheetAlone(): void {
+		// No month at its start, and a start that says the month with another year: the month alone is compared.
+		$names = ['enero.xlsm' => 'ENERO', 'Serie A 2096-01.xlsm' => 'FEBRERO', '2096-011.xlsm' => 'MARZO', '2095-04 Serie A.xlsm' => 'ABRIL'];
+		foreach ($names as $name => $month) {
+			$this->save($name, ['01010101' => [1 => 5]], 1790000000, ['B6' => $month]);
+		}
+		$this->planillas()->scan();
+
+		self::assertSame(array_fill(0, count($names), 'leido'), array_column($this->states(), 1));
+	}
+
+	public function testTheNotificationsLinkOpensInEuroOfficeForAPersonWhoHasIt(): void {
+		$this->actingAs(self::UID);
+		$file = $this->saveRefused(1790000000);
+		self::runJobs(PlanillaJob::class);
+		$apps = $this->createStub(IAppManager::class);
+		$apps->method('isEnabledForUser')->willReturnCallback(static fn (string $app): bool => $app === 'eurooffice');
+
+		$manager = Server::get(INotificationManager::class);
+		$held = Server::get(Handler::class)->get($manager->createNotification()->setApp(Application::APP_ID)->setUser(self::UID));
+		$notifier = new Notifier(Server::get(IURLGenerator::class), $this->planillasFor(self::UID, apps: $apps), Server::get(IUserManager::class));
+
+		self::assertStringEndsWith('/index.php/apps/eurooffice/' . $file->getId(), $notifier->prepare(array_values($held)[0], 'es')->getLink());
 	}
 
 	public function testAFileIsNotAFolder(): void {

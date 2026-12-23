@@ -546,14 +546,16 @@ class ApiController extends OCSController {
 	 * served. archivo names the newest saved file of that serie and month, its
 	 * folder and its version de formulario; enlace (a path of this
 	 * Nextcloud) is given only when the person who asks can reach the file
-	 * themselves, and puede_editar is their own permission on it. otros are the
+	 * themselves, and puede_editar is their own permission on it. repetidas are
+	 * the read files that say that serie and month when there are two or more,
+	 * each as archivo, the newest, which counts, first. otros are the
 	 * files no serie and month can be told of. crear: the person who asks may
 	 * make that month's planilla (POST planillas). rechazadas counts the refused
 	 * ones of every year. mes is the last month of the year that has begun, and
 	 * anios the years to offer.
 	 *
 	 * @param ?int $anio the year, the current one when omitted
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}, crear: bool}>}>, otros: list<array{estado: string, motivo: ?string, archivo: array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}, repetidas: list<array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}>, crear: bool}>}>, otros: list<array{estado: string, motivo: ?string, archivo: array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The year's planillas
 	 * 422: Understood and refused, a year out of range — {message: the Spanish sentence}

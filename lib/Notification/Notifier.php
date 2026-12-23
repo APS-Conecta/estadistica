@@ -10,6 +10,7 @@ namespace OCA\Estadistica\Notification;
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Service\Planillas;
 use OCP\IURLGenerator;
+use OCP\IUserManager;
 use OCP\Notification\INotification;
 use OCP\Notification\INotifier;
 use OCP\Notification\UnknownNotificationException;
@@ -22,6 +23,7 @@ class Notifier implements INotifier {
 	public function __construct(
 		private IURLGenerator $url,
 		private Planillas $planillas,
+		private IUserManager $users,
 	) {
 	}
 
@@ -43,7 +45,9 @@ class Notifier implements INotifier {
 		$parameters = $notification->getSubjectParameters();
 		$id = (int)$notification->getObjectId();
 		if ($this->planillas->reach($notification->getUser(), $id) !== []) {
-			$notification->setLink($this->url->linkToRouteAbsolute('files.viewcontroller.showFile', ['fileid' => $id, 'openfile' => 'true']));
+			// Through index.php, which answers with or without pretty URLs.
+			$path = $this->planillas->link($id, $this->users->get($notification->getUser()));
+			$notification->setLink($this->url->getAbsoluteURL($this->url->linkTo('', 'index.php') . $path));
 		}
 
 		return $notification
