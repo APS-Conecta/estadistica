@@ -398,7 +398,6 @@ class GoalsTest extends IntegrationTestCase {
 			$this->goals($clock),
 			Server::get(QueryExecutor::class),
 			Server::get(Population::class),
-			Server::get(Register::class),
 			$this->sources($clock),
 			$clock ?? $this->clock,
 		);
@@ -427,8 +426,8 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	/** @return array<string, array<string, mixed>> 2099's metas for this install's establishment, by codigo */
-	private function evaluate(array $traits = ['tipo']): array {
-		return array_column($this->evaluator()->evaluate(2099, Server::get(EstablishmentConfig::class)->get(), $traits)['indicadores'], null, 'codigo');
+	private function evaluate(): array {
+		return array_column($this->evaluator()->evaluate(2099, Server::get(EstablishmentConfig::class)->get())['indicadores'], null, 'codigo');
 	}
 
 	/** FONASA's file, loaded through the importer the door uses. */
@@ -464,10 +463,8 @@ class GoalsTest extends IntegrationTestCase {
 			static fn (array $mes): array => [$mes['numerador'], $mes['denominador'], $mes['porcentaje']],
 			array_slice($meses, 0, 3),
 		));
-		// The country: December (2 + 1 + 1 + 3 + 10 + 1 = 18) ÷ (10 + 20 − 1 + 5 − 2 = 32) = 56.25 %; January 14 ÷ 29.
-		self::assertSame([56.25, 48.28], [$meses[11]['nacional'], $meses[0]['nacional']]);
-		// The CESFAM peers leave out 900003's December 1: 17 ÷ 32 = 53.13 %.
-		self::assertSame(53.13, $meses[11]['pares']);
+		// Only 900001's: the published country and peers fields are null (#195).
+		self::assertSame([null, null], [$meses[11]['nacional'], $meses[11]['pares']]);
 		self::assertSame(-31.67, $meses[9]['brecha_nacional'], '58.33 − 90');
 		self::assertNull($meses[9]['brecha_comprometida'], 'nothing committed yet');
 	}
@@ -476,25 +473,23 @@ class GoalsTest extends IntegrationTestCase {
 	 * #25: only 900003 reported December, and 900001's own Serie A ends in
 	 * October (its November row is blank), so its Meta I has no figure after
 	 * October. December's one row reaches three quarters of November's one,
-	 * so the country and the peers still reach December and the fuente's
-	 * fecha de corte stays December's.
+	 * so the fuente's fecha de corte stays December's.
 	 */
 	public function testTheLocalSeriesEndsAtItsOwnLastReportedMonth(): void {
-		$answer = $this->evaluator()->evaluate(2099, Server::get(EstablishmentConfig::class)->get(), ['tipo']);
+		$answer = $this->evaluator()->evaluate(2099, Server::get(EstablishmentConfig::class)->get());
 		$meses = array_column($answer['indicadores'], null, 'codigo')['I']['meses'];
 
 		self::assertSame([null, null, null], [$meses[10]['numerador'], $meses[10]['denominador'], $meses[10]['porcentaje']], 'November is past 900001\'s own last month');
 		self::assertSame([null, null], [$meses[11]['numerador'], $meses[11]['porcentaje']]);
 		self::assertSame([7.0, 12.0, 58.33], [$meses[9]['numerador'], $meses[9]['denominador'], $meses[9]['porcentaje']], 'October is its own');
-		self::assertSame([56.25, 53.13], [$meses[11]['nacional'], $meses[11]['pares']], 'the country and the peers are unchanged');
 		self::assertSame(['rem-a' => '2099-10', 'rem-p' => '2099-12'], $answer['fecha_corte_local']);
-		self::assertSame('2099-12', $answer['fuentes'][0]['fecha_corte'], 'the country\'s fecha de corte stays');
+		self::assertSame('2099-12', $answer['fuentes'][0]['fecha_corte'], 'the fuente\'s fecha de corte stays');
 	}
 
 	/**
 	 * #25: once 900002 and 900003 also report November, December's one row
 	 * (900003's) falls short of three quarters of November's three. The
-	 * country and the peers end in November, and the fuente's fecha de corte,
+	 * fuente's fecha de corte,
 	 * which Consultar's «cifras hasta» and default end month read, is
 	 * November's. The local series still ends at 900001's own October.
 	 */
@@ -505,12 +500,9 @@ class GoalsTest extends IntegrationTestCase {
 			. ZipFixture::row(2099, 11, '900002', '01010101', [8 => '1'])
 			. ZipFixture::row(2099, 11, '900003', '01010101', [8 => '1']), $base[3]);
 
-		$answer = $this->evaluator()->evaluate(2099, Server::get(EstablishmentConfig::class)->get(), ['tipo']);
+		$answer = $this->evaluator()->evaluate(2099, Server::get(EstablishmentConfig::class)->get());
 		$meses = array_column($answer['indicadores'], null, 'codigo')['I']['meses'];
 
-		self::assertSame([null, null], [$meses[11]['nacional'], $meses[11]['pares']], 'December is past the country\'s fecha de corte');
-		// November leaves out 900003's December 1: 17 ÷ 32 = 53.13 %, the country's and the CESFAM peers'.
-		self::assertSame([53.13, 53.13], [$meses[10]['nacional'], $meses[10]['pares']]);
 		self::assertSame([7.0, 12.0, 58.33], [$meses[9]['numerador'], $meses[9]['denominador'], $meses[9]['porcentaje']], 'the local series is unchanged');
 		self::assertSame(['rem-a' => '2099-10', 'rem-p' => '2099-12'], $answer['fecha_corte_local']);
 		self::assertSame(['2099-11', '2099-11'], [$answer['fuentes'][0]['fecha_corte'], array_column($answer['fuentes'][0]['anios'], 'fecha_corte', 'anio')[2099]]);
@@ -530,35 +522,31 @@ class GoalsTest extends IntegrationTestCase {
 		self::assertSame([40.0, 350.0, 11.43], [$t['meses'][5]['numerador'], $t['meses'][5]['denominador'], $t['meses'][5]['porcentaje']]);
 		self::assertSame([40.0, 11.43], [$t['meses'][10]['numerador'], $t['meses'][10]['porcentaje']], 'June\'s corte stands until December\'s');
 		self::assertSame([45.0, 350.0, 12.86], [$t['meses'][11]['numerador'], $t['meses'][11]['denominador'], $t['meses'][11]['porcentaje']]);
-		// The country: June (40 + 300) ÷ 1,350 = 25.19 %, December 45 ÷ 1,350 = 3.33 %; the CESFAM peers are the same two.
-		self::assertSame([25.19, 3.33, 25.19, 3.33], [$t['meses'][5]['nacional'], $t['meses'][11]['nacional'], $t['meses'][5]['pares'], $t['meses'][11]['pares']]);
 	}
 
 	/**
 	 * Every figure is official (docs/adr/0007, amendment): Meta II's mujeres
-	 * 25–64 cut two bands, so it has no %, local, national or peer, until its
-	 * denominador comprometido gives the local one: 45 ÷ 200 = 22.5 %.
+	 * 25–64 cut two bands, so it has no % until its
+	 * denominador comprometido gives it: 45 ÷ 200 = 22.5 %.
 	 */
 	public function testAMetaWhoseAgesCutABandWaitsForItsOfficialDenominator(): void {
 		$this->fonasa('31-12-2098');
 
 		$ii = $this->evaluate()['II'];
 		self::assertSame(['comprometida' => false, 'corte' => null, 'factor' => null, 'falta_oficial' => true], $ii['poblacion']);
-		self::assertSame([45.0, null, null, null, null], [$ii['meses'][11]['numerador'], $ii['meses'][11]['denominador'], $ii['meses'][11]['porcentaje'], $ii['meses'][11]['nacional'], $ii['meses'][11]['pares']]);
+		self::assertSame([45.0, null, null], [$ii['meses'][11]['numerador'], $ii['meses'][11]['denominador'], $ii['meses'][11]['porcentaje']]);
 
 		$this->commit([['codigo' => 'II', 'denominador' => 200]]);
 
 		$committed = $this->evaluate()['II'];
 		self::assertSame(['comprometida' => true, 'corte' => null, 'factor' => null, 'falta_oficial' => false], $committed['poblacion']);
 		self::assertSame([200.0, 22.5], [$committed['meses'][11]['denominador'], $committed['meses'][11]['porcentaje']]);
-		self::assertSame([null, null], [$committed['meses'][11]['nacional'], $committed['meses'][11]['pares']], 'the country and the peers have no official figure');
 	}
 
 	/**
 	 * a11: a year with no corte of its own reads the latest earlier one × 1.03,
 	 * unless a committed value is set. 350 × 1.03 = 360.5, so December is
-	 * 45 ÷ 360.5 = 12.48 %; committed at 200, it is 22.5 %, and the country
-	 * stays FONASA's.
+	 * 45 ÷ 360.5 = 12.48 %; committed at 200, it is 22.5 %.
 	 */
 	public function testAMissingCorteGrowsByThreePercentUnlessADenominatorIsCommitted(): void {
 		$this->fonasa('31-12-2097');
@@ -572,14 +560,11 @@ class GoalsTest extends IntegrationTestCase {
 		$committed = $this->evaluate()['T'];
 		self::assertSame([200.0, true], [$committed['denominador_comprometido'], $committed['poblacion']['comprometida']]);
 		self::assertSame([200.0, 22.5], [$committed['meses'][11]['denominador'], $committed['meses'][11]['porcentaje']]);
-		// 45 ÷ (1,350 × 1.03) = 3.24 %.
-		self::assertSame(3.24, $committed['meses'][11]['nacional'], 'the country is never bent by one install\'s commitment');
 	}
 
 	/**
-	 * a12: the gaps are to the meta comprometida and to the meta nacional; the
-	 * country and the peers are absent exactly where the denominator is not
-	 * nationally computable; Meta VIII is its typed cumplimiento.
+	 * a12: the gaps are to the meta comprometida and to the meta nacional;
+	 * Meta VIII is its typed cumplimiento.
 	 */
 	public function testTheCommitmentsAndWhatIsNationallyComputable(): void {
 		$this->commit([
@@ -591,63 +576,39 @@ class GoalsTest extends IntegrationTestCase {
 		$metas = $this->evaluate();
 
 		self::assertSame([60.0, -1.67], [$metas['I']['meta_comprometida'], $metas['I']['meses'][9]['brecha_comprometida']], '58.33 − 60');
-		// Meta C: January 900001 col08 = 2, over the 8 committed = 25 %, and no country to compare.
-		self::assertSame([2.0, 8.0, 25.0, -5.0, null, null], [
+		// Meta C: January 900001 col08 = 2, over the 8 committed = 25 %.
+		self::assertSame([2.0, 8.0, 25.0, -5.0], [
 			$metas['C']['meses'][0]['numerador'], $metas['C']['meses'][0]['denominador'], $metas['C']['meses'][0]['porcentaje'],
-			$metas['C']['meses'][0]['brecha_comprometida'], $metas['C']['meses'][0]['nacional'], $metas['C']['meses'][0]['pares'],
+			$metas['C']['meses'][0]['brecha_comprometida'],
 		]);
 		self::assertSame([true, 100.0, [], null], [$metas['VIII']['manual'], $metas['VIII']['cumplimiento'], $metas['VIII']['meses'], $metas['VIII']['poblacion']]);
 
-		// With no FONASA corte, Meta T has no denominator anywhere: no % and no national one.
-		self::assertSame([null, null, null], [$metas['T']['meses'][11]['porcentaje'], $metas['T']['meses'][11]['nacional'], $metas['T']['meses'][11]['pares']]);
+		// With no FONASA corte, Meta T has no denominator: no %.
+		self::assertNull($metas['T']['meses'][11]['porcentaje']);
 		self::assertSame([null, false], [$metas['T']['poblacion']['corte'], $metas['T']['poblacion']['falta_oficial']]);
 	}
 
-	/** The peers are «like ours» by the traits asked for, or none, and the answer says why. */
-	public function testThePeersAreTheRegistersEstablishmentsLikeThisOne(): void {
-		$answer = $this->evaluator()->evaluate(2099, Establishment::of('900001'), ['servicio']);
-		self::assertSame(['servicio' => 'Servicio de Salud Uno'], $answer['pares']);
-		// 900001 and 900003 share Servicio Uno: December (7 + 1) ÷ 12 = 66.67 %.
-		self::assertSame(66.67, array_column($answer['indicadores'], null, 'codigo')['I']['meses'][11]['pares']);
-
-		$none = $this->evaluator()->evaluate(2099, Establishment::of('900001'), []);
-		self::assertSame([null, null], [$none['pares'], $none['aviso']]);
-		self::assertNull(array_column($none['indicadores'], null, 'codigo')['I']['meses'][11]['pares']);
-
-		$unknown = $this->evaluator()->evaluate(2099, Establishment::of('900009'), ['tipo']);
-		self::assertNull($unknown['pares']);
-		self::assertStringContainsString('900009 no está en la Base de Establecimientos', (string)$unknown['aviso']);
-		self::assertSame(['2099', '900009'], [(string)$unknown['anio'], $unknown['establecimiento']]);
-	}
-
 	/**
-	 * #76: GET indicadores for another DEIS code. 900002's Meta I is its own
-	 * January, 10 de 20 = 50 %, and its local series ends at its own last
-	 * months: January in REM-A, June in REM-P. Its peers share its Servicio
-	 * Dos, which 900001 does not, so they are 900002 alone. 900001's typed
-	 * meta comprometida and denominador comprometido stay 900001's: 900002
-	 * has none, so its Meta C has no denominador.
+	 * #195, suite ADR-0009: neither the metas nor the Resumen answers another
+	 * establishment's figures, and the published peers fields are null.
 	 */
-	public function testTheMetasOfAnotherEstablishment(): void {
-		$this->commit([['codigo' => 'I', 'meta' => 40], ['codigo' => 'C', 'meta' => 30, 'denominador' => 8]]);
+	public function testTheMetasAndTheResumenRefuseAnotherEstablishment(): void {
+		$own = $this->api()->indicadores(2099, 'servicio', '900001');
+		self::assertSame([Http::STATUS_OK, null, null], [$own->getStatus(), $own->getData()['pares'], $own->getData()['aviso']]);
 
-		$other = $this->api()->indicadores(2099, 'servicio', '900002')->getData();
-
-		self::assertSame(['900002', ['servicio' => 'Servicio de Salud Dos'], ['rem-a' => '2099-01', 'rem-p' => '2099-06']],
-			[$other['establecimiento'], $other['pares'], $other['fecha_corte_local']]);
-		$metas = array_column($other['indicadores'], null, 'codigo');
-		$january = $metas['I']['meses'][0];
-		self::assertSame([null, 10.0, 20.0, 50.0, null, 50.0], [$metas['I']['meta_comprometida'], $january['numerador'],
-			$january['denominador'], $january['porcentaje'], $january['brecha_comprometida'], $january['pares']]);
-		self::assertSame([null, null, null], [$metas['C']['meta_comprometida'], $metas['C']['denominador_comprometido'], $metas['C']['meses'][0]['denominador']]);
+		foreach ([$this->api()->indicadores(2099, 'servicio', '900002'), $this->api()->resumen('900002')] as $response) {
+			self::assertSame(
+				[Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.']],
+				[$response->getStatus(), $response->getData()],
+			);
+		}
 	}
 
-	/** Without an establishment there is no local series and nothing to commit. */
+	/** Without an establishment there are no figures and nothing to commit. */
 	public function testAnInstallWithNoEstablishment(): void {
-		$metas = array_column($this->evaluator()->evaluate(2099, Establishment::none(), ['tipo'])['indicadores'], null, 'codigo');
+		$metas = array_column($this->evaluator()->evaluate(2099, Establishment::none())['indicadores'], null, 'codigo');
 
-		self::assertSame([null, null, 56.25], [$metas['I']['meses'][11]['numerador'], $metas['I']['meses'][11]['porcentaje'], $metas['I']['meses'][11]['nacional']]);
-		self::assertNull($metas['I']['meses'][11]['pares'], 'no «ours», so no peers like it');
+		self::assertSame([null, null, null], [$metas['I']['meses'][11]['numerador'], $metas['I']['meses'][11]['porcentaje'], $metas['I']['meses'][11]['nacional']]);
 	}
 
 	/**
@@ -688,21 +649,6 @@ class GoalsTest extends IntegrationTestCase {
 			}
 			self::assertSame($figures($meses[$card['mes']]), $figures($card), "Meta {$card['codigo']}: the card is GET indicadores' local {$card['mes']}");
 		}
-	}
-
-	/**
-	 * suite ADR-0009: another establishment's Resumen, named by its DEIS code.
-	 * 900002's Meta I is January, its own last month: 10 de 20 = 50 %, against
-	 * the nacional 90, since this install's commitments are not its own.
-	 */
-	public function testTheResumenOfAnotherEstablishment(): void {
-		$this->commit([['codigo' => 'I', 'meta' => 40]]);
-
-		$other = $this->api()->resumen('900002')->getData();
-
-		self::assertSame('900002', $other['establecimiento']);
-		$i = array_column($other['metas'], null, 'codigo')['I'];
-		self::assertSame([null, ['2099-01', 10.0, 20.0, 50.0, false, null]], [$i['meta_comprometida'], self::card($i)]);
 	}
 
 	/**
@@ -899,8 +845,9 @@ class GoalsTest extends IntegrationTestCase {
 		self::assertSame([2099, '2099-01', 2.0], [$metas['anio'], $i['mes'], $i['numerador']]);
 
 		// With no figure of its own (900003), or no establishment, the metas' year.
-		$year = fn (?string $estab = null): int => array_key_last(self::historico($this->api()->resumen($estab)->getData()['metas'][0]));
-		self::assertSame(2099, $year('900003'));
+		$year = fn (): int => array_key_last(self::historico($this->api()->resumen()->getData()['metas'][0]));
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900003');
+		self::assertSame(2099, $year());
 		$this->provision(EstablishmentConfig::KEY_DEIS, '');
 		self::assertSame(2099, $year());
 
@@ -1140,7 +1087,6 @@ class GoalsTest extends IntegrationTestCase {
 		$this->admin()->goals(2099, [['codigo' => 'IX', 'meta' => 50]]);
 		$this->admin()->piv(2098, [['edad' => 25, 'sexo' => 'M', 'inscritos' => 1]]);
 		$this->api()->resumen();
-		$this->api()->resumen('900002');
 		self::assertSame(0, self::queued(), 'a refused file or write and a reading are not changes the Resumen waits for');
 
 		$seed = self::seed();
@@ -1258,23 +1204,6 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * suite ADR-0009: another establishment's Resumen is built on each
-	 * request and never stored. FONASA's file reaches 900002's Meta T at
-	 * once: its June 300 over its 1,000 mujeres.
-	 */
-	public function testAnotherEstablishmentIsBuiltOnRequestAndNeverStored(): void {
-		$this->rebuild();
-		$t = static fn (array $resumen): array => array_column($resumen['metas'], null, 'codigo')['T'];
-		self::assertNull($t($this->api()->resumen('900002')->getData())['porcentaje']);
-
-		$this->fonasa('31-12-2098');
-
-		$other = $t($this->api()->resumen('900002')->getData());
-		self::assertSame([300.0, 1000.0, 30.0], [$other['numerador'], $other['denominador'], $other['porcentaje']]);
-		self::assertSame(0, (int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_resumen WHERE estab = 900002')->fetchOne());
-	}
-
-	/**
 	 * Only the configured establishment's Resumen is stored. A rebuild for
 	 * 900002 drops 900001's, so switching back to 900001 builds its Resumen
 	 * on request, with what changed meanwhile (FONASA's file gives Meta T its
@@ -1305,7 +1234,7 @@ class GoalsTest extends IntegrationTestCase {
 	 * 6 where DEIS has 2 + 1 + 1: the blank cell is sin informar, not DEIS's
 	 * 1. November's writes 02010420 col08 = 1 where DEIS's row is blank, so
 	 * «datos al» and the card reach November: 6 + 3 + 1 = 10 de 12. Each
-	 * month says where it came from, and the nacional stays DEIS's.
+	 * month says where it came from.
 	 */
 	public function testAPlanillaMonthIsTheLocalSeriesAndEveryOtherMonthReadsDeis(): void {
 		$this->planilla('enero.xlsm', 'ENERO', ['02010420' => [8 => 6]], self::SAVED);
@@ -1326,9 +1255,6 @@ class GoalsTest extends IntegrationTestCase {
 			static fn (array $mes): array => [$mes['numerador'], $mes['denominador'], $mes['porcentaje'], $mes['origen'], $mes['fecha_corte']],
 			array_intersect_key($meses, array_flip(['2099-01', '2099-02', '2099-03', '2099-11'])),
 		));
-
-		$country = $this->evaluate()['I']['meses'];
-		self::assertSame([48.28, 56.25], [$country[0]['nacional'], $country[11]['nacional']], 'January 14 ÷ 29 and December 18 ÷ 32, DEIS\'s alone');
 	}
 
 	/**

@@ -1,6 +1,6 @@
 # Estadística
 
-The context of reading a center's REM figures beside the country's, and following its Metas Sanitarias. Everything here
+The context of reading a center's own REM figures and following its Metas Sanitarias. Everything here
 is an aggregate count that DEIS, FONASA or MINSAL publishes, or that the establishment's own planilla or an
 Archivo de la unidad holds; no patient data enters this context. Every figure shown is a publisher's or the
 establishment's own as written, and nothing is estimated. The terms are Spanish because staff, the publishers and the
@@ -31,13 +31,12 @@ dictionary names shows as «sin descripción», and is counted.
 diccionario, kept as published once they agree (docs/adr/0012). The newest one held of a serie is the one in use.
 
 **Base de Establecimientos** — DEIS's register of establishments. It gives each code its tipo, dependencia, nivel de
-atención, servicio de salud, región and comuna, which is what a peer group chooses by.
+atención, servicio de salud, región and comuna, which the catalogue of establishments serves.
 
 **Planilla** — the REM form the establishment fills in for one serie and month, as kept in Nextcloud: in the team folder
 «REM», or in the folder an administrator chose (docs/adr/0013). It is read with
 the diccionario of the versión de formulario it says it is. For each serie and month it covers, the newest saved
-planilla is the local series, and DEIS's figures for that month are not; the nacional and the pares are DEIS's alone.
-Its origen is «planilla del establecimiento».
+planilla is the local series, and DEIS's figures for that month are not. Its origen is «planilla del establecimiento».
 
 **Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-p`, `establecimientos` (the Base
 de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the publisher, «datos públicos
@@ -45,7 +44,7 @@ DEIS» or «FONASA»; «planilla del establecimiento» for the months a planilla
 date its data was cut. A
 REM year's is its last month whose rows reach three quarters of the month before's, so a month a few establishments
 reported ahead of the rest is past it. A Serie A meta's local series ends at the establishment's own fecha de corte instead: its last month with a written
-number in that serie (`fecha_corte_local` in the API). The nacional and the pares end at the fuente's. No consulta
+number in that serie (`fecha_corte_local` in the API). No consulta
 asks the register: it is read beside the REM.
 _Avoid_: dataset, and the publisher as a synonym: one publisher has three fuentes here.
 
@@ -66,9 +65,8 @@ current year is the **ventana**.
 **Establecimiento** — the one this install serves, from config. Its figures are the **local** series. Nothing in
 the app chooses it or offers another as «ours».
 
-**Nacional** — every establishment that reported. **Pares** — the establishments that share the traits the viewer
-picked with the local one (tipo, servicio de salud, comuna…). Both are aggregates, and only the metas view asks
-for them: a consulta answers the local series alone.
+**Nacional, pares** — fields the public API publishes and answers null: the app shows the local series alone and
+compares it with no other establishment. «Meta nacional» is the resolución's own figure for a meta.
 
 **Sin informar** — a cell with no written number, or a planilla's total of cells with none. It is never 0: a month, or a
 meta, with no written number in any of its cells has no figure.

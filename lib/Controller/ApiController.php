@@ -179,10 +179,7 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'POST', url: '/api/v1/consultas')]
 	public function consultas(array $consulta, ?string $establecimiento = null): DataResponse {
 		try {
-			$local = $this->establishment->get();
-			if ($establecimiento !== null && trim($establecimiento) !== $local->deisCode) {
-				throw new RefusedException('Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.');
-			}
+			$local = $this->local($establecimiento);
 
 			return new DataResponse($this->executor->answer(QuerySpec::from($consulta, $this->window->currentYear()), $local));
 		} catch (RefusedException $e) {
@@ -395,15 +392,13 @@ class ApiController extends OCSController {
 
 	/**
 	 * The Metas Sanitarias of a year, month by month (a12). For each meta:
-	 * the establishment's numerador, denominador and %, and the
-	 * gaps to its meta comprometida and to the meta nacional (in points); beside
-	 * them, the country's % and the peer group's, wherever the denominator is
-	 * nationally computable: REM, or FONASA's inscritos when a corte serves the
-	 * year and the meta's ages are whole bands. poblacion.falta_oficial marks a
-	 * meta whose ages cut a band, or whose denominador only the establishment
-	 * gives: no denominador until its denominador comprometido, which serves
-	 * the local % only (docs/adr/0007). Percentages
-	 * are percentages: 90 is 90 %.
+	 * the establishment's numerador, denominador and %, and the gaps to its
+	 * meta comprometida and to the meta nacional (in points). Only our
+	 * centre's figures: the published fields nacional, pares and aviso are
+	 * null. poblacion.falta_oficial marks a meta whose ages cut a band, or
+	 * whose denominador only the establishment gives: no denominador until its
+	 * denominador comprometido (docs/adr/0007). Percentages are percentages:
+	 * 90 is 90 %.
 	 *
 	 * A Serie A month adds up to that month; a Serie P month is the
 	 * latest corte up to it (June, December); a month past the data has no
@@ -411,49 +406,37 @@ class ApiController extends OCSController {
 	 * denominador are the meta's routes as its seed file writes them, with the
 	 * REM dictionaries they cite (docs/adr/0008).
 	 *
-	 * The local series is this install's establishment (app config), unless
-	 * the request names another DEIS code (suite ADR-0009), whose metas read
-	 * only its own commitments. fecha_corte_local is its own last month with
-	 * a written number in each serie (YYYY-MM by fuente id; null without an
-	 * establishment): a Serie A month past it has no local figure, while the
-	 * country's and the peers' end at the fuente's fecha de corte. The peers are the register's establishments that share the
-	 * chosen traits with it; aviso says why there are none when some were
-	 * asked for.
+	 * The local series is this install's establishment (app config); a request
+	 * that names another is refused (suite ADR-0009). fecha_corte_local is its
+	 * own last month with a written number in each serie (YYYY-MM by fuente
+	 * id; null without an establishment): a Serie A month past it has no
+	 * figure.
 	 *
 	 * ponytail: the list is the one route. A route per meta joins when a
 	 * consumer needs one alone.
 	 *
 	 * @param ?int $anio the metas' year; the newest with metas up to the current year when omitted
-	 * @param string $pares what the peers share with this establishment, comma-separated: tipo, dependencia, nivel, servicio, region or comuna; empty for no peers
-	 * @param ?string $establecimiento the six-digit DEIS code of the local series; this install's when omitted
-	 * @return DataResponse<Http::STATUS_OK, array{anios: list<int>, anio: int, nombre: string, referencia: string, nota: ?string, diccionarios: array<string, string>, version: int, establecimiento: ?string, pares: ?array<string, string>, aviso: ?string, fuentes: list<array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, tipo: string, archivo: ?array{rechazo: ?string, rechazado_el: ?int, dimensiones: list<string>, numericas: list<string>}}>, fecha_corte_local: ?array<string, ?string>, indicadores: list<array{codigo: string, nombre: string, indicador: string, meta_nacional: float, meta_comprometida: ?float, peso: ?float, nota: ?string, numerador: ?array<string, mixed>, denominador: ?array<string, mixed>, manual: bool, cumplimiento: ?float, denominador_comprometido: ?float, poblacion: ?array{comprometida: bool, corte: ?string, factor: ?float, falta_oficial: bool}, meses: list<array{mes: string, numerador: ?float, denominador: ?float, porcentaje: ?float, brecha_comprometida: ?float, brecha_nacional: ?float, nacional: ?float, pares: ?float}>}>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
+	 * @param string $pares accepted and ignored: there are no peers
+	 * @param ?string $establecimiento the configured establishment's DEIS code, the one answered when omitted
+	 * @return DataResponse<Http::STATUS_OK, array{anios: list<int>, anio: int, nombre: string, referencia: string, nota: ?string, diccionarios: array<string, string>, version: int, establecimiento: ?string, pares: ?array<string, string>, aviso: ?string, fuentes: list<array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, tipo: string, archivo: ?array{rechazo: ?string, rechazado_el: ?int, dimensiones: list<string>, numericas: list<string>}}>, fecha_corte_local: ?array<string, ?string>, indicadores: list<array{codigo: string, nombre: string, indicador: string, resolucion: ?array{numerador: string, denominador: string, evaluacion: string, regla: string}, meta_nacional: float, meta_comprometida: ?float, peso: ?float, nota: ?string, numerador: ?array<string, mixed>, denominador: ?array<string, mixed>, manual: bool, cumplimiento: ?float, denominador_comprometido: ?float, poblacion: ?array{comprometida: bool, corte: ?string, factor: ?float, falta_oficial: bool}, meses: list<array{mes: string, numerador: ?float, denominador: ?float, porcentaje: ?float, brecha_comprometida: ?float, brecha_nacional: ?float, nacional: ?float, pares: ?float}>}>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
 	 *
 	 * 200: The year's metas, month by month
-	 * 400: The year cannot hold metas, or a peer trait or the DEIS code is not one — {message: the Spanish sentence}
+	 * 400: The year cannot hold metas — {message: the Spanish sentence}
 	 * 404: No metas are loaded for that year
-	 * 422: Understood and refused, as a consulta past its time — {message: the Spanish sentence}
+	 * 422: Understood and refused, as another establishment's figures or a consulta past its time — {message: the Spanish sentence}
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/indicadores')]
 	public function indicadores(?int $anio = null, string $pares = 'tipo', ?string $establecimiento = null): DataResponse {
 		$current = $this->window->currentYear();
-		$traits = array_values(array_unique(array_filter(array_map('trim', explode(',', $pares)), static fn (string $trait): bool => $trait !== '')));
 		// 400, not 422: the request itself is unintelligible (fuente()'s rule).
 		if ($anio !== null && ($anio < YearWindow::EARLIEST || $anio > $current + 1)) {
 			return new DataResponse(['message' => sprintf('El año de las metas debe estar entre %d y %d.', YearWindow::EARLIEST, $current + 1)], Http::STATUS_BAD_REQUEST);
 		}
-		if (array_diff($traits, QuerySpec::TRAITS) !== []) {
-			return new DataResponse(['message' => sprintf('Los pares se eligen por %s.', implode(', ', QuerySpec::TRAITS))], Http::STATUS_BAD_REQUEST);
-		}
-		try {
-			$local = $this->local($establecimiento);
-		} catch (RefusedException $e) {
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		}
 
 		try {
-			return new DataResponse($this->goals->evaluate($anio, $local, $traits));
+			return new DataResponse($this->goals->evaluate($anio, $this->local($establecimiento)));
 		} catch (DoesNotExistException) {
 			return new DataResponse([], Http::STATUS_NOT_FOUND);
 		} catch (RefusedException $e) {
@@ -474,8 +457,10 @@ class ApiController extends OCSController {
 	 * Serie P mes shows its latest corte, so the two can differ. None for a
 	 * manual meta. estado says why a meta shows none: «falta el denominador oficial de
 	 * <año>» while no denominador comprometido is typed and only one gives it,
-	 * or its ages cut a PIV band. Only the establishment's own figures are asked: no country, no
-	 * peers.
+	 * or its ages cut a PIV band. resolucion is what its resolución de metas
+	 * writes for it: the numerador, the denominador, how often it is evaluated
+	 * and what the establishment may commit to; null when the seed writes
+	 * none. Only the establishment's own figures are asked.
 	 *
 	 * The card's year is the latest with a figure of the establishment, from
 	 * a planilla or from DEIS, and never past the metas' own, which it is with
@@ -519,35 +504,26 @@ class ApiController extends OCSController {
 	 * cites the metas' resolución
 	 * and OOTT.
 	 *
-	 * The establishment is this install's (app config), unless the request
-	 * names another DEIS code (suite ADR-0009). This install's is the stored
-	 * Resumen, rebuilt in the background after each change it reads
-	 * (docs/adr/0009), so every reader sees the same figures until the next;
-	 * another establishment's is built on each request and never stored.
+	 * The establishment is this install's (app config); a request that names
+	 * another is refused (suite ADR-0009). Its Resumen is the stored one,
+	 * rebuilt in the background after each change it reads (docs/adr/0009),
+	 * so every reader sees the same figures until the next.
 	 *
 	 * nota is always null.
 	 *
-	 * @param ?string $establecimiento the six-digit DEIS code whose Resumen to build; this install's when omitted
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, nombre: string, referencia: string, establecimiento: ?string, metas: list<array{codigo: string, nombre: string, indicador: string, meta_nacional: float, meta_comprometida: ?float, manual: bool, estado: ?string, mes: ?string, datos_al: ?string, numerador: ?float, denominador: ?float, porcentaje: ?float, cumple: ?bool, historico: list<array{anio: int, estado: ?string, cierre: ?float, meses: list<array{mes: string, numerador: ?float, denominador: ?float, porcentaje: ?float, origen: ?string, fecha_corte: ?string}>, ruta: array{numerador: ?array{fuente: string, nombre: string, desde: ?string, hasta: ?string, sumar: list<list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>>, restar: list<list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>>}, denominador: ?array{fuente: string, nombre: string, desde: ?string, hasta: ?string, sumar: list<list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>>, restar: list<list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>>}}}>, origen: ?string, fecha_corte: ?string, meta_minima: ?array{porcentaje: ?float, base: ?int, motivo: ?string}}>, nota: ?string}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
+	 * @param ?string $establecimiento the configured establishment's DEIS code, the one answered when omitted
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, nombre: string, referencia: string, establecimiento: ?string, metas: list<array{codigo: string, nombre: string, indicador: string, resolucion: ?array{numerador: string, denominador: string, evaluacion: string, regla: string}, meta_nacional: float, meta_comprometida: ?float, manual: bool, estado: ?string, mes: ?string, datos_al: ?string, numerador: ?float, denominador: ?float, porcentaje: ?float, cumple: ?bool, historico: list<array{anio: int, estado: ?string, cierre: ?float, meses: list<array{mes: string, numerador: ?float, denominador: ?float, porcentaje: ?float, origen: ?string, fecha_corte: ?string}>, ruta: array{numerador: ?array{fuente: string, nombre: string, desde: ?string, hasta: ?string, sumar: list<list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>>, restar: list<list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>>}, denominador: ?array{fuente: string, nombre: string, desde: ?string, hasta: ?string, sumar: list<list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>>, restar: list<list<array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}>>}}}>, origen: ?string, fecha_corte: ?string, meta_minima: ?array{porcentaje: ?float, base: ?int, motivo: ?string}}>, nota: ?string}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
 	 *
 	 * 200: The newest metas' cards
-	 * 400: The DEIS code is not one — {message: the Spanish sentence}
 	 * 404: No metas are loaded
-	 * 422: Understood and refused, as a consulta past its time — {message: the Spanish sentence}
+	 * 422: Understood and refused, as another establishment's figures or a consulta past its time — {message: the Spanish sentence}
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/resumen')]
 	public function resumen(?string $establecimiento = null): DataResponse {
 		try {
-			$local = $this->local($establecimiento);
-		} catch (RefusedException $e) {
-			// 400, not 422: the request itself is unintelligible (fuente()'s rule).
-			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		}
-
-		try {
-			return new DataResponse($this->resumen->read($local));
+			return new DataResponse($this->resumen->read($this->local($establecimiento)));
 		} catch (DoesNotExistException) {
 			return new DataResponse([], Http::STATUS_NOT_FOUND);
 		} catch (RefusedException $e) {
@@ -556,13 +532,18 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * The local series' establishment: this install's, unless the request
-	 * names another DEIS code (suite ADR-0009).
+	 * The establishment whose figures every route answers: this install's
+	 * (suite ADR-0009). A request that names another is refused.
 	 *
-	 * @throws RefusedException the code is not one
+	 * @throws RefusedException
 	 */
 	private function local(?string $establecimiento): Establishment {
-		return $establecimiento === null ? $this->establishment->get() : Establishment::of($establecimiento);
+		$local = $this->establishment->get();
+		if ($establecimiento !== null && trim($establecimiento) !== $local->deisCode) {
+			throw new RefusedException('Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.');
+		}
+
+		return $local;
 	}
 
 	/**

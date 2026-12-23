@@ -209,7 +209,6 @@ class PivImportTest extends IntegrationTestCase {
 		$local = $population->local($metaYear, self::LOCAL);
 		self::assertSame([$corte, 1.0, true], [$local['corte'], $local['factor'], $local['manual']]);
 		self::assertSame(['H' => 180, 'M' => 250], $local['bands'][20], 'the typed cell over FONASA\'s, the other cell FONASA\'s');
-		self::assertSame(['H' => 180, 'M' => 300], $population->national($metaYear)['bands'][20], 'the country stays FONASA\'s: 200 + 100 women');
 
 		$this->drop(self::fonasa(self::TYPED, 210));
 		$this->dropsFor(self::UID)->accept('/' . self::DROPPED);
@@ -239,22 +238,6 @@ class PivImportTest extends IntegrationTestCase {
 		self::assertEqualsWithDelta(206.0, Population::count($grown, 20, 29, 'M'), 1e-9, '200 × 1.03');
 
 		self::assertNull($population->local(2096, self::LOCAL), 'the 2096 corte is later than the one 2096 needs');
-	}
-
-	/** A peer group is the register's filter over FONASA's counts, the local establishment included. */
-	public function testAPeerGroupIsTheRegistersFilterOverFonasasCounts(): void {
-		foreach ([[self::LOCAL, 'Tipo Uno'], [900002, 'Tipo Uno'], [900003, 'Tipo Dos']] as [$estab, $tipo]) {
-			// Straight into the table: Register::replace() would replace a real register.
-			$this->db()->executeStatement('INSERT INTO *PREFIX*estadistica_establishment (estab, tipo) VALUES (?, ?)', [$estab, $tipo]);
-		}
-		$this->drop([...self::fonasa(2098), PivFixture::row('31-12-2098', 900003, 'A', '20 a 29 años', 'Mujeres', 1000)]);
-		$this->dropsFor(self::UID)->accept('/' . self::DROPPED);
-		$population = Server::get(Population::class);
-
-		self::assertSame(300, $population->peers(2099, ['tipo' => 'Tipo Uno'])['bands'][20]['M']);
-		self::assertSame(1000, $population->peers(2099, ['tipo' => 'Tipo Dos'])['bands'][20]['M']);
-		self::assertSame(1300, $population->national(2099)['bands'][20]['M']);
-		self::assertSame([], $population->peers(2099, ['tipo' => 'Tipo Tres'])['bands'], 'a group nobody is in counts no one');
 	}
 
 	public function testATypedFigureIsRefusedInSpanishAndWritesNothing(): void {

@@ -1,48 +1,38 @@
 <!--
-	Where a meta's figure comes from (docs/adr/0009, #86): the origen and its
-	fecha de corte, each part's ruta (its fuente's name, periodo, and the
-	códigos × columnas added and taken away, labelled by that year's
-	diccionario, as GET resumen answers them), and the metas' referencia. A
-	manual meta says who reports it.
+	«Cálculo» (#86, #195): what a meta's numerador and denominador count, as
+	its resolución writes them, the REM sheet each comes from, how often it is
+	evaluated, what the centre may commit to and the resolución. A meta whose
+	seed writes no such text says its indicador.
 -->
 <template>
 	<div class="estadistica-route">
-		<p v-if="manual">
+		<p v-if="!meta.resolucion">
+			{{ meta.indicador }}.
+		</p>
+		<p v-if="meta.manual">
 			Lo informa quien administra Estadística: no se cuenta en el REM.
 		</p>
-		<template v-else-if="ruta">
-			<p v-if="origen" class="estadistica-route__hint">
-				Origen: {{ origen }}. Cada casilla se lee con el diccionario de su año.
+		<section v-for="part in parts" :key="part.label" class="estadistica-route__parte">
+			<h3>{{ part.label }}</h3>
+			<p v-if="part.text">
+				{{ part.text }}
 			</p>
-			<section v-for="parte in partes" :key="parte.label" class="estadistica-route__parte">
-				<h3>{{ parte.label }}</h3>
-				<p v-if="!parte.ruta">
-					Es la cifra que escribe el establecimiento.
-				</p>
-				<template v-else>
-					<!-- eslint-disable-next-line vue/singleline-html-element-content-newline -->
-					<p>{{ parte.ruta.nombre }}<template v-if="parte.ruta.desde">, de {{ monthName(parte.ruta.desde) }} a {{ monthName(parte.ruta.hasta) }}</template>.</p>
-					<template v-for="sign in signs(parte.ruta)" :key="sign.label">
-						<p class="estadistica-route__hint">
-							{{ sign.label }}
-						</p>
-						<ul>
-							<li v-for="(codigo, i) in sign.codigos" :key="i" class="estadistica-route__codigo">
-								<code>{{ codigo.codigo }}</code> {{ codigo.prestacion }}
-								<span v-if="codigo.hoja" class="estadistica-route__hoja">
-									Hoja {{ codigo.hoja }}, {{ codigo.seccion }}{{ codigo.nota ? ` (${codigo.nota})` : '' }}
-								</span>
-								<ul>
-									<li v-for="(columna, col) in codigo.columnas" :key="col">
-										{{ col }}: {{ columna }}
-									</li>
-								</ul>
-							</li>
-						</ul>
-					</template>
-				</template>
-			</section>
-		</template>
+			<p v-if="part.source" class="estadistica-route__hint">
+				{{ part.source }}
+			</p>
+		</section>
+
+		<dl>
+			<template v-for="row in facts" :key="row.label">
+				<dt>{{ row.label }}</dt>
+				<dd>{{ row.value }}</dd>
+			</template>
+		</dl>
+
+		<section v-if="meta.resolucion" class="estadistica-route__regla">
+			<h3>Qué debe comprometer el centro</h3>
+			<p>{{ meta.resolucion.regla }}</p>
+		</section>
 
 		<p class="estadistica-route__hint">
 			Referencia: {{ referencia }}
@@ -51,37 +41,53 @@
 </template>
 
 <script>
-import { monthName } from '../aps/dates.js'
+import { formatValue } from '../charts.js'
 
 export default {
 	name: 'RouteList',
 
 	props: {
-		/** GET resumen's ruta of a year ({ numerador, denominador }), or null for a manual meta. */
-		ruta: { type: Object, default: null },
-		manual: { type: Boolean, default: false },
-		/** Where the figure comes from, as originText says it; empty when it has none. */
-		origen: { type: String, default: '' },
+		/** One of GET resumen's metas. */
+		meta: { type: Object, required: true },
+		anio: { type: Number, required: true },
 		referencia: { type: String, required: true },
 	},
 
 	computed: {
-		partes() {
-			return [{ label: 'Numerador', ruta: this.ruta.numerador }, { label: 'Denominador', ruta: this.ruta.denominador }]
+		parts() {
+			const ruta = this.meta.historico.at(-1)?.ruta
+			return [['Numerador', 'numerador'], ['Denominador', 'denominador']]
+				.map(([label, side]) => ({ label, text: this.meta.resolucion?.[side], source: this.meta.manual || !ruta ? '' : this.source(ruta[side]) }))
+				.filter((part) => part.text || part.source)
+		},
+
+		facts() {
+			const minima = this.meta.meta_minima
+			const percent = (value) => `${formatValue(value)} %`
+			return [
+				this.meta.resolucion && { label: 'Evaluación', value: this.meta.resolucion.evaluacion },
+				{ label: 'Meta nacional', value: percent(this.meta.meta_nacional) },
+				{ label: 'Meta comprometida', value: this.meta.meta_comprometida === null ? 'Sin definir' : percent(this.meta.meta_comprometida) },
+				minima && { label: `Mínimo ${this.anio}`, value: minima.porcentaje === null ? `Sin mínimo: ${minima.motivo}.` : percent(minima.porcentaje) },
+			].filter(Boolean)
 		},
 	},
 
 	methods: {
-		monthName,
-
 		/**
-		 * What a part adds and takes away, each consulta's códigos in one list.
+		 * Where a part of the ruta is counted: its REM sheets, FONASA's inscritos, or the figure the centre types.
 		 *
-		 * @param ruta
+		 * @param part GET resumen's ruta numerador or denominador
 		 */
-		signs(ruta) {
-			return [{ label: 'Suma:', codigos: ruta.sumar.flat() }, { label: 'Resta:', codigos: ruta.restar.flat() }]
-				.filter((sign) => sign.codigos.length > 0)
+		source(part) {
+			if (!part) {
+				return 'Es la cifra que escribe el centro.'
+			}
+			if (part.fuente === 'piv') {
+				return `${part.nombre}.`
+			}
+			const hojas = [...new Set([...part.sumar, ...part.restar].flat().map((codigo) => codigo.hoja).filter(Boolean))]
+			return hojas.length ? `Se cuenta en el REM ${hojas.join(', ')}.` : `Se cuenta en el ${part.nombre}.`
 		},
 	},
 }
@@ -93,20 +99,17 @@ export default {
 	gap: calc(var(--default-grid-baseline) * 3);
 }
 
-.estadistica-route p {
+.estadistica-route p,
+.estadistica-route dl {
 	margin: 0;
 }
 
-.estadistica-route__hint,
-.estadistica-route__hoja {
+.estadistica-route__hint {
 	color: var(--color-text-maxcontrast);
 }
 
-.estadistica-route__hoja {
-	display: block;
-}
-
-.estadistica-route__parte {
+.estadistica-route__parte,
+.estadistica-route__regla {
 	display: grid;
 	gap: calc(var(--default-grid-baseline) * 1.5);
 	padding: calc(var(--default-grid-baseline) * 3) calc(var(--default-grid-baseline) * 3.5);
@@ -114,19 +117,19 @@ export default {
 	border-radius: var(--border-radius-container);
 }
 
-.estadistica-route__parte h3 {
+.estadistica-route h3 {
 	margin: 0;
 }
 
-.estadistica-route ul {
-	margin: 0 0 4px;
-	padding-inline-start: calc(var(--default-grid-baseline) * 4);
-	list-style: disc;
+.estadistica-route dt {
+	font-weight: bold;
 }
 
-.estadistica-route code {
-	padding: 0 var(--default-grid-baseline);
-	border-radius: var(--border-radius-small);
-	background-color: var(--color-background-dark);
+.estadistica-route dd {
+	margin: 0 0 var(--default-grid-baseline);
+}
+
+.estadistica-route__regla p {
+	white-space: pre-line;
 }
 </style>

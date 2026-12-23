@@ -29,8 +29,7 @@
 - **The newest wins.** For each serie and month, the newest saved planilla is the local series. DEIS's figures for
   that serie and month do not count for the establishment. A blank cell in the planilla is sin informar, even where
   DEIS has a number.
-- **DEIS fills only what no planilla covers.** A serie and month with no planilla reads DEIS. The nacional and the
-  pares always read DEIS.
+- **DEIS fills only what no planilla covers.** A serie and month with no planilla reads DEIS.
 - **Every month says where it came from:** «planilla del establecimiento» with the file's date, or «datos públicos
   DEIS» with the zip's date.
 
@@ -42,5 +41,4 @@
   by saving the planilla again.
 - A planilla saved mid-month makes that month partial, and the month shows what it holds. The Resumen states the
   month's source and date; it never fills in the rest from DEIS.
-- A consulta answers the local series alone, DEIS overlaid by planillas; its informantes are unchanged. The nacional
-  and the pares, which only the metas ask for, stay DEIS's.
+- A consulta answers the local series alone, DEIS overlaid by planillas; its informantes are unchanged.

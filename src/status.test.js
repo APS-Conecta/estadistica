@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { countByFilter, indicadorStatus, lastPercentOf, statusOf, targetNameOf, targetOf } from './status.js'
+import { countByFilter, missingOf, statusOf, targetNameOf, targetOf } from './status.js'
 
 /** One of GET resumen's metas, only the fields a status and its target read; cumple as the engine serves it. */
 const meta = (fields) => ({ manual: false, meta_nacional: 90, meta_comprometida: null, estado: null, porcentaje: null, cumple: null, ...fields })
@@ -42,32 +42,20 @@ describe('statusOf — a meta of GET resumen', () => {
 	})
 })
 
-/** One of GET indicadores' indicadores, only the fields its status reads. */
-const indicador = (fields) => ({ manual: false, meta_nacional: 90, meta_comprometida: null, cumplimiento: null, poblacion: null, meses: [], ...fields })
-const meses = (...porcentajes) => porcentajes.map((porcentaje) => ({ porcentaje }))
+describe('missingOf — the people still missing to reach a meta (#195)', () => {
+	const meta = (fields) => ({ meta_nacional: 90, meta_comprometida: null, porcentaje: 50, cumple: false, numerador: 1, denominador: 2, ...fields })
 
-describe('indicadorStatus — a meta of GET indicadores, in the Resumen\'s words', () => {
-	it('judges its newest month with a percentage against the meta comprometida, else the meta nacional', () => {
-		const year = indicador({ meses: meses(95, 75, null) })
-		expect(lastPercentOf(year)).toBe(75)
-		expect(indicadorStatus(year)).toEqual({ kind: 'error', filter: 'no-cumple', label: 'No cumple' })
-		expect(indicadorStatus({ ...year, meta_comprometida: 70 })).toEqual({ kind: 'success', filter: 'cumple', label: 'Cumple' })
-		expect(indicadorStatus(indicador({ meses: meses(90) })).kind, 'reaching the meta cumple').toBe('success')
+	it('rounds a fraction of a person up and keeps a whole number', () => {
+		expect(missingOf(meta({ numerador: 2, denominador: 3 }))).toBe(1)
+		// 57 % of 100 is 57, not 57.00000000000001.
+		expect(missingOf(meta({ meta_nacional: 57, numerador: 50, denominador: 100 }))).toBe(7)
+		expect(missingOf(meta({ meta_comprometida: 75, numerador: 1, denominador: 4 }))).toBe(2)
 	})
 
-	it('says a meta whose ages cut a FONASA band lacks its denominador oficial, as the engine does', () => {
-		const poblacion = { comprometida: false, corte: null, factor: null, falta_oficial: true }
-		expect(indicadorStatus(indicador({ poblacion, meses: meses(null) }))).toEqual({ kind: 'warning', filter: 'denominador', label: 'Falta el denominador oficial' })
-	})
-
-	it('never turns a year with no figure into one, and judges a manual meta by its cumplimiento informado', () => {
-		const sinInformar = { kind: 'pending', filter: 'sin', label: 'Sin informar' }
-		expect(lastPercentOf(indicador({ meses: meses(null) }))).toBeNull()
-		expect(indicadorStatus(indicador({ meses: meses(null) }))).toEqual(sinInformar)
-		expect(indicadorStatus(indicador({ meses: meses(0) })).kind, 'a written 0 is a figure').toBe('error')
-		const manual = indicador({ manual: true, meta_nacional: 100, cumplimiento: 100 })
-		expect([lastPercentOf(manual), indicadorStatus(manual).kind]).toEqual([100, 'success'])
-		expect(indicadorStatus(indicador({ manual: true }))).toEqual(sinInformar)
+	it('is 0 for a meta that cumple, and null with no people to count', () => {
+		expect(missingOf(meta({ cumple: true }))).toBe(0)
+		expect(missingOf(meta({ porcentaje: null }))).toBeNull()
+		expect(missingOf(meta({ denominador: null }))).toBeNull()
 	})
 })
 

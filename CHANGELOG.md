@@ -23,6 +23,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Metas Sanitarias shows only our centre** (#195): the nacional and pares columns and the choice of pares leave the
+  view, with its year selector and its `#/metas/<año>` address. `GET /api/v1/indicadores` accepts `pares` and ignores
+  it; its `nacional`, `pares` and `aviso` fields stay published and are null. It and `GET /api/v1/resumen` refuse
+  another `establecimiento`.
 - **Consultar, Preguntas and Tableros show only our centre** (#194): the country, the pares and the choice of
   métrica leave Consultar. `POST /api/v1/consultas` accepts `comparar` and ignores it, so saved preguntas and
   tableros keep opening; its `nacional` and `pares` fields stay published and are null. It refuses another
@@ -32,6 +36,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Metas Sanitarias is one table** (#195): the eight metas, grouped below, above and waiting for a figure, each with
+  its result, people, how many are missing, its meta and the date of its data. A meta opens a panel with «Avance»,
+  «Por mes» and «Cálculo», the last in Res. Exenta 732's words; the Resumen's panel is the same. The 2027 seed is
+  version 4.
 - **A new left menu and letters of a normal size** (#193): Consultar, Preguntas and Tableros sit under «Análisis»;
   every view writes 15 px text, 22 px page titles, 17 px section titles and 13 px secondary text. The page is told
   whether the viewer administers Estadística.

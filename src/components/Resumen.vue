@@ -4,7 +4,7 @@
 	top, once for the page, up to which month each REM series has data; and the
 	counts of each status, which filter the cards, with a polite line saying how many are shown. Read from GET resumen alone, so the page shows what
 	the API answers. A card's title opens its detail beside the cards on
-	Evolución, and its figure on Origen (#86); closing it gives the focus back.
+	Avance, and its figure on Por mes (#86); closing it gives the focus back.
 -->
 <template>
 	<section class="estadistica-resumen">
@@ -34,7 +34,7 @@
 
 			<ul class="estadistica-resumen__metas">
 				<li v-for="meta in shown" :key="meta.codigo">
-					<MetaCard :meta="meta" :anio="resumen.anio" @open="(tab, event) => open(meta, tab, event)" />
+					<MetaCard :meta="meta" :anio="resumen.anio" @open="(tab, event) => open(meta, tab, event.currentTarget)" />
 				</li>
 			</ul>
 
@@ -52,32 +52,24 @@
 </template>
 
 <script>
-import { defineAsyncComponent } from 'vue'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import FilterTiles from './FilterTiles.vue'
 import MetaCard from './MetaCard.vue'
-import { ocsGet, ocsMessageFrom, warnError } from '../api.js'
 import { monthName } from '../aps/dates.js'
+import metas from '../composables/metas.js'
 import { countByFilter, FILTERS, statusOf } from '../status.js'
-
-// The detail, its chart and the app sidebar are their own chunk, fetched on the first click (#43's way).
-const DetailSidebar = defineAsyncComponent(() => import(/* webpackChunkName: "detalle" */ './DetailSidebar.vue'))
 
 export default {
 	name: 'EstadisticaResumen',
 
-	components: { DetailSidebar, FilterTiles, MetaCard, NcNoteCard },
+	components: { FilterTiles, MetaCard, NcNoteCard },
+
+	mixins: [metas],
 
 	data() {
 		return {
-			resumen: null,
-			missing: false,
-			failed: '',
 			/** The pressed filter tile's id (FILTERS). */
 			filtro: 'todas',
-			/** The open detail's card, the tab it opened on and its opening count ({meta, tab, opening}); opener is the button that opened it. */
-			panel: null,
-			opener: null,
 		}
 	},
 
@@ -109,31 +101,6 @@ export default {
 		},
 	},
 
-	async mounted() {
-		try {
-			this.resumen = await ocsGet('resumen')
-		} catch (error) {
-			if (error?.response?.status === 404) {
-				this.missing = true
-				return
-			}
-			warnError('could not read the resumen', error)
-			this.failed = await ocsMessageFrom(error, 'No se pudo leer el resumen de las metas. Revisa la conexión e inténtalo de nuevo.')
-		}
-	},
-
-	methods: {
-		open(meta, tab, event) {
-			this.panel = { meta, tab, opening: (this.panel?.opening ?? 0) + 1 }
-			this.opener = event.currentTarget
-		},
-
-		async close() {
-			this.panel = null
-			await this.$nextTick()
-			this.opener?.focus()
-		},
-	},
 }
 </script>
 
@@ -166,7 +133,7 @@ export default {
 
 <style>
 /* A button that reads as its text: a card's title, which opens its detail
-   on Evolución, and its figure, which opens it on Origen, underlined as a
+   on Avance, and its figure, which opens it on Por mes, underlined as a
    link. */
 .estadistica-resumen .estadistica-cifra,
 .estadistica-resumen .estadistica-cifra:hover,

@@ -51,8 +51,7 @@
   - with no establishment configured, typing is refused in Spanish.
 - **Which corte a meta year reads** (`Population::pick`). It reads 31-12-(*t* − 1) as stored. Failing that, it reads
   the latest earlier corte × 1.03, and failing that, none. A later corte never stands in for an earlier year: growth
-  runs forward. Each scope picks on its own: the establishment among the cortes it has a figure for, and the country
-  and the peers among FONASA's.
+  runs forward. The establishment picks among the cortes it has a figure for.
 - **The band rule** (`Population::count`). A band counts count × the years it shares with the range ÷ 10, and
   `80 a más` counts as 80–89. The sum stays whole until one division, so the result is deterministic. A band that
   was cut marks the value «prorrateado», and the metas label it «estimada por prorrateo de los tramos de edad».

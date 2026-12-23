@@ -227,55 +227,47 @@ final class ApiControllerTest extends TestCase {
 		self::assertSame(Http::STATUS_NOT_FOUND, $this->controller->tablero(99)->getStatus());
 	}
 
-	/** a12: the metas are this install's establishment's, compared with the peers «like ours» by the traits named. */
-	public function testTheMetasAreTheConfiguredEstablishmentsWithThePeersAskedFor(): void {
+	/** a12, #195: the metas are this install's establishment's; pares are accepted and ignored. */
+	public function testTheMetasAreTheConfiguredEstablishments(): void {
 		$configured = Establishment::of('900001');
 		$this->config->method('get')->willReturn($configured);
-		$this->goals->expects(self::once())->method('evaluate')
-			->with(2026, self::identicalTo($configured), ['tipo', 'servicio'])
+		$this->goals->expects(self::exactly(2))->method('evaluate')
+			->with(2026, self::identicalTo($configured))
 			->willReturn(['anio' => 2026]);
 
-		$response = $this->controller->indicadores(2026, ' tipo, servicio ,tipo,');
+		$response = $this->controller->indicadores(2026, 'tipo,rut');
 
 		self::assertSame([Http::STATUS_OK, ['anio' => 2026]], [$response->getStatus(), $response->getData()]);
+		self::assertSame(Http::STATUS_OK, $this->controller->indicadores(2026, '', '900001')->getStatus());
 	}
 
-	public function testNoYearIsTheEvaluatorsChoiceAndAnEmptyParesIsNoPeers(): void {
+	public function testNoYearIsTheEvaluatorsChoice(): void {
 		$this->config->method('get')->willReturn(Establishment::none());
-		$this->goals->expects(self::once())->method('evaluate')->with(self::isNull(), self::anything(), [])->willReturn([]);
+		$this->goals->expects(self::once())->method('evaluate')->with(self::isNull(), self::anything())->willReturn([]);
 
-		self::assertSame(Http::STATUS_OK, $this->controller->indicadores(null, '')->getStatus());
+		self::assertSame(Http::STATUS_OK, $this->controller->indicadores()->getStatus());
 	}
 
 	/** Next year's metas may be loaded in October; a year past that cannot hold any. */
-	public function testAYearOrATraitItCannotReadIsA400InSpanish(): void {
+	public function testAYearItCannotReadIsA400InSpanish(): void {
 		$this->goals->expects(self::never())->method('evaluate');
 
 		$late = $this->controller->indicadores(2028);
 		self::assertSame([Http::STATUS_BAD_REQUEST, ['message' => 'El año de las metas debe estar entre 2009 y 2027.']], [$late->getStatus(), $late->getData()]);
-
-		$trait = $this->controller->indicadores(2026, 'tipo,rut');
-		self::assertSame(Http::STATUS_BAD_REQUEST, $trait->getStatus());
-		self::assertSame('Los pares se eligen por tipo, dependencia, nivel, servicio, region, comuna.', $trait->getData()['message']);
 	}
 
-	/** #76, suite ADR-0009: a named DEIS code is the metas' local series instead. */
-	public function testTheMetasOfANamedDeisCode(): void {
-		$this->config->expects(self::never())->method('get');
-		$this->goals->expects(self::once())->method('evaluate')
-			->with(2026, self::callback(static fn (Establishment $local): bool => $local->deisCode === '900002'), ['tipo'])
-			->willReturn(['establecimiento' => '900002']);
-
-		self::assertSame(['establecimiento' => '900002'], $this->controller->indicadores(2026, 'tipo', '900002')->getData());
-	}
-
-	public function testTheMetasOfACodeThatIsNotOneAreA400InSpanish(): void {
+	/** #195, suite ADR-0009: neither route answers another establishment's figures. */
+	public function testTheMetasAndTheResumenRefuseAnotherEstablishment(): void {
+		$this->config->method('get')->willReturn(Establishment::of('900001'));
 		$this->goals->expects(self::never())->method('evaluate');
+		$this->resumen->expects(self::never())->method('read');
 
-		$response = $this->controller->indicadores(2026, 'tipo', '9001');
-
-		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
-		self::assertSame('«9001» no es un código DEIS de establecimiento: se esperan seis dígitos.', $response->getData()['message']);
+		foreach ([$this->controller->indicadores(2026, 'tipo', '900002'), $this->controller->resumen('900002'), $this->controller->resumen('9001')] as $response) {
+			self::assertSame(
+				[Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.']],
+				[$response->getStatus(), $response->getData()],
+			);
+		}
 	}
 
 	public function testAYearWithoutMetasIs404AndARefusalIs422(): void {
@@ -292,30 +284,14 @@ final class ApiControllerTest extends TestCase {
 		self::assertStringContainsString('se canceló', $refused->getData()['message']);
 	}
 
-	/** docs/adr/0009, suite ADR-0009: the Resumen is this install's establishment's, or the one a DEIS code names. */
-	public function testTheResumenIsTheConfiguredEstablishmentsOrTheOneNamed(): void {
-		$configured = Establishment::of('900001');
-		$this->config->method('get')->willReturn($configured);
-		$built = [];
-		$this->resumen->expects(self::exactly(2))->method('read')
-			->willReturnCallback(static function (Establishment $local) use (&$built): array {
-				$built[] = $local->deisCode;
-				return ['anio' => 2026];
-			});
+	/** docs/adr/0009: the Resumen is this install's establishment's. */
+	public function testTheResumenIsTheConfiguredEstablishments(): void {
+		$this->config->method('get')->willReturn(Establishment::of('900001'));
+		$this->resumen->expects(self::exactly(2))->method('read')->willReturn(['anio' => 2026]);
 
 		$response = $this->controller->resumen();
 		self::assertSame([Http::STATUS_OK, ['anio' => 2026]], [$response->getStatus(), $response->getData()]);
-		self::assertSame(Http::STATUS_OK, $this->controller->resumen('900002')->getStatus());
-		self::assertSame(['900001', '900002'], $built);
-	}
-
-	public function testAResumenForACodeThatIsNotOneIsA400InSpanish(): void {
-		$this->resumen->expects(self::never())->method('read');
-
-		$response = $this->controller->resumen('9001');
-
-		self::assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
-		self::assertStringContainsString('no es un código DEIS de establecimiento', $response->getData()['message']);
+		self::assertSame(Http::STATUS_OK, $this->controller->resumen('900001')->getStatus());
 	}
 
 	public function testAResumenWithoutMetasIs404AndARefusalIs422(): void {

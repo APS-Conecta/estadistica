@@ -130,8 +130,8 @@ final class GoalEvaluatorTest extends TestCase {
 
 	/**
 	 * @param array<string, mixed> $part
-	 * @param array<string, array<string, ?list<mixed>>> $byCode código → scope → points
-	 * @return array<int, array<string, ?list<mixed>>>
+	 * @param array<string, list<mixed>> $byCode código → the establishment's points
+	 * @return array<int, list<mixed>>
 	 */
 	private static function answers(array $part, array $byCode): array {
 		$answers = [];
@@ -143,114 +143,90 @@ final class GoalEvaluatorTest extends TestCase {
 		return $answers;
 	}
 
-	/** a12: a REM meta, month by month, local beside the country; no peers were asked. */
+	/** a12: a REM meta, month by month; the published country and peers fields are null. */
 	public function testARemMetaMonthByMonth(): void {
 		$meta = self::metas()['indicadores'][0];
-		$answers = self::answers($meta['numerador'], ['N' => ['local' => self::points(['2026-01' => 3, '2026-02' => 3]), 'nacional' => self::points(['2026-01' => 30, '2026-02' => 60]), 'pares' => null]])
-			+ self::answers($meta['denominador'], [
-				'D' => ['local' => self::points(['2025-11' => 10]), 'nacional' => self::points(['2025-11' => 200]), 'pares' => null],
-				'R' => ['local' => self::points(['2025-11' => 2]), 'nacional' => [], 'pares' => null],
-			]);
+		$answers = self::answers($meta['numerador'], ['N' => self::points(['2026-01' => 3, '2026-02' => 3])])
+			+ self::answers($meta['denominador'], ['D' => self::points(['2025-11' => 10]), 'R' => self::points(['2025-11' => 2])]);
 
-		$indicator = GoalEvaluator::indicator($meta, ['meta' => 70.0, 'denominador' => null, 'cumplimiento' => null], $answers, [], true, 2026, 2, 202602, 202602);
+		$indicator = GoalEvaluator::indicator($meta, ['meta' => 70.0, 'denominador' => null, 'cumplimiento' => null], $answers, null, true, 2026, 2, 202602);
 
-		// January: 3 ÷ (10 − 2) = 37.5 %; February: 6 ÷ 8 = 75 %. The country: 30 ÷ 200, then 90 ÷ 200.
+		// January: 3 ÷ (10 − 2) = 37.5 %; February: 6 ÷ 8 = 75 %.
 		self::assertSame([
-			['mes' => '2026-01', 'numerador' => 3.0, 'denominador' => 8.0, 'porcentaje' => 37.5, 'brecha_comprometida' => -32.5, 'brecha_nacional' => -52.5, 'nacional' => 15.0, 'pares' => null],
-			['mes' => '2026-02', 'numerador' => 6.0, 'denominador' => 8.0, 'porcentaje' => 75.0, 'brecha_comprometida' => 5.0, 'brecha_nacional' => -15.0, 'nacional' => 45.0, 'pares' => null],
+			['mes' => '2026-01', 'numerador' => 3.0, 'denominador' => 8.0, 'porcentaje' => 37.5, 'brecha_comprometida' => -32.5, 'brecha_nacional' => -52.5, 'nacional' => null, 'pares' => null],
+			['mes' => '2026-02', 'numerador' => 6.0, 'denominador' => 8.0, 'porcentaje' => 75.0, 'brecha_comprometida' => 5.0, 'brecha_nacional' => -15.0, 'nacional' => null, 'pares' => null],
 		], $indicator['meses']);
 		self::assertSame([70.0, null, null, null], [$indicator['meta_comprometida'], $indicator['cumplimiento'], $indicator['denominador_comprometido'], $indicator['poblacion']]);
 		self::assertSame('rem-a', $indicator['numerador']['fuente'], 'the route is served as the seed wrote it');
 	}
 
-	/** #25: the local series ends at the establishment's own last month; the country's runs to the fuente's fecha de corte. */
-	public function testTheLocalSeriesEndsAtItsOwnLastMonth(): void {
+	/** #25: the series ends at the establishment's own last month. */
+	public function testTheSeriesEndsAtTheEstablishmentsOwnLastMonth(): void {
 		$meta = self::metas()['indicadores'][0];
-		$answers = self::answers($meta['numerador'], ['N' => ['local' => self::points(['2026-01' => 3]), 'nacional' => self::points(['2026-01' => 30, '2026-02' => 60]), 'pares' => null]])
-			+ self::answers($meta['denominador'], [
-				'D' => ['local' => self::points(['2025-11' => 10]), 'nacional' => self::points(['2025-11' => 200]), 'pares' => null],
-				'R' => ['local' => [], 'nacional' => [], 'pares' => null],
-			]);
+		$answers = self::answers($meta['numerador'], ['N' => self::points(['2026-01' => 3])])
+			+ self::answers($meta['denominador'], ['D' => self::points(['2025-11' => 10]), 'R' => []]);
 
-		$indicator = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, [], true, 2026, 2, 202602, 202601);
+		$indicator = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, null, true, 2026, 2, 202601);
 
-		// January: 3 ÷ 10 = 30 %. February is past the local's own January: no figure, while the country's 90 ÷ 200 = 45 % stands.
+		// January: 3 ÷ 10 = 30 %. February is past its own January: no figure.
 		self::assertSame([3.0, 10.0, 30.0], [$indicator['meses'][0]['numerador'], $indicator['meses'][0]['denominador'], $indicator['meses'][0]['porcentaje']]);
-		self::assertSame([null, null, null, 45.0], [$indicator['meses'][1]['numerador'], $indicator['meses'][1]['denominador'], $indicator['meses'][1]['porcentaje'], $indicator['meses'][1]['nacional']]);
+		self::assertSame([null, null, null], [$indicator['meses'][1]['numerador'], $indicator['meses'][1]['denominador'], $indicator['meses'][1]['porcentaje']]);
 	}
 
-	/** a11, a12: a people meta. A committed denominator wins for the local series; the country and the peers stay FONASA's. */
-	public function testAPeopleMetaTakesTheCommittedDenominatorLocallyOnly(): void {
+	/** a11, a12: a people meta. A committed denominator wins over FONASA's. */
+	public function testAPeopleMetaTakesTheCommittedDenominatorOverFonasas(): void {
 		$meta = self::metas()['indicadores'][1];
-		$answers = self::answers($meta['numerador'], ['P' => [
-			'local' => self::points(['2026-06' => 40]),
-			'nacional' => self::points(['2026-06' => 3000]),
-			'pares' => self::points(['2026-06' => 500]),
-		]]);
-		$band = static fn (int $mujeres): array => ['corte' => '2025-12-31', 'factor' => 1.0, 'manual' => false, 'bands' => [20 => ['M' => $mujeres]]];
-		$inscritos = ['local' => $band(100), 'nacional' => $band(10000), 'pares' => $band(1000)];
+		$answers = self::answers($meta['numerador'], ['P' => self::points(['2026-06' => 40])]);
+		$inscritos = ['corte' => '2025-12-31', 'factor' => 1.0, 'manual' => false, 'bands' => [20 => ['M' => 100]]];
 
-		$fonasa = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, $inscritos, true, 2026, 6, 202606, 202606);
+		$fonasa = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, $inscritos, true, 2026, 6, 202606);
 		self::assertSame(['comprometida' => false, 'corte' => '2025-12-31', 'factor' => 1.0, 'falta_oficial' => false], $fonasa['poblacion']);
-		// June: 40 ÷ 100 = 40 %, the country 3000 ÷ 10000 = 30 %, the peers 500 ÷ 1000 = 50 %. May has no corte yet.
-		self::assertSame(['mes' => '2026-06', 'numerador' => 40.0, 'denominador' => 100.0, 'porcentaje' => 40.0, 'brecha_comprometida' => null, 'brecha_nacional' => -40.0, 'nacional' => 30.0, 'pares' => 50.0], $fonasa['meses'][5]);
-		self::assertSame([null, 100.0, null, null, null], [$fonasa['meses'][4]['numerador'], $fonasa['meses'][4]['denominador'], $fonasa['meses'][4]['porcentaje'], $fonasa['meses'][4]['nacional'], $fonasa['meses'][4]['pares']]);
+		// June: 40 ÷ 100 = 40 %. May has no corte yet.
+		self::assertSame(['mes' => '2026-06', 'numerador' => 40.0, 'denominador' => 100.0, 'porcentaje' => 40.0, 'brecha_comprometida' => null, 'brecha_nacional' => -40.0, 'nacional' => null, 'pares' => null], $fonasa['meses'][5]);
+		self::assertSame([null, 100.0, null], [$fonasa['meses'][4]['numerador'], $fonasa['meses'][4]['denominador'], $fonasa['meses'][4]['porcentaje']]);
 
-		$committed = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => 80.0, 'cumplimiento' => null], $answers, $inscritos, true, 2026, 6, 202606, 202606);
+		$committed = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => 80.0, 'cumplimiento' => null], $answers, $inscritos, true, 2026, 6, 202606);
 		self::assertSame(['comprometida' => true, 'corte' => null, 'factor' => null, 'falta_oficial' => false], $committed['poblacion']);
-		self::assertSame([80.0, 80.0, 50.0, 30.0, 50.0], [$committed['denominador_comprometido'], $committed['meses'][5]['denominador'], $committed['meses'][5]['porcentaje'], $committed['meses'][5]['nacional'], $committed['meses'][5]['pares']]);
+		self::assertSame([80.0, 80.0, 50.0], [$committed['denominador_comprometido'], $committed['meses'][5]['denominador'], $committed['meses'][5]['porcentaje']]);
 
-		$noCorte = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, ['local' => null, 'nacional' => null, 'pares' => null], true, 2026, 6, 202606, 202606);
-		self::assertSame([null, null, null], [$noCorte['meses'][5]['denominador'], $noCorte['meses'][5]['nacional'], $noCorte['meses'][5]['pares']], 'no corte serves the year: no % anywhere');
+		$noCorte = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, null, true, 2026, 6, 202606);
+		self::assertSame([null, null], [$noCorte['meses'][5]['denominador'], $noCorte['meses'][5]['porcentaje']], 'no corte serves the year: no %');
 	}
 
 	/**
 	 * Every figure is official (docs/adr/0007, amendment): a people meta whose
-	 * ages cut a band has no %, local, national or peer, until a denominador
-	 * comprometido gives the local one.
+	 * ages cut a band has no % until a denominador comprometido gives it.
 	 */
 	public function testAPeopleMetaWhoseAgesCutABandWaitsForItsOfficialDenominator(): void {
 		$meta = self::metas()['indicadores'][1];
 		$meta['poblacion'] = [['desde' => 25, 'hasta' => 64, 'sexo' => 'M', 'prevalencia' => 100.0]];
-		$answers = self::answers($meta['numerador'], ['P' => [
-			'local' => self::points(['2026-06' => 40]),
-			'nacional' => self::points(['2026-06' => 3000]),
-			'pares' => self::points(['2026-06' => 500]),
-		]]);
-		$band = static fn (int $mujeres): array => ['corte' => '2025-12-31', 'factor' => 1.0, 'manual' => false, 'bands' => [20 => ['M' => $mujeres], 30 => ['M' => $mujeres]]];
-		$inscritos = ['local' => $band(100), 'nacional' => $band(10000), 'pares' => $band(1000)];
+		$answers = self::answers($meta['numerador'], ['P' => self::points(['2026-06' => 40])]);
+		$inscritos = ['corte' => '2025-12-31', 'factor' => 1.0, 'manual' => false, 'bands' => [20 => ['M' => 100], 30 => ['M' => 100]]];
 
-		$missing = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, $inscritos, true, 2026, 6, 202606, 202606);
+		$missing = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, $inscritos, true, 2026, 6, 202606);
 		self::assertSame(['comprometida' => false, 'corte' => null, 'factor' => null, 'falta_oficial' => true], $missing['poblacion']);
-		self::assertSame([40.0, null, null, null, null], [$missing['meses'][5]['numerador'], $missing['meses'][5]['denominador'], $missing['meses'][5]['porcentaje'], $missing['meses'][5]['nacional'], $missing['meses'][5]['pares']]);
+		self::assertSame([40.0, null, null], [$missing['meses'][5]['numerador'], $missing['meses'][5]['denominador'], $missing['meses'][5]['porcentaje']]);
 
-		$committed = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => 80.0, 'cumplimiento' => null], $answers, $inscritos, true, 2026, 6, 202606, 202606);
+		$committed = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => 80.0, 'cumplimiento' => null], $answers, $inscritos, true, 2026, 6, 202606);
 		self::assertSame(['comprometida' => true, 'corte' => null, 'factor' => null, 'falta_oficial' => false], $committed['poblacion']);
-		self::assertSame([80.0, 50.0, null, null], [$committed['meses'][5]['denominador'], $committed['meses'][5]['porcentaje'], $committed['meses'][5]['nacional'], $committed['meses'][5]['pares']], 'the country and the peers have no official figure');
-
-		$national = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, $inscritos, false, 2026, 6, null, null);
-		self::assertTrue($national['poblacion']['falta_oficial'], 'with no establishment, the country\'s % waits too');
-		self::assertNull($national['meses'][5]['nacional']);
+		self::assertSame([80.0, 50.0], [$committed['meses'][5]['denominador'], $committed['meses'][5]['porcentaje']]);
 	}
 
-	/** An install with no establishment: no local series, and a commitment has no one to belong to. */
-	public function testNoEstablishmentMeansNoLocalSeries(): void {
+	/** An install with no establishment has no figures, and a commitment has no one to belong to. */
+	public function testNoEstablishmentMeansNoFigures(): void {
 		$meta = self::metas()['indicadores'][1];
-		$answers = self::answers($meta['numerador'], ['P' => ['local' => null, 'nacional' => self::points(['2026-06' => 3000]), 'pares' => null]]);
-		$inscritos = ['local' => null, 'nacional' => ['corte' => '2024-12-31', 'factor' => 1.03, 'manual' => false, 'bands' => [20 => ['M' => 10000]]], 'pares' => null];
 
-		$indicator = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], $answers, $inscritos, false, 2026, 6, null, null);
+		$indicator = GoalEvaluator::indicator($meta, ['meta' => null, 'denominador' => 80.0, 'cumplimiento' => null], [], null, false, 2026, 6, null);
 
-		self::assertSame(['comprometida' => false, 'corte' => '2024-12-31', 'factor' => 1.03, 'falta_oficial' => false], $indicator['poblacion'], 'the country\'s corte, grown a year');
-		// 3000 ÷ (10000 × 1.03) = 29.13 %.
-		self::assertSame([null, null, null, 29.13, null], [$indicator['meses'][5]['numerador'], $indicator['meses'][5]['denominador'], $indicator['meses'][5]['porcentaje'], $indicator['meses'][5]['nacional'], $indicator['meses'][5]['pares']]);
+		self::assertSame(['comprometida' => false, 'corte' => null, 'factor' => null, 'falta_oficial' => false], $indicator['poblacion']);
+		self::assertSame([null, null, null], [$indicator['meses'][5]['numerador'], $indicator['meses'][5]['denominador'], $indicator['meses'][5]['porcentaje']]);
 	}
 
 	/** a12: Meta VIII is its typed cumplimiento, with no series. */
 	public function testAManualMetaIsItsCumplimiento(): void {
 		$meta = self::metas()['indicadores'][2];
 
-		$indicator = GoalEvaluator::indicator($meta, ['meta' => 100.0, 'denominador' => null, 'cumplimiento' => 100.0], [], [], true, 2026, 9, 202609, 202609);
+		$indicator = GoalEvaluator::indicator($meta, ['meta' => 100.0, 'denominador' => null, 'cumplimiento' => 100.0], [], null, true, 2026, 9, 202609);
 
 		self::assertSame([true, 100.0, [], null, null], [$indicator['manual'], $indicator['cumplimiento'], $indicator['meses'], $indicator['numerador'], $indicator['denominador']]);
 	}

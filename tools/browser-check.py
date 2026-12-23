@@ -20,17 +20,17 @@ indicadores' local series for the card's month, a keyboard reaches every
 card's buttons, each count tile filters the cards and says how many it
 shows, it renders in the light and the dark theme with each
 status in Nextcloud's own colours (#85), and the cards fit a phone's width.
-The metas view still answers its own year's figures, and lists its metas as
-rows whose badges take the light and the dark theme's colours and which each
-open to their month table (#87). At #/metas/2027, Meta II's panel says its
+Metas Sanitarias is one table of the newest metas, grouped as below, above and
+waiting, whose rows open by keyboard to a panel with Avance, Por mes and
+Cálculo, and read as cards on a phone (#195). Meta II's Cálculo says its
 missing denominador is the figure the centre writes, and names no FONASA age
 bands (#188).
 
 And a meta's detail (#86), in Chromium and Firefox, light and dark: a card's
-title opens it on Evolución, whose chart draws at its container's width with
+title opens it on Avance, whose chart draws at its container's width with
 13 px text and the newest year in the theme's primary, and reads a month by
-keyboard; the Origen tab shows the ruta; Escape gives the focus back; the
-card's figure opens it on Origen. The newest metas have no figures of their own
+keyboard; Cálculo names the REM sheet; Escape gives the focus back; the
+card's figure opens it on Por mes. The newest metas have no figures of their own
 here, so that page alone gets GET resumen with one meta given a figure
 and two years of histórico (with_a_historico).
 
@@ -49,8 +49,7 @@ its step, with the answer beside the steps; on a phone the answer follows
 them.
 
 And every view's address (#127), in Chromium and Firefox: each opens its view, and a reload keeps it; Back
-and Forward step between the views opened, a change of the Metas year replacing its entry; a year with no
-Metas opens the newest year with its notice; an unknown address opens the Resumen as #/resumen; and a
+and Forward step between the views opened; an unknown address opens the Resumen as #/resumen; and a
 half-built consulta survives a visit to Tableros without reaching the address.
 
 And a tablero's address (#128), in Chromium and Firefox: #/tableros/<id> opens it, and a reload keeps it, and so
@@ -126,6 +125,7 @@ import base64
 import io
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -341,7 +341,7 @@ CORE_NOISE = ("/ocs/v2.php/apps/user_status/api/", "Failed to load user status")
 # What was let through as CORE_NOISE, said at the end: an ignored line is never silent.
 IGNORED = []
 
-# The refusals a step asks for on purpose, by URL: GET indicadores for a year with no Metas (#127), GET tableros/<id>
+# The refusals a step asks for on purpose, by URL: GET tableros/<id>
 # for a tablero the server doesn't have (#128) and PUT preguntas/<id> for a pregunta deleted meanwhile (#130), which
 # the browser logs as a failed resource; and, until archivo_in_consultar's end only, its GET fuentes/<id>, POST
 # consultas and POST preguntas (#138). Let through as IGNORED is, and said at the end with it.
@@ -1176,18 +1176,12 @@ def change_hash(page, address):
     page.evaluate("(address) => { location.hash = address }", address)
 
 
-def addresses(page, where, metas, pregunta):
-    """Every view's address (#127), given GET indicadores' own year and a pregunta: each opens its view, and a reload
-    keeps it; Back and Forward step between the views opened, and a change of the Metas year replaces its entry; a
-    change of the address's year reaches the open view; a year with no Metas opens the newest year with its notice, and
-    the address follows; an unknown address, the pregunta's #/preguntas/<id> among them, opens the Resumen as
-    #/resumen; and a half-built consulta survives a visit to another view, out of the address."""
+def addresses(page, where, pregunta):
+    """Every view's address (#127), given a pregunta: each opens its view, and a reload keeps it; Back and Forward step
+    between the views opened; an unknown address, the pregunta's #/preguntas/<id> and #/metas/<año> among them, opens
+    the Resumen as #/resumen; and a half-built consulta survives a visit to another view, out of the address."""
     failures = []
     shown = {view: selector for _, view, selector in VIEWS}
-    metas_of = lambda anio: (
-        f"#/metas/{anio}",
-        f".estadistica-goals h2:has-text('{anio}')",
-    )
 
     def shows(name, at, selector, how):
         try:
@@ -1201,63 +1195,26 @@ def addresses(page, where, metas, pregunta):
             )
 
     for name, view, selector in VIEWS:
-        at, selector = (
-            metas_of(metas["anio"]) if view == "metas" else (f"#/{view}", selector)
-        )
+        at = f"#/{view}"
         open_address(page, at)
         shows(name, at, selector, f"opening {at}")
         page.reload()
         shows(name, at, selector, f"a reload of {at}")
 
-    other = next(anio for anio in metas["anios"] if anio != metas["anio"])
     open_address(page, "#/resumen")
     for name in ("Consultar", "Tableros", "Metas Sanitarias"):
         navigation_entry(page, name).click()
-    shows(
-        "Metas Sanitarias",
-        *metas_of(metas["anio"]),
-        "Metas Sanitarias from the navigation",
-    )
-    page.locator(".estadistica-goals__year input").click()
-    page.get_by_role("option", name=str(other), exact=True).click()
-    shows("Metas Sanitarias", *metas_of(other), f"choosing {other}")
+    shows("Metas Sanitarias", "#/metas", shown["metas"], "Metas Sanitarias from the navigation")
     for step, name, view in (
         (page.go_back, "Tableros", "tableros"),
         (page.go_back, "Consultar", "consultar"),
         (page.go_forward, "Tableros", "tableros"),
+        (page.go_forward, "Metas Sanitarias", "metas"),
     ):
         step()
         shows(name, f"#/{view}", shown[view], f"{step.__name__} to {name}")
-    page.go_forward()
-    shows("Metas Sanitarias", *metas_of(other), "go_forward to Metas Sanitarias")
 
-    # A change of the address's year reaches the open view: from the navigation, then Back.
-    open_address(page, f"#/metas/{other}")
-    shows("Metas Sanitarias", *metas_of(other), f"opening #/metas/{other}")
-    navigation_entry(page, "Metas Sanitarias").click()
-    shows(
-        "Metas Sanitarias",
-        *metas_of(metas["anio"]),
-        f"Metas Sanitarias from the navigation at #/metas/{other}",
-    )
-    page.go_back()
-    shows("Metas Sanitarias", *metas_of(other), f"go_back to #/metas/{other}")
-
-    # The year before the first with Metas (GET indicadores answers 404), and the year before the window (400).
-    for absent in (min(metas["anios"]) - 1, YEAR - 1):
-        ASKED_REFUSALS.append(f"/api/v1/indicadores?pares=tipo&anio={absent}]")
-        open_address(page, f"#/metas/{absent}")
-        shows(
-            "Metas Sanitarias",
-            *metas_of(max(metas["anios"])),
-            f"opening #/metas/{absent}, a year with no Metas,",
-        )
-        if not page.get_by_text(f"No hay Metas Sanitarias de {absent}").is_visible():
-            failures.append(
-                f"{where}: #/metas/{absent} does not say «No hay Metas Sanitarias de {absent}»"
-            )
-
-    for unknown in ("#/no-existe", f"#/preguntas/{pregunta['id']}"):
+    for unknown in ("#/no-existe", f"#/preguntas/{pregunta['id']}", "#/metas/2027"):
         open_address(page, unknown)
         shows("Resumen", "#/resumen", shown["resumen"], f"opening {unknown}")
 
@@ -2125,34 +2082,78 @@ def resumen_theme(page, theme):
 
 
 def metas_rows(page, where):
-    """Metas Sanitarias as rows (#87): each badge in the theme's pair, and a row opens the panel it controls."""
+    """Metas Sanitarias as one table (#195): each group's heading, a row opening its panel by keyboard, the panel's
+    three tabs, and on a phone the rows as cards."""
     navigation_entry(page, "Metas Sanitarias").click()
-    row = page.locator(".estadistica-goals__row").first
+    button = page.locator(".estadistica-goals__open").first
     try:
-        row.wait_for(timeout=30_000)
+        button.wait_for(timeout=30_000)
     except PlaywrightTimeout:
-        return [f"{where}: Metas Sanitarias shows no meta row"]
-    failures = resumen_theme(page, f"{where} Metas Sanitarias")
-    row.click()
-    if (
-        row.get_attribute("aria-expanded") != "true"
-        or not page.locator(f"#{row.get_attribute('aria-controls')}").is_visible()
+        return [f"{where}: Metas Sanitarias shows no meta row (.estadistica-goals__open)"]
+    failures = []
+    groups = page.locator(".estadistica-goals__group").all_inner_texts()
+    if not groups or any(
+        not group.strip().startswith(("Bajo la meta", "Sobre la meta", "Esperan un dato"))
+        for group in groups
     ):
-        failures.append(f"{where}: a meta's row did not open its panel")
-    page.screenshot(path=str(SHOTS / f"{where}-metas-abierta.png"), full_page=True)
-    return failures + letters(page, f"{where}, a meta's panel open")
+        failures.append(f"{where}: the metas table is grouped {groups!r}")
+    page.screenshot(path=str(SHOTS / f"{where}-metas-tabla.png"), full_page=True)
+    failures += letters(page, f"{where}, the metas table")
+    button.focus()
+    page.keyboard.press("Enter")
+    sidebar = page.locator("aside.app-sidebar")
+    try:
+        sidebar.wait_for(timeout=30_000)
+        slid_in(page)
+    except PlaywrightTimeout:
+        return failures + [f"{where}: Enter on a meta's row did not open its panel"]
+    tabs = [tab.strip() for tab in sidebar.locator("[role=tab]").all_inner_texts()]
+    if tabs != ["Avance", "Por mes", "Cálculo"]:
+        failures.append(f"{where}: the panel's tabs are {tabs!r}")
+    page.screenshot(path=str(SHOTS / f"{where}-metas-panel.png"), full_page=True)
+    failures += letters(page, f"{where}, a meta's panel open")
+    sidebar.get_by_role("tab", name="Cálculo").click()
+    said = sidebar.locator("[role=tabpanel]:not([aria-hidden=true])").inner_text()
+    if "Referencia:" not in said or re.search(r"casilla|c[óo]digo", said, re.I):
+        failures.append(f"{where}: the Cálculo tab shows {said[:200]!r}")
+    page.screenshot(path=str(SHOTS / f"{where}-metas-calculo.png"), full_page=True)
+    page.keyboard.press("Escape")
+    try:
+        sidebar.wait_for(state="detached", timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: Escape did not close the meta's panel")
+    if not button.evaluate("(button) => document.activeElement === button"):
+        failures.append(f"{where}: closing the panel did not give the focus back to the row")
+    size = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 800})
+    head = page.locator(".estadistica-goals__table thead")
+    try:
+        head.wait_for(state="hidden", timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: at 390 px the metas table keeps its header row")
+    page.screenshot(path=str(SHOTS / f"{where}-metas-telefono.png"), full_page=True)
+    failures += letters(page, f"{where}, the metas table at 390 px")
+    page.set_viewport_size(size)
+    return failures
 
 
 def metas_typed_denominador(page, where):
     """Meta II of 2027, counted over the figure the centre types, says that figure lacks and no FONASA age bands (#188)."""
-    open_address(page, "#/metas/2027")
-    row = page.locator('.estadistica-goals__row[aria-controls="metas-II-meses"]')
-    row.click()
-    panel = page.locator("#metas-II-meses")
-    panel.wait_for(timeout=30_000)
-    said = panel.inner_text()
-    if "Es la cifra que escribe el centro" not in said or "tramos de FONASA" in said:
-        return [f"{where}: #/metas/2027 words Meta II's missing denominador {said!r}"]
+    open_address(page, "#/metas")
+    row = page.locator(".estadistica-goals__meta", has_text="II. ")
+    said = row.inner_text()
+    row.locator("button").click()
+    sidebar = page.locator("aside.app-sidebar")
+    sidebar.wait_for(timeout=30_000)
+    sidebar.get_by_role("tab", name="Cálculo").click()
+    calculo = sidebar.locator("[role=tabpanel]:not([aria-hidden=true])").inner_text()
+    page.keyboard.press("Escape")
+    if (
+        "Falta el denominador oficial" not in said
+        or "Es la cifra que escribe el centro" not in calculo
+        or "tramos de FONASA" in calculo
+    ):
+        return [f"{where}: Meta II's missing denominador reads {said!r} and {calculo[:200]!r}"]
     return []
 
 
@@ -2322,14 +2323,14 @@ def resumen_detail(browser, name, scheme):
         failures.append(
             f"{where}: the detail's chart never drew at its container's width"
         )
-    if selected() != "Evolución":
+    if selected() != "Avance":
         failures.append(
-            f"{where}: a card's title opened the detail on {selected()!r}, not Evolución"
+            f"{where}: a card's title opened the detail on {selected()!r}, not Avance"
         )
     failures += letters(
         page,
-        f"{where}, the Evolución tab",
-        [".estadistica-detail__cuenta", ".estadistica-month-table__count"],
+        f"{where}, the Avance tab",
+        [".estadistica-detail__cuenta"],
     )
     drawn = plot.evaluate(
         "(svg) => { const probe = document.createElement('span'); probe.style.color = 'var(--color-primary-element)';"
@@ -2350,23 +2351,26 @@ def resumen_detail(browser, name, scheme):
         failures.append(
             f"{where}: focus and ArrowLeft on the chart say {said!r}, not noviembre"
         )
-    page.screenshot(path=str(SHOTS / f"{name}-detalle-evolucion-{scheme}.png"))
+    page.screenshot(path=str(SHOTS / f"{name}-detalle-avance-{scheme}.png"))
 
-    sidebar.get_by_role("tab", name="Origen").click()
-    origen = sidebar.locator("[role=tabpanel]:not([aria-hidden=true])").inner_text()
-    if (
-        selected() != "Origen"
-        or "A0200002" not in origen
-        or "Referencia:" not in origen
-    ):
-        failures.append(f"{where}: the Origen tab shows {origen[:200]!r}")
-    failures += letters(page, f"{where}, the Origen tab", [".estadistica-route__hoja"])
-    page.screenshot(path=str(SHOTS / f"{name}-detalle-origen-{scheme}.png"))
+    sidebar.get_by_role("tab", name="Por mes").click()
+    meses = sidebar.locator("[role=tabpanel]:not([aria-hidden=true])").inner_text()
+    if selected() != "Por mes" or "diciembre de" not in meses or "marzo de" not in meses:
+        failures.append(f"{where}: the Por mes tab shows {meses[:200]!r}")
+    failures += letters(
+        page, f"{where}, the Por mes tab", [".estadistica-month-table__count"]
+    )
+    page.screenshot(path=str(SHOTS / f"{name}-detalle-mes-{scheme}.png"))
+    sidebar.get_by_role("tab", name="Cálculo").click()
+    calculo = sidebar.locator("[role=tabpanel]:not([aria-hidden=true])").inner_text()
+    if "Se cuenta en el REM A02." not in calculo or "A0200002" in calculo:
+        failures.append(f"{where}: the Cálculo tab shows {calculo[:200]!r}")
+    failures += letters(page, f"{where}, the Cálculo tab")
 
     figure = title.locator("xpath=ancestor::article").locator(
         ".estadistica-meta__cifra"
     )
-    for opener, tab in ((title, "Evolución"), (figure, "Origen")):
+    for opener, tab in ((title, "Avance"), (figure, "Por mes")):
         if opener is figure:
             opener.click()
             sidebar.wait_for(timeout=30_000)
@@ -2397,8 +2401,7 @@ SIZES = {"15px", "22px", "17px", "13px"}
 # The selectors of App.vue's section-title and secondary rules, by the size each one sets.
 ROLES = {
     "17px": (
-        # A meta's row heading only wraps its disclosure button: the row is text (Goals.vue).
-        ":is(h2, h3, h4):not(.estadistica-heading h2, .estadistica-goals__heading)",
+        ":is(h2, h3, h4):not(.estadistica-heading h2)",
         ".app-sidebar-header__mainname",
         ".app-content .empty-content__name",
         ".estadistica-builder__step > legend",
@@ -2411,7 +2414,6 @@ ROLES = {
         ".estadistica-meta__cuenta",
         ".estadistica-detail__cuenta",
         ".estadistica-month-table__count",
-        ".estadistica-route__hoja",
         ".estadistica-answer__who",
     ),
 }
@@ -2611,9 +2613,8 @@ def main():
             62.5,
         ):
             failures.append(
-                f"the metas view did not answer the seeded {METAS_YEAR} figures for Meta VI: {february}"
+                f"GET indicadores did not answer the seeded {METAS_YEAR} figures for Meta VI: {february}"
             )
-        metas = ocs("GET", "indicadores?pares=", token)
         resumen_answer = ocs("GET", "resumen", token)
         resumen = resumen_api_figures(resumen_answer)
         failures += resumen_against_indicadores(
@@ -2663,7 +2664,7 @@ def main():
             failures += arrange_the_card(page, f"Navegador {RUN}")
             failures += open_the_pregunta(page, f"Navegador {RUN}", "chromium pregunta")
             failures += walk_the_navigation(page, fetched, "chromium")
-            failures += addresses(page, "chromium", metas, pregunta)
+            failures += addresses(page, "chromium", pregunta)
             page.context.grant_permissions(["clipboard-read", "clipboard-write"])
             failures += tablero_links(page, "chromium", tablero, token)
             failures += reopen(page, "chromium", token, pregunta)
@@ -2903,16 +2904,16 @@ def main():
         "ok    the Resumen opens first, its cards show GET resumen's figures and status, which are GET indicadores' local months, a keyboard reaches each card's buttons, each tile filters and says so, and it fits a phone"
     )
     print(
-        "ok    the Resumen's and Metas Sanitarias' status badges take the light and the dark theme's own colours, in Chromium and Firefox, and a meta's row opens its month table"
+        "ok    the Resumen's status badges take the light and the dark theme's own colours, and Metas Sanitarias is one grouped table whose rows open a three-tab panel by keyboard and read as cards on a phone, in Chromium and Firefox"
     )
     print(
-        "ok    a meta's detail opens on Evolución from its title and on Origen from its figure, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox"
+        "ok    a meta's detail opens on Avance from its title and on Por mes from its figure, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox"
     )
     print(
         f"ok    Chromium and Firefox open every view from the navigation, each with its chunk, light and dark, and «{SETTINGS}» opens the admin section for an admin only"
     )
     print(
-        "ok    every view opens from its address and a reload keeps it, Back and Forward step between views with the Metas year replacing its entry, a year with no Metas falls back to the newest year with its notice, an unknown address opens #/resumen, and a half-built consulta stays out of the address, in Chromium and Firefox"
+        "ok    every view opens from its address and a reload keeps it, Back and Forward step between views, an unknown address opens #/resumen, and a half-built consulta stays out of the address, in Chromium and Firefox"
     )
     print(
         "ok    #/tableros/<id> opens its tablero, after a reload and for a tablero created after the view opened, Back from a tablero chosen returns to the list, «Copiar enlace» copies the absolute address with a toast and a refused copy says so, and a deleted or wrong tablero says «Este tablero ya no existe» above the list at #/tableros, with Back returning to the address before it, in Chromium and Firefox"

@@ -122,7 +122,7 @@ final class ResumenTest extends TestCase {
 		$rutas = ($changes['manual'] ?? false) ? [] : ['numerador' => $rem, 'denominador' => $rem];
 		$meta = $changes + ['codigo' => 'I', 'nombre' => 'Uno', 'indicador' => 'El uno', 'meta_nacional' => 90] + $rutas;
 		$indicador = GoalSeed::parse(['anio' => 2026, 'version' => 1, 'nombre' => 'Metas de prueba', 'referencia' => 'Una prueba', 'diccionarios' => ['rem-a' => 'SA_26_V1.0'], 'indicadores' => [$meta]], 2026)['indicadores'][0];
-		$counted = GoalEvaluator::indicator($indicador, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], [], ['local' => null, 'nacional' => null, 'pares' => null], true, 2026, 12, 202612, 202612);
+		$counted = GoalEvaluator::indicator($indicador, ['meta' => null, 'denominador' => null, 'cumplimiento' => null], [], null, true, 2026, 12, 202612);
 
 		return Resumen::minimum($indicador['meta_minima'], $counted, $base, $previous);
 	}

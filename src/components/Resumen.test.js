@@ -93,7 +93,7 @@ const figure = (wrapper, codigo) => card(wrapper, codigo).find('.estadistica-met
 const tiles = (wrapper) => wrapper.find('[role="group"]').findAll('button')
 const tile = (wrapper, label) => tiles(wrapper).find((button) => button.text().endsWith(label))
 
-/** The card's title, which opens its detail on Evolución. */
+/** The card's title, which opens its detail on Avance. */
 const title = (wrapper, codigo) => card(wrapper, codigo).find('h3 button')
 
 beforeEach(() => {
@@ -361,7 +361,7 @@ function withSources() {
 	return resumen
 }
 
-describe('Resumen — a meta\'s detail beside the cards: Evolución and Origen (#86)', () => {
+describe('Resumen — a meta\'s detail beside the cards: Avance, Por mes and Cálculo (#86, #195)', () => {
 	// The panel is its own chunk. Compiling it on the first click can take longer than vi.waitFor's 1 s on a loaded
 	// host, so it is loaded once here: the waits below then cover only the click and the render.
 	beforeAll(() => import('./DetailSidebar.vue'))
@@ -388,133 +388,66 @@ describe('Resumen — a meta\'s detail beside the cards: Evolución and Origen (
 		return panel(wrapper)
 	}
 
-	it('opens on Evolución from a card\'s title, in the app sidebar beside the content, with the figure and the status', async () => {
+	it('opens on Avance from a card\'s title, in the app sidebar beside the content, with the figure and the status', async () => {
 		const wrapper = await mounted()
 
 		const sidebar = await opened(wrapper, title(wrapper, 'I'))
 		expect(sidebar.element.parentElement.id).toBe('content-vue')
 		expect(sidebar.props('name')).toBe('Meta I 2026')
-		expect(selected(wrapper)).toBe('Evolución')
+		expect(selected(wrapper)).toBe('Avance')
 		const text = showing(wrapper).text().replace(/\s+/g, ' ')
 		expect(text).toContain('58,3 % 7 de 12')
 		expect(text).toContain('Cumple')
-		expect(showing(wrapper).find('svg[role="img"]').attributes('aria-label')).toBe('Meta I por mes y año; sus valores están en la tabla.')
+		expect(showing(wrapper).find('svg[role="img"]').attributes('aria-label')).toBe('Meta I por mes y año; sus valores están en «Por mes».')
 		wrapper.unmount()
 	})
 
-	it('opens on Origen from a card\'s figure: the newest year\'s ruta as its diccionario labels it, the origen with its date and the referencia', async () => {
+	it('opens on Por mes from a card\'s figure: every month with its source, and Cálculo names the REM sheet, never its códigos', async () => {
 		const wrapper = await mounted()
 
 		await opened(wrapper, figure(wrapper, 'I'))
-		expect(selected(wrapper)).toBe('Origen')
+		expect(selected(wrapper)).toBe('Por mes')
+		const rows = showing(wrapper).findAll('tbody tr').map((row) => row.findAll('th, td').map((cell) => cell.text()))
+		expect(rows[0]).toEqual(['octubre de 2026', '58,3 % (7 de 12)', 'datos públicos DEIS, con cifras hasta noviembre de 2026'])
+
+		await panel(wrapper).findAll('[role="tab"]').find((tab) => tab.text() === 'Cálculo').trigger('click')
 		const text = showing(wrapper).text()
-		expect(text).toContain('Origen: datos públicos DEIS, con cifras hasta noviembre de 2026.')
-		expect(text).toContain('REM Serie A, de enero de 2026 a diciembre de 2026.')
-		expect(text).toContain('REM Serie A, de octubre de 2025 a septiembre de 2026.')
+		expect(text).toContain('Se cuenta en el REM A03.')
+		expect(text).toContain('Se cuenta en el REM A03, A05.')
 		expect(text).toContain('Referencia: MINSAL, Orientaciones Técnicas Metas Sanitarias 2026, Anexo 3.')
-		const codigos = showing(wrapper).findAll('.estadistica-route__codigo').map((codigo) => codigo.text())
-		expect(codigos).toHaveLength(5)
-		expect(codigos[0]).toContain('02010420 Recuperados')
-		expect(codigos[0]).toContain('Hoja A03, SECCIÓN C: EVALUACIÓN DEL DESARROLLO PSICOMOTOR')
-		expect(codigos[0]).toContain('col08: 7 a 11 meses')
-		expect(codigos[0]).toContain('col09: 12 a 17 meses')
-		expect(codigos[1]).toBe('09000001 sin descripción col08: sin descripción')
-		expect(codigos[3]).toContain('col10: 18 a 23 meses')
-		expect(codigos[3]).not.toContain('col08')
-		expect(codigos[4]).toContain('Hoja A05, SECCIÓN B: EGRESOS (etiqueta de 2027)')
-		expect(showing(wrapper).findAll('p').map((line) => line.text()).filter((line) => line.endsWith(':'))).toEqual(['Suma:', 'Suma:', 'Resta:'])
+		expect(text).not.toMatch(/02010420|casilla|c[oó]digo/i)
 
 		await opened(wrapper, figure(wrapper, 'V'))
-		expect(showing(wrapper).text()).toContain('REM Serie P, de enero de 2026 a diciembre de 2026.')
+		await panel(wrapper).findAll('[role="tab"]').find((tab) => tab.text() === 'Cálculo').trigger('click')
+		expect(showing(wrapper).text()).toContain('Se cuenta en el REM P4.')
 		expect(showing(wrapper).text(), 'a denominador not counted in the REM').toContain('Población inscrita validada (FONASA).')
 		await opened(wrapper, figure(wrapper, 'VIII'))
+		await panel(wrapper).findAll('[role="tab"]').find((tab) => tab.text() === 'Cálculo').trigger('click')
 		expect(showing(wrapper).text()).toContain('Lo informa quien administra Estadística: no se cuenta en el REM.')
 		wrapper.unmount()
 	})
 
-	it('says a figure a planilla covers came from it, with the day its file was saved (docs/adr/0010)', async () => {
-		const resumen = withSources()
-		Object.assign(resumen.metas[0], { origen: 'planilla del establecimiento', fecha_corte: '2026-11-09' })
-		const wrapper = await mounted(resumen)
-
-		await opened(wrapper, figure(wrapper, 'I'))
-		expect(showing(wrapper).text()).toContain('Origen: planilla del establecimiento, guardada el 9 de noviembre de 2026.')
-		wrapper.unmount()
-	})
-
-	it('charts one line per comparable year and the target as a labelled threshold, and says why a year does not compare', async () => {
-		const wrapper = await mounted()
-
+	it('charts one line per comparable year, says why a year does not compare, and Por mes holds every charted value', async () => {
+		const wrapper = await mounted(withHistorico())
 		await opened(wrapper, title(wrapper, 'I'))
-		const chart = showing(wrapper).find('figure')
-		expect(chart.findAll('li').map((key) => key.text())).toEqual(['2025', '2026 (más reciente)', 'Meta comprometida (50 %)'])
-		expect(chart.findAll('svg[role="img"] text').map((label) => label.text())).toContain('Meta comprometida 50 %')
+
 		expect(showing(wrapper).text()).toContain('2024: sin datos comparables.')
-
-		// What is drawn: 2024 draws no line, and 2026's February, sin informar, is a gap, never a 0 (docs/adr/0009).
-		const lines = chart.find('svg[role="img"]').findAll('g').filter((group) => !group.classes('estadistica-chart__grid'))
-		expect(lines.map((line) => line.classes()), '2025 and 2026, in legend order').toEqual([['estadistica-chart__line--context'], ['estadistica-chart__line--emphasis']])
-		const [context, newest] = lines
-		expect(context.findAll('path')).toHaveLength(1)
-		// Each month's x, read off 2025's twelve dots, so the test holds at any width.
-		const months = context.findAll('circle').map((dot) => Number(dot.attributes('cx')))
-		expect(months).toHaveLength(12)
-		const paths = newest.findAll('path')
-		expect(paths, 'January alone is a dot, March to October one line').toHaveLength(1)
-		const vertices = paths[0].attributes('d').match(/[ML][^ML]+/g).map((step) => [step[0], ...step.slice(1).trim().split(' ').map(Number)])
-		expect(vertices.map(([command]) => command).join('')).toBe('MLLLLLLL')
-		vertices.forEach(([, x], k) => expect(x, `vertex ${k} at month ${k + 3}`).toBeCloseTo(months[k + 2], 1))
-		const dots = newest.findAll('circle').map((dot) => [Number(dot.attributes('cx')), Number(dot.attributes('cy'))])
-		expect(dots.map(([x]) => x), 'no dot at February, November or December').toEqual(months.filter((_, i) => ![1, 10, 11].includes(i)))
-		const [january] = dots
-		expect(vertices.some(([, x, y]) => Math.abs(x - january[0]) < 0.1 && Math.abs(y - january[1]) < 0.1), 'January is on no path').toBe(false)
-		wrapper.unmount()
-	})
-
-	it('is reached by keyboard: focus reads the last month above the plot, and the arrow keys move and announce one month at a time', async () => {
-		const wrapper = await mounted()
-		await opened(wrapper, title(wrapper, 'I'))
+		const rows = panel(wrapper).find('table').findAll('tbody tr').map((row) => row.findAll('th, td').map((cell) => cell.text()))
+		// 12 months of 2025 and 10 of 2026, the newest first; December 2025 is its cierre.
+		expect(rows).toHaveLength(22)
+		expect(rows.map(([month]) => month).slice(9, 11)).toEqual(['enero de 2026', 'diciembre de 2025'])
+		expect(rows[8].slice(0, 2)).toEqual(['febrero de 2026', 'sin informar'])
+		expect(rows[10].slice(0, 2)).toEqual(['diciembre de 2025', '120 % (12 de 10)'])
 
 		const plot = showing(wrapper).find('svg[role="img"]')
-		const readout = showing(wrapper).find('[aria-live="polite"]')
-		const said = () => readout.text().replace(/\s+/g, ' ')
-		expect(plot.attributes('tabindex')).toBe('0')
 		await plot.trigger('focus')
-		expect(said()).toBe('diciembre: 120 % 2025 · 12 de 10 — 2026 (más reciente) 50 % Meta comprometida')
-		await plot.trigger('keydown', { key: 'ArrowRight' })
-		expect(said(), 'the last month is the last stop').toMatch(/^diciembre:/)
-		for (let i = 0; i < 10; i++) {
-			await plot.trigger('keydown', { key: 'ArrowLeft' })
-		}
-		expect(said(), 'sin informar is a gap, never 0').toBe('febrero: 20 % 2025 · 2 de 10 — 2026 (más reciente) 50 % Meta comprometida')
-		await plot.trigger('keydown', { key: 'ArrowLeft' })
-		await plot.trigger('keydown', { key: 'ArrowLeft' })
-		expect(said()).toBe('enero: 10 % 2025 · 1 de 10 25 % 2026 (más reciente) · 1 de 4 50 % Meta comprometida')
-		await plot.trigger('blur')
-		expect(said()).toBe('Pasa el cursor sobre el gráfico, o enfócalo y usa las flechas, para leer un mes.')
-		wrapper.unmount()
-	})
-
-	it('holds every charted value in its table twin, month by year with each cell\'s «N de D», and each year\'s cierre', async () => {
-		const wrapper = await mounted()
-		await opened(wrapper, title(wrapper, 'I'))
-
-		const table = showing(wrapper).find('table')
-		expect(table.findAll('thead th').map((cell) => cell.text())).toEqual(['Mes', '2025', '2026'])
-		const rows = table.findAll('tbody tr')
-		expect(rows.map((row) => row.find('th').text())).toEqual(['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'])
-		expect(rows[1].findAll('td').map((cell) => cell.text())).toEqual(['20 % (2 de 10)', 'sin informar'])
-		expect(rows[11].findAll('td').map((cell) => cell.text())).toEqual(['120 % (12 de 10)', '—'])
-		expect(table.findAll('tfoot td').map((cell) => cell.text())).toEqual(['120 %', '—'])
-
-		// Every month the chart reads, from the last to the first: each line's value is its year's cell.
-		const plot = showing(wrapper).find('svg[role="img"]')
-		await plot.trigger('focus')
+		const byMonth = new Map(rows.map(([month, value]) => [month, value.split(' (')[0]]))
+		const names = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 		for (let month = 11; month >= 0; month--) {
 			const charted = showing(wrapper).findAll('[aria-live="polite"] span strong').map((value) => value.text()).slice(0, 2)
-			const cells = rows[month].findAll('td').map((cell) => cell.text())
 			charted.forEach((value, line) => {
-				expect(value === '—' ? ['sin informar', '—'] : [value], `${rows[month].find('th').text()}, line ${line}`).toContain(value === '—' ? cells[line] : cells[line].split(' (')[0])
+				const said = byMonth.get(`${names[month]} de ${2025 + line}`)
+				expect(value === '—' ? ['sin informar', undefined] : [value], `${names[month]} ${2025 + line}`).toContain(value === '—' ? said : said)
 			})
 			await plot.trigger('keydown', { key: 'ArrowLeft' })
 		}
@@ -551,8 +484,8 @@ describe('Resumen — a meta\'s detail beside the cards: Evolución and Origen (
 		expect(showing(wrapper).text()).toContain('Todavía no hay cifras')
 		expect(showing(wrapper).text()).toContain('Falta el denominador oficial')
 		expect(showing(wrapper).find('svg[role="img"]').exists()).toBe(false)
-		await panel(wrapper).find('[role="tab"]:not([aria-selected="true"])').trigger('click')
-		expect(selected(wrapper)).toBe('Origen')
+		await panel(wrapper).findAll('[role="tab"]').find((tab) => tab.text() === 'Cálculo').trigger('click')
+		expect(selected(wrapper)).toBe('Cálculo')
 		expect(showing(wrapper).text()).toContain('Referencia:')
 		wrapper.unmount()
 	})

@@ -7,23 +7,17 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Piv;
 
 use LogicException;
-use OCA\Estadistica\Query\QuerySpec;
 use OCP\IDBConnection;
 
 /**
  * The inscritos a meta counts against, for a meta year: this install's
- * establishment's, the country's, or a peer group's (the PIV denominators
- * decision, docs/adr/0007). Slice 9's metas ask here.
+ * establishment's (the PIV denominators decision, docs/adr/0007).
  *
  * Two rules are pure, so they test without a database: which corte a meta year
  * reads (pick()), and which age ranges FONASA's decade bands give, whole
  * (count()). Everything else reads estadistica_piv:
  * - The establishment's own figures take its typed cells over FONASA's, cell
  *   by cell. Its cortes are every corte it has a figure for.
- * - The country and a peer group are FONASA's published counts only, summed
- *   over the cortes FONASA's files brought. A peer group is the register's
- *   filter, exactly as for the metas' REM pares (QueryCompiler), and includes
- *   the local establishment.
  *
  * @psalm-type Inscritos = array{corte: string, factor: float, manual: bool, bands: array<int, array<string, int>>}
  */
@@ -65,36 +59,6 @@ class Population {
 		$result->closeCursor();
 
 		return $picked + ['manual' => $manual, 'bands' => $bands];
-	}
-
-	/** @return ?Inscritos every establishment in FONASA's file */
-	public function national(int $year): ?array {
-		return $this->sum($year, '', []);
-	}
-
-	/**
-	 * @param array<string, string> $traits trait → value (QuerySpec::TRAITS), at least one
-	 * @return ?Inscritos the establishments whose register row has every trait
-	 */
-	public function peers(int $year, array $traits): ?array {
-		if ($traits === []) {
-			throw new LogicException('A peer group is chosen by at least one trait.');
-		}
-
-		$where = [];
-		foreach (array_keys($traits) as $trait) {
-			// Only the fixed trait names reach the SQL. Their values are bound.
-			if (!in_array($trait, QuerySpec::TRAITS, true)) {
-				throw new LogicException("Not a peer trait: $trait");
-			}
-			$where[] = "p.$trait = ?";
-		}
-
-		return $this->sum(
-			$year,
-			' AND estab IN (SELECT p.estab FROM *PREFIX*estadistica_establishment p WHERE ' . implode(' AND ', $where) . ')',
-			array_values($traits),
-		);
 	}
 
 	/**
@@ -164,31 +128,6 @@ class Population {
 		$last = $first + self::WIDTH - 1;
 
 		return min($last, $to ?? $last) - max($first, $from) + 1;
-	}
-
-	/**
-	 * FONASA's counts summed over the establishments $filter keeps.
-	 *
-	 * @param list<string> $params the filter's values
-	 * @return ?Inscritos
-	 */
-	private function sum(int $year, string $filter, array $params): ?array {
-		$picked = self::pick($year, $this->cortes('manual = 0'));
-		if ($picked === null) {
-			return null;
-		}
-
-		$result = $this->db->executeQuery(
-			'SELECT edad, sexo, sum(inscritos) AS n FROM *PREFIX*estadistica_piv WHERE corte = ? AND manual = 0' . $filter . ' GROUP BY edad, sexo ORDER BY edad, sexo',
-			[$picked['corte'], ...$params],
-		);
-		$bands = [];
-		while (($row = $result->fetch()) !== false) {
-			$bands[(int)$row['edad']][(string)$row['sexo']] = (int)$row['n'];
-		}
-		$result->closeCursor();
-
-		return $picked + ['manual' => false, 'bands' => $bands];
 	}
 
 	/**

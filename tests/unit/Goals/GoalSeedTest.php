@@ -146,7 +146,12 @@ final class GoalSeedTest extends TestCase {
 	public function testTheShipped2027SeedIsRes732sMetasIToViii(): void {
 		$metas = GoalSeed::parse(self::shipped(2027), 2026);
 
-		self::assertSame([2027, 3], [$metas['anio'], $metas['version']]);
+		self::assertSame([2027, 4], [$metas['anio'], $metas['version']]);
+		$resolucion = array_column($metas['indicadores'], 'resolucion', 'codigo');
+		self::assertSame('N° de personas con DM2 bajo control en APS.', $resolucion['V']['denominador'], 'as Res. 732 writes it');
+		self::assertSame('Dos evaluaciones al año', $resolucion['V']['evaluacion']);
+		self::assertStringContainsString('no podrá ser inferior a la cobertura registrada a diciembre de 2026', $resolucion['II']['regla']);
+		self::assertCount(8, array_filter($resolucion));
 		self::assertSame(['rem-a' => 'SA_27_V1.0', 'rem-p' => 'SP_27_V1.0'], $metas['diccionarios']);
 		self::assertStringContainsString('Res. Exenta N° 732', $metas['referencia']);
 		self::assertSame(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'], array_column($metas['indicadores'], 'codigo'));

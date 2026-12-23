@@ -36,8 +36,8 @@
 - **A route is consultas.** A numerador or a REM denominador is one fuente, a periodo ending in the metas' year, and
   the códigos × columnas to add (`sumar`) and to subtract (`restar`). Each term is judged by `QuerySpec::from()`, so a
   seed names nothing a consulta could not (a16). The terms are asked on the server, with the statements a consulta
-  compiles to, in one read-only snapshot for the whole year (docs/adr/0006 amendment); the view reads
-  `GET /api/v1/indicadores`.
+  compiles to, in one read-only snapshot for the whole year (docs/adr/0006 amendment), and
+  `GET /api/v1/indicadores` serves the result.
 - **A denominador counts REM, people, or a commitment.** People are FONASA's inscritos for the meta year (the corte
   rule and the band rule of docs/adr/0007), as age groups, each of one sex or both, times an optional prevalence.
   `{"comprometido": true}` is a denominator only the establishment's commitment gives.
@@ -45,15 +45,16 @@
   its last. A Serie P route shows the latest corte up to that month. A Serie A month after the meta year's fecha de
   corte has no figure yet, rather than repeating the last one.
 - **The commitments are the establishment's** (a10, a11), typed in the admin section as a delegated write: the meta
-  comprometida of each meta, the denominador comprometido of a meta counted over people (it wins for the local
-  series only), and the cumplimiento of a manual meta. They are kept per year and per establishment.
-- **National and peer % where the denominator is nationally computable** (a12): REM, or FONASA's inscritos when a
-  corte serves the year. The peers are the register's establishments that share the chosen traits with this one,
-  tipo to start with; the viewer may choose others (owner, Slice 9).
+  comprometida of each meta, the denominador comprometido of a meta counted over people (it wins over the
+  inscritos), and the cumplimiento of a manual meta. They are kept per year and per establishment.
+- **Only the establishment** (#195): each meta is counted for the configured establishment, and
+  `GET /api/v1/indicadores` refuses any other. Its published `nacional`, `pares` and `aviso` fields are null.
 - **Per meta only** (owner, Slice 9). Each meta shows its %, its gaps in points to the meta comprometida and the meta
   nacional, and its peso. No global cumplimiento is computed: the official one is the SEREMI's, with its re-weighting
   of metas left out (OOTT Anexo 1).
-- **One card per meta, with its month-by-month table** (owner, Slice 9), not a chart.
+- **One table of metas** (#195): a row per meta, grouped by whether it cumple, and a panel with its progress, its
+  month-by-month table and how it is counted. A seed may carry the resolución's own words for that last tab
+  (`resolucion`: numerador, denominador, evaluacion, regla).
 - **Where the 2026 text is read, not copied**, the seed says so in its notes:
   - the pesos are 2025's;
   - Meta II's denominator counts mujeres only, while its numerador counts col02's transmasculine people too;
@@ -66,5 +67,3 @@
 - A seed stays valid only while QuerySpec accepts it, which is why the spec only grows (M2 contract notes).
 - A meta over people shows no % at all until FONASA's corte is loaded, and says so.
 - A month of the current year shows nothing before DEIS publishes it, and a Serie P meta nothing before June.
-- The national and peer figures are sums over every establishment that reported, divided by FONASA's inscritos of
-  all its centers: the same route for everyone, not the SEREMI's evaluation.
