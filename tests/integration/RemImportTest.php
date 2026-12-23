@@ -32,9 +32,9 @@ use ReflectionMethod;
  * The importer and the drop door against the instance's real PostgreSQL:
  * acceptance a3 (the drop half), a4 and a5, with the #74 negatives first
  * (epidemiologia 3f07b81), and a year the window lets go. Nothing here
- * reaches DEIS: the job only ever runs with a pair queued from a drop, so it
- * never gets as far as its daily check (DeisRepositoryTest covers that, over
- * a fake server).
+ * reaches DEIS: the job runs with a pair queued and its zip in the drops, or,
+ * with nothing queued, with the daily check marked as just done
+ * (DeisRepositoryTest covers that check, over a fake server).
  *
  * The years 2097–2099 belong to these tests. DEIS will not publish them in
  * this app's lifetime, so no real load is ever touched. The drop cases need a
