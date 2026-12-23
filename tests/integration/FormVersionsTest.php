@@ -24,7 +24,6 @@ use OCP\Http\Client\IResponse;
 use OCP\IConfig;
 use OCP\ITempManager;
 use OCP\IUser;
-use OCP\IUserManager;
 use OCP\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Log\AbstractLogger;
@@ -417,7 +416,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 	}
 
 	public function testOnlyTheChoosersOwnFilesAreRead(): void {
-		$other = Server::get(IUserManager::class)->createUser('forms-other-' . bin2hex(random_bytes(4)), bin2hex(random_bytes(12)) . 'Aa1!');
+		$other = self::newUser('forms-other-' . bin2hex(random_bytes(4)));
 		$form = FormVersions::formFile('SD_27_V1.0');
 		$dictionary = FormVersions::dictionaryFile('SD_27_V1.0');
 		try {
@@ -476,7 +475,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 	}
 
 	private function byHandUser(): string {
-		$this->person ??= Server::get(IUserManager::class)->createUser('forms-by-hand-' . bin2hex(random_bytes(4)), bin2hex(random_bytes(12)) . 'Aa1!');
+		$this->person ??= self::newUser('forms-by-hand-' . bin2hex(random_bytes(4)));
 
 		return $this->person->getUID();
 	}
