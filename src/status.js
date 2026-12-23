@@ -111,7 +111,12 @@ export function shortfallOf(meta) {
 	return missing === null ? '—' : formatValue(missing)
 }
 
-const capitalized = (text) => `${text[0].toUpperCase()}${text.slice(1)}`
+/**
+ * `text` with its first letter in capitals; `text` is not empty.
+ *
+ * @param {string} text
+ */
+export const capitalized = (text) => `${text[0].toUpperCase()}${text.slice(1)}`
 
 /**
  * «I. Recuperación del Desarrollo Psicomotor».

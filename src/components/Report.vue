@@ -16,8 +16,7 @@
 		</NcNoteCard>
 
 		<NcNoteCard v-else-if="missing" type="info">
-			Todavía no hay Metas Sanitarias cargadas. Quien administra Estadística las carga como un
-			archivo en «Cargar un archivo a mano».
+			{{ NO_METAS }}
 		</NcNoteCard>
 
 		<p v-else-if="!resumen" class="estadistica-report__hint">
@@ -72,6 +71,9 @@
 					<li v-for="source in sources" :key="source">
 						{{ source }}
 					</li>
+					<li v-if="typedText">
+						{{ typedText }}
+					</li>
 					<li>Fórmulas: {{ resumen.referencia }}</li>
 				</ul>
 			</section>
@@ -85,22 +87,13 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { monthName } from '../aps/dates.js'
 import { formatValue } from '../charts.js'
 import metas from '../composables/metas.js'
-import { lackingOf, nameOf, peopleOf, PLANILLA_STATES, shortfallOf, targetOf } from '../status.js'
+import { originText } from '../query.js'
+import { capitalized, lackingOf, nameOf, peopleOf, PLANILLA_STATES, shortfallOf, targetOf } from '../status.js'
 
 const COLUMNS = ['Meta', 'Resultado', 'Personas', 'Meta exigida', 'Faltan']
 
-/**
- * «fecha de corte noviembre de 2026» of a month's load, «guardada el 5 de enero de 2027» of a planilla's day.
- *
- * @param {?string} date YYYY-MM or YYYY-MM-DD
- */
-function dateText(date) {
-	if (!date) {
-		return ''
-	}
-	const [year, month, day] = date.split('-')
-	return day ? `, guardada el ${Number(day)} de ${monthName(`${year}-${month}`)}` : `, fecha de corte ${monthName(date)}`
-}
+/** Resumen::TYPED, GET resumen's origen of a figure typed in Configuración: no REM serie is credited with it. */
+const TYPED = 'escrito en Configuración'
 
 export default {
 	name: 'MonthReport',
@@ -130,7 +123,7 @@ export default {
 		heading() {
 			const { configured, type, deisCode } = this.establishment
 			const name = configured ? `${type || 'Establecimiento'} ${deisCode}` : ''
-			const month = this.month && `${this.month[0].toUpperCase()}${this.month.slice(1)}`
+			const month = this.month && capitalized(this.month)
 			return [name, month].filter(Boolean).map((part) => `${part}.`).join(' ')
 		},
 
@@ -142,19 +135,25 @@ export default {
 			}).join(' ')
 		},
 
-		/** freshness's line per REM serie, with where its metas' figures come from and their dates. */
+		/** Each REM serie's freshness line, with where its metas' figures come from and their dates. */
 		sources() {
 			const origins = new Map()
 			for (const meta of this.resumen.metas) {
 				const nombre = meta.historico.at(-1)?.ruta?.numerador?.nombre
-				if (nombre && meta.origen) {
-					origins.set(nombre, (origins.get(nombre) ?? new Set()).add(`${meta.origen}${dateText(meta.fecha_corte)}`))
+				if (nombre && meta.origen && meta.origen !== TYPED) {
+					origins.set(nombre, (origins.get(nombre) ?? new Set()).add(originText(meta.origen, meta.fecha_corte)))
 				}
 			}
-			return this.freshness.split(' · ').map((line) => {
-				const [nombre] = line.split(':')
-				return origins.has(nombre) ? `${line} (${[...origins.get(nombre)].join('; ')}).` : `${line}.`
-			})
+			const lines = this.series.map(({ nombre, text }) => origins.has(nombre) ? `${text} (${[...origins.get(nombre)].join('; ')}).` : `${text}.`)
+			return lines.length ? lines : [`${this.freshness}.`]
+		},
+
+		/** «Escrito en Configuración: Metas II y VIII.», the metas whose percentage counts a typed figure; '' with none. */
+		typedText() {
+			const codes = this.resumen.metas
+				.filter((meta) => meta.porcentaje !== null && (meta.manual || meta.origen === TYPED || meta.historico.at(-1)?.ruta?.denominador === null))
+				.map((meta) => meta.codigo)
+			return codes.length ? `Escrito en Configuración: ${codes.length === 1 ? 'Meta' : 'Metas'} ${new Intl.ListFormat('es').format(codes)}.` : ''
 		},
 	},
 
@@ -234,7 +233,20 @@ export default {
 		overflow: visible;
 	}
 
-	/* On paper the table takes the secondary size, so eight whole names fit one Carta page. */
+	/* On paper the text under the headings takes the secondary size, with tighter gaps and lines, so the longest
+	   report, eight whole names and wide figures, fits one Carta page. */
+	.estadistica-report {
+		gap: calc(var(--default-grid-baseline) * 2);
+		line-height: 1.3;
+	}
+
+	.estadistica-report h2,
+	.estadistica-report h3 {
+		line-height: 1.2;
+	}
+
+	.estadistica-report p,
+	.estadistica-report ul,
 	.estadistica-report__table {
 		font-size: var(--font-size-small, 13px);
 	}

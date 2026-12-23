@@ -49,7 +49,7 @@ function resumen() {
 				cumple: false,
 				origen: 'datos públicos DEIS',
 				fecha_corte: '2026-11',
-				historico: [{ anio: 2026, estado: null, meses: [month('2026-10')], ruta: { numerador: { fuente: 'rem-a', nombre: 'REM Serie A' } } }],
+				historico: [{ anio: 2026, estado: null, meses: [month('2026-10')], ruta: { numerador: { fuente: 'rem-a', nombre: 'REM Serie A' }, denominador: { fuente: 'rem-a', nombre: 'REM Serie A' } } }],
 			}),
 			meta('V', {
 				meta_comprometida: 50,
@@ -60,7 +60,7 @@ function resumen() {
 				cumple: true,
 				origen: 'planilla del establecimiento',
 				fecha_corte: '2027-01-05',
-				historico: [{ anio: 2026, estado: null, meses: [month('2026-06')], ruta: { numerador: { fuente: 'rem-p', nombre: 'REM Serie P' } } }],
+				historico: [{ anio: 2026, estado: null, meses: [month('2026-06')], ruta: { numerador: { fuente: 'rem-p', nombre: 'REM Serie P' }, denominador: { fuente: 'rem-p', nombre: 'REM Serie P' } } }],
 			}),
 			meta('II', { estado: 'falta el denominador oficial de 2026' }),
 		],
@@ -115,9 +115,31 @@ describe('Informe del mes (#210)', () => {
 		expect(said).toContain('Planillas de enero de 2027')
 		// Serie P has no January.
 		expect(said).toContain('Planillas de enero de 2027Serie A: Leída. Serie D: Falta.')
-		expect(said).toContain('REM Serie A: datos a octubre de 2026 (datos públicos DEIS, fecha de corte noviembre de 2026).')
+		expect(said).toContain('REM Serie A: datos a octubre de 2026 (datos públicos DEIS, con cifras hasta noviembre de 2026).')
 		expect(said).toContain('REM Serie P: corte de junio de 2026 (planilla del establecimiento, guardada el 5 de enero de 2027).')
 		expect(said).toContain('MINSAL, Res. Exenta N° 732.')
+		expect(said).not.toContain('Escrito en Configuración')
+	})
+
+	it('names the metas that count a figure typed in Configuración, and credits no REM serie with it', async () => {
+		const ruta = (fuente, nombre, denominador) => ({ anio: 2026, estado: null, meses: [month('2026-06')], ruta: { numerador: { fuente, nombre }, denominador } })
+		const judged = { datos_al: '2026-06', numerador: 7, denominador: 12, porcentaje: 58.33, cumple: false, origen: 'datos públicos DEIS', fecha_corte: '2026-11' }
+		const typed = { ...resumen(), metas: [
+			// Its REM denominador is replaced by the typed one.
+			meta('VI', { ...judged, origen: 'escrito en Configuración', fecha_corte: null, historico: [ruta('rem-p', 'REM Serie P', {})] }),
+			meta('III', { ...judged, historico: [ruta('rem-a', 'REM Serie A', null)] }),
+			meta('VIII', { manual: true, porcentaje: 80, cumple: true }),
+			meta('II', { estado: 'falta el denominador oficial de 2026', historico: [ruta('rem-p', 'REM Serie P', null)] }),
+		] }
+		const lines = async (metas) => (await shown({}, Promise.resolve({ data: { ocs: { data: { ...typed, metas } } } }))).findAll('ul li').map(text)
+
+		expect(await lines(typed.metas)).toEqual([
+			'REM Serie P: corte de junio de 2026.',
+			'REM Serie A: datos a junio de 2026 (datos públicos DEIS, con cifras hasta noviembre de 2026).',
+			'Escrito en Configuración: Metas VI, III y VIII.',
+			'Fórmulas: MINSAL, Res. Exenta N° 732.',
+		])
+		expect(await lines([typed.metas[1]])).toContain('Escrito en Configuración: Meta III.')
 	})
 
 	it('opens the browser\'s print', async () => {

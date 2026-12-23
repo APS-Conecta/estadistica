@@ -14,8 +14,7 @@
 		</NcNoteCard>
 
 		<NcNoteCard v-else-if="missing" type="info">
-			Todavía no hay Metas Sanitarias cargadas. Quien administra Estadística las carga como un
-			archivo en «Cargar un archivo a mano».
+			{{ NO_METAS }}
 		</NcNoteCard>
 
 		<p v-else-if="!resumen" class="estadistica-resumen__hint">
