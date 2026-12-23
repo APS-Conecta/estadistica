@@ -2361,9 +2361,9 @@ def metas_rows(page, where):
     return failures
 
 
-def planillas_answer(anio):
+def planillas_answer(anio, writes=True):
     """GET planillas as the year of March `anio` answers it: a month of each estado, one file to open and edit, one to
-    read, one out of reach, and a file no month can be told of."""
+    read, one out of reach, and a file no month can be told of. `writes`: whether the person may «Crear»."""
 
     def archivo(nombre, enlace, puede_editar):
         return {
@@ -2376,6 +2376,7 @@ def planillas_answer(anio):
 
     def cell(mes, estado, motivo=None, cifras=None, file=None):
         return {
+            "crear": writes and estado in ("falta", "deis") and file is None,
             "mes": mes,
             "estado": estado,
             "motivo": motivo,
@@ -2440,9 +2441,23 @@ def planillas_page(page, where):
     """«Planillas REM» (#202) over a routed GET planillas: each month's estado in words, P in June and December alone,
     an empty month not begun, the refused counted in the menu, the panel's reason, file and link by what the person may
     do, the Resumen's count of the month, a refused read, a late answer of another year dropped; wide and at 390 px."""
-    state = {"refuse": False, "held": None, "hold": None}
+    state = {
+        "refuse": False,
+        "held": None,
+        "hold": None,
+        "writes": True,
+        "crear": [],
+        "held_crear": None,
+    }
 
     def planillas(route):
+        if route.request.method == "POST":
+            state["crear"].append(route.request.post_data_json)
+            if state["crear"][-1]["mes"] == 2:
+                state["held_crear"] = route
+            else:
+                refuse(route)
+            return
         if state["refuse"]:
             refuse(route)
             return
@@ -2452,7 +2467,12 @@ def planillas_page(page, where):
             state["hold"], state["held"] = None, route
             return
         route.fulfill(
-            json={"ocs": {"meta": {"status": "ok"}, "data": planillas_answer(anio)}}
+            json={
+                "ocs": {
+                    "meta": {"status": "ok"},
+                    "data": planillas_answer(anio, state["writes"]),
+                }
+            }
         )
 
     pattern = re.compile(r"/apps/estadistica/api/v1/planillas(\?|$)")
@@ -2494,7 +2514,7 @@ def planillas_walk(page, where, state):
     if rows != {
         "A": ["Leída", "Rechazada", "En llenado"] + [""] * 9,
         "P": [""] * 12,
-        "BM": ["DEIS", "Falta"] + [""] * 10,
+        "BM": ["DEIS", "Crear"] + [""] * 10,
     }:
         failures.append(f"{where}: the grid reads {rows}")
     menu = navigation_entry(page, "Planillas REM").locator("xpath=ancestor::li[1]")
@@ -2507,7 +2527,20 @@ def planillas_walk(page, where, state):
 
     panel = page.locator("aside.estadistica-forms__panel")
     opener = grid.get_by_role("button", name="Serie A, febrero: Rechazada", exact=True)
+    # Focus taken while the panel slides in scrolls the page sideways by what is left of the slide.
+    page.evaluate(
+        "() => { window.jumped = 0; const page = document.querySelector('#content-vue'); "
+        "page.addEventListener('scroll', () => { window.jumped = Math.max(window.jumped, page.scrollLeft) }) }"
+    )
     opener.click()
+    try:
+        page.wait_for_function(SETTLED_PANEL, timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: the planilla panel never took the focus")
+    if page.evaluate("window.jumped"):
+        failures.append(
+            f"{where}: opening the panel scrolled the page sideways by {page.evaluate('window.jumped')} px"
+        )
     for text in (
         "La planilla no dice su mes (hoja NOMBRE, celda B6).",
         "febrero.xlsm",
@@ -2548,6 +2581,7 @@ def planillas_walk(page, where, state):
     if panel.get_by_role("link", name=re.compile("Euro-Office")).count():
         failures.append(f"{where}: a file the person cannot reach has a link")
     page.keyboard.press("Escape")
+    failures += crear(page, where, grid, panel, state)
 
     # The year before is held until the current one is asked for again: its late answer must change nothing.
     state["hold"] = 2026
@@ -2570,17 +2604,30 @@ def planillas_walk(page, where, state):
 
     size = page.viewport_size
     page.set_viewport_size({"width": 390, "height": 800})
-    # The menu, open since the desktop width, is closed to see the page.
-    if "app-navigation--closed" not in page.locator(".app-navigation").get_attribute(
-        "class"
-    ):
+    # The menu closes by itself at this width, or else is closed to see the page.
+    closed = "() => document.querySelector('.app-navigation').getBoundingClientRect().right <= 1"
+    try:
+        page.wait_for_function(closed, timeout=5_000)
+    except PlaywrightTimeout:
         page.locator("button.app-navigation-toggle").click()
-    page.wait_for_function(
-        "() => document.querySelector('.app-navigation').getBoundingClientRect().right <= 1"
-    )
+        page.wait_for_function(closed)
     failures += letters(page, f"{where}, Planillas REM at 390 px")
     page.screenshot(path=str(SHOTS / f"{where}-planillas-telefono.png"), full_page=True)
     page.set_viewport_size(size)
+
+    # Whoever may not write is offered no «Crear», and keeps each month's state.
+    state["writes"] = False
+    page.reload()
+    falta = grid.get_by_role("button", name="Serie BM, febrero: Falta", exact=True)
+    try:
+        falta.wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: whoever may not write sees no «Falta»")
+    if page.get_by_role("button", name=re.compile("^Crear")).count():
+        failures.append(f"{where}: whoever may not write is offered «Crear»")
+    page.screenshot(
+        path=str(SHOTS / f"{where}-planillas-sin-permiso.png"), full_page=True
+    )
 
     state["refuse"] = True
     ASKED_REFUSALS.append("/apps/estadistica/api/v1/planillas")
@@ -2589,6 +2636,68 @@ def planillas_walk(page, where, state):
         page, where, "Rechazado por la prueba.", "a refused read", exact=False
     )
     state["refuse"] = False
+    return failures
+
+
+# The panel has slid in and taken the focus itself.
+SETTLED_PANEL = (
+    "() => document.querySelector('aside.estadistica-forms__panel')?.contains(document.activeElement)"
+    " && !document.querySelector('aside.estadistica-forms__panel').className.includes('slide-right')"
+)
+
+
+def crear(page, where, grid, panel, state):
+    """«Crear» (#203) over the routed POST planillas: a «Falta» month's button and a «DEIS» month's panel send the
+    year, serie and month; a refusal says why; an answer that arrives after another year was asked goes nowhere, and
+    one that arrives in time leaves for the file."""
+    failures = []
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/planillas")
+    grid.get_by_role("button", name="Serie BM, enero: DEIS", exact=True).click()
+    panel.get_by_role("button", name="Crear", exact=True).click()
+    failures += says(
+        page, where, "Rechazado por la prueba.", "a refused «Crear»", exact=False
+    )
+    if state["crear"] != [{"anio": 2027, "serie": "BM", "mes": 1}]:
+        failures.append(f"{where}: «Crear» in the panel sent {state['crear']}")
+
+    febrero = grid.get_by_role(
+        "button", name="Crear planilla Serie BM, febrero", exact=True
+    )
+    answer = {"ocs": {"meta": {"status": "ok"}, "data": {"enlace": "/f/99"}}}
+
+    def press():
+        """February's «Crear», once its POST is held."""
+        state["held_crear"] = None
+        febrero.click()
+        deadline = time.monotonic() + 30
+        while state["held_crear"] is None and time.monotonic() < deadline:
+            page.wait_for_timeout(100)
+        return state["held_crear"]
+
+    held = press()
+    if held.request.post_data_json != {"anio": 2027, "serie": "BM", "mes": 2}:
+        failures.append(
+            f"{where}: «Crear» of February sent {held.request.post_data_json}"
+        )
+    with page.expect_response(re.compile(r"planillas\?anio=2026")):
+        page.get_by_role("button", name="2026", exact=True).click()
+    here = page.url
+    with page.expect_response(lambda r: r.request.method == "POST") as late:
+        held.fulfill(json=answer)
+    late.value.finished()
+    page.evaluate("() => new Promise(requestAnimationFrame)")
+    if page.url != here:
+        failures.append(f"{where}: a late «Crear» of another year left the screen")
+
+    page.reload()
+    # /f/99 is no file of this instance: the request for it is the check, and about:blank stops the load.
+    try:
+        held = press()
+        with page.expect_request(re.compile(r"/f/99$"), timeout=30_000):
+            held.fulfill(json=answer)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: «Crear» did not leave for the file, at {page.url}")
+    open_address(page, "#/planillas")
     return failures
 
 

@@ -547,12 +547,13 @@ class ApiController extends OCSController {
 	 * folder and its version de formulario; enlace (a path of this
 	 * Nextcloud) is given only when the person who asks can reach the file
 	 * themselves, and puede_editar is their own permission on it. otros are the
-	 * files no serie and month can be told of. rechazadas counts the refused
+	 * files no serie and month can be told of. crear: the person who asks may
+	 * make that month's planilla (POST planillas). rechazadas counts the refused
 	 * ones of every year. mes is the last month of the year that has begun, and
 	 * anios the years to offer.
 	 *
 	 * @param ?int $anio the year, the current one when omitted
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}}>}>, otros: list<array{estado: string, motivo: ?string, archivo: array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}, crear: bool}>}>, otros: list<array{estado: string, motivo: ?string, archivo: array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The year's planillas
 	 * 422: Understood and refused, a year out of range — {message: the Spanish sentence}
@@ -566,6 +567,29 @@ class ApiController extends OCSController {
 		} catch (RefusedException $e) {
 			return $this->refuse($e->getMessage());
 		}
+	}
+
+	/**
+	 * «Crear»: the planilla of one serie and month, to open in Euro-Office
+	 * (enlace, a path of this Nextcloud). When its file is not there, it is made
+	 * from DEIS's blank form, unchanged, in «<año>/Serie <serie>» of the team
+	 * folder «REM», without one of the chosen folder; when it is, nothing is
+	 * written.
+	 *
+	 * @param int $anio the year
+	 * @param string $serie A, P, BM, BS or D
+	 * @param int $mes the month, 1 to 12; June or December for P
+	 * @return DataResponse<Http::STATUS_OK, array{enlace: string}, array{}>|DataResponse<Http::STATUS_FORBIDDEN|Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The planilla, there or just made
+	 * 403: No write permission on the planilla folder — {message: the Spanish sentence}
+	 * 422: Understood and refused, as a month that has not begun — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::WRITE_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/planillas')]
+	public function crearPlanilla(int $anio, string $serie, int $mes): DataResponse {
+		return $this->write(fn (): DataResponse => new DataResponse($this->planillas->create($anio, $serie, $mes)));
 	}
 
 	/**

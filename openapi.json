@@ -4171,7 +4171,7 @@
         "/ocs/v2.php/apps/estadistica/api/v1/planillas": {
             "get": {
                 "operationId": "api-planillas",
-                "summary": "«Planillas REM»: the planillas of one year, serie by month, for every account. A month's estado is «leida», «rechazada» (motivo, the Spanish reason), «en_llenado» (DEIS's blank form, or saved and not read yet), «falta», «deis» (no planilla, and DEIS published the month's figures) or null (not begun); P has June and December alone. cifras says where the month's figures come from («planilla», «deis» or null). No figure is served. archivo names the newest saved file of that serie and month, its folder and its version de formulario; enlace (a path of this Nextcloud) is given only when the person who asks can reach the file themselves, and puede_editar is their own permission on it. otros are the files no serie and month can be told of. rechazadas counts the refused ones of every year. mes is the last month of the year that has begun, and anios the years to offer.",
+                "summary": "«Planillas REM»: the planillas of one year, serie by month, for every account. A month's estado is «leida», «rechazada» (motivo, the Spanish reason), «en_llenado» (DEIS's blank form, or saved and not read yet), «falta», «deis» (no planilla, and DEIS published the month's figures) or null (not begun); P has June and December alone. cifras says where the month's figures come from («planilla», «deis» or null). No figure is served. archivo names the newest saved file of that serie and month, its folder and its version de formulario; enlace (a path of this Nextcloud) is given only when the person who asks can reach the file themselves, and puede_editar is their own permission on it. otros are the files no serie and month can be told of. crear: the person who asks may make that month's planilla (POST planillas). rechazadas counts the refused ones of every year. mes is the last month of the year that has begun, and anios the years to offer.",
                 "tags": [
                     "api"
                 ],
@@ -4278,7 +4278,8 @@
                                                                                 "estado",
                                                                                 "motivo",
                                                                                 "cifras",
-                                                                                "archivo"
+                                                                                "archivo",
+                                                                                "crear"
                                                                             ],
                                                                             "properties": {
                                                                                 "mes": {
@@ -4326,6 +4327,9 @@
                                                                                             "type": "boolean"
                                                                                         }
                                                                                     }
+                                                                                },
+                                                                                "crear": {
+                                                                                    "type": "boolean"
                                                                                 }
                                                                             }
                                                                         }
@@ -4393,6 +4397,208 @@
                     },
                     "422": {
                         "description": "Understood and refused, a year out of range — {message: the Spanish sentence}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "api-crear-planilla",
+                "summary": "«Crear»: the planilla of one serie and month, to open in Euro-Office (enlace, a path of this Nextcloud). When its file is not there, it is made from DEIS's blank form, unchanged, in «<año>/Serie <serie>» of the team folder «REM», without one of the chosen folder; when it is, nothing is written.",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "anio",
+                                    "serie",
+                                    "mes"
+                                ],
+                                "properties": {
+                                    "anio": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "description": "the year"
+                                    },
+                                    "serie": {
+                                        "type": "string",
+                                        "description": "A, P, BM, BS or D"
+                                    },
+                                    "mes": {
+                                        "type": "integer",
+                                        "format": "int64",
+                                        "description": "the month, 1 to 12; June or December for P"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The planilla, there or just made",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "enlace"
+                                                    ],
+                                                    "properties": {
+                                                        "enlace": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "No write permission on the planilla folder — {message: the Spanish sentence}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Understood and refused, as a month that has not begun — {message: the Spanish sentence}",
                         "content": {
                             "application/json": {
                                 "schema": {

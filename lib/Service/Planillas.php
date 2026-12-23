@@ -10,6 +10,7 @@ use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\BackgroundJob\PlanillaJob;
 use OCA\Estadistica\BackgroundJob\ResumenJob;
 use OCA\Estadistica\Catalog\Catalog;
+use OCA\Estadistica\Exception\ForbiddenException;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Query\QueryCompiler;
@@ -17,6 +18,7 @@ use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Rem\PlanillaReader;
 use OCA\Estadistica\Rem\RemReader;
 use OCA\Estadistica\Xlsx\XlsxReader;
+use OCP\App\IAppManager;
 use OCP\AppFramework\Db\TTransactional;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
@@ -61,6 +63,10 @@ use Throwable;
  * - **The year** (year()) is what every account is shown: serie by month, over
  *   the files as they are now, so a file saved and not read yet is «en
  *   llenado». It gives no figure, and a file's link only to whom can open it.
+ * - **«Crear»** (create()) puts DEIS's blank form, byte for byte, at
+ *   «<año>/Serie <serie>/<año>-<mes> Serie <serie>.xlsm» of the team folder
+ *   «REM», else of the chosen one, as the person who presses reaches it. A file
+ *   already there is opened and nothing is written.
  * - **A save** (saved(), PlanillaListener) queues the file's reading and keeps
  *   who saved it, when somebody is known to. A verdict that refuses that version
  *   notifies them once; one that reads the file, and the file's removal, take
@@ -75,7 +81,7 @@ use Throwable;
  *
  * @psalm-type Status = array{folder: ?string, owner: ?string, error: ?string, files: list<array{name: string, mtime: int, state: string, serie: ?string, anio: ?int, mes: ?int, error: ?string}>}
  * @psalm-type PlanillaFile = array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}
- * @psalm-type Celda = array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?PlanillaFile}
+ * @psalm-type Celda = array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?PlanillaFile, crear: bool}
  * @psalm-type Year = array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<Celda>}>, otros: list<array{estado: string, motivo: ?string, archivo: PlanillaFile}>}
  */
 class Planillas {
@@ -84,11 +90,16 @@ class Planillas {
 	public const KEY_OWNER = 'planilla_owner';
 	public const KEY_FOLDER = 'planilla_folder';
 
+	/** The advisory lock under which «Crear» looks for a planilla's file and makes it. */
+	public const CREATE_LOCK = 'estadistica planilla crear';
+
 	/** The series in the order «Planillas REM» lists them. */
 	private const SERIES = ['A', 'P', 'BM', 'BS', 'D'];
 
 	/** A REM form weighs under 2 MB (2026 SA: 1.6 MB). Past this, a file is not copied to be read. */
 	private const MAX_BYTES = 64 * 1024 * 1024;
+
+	private const NOT_WRITABLE = 'No puedes crear planillas: no tienes permiso para escribir en la carpeta de planillas.';
 
 	/** @var array<string, array{name: string, entries: list<array{codigo: string, hoja: string, fila: int, celdas: array<int, int>}>}> */
 	private array $layouts = [];
@@ -107,6 +118,7 @@ class Planillas {
 		private IJobList $jobs,
 		private TeamFolder $teamFolder,
 		private INotificationManager $notifications,
+		private IAppManager $apps,
 	) {
 	}
 
@@ -144,6 +156,90 @@ class Planillas {
 		}
 
 		return $root;
+	}
+
+	/**
+	 * «Crear»: the planilla of $serie for the month $mes of $anio, as the person asking reaches it, made from the
+	 * blank form of the newest versión of that serie and year when its file is not there yet. The form is copied as
+	 * DEIS published it. One at a time (a PostgreSQL advisory lock), so two people pressing at once make one file.
+	 *
+	 * @return array{enlace: string}
+	 * @throws ForbiddenException
+	 * @throws RefusedException
+	 */
+	public function create(int $anio, string $serie, int $mes): array {
+		$begun = $this->begun($anio);
+		if (!in_array($serie, self::SERIES, true) || $mes < 1 || $mes > 12 || ($serie === 'P' && $mes % 6 !== 0)) {
+			throw new RefusedException('No hay una planilla de esa serie en ese mes: la Serie P se informa en junio y diciembre.');
+		}
+		if ($mes > $begun) {
+			throw new RefusedException('Ese mes todavía no empieza.');
+		}
+		$root = $this->destination() ?? throw new ForbiddenException(self::NOT_WRITABLE);
+		$path = sprintf('%d/Serie %s/%d-%02d Serie %s.xlsm', $anio, $serie, $anio, $mes, $serie);
+
+		$this->db->executeQuery('SELECT pg_advisory_lock(hashtext(?))', [self::CREATE_LOCK])->closeCursor();
+		try {
+			if ($root->nodeExists($path)) {
+				$file = $root->get($path);
+				if (!$file instanceof File) {
+					throw new RefusedException("En la carpeta de planillas hay una carpeta llamada «{$file->getName()}»: cámbiale el nombre.");
+				}
+			} else {
+				$version = $this->versions->newest($serie, $anio) ?? throw new RefusedException(
+					sprintf('Todavía no hay un formulario oficial de la Serie %s de %d en esta instalación.', $serie, $anio),
+				);
+				$file = $this->serieFolder($root, $anio, $serie)->newFile(basename($path), $this->versions->form($version));
+			}
+		} catch (NotPermittedException) {
+			throw new ForbiddenException(self::NOT_WRITABLE);
+		} finally {
+			$this->db->executeQuery('SELECT pg_advisory_unlock(hashtext(?))', [self::CREATE_LOCK])->closeCursor();
+		}
+
+		return ['enlace' => $this->link($file->getId())];
+	}
+
+	/**
+	 * Where «Crear» makes a planilla, as the person asking holds it: the team folder «REM», without one the chosen
+	 * folder. Null when there is neither, or they may not write there.
+	 */
+	private function destination(): ?Folder {
+		$id = ($this->teamFolder->find() ?? $this->folder())?->getId();
+		foreach ($id === null ? [] : $this->reach((string)$this->userSession->getUser()?->getUID(), $id) as $node) {
+			if ($node instanceof Folder && $node->isCreatable() && $node->isUpdateable()) {
+				return $node;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The path of this Nextcloud that opens the file $id: Euro-Office's editor page, as Files opens no .xlsm in it by
+	 * default; without Euro-Office, the file in Files.
+	 */
+	private function link(int $id): string {
+		return $this->apps->isEnabledForAnyone('eurooffice') ? "/apps/eurooffice/$id" : "/f/$id?openfile=true";
+	}
+
+	/**
+	 * The last month of $anio that has begun, 0 for none.
+	 *
+	 * @throws RefusedException for a year no screen offers
+	 */
+	private function begun(int $anio): int {
+		$now = $this->time->getTime();
+		$current = (int)gmdate('Y', $now);
+		if ($anio < YearWindow::EARLIEST || $anio > $current + 1) {
+			throw new RefusedException(sprintf('El año de las planillas debe estar entre %d y %d.', YearWindow::EARLIEST, $current + 1));
+		}
+
+		return match (true) {
+			$anio < $current => 12,
+			$anio > $current => 0,
+			default => (int)gmdate('n', $now),
+		};
 	}
 
 	/**
@@ -275,24 +371,17 @@ class Planillas {
 	 * «leida», «rechazada» (with motivo), «en_llenado», «falta», «deis» (no
 	 * planilla, and DEIS published the month's figures) or null (not begun).
 	 * The newest saved file of a serie and month gives them; cifras says where
-	 * the month's figures come from. A file with no serie, month or year the
+	 * the month's figures come from. crear: the person asking may make the
+	 * month's planilla (create()). A file with no serie, month or year the
 	 * route answers to place it by is in otros. mes is the last month of $anio that has begun.
 	 *
 	 * @return Year
 	 * @throws RefusedException
 	 */
 	public function year(?int $anio = null): array {
-		$now = $this->time->getTime();
-		$current = (int)gmdate('Y', $now);
+		$current = (int)gmdate('Y', $this->time->getTime());
 		$anio ??= $current;
-		if ($anio < YearWindow::EARLIEST || $anio > $current + 1) {
-			throw new RefusedException(sprintf('El año de las planillas debe estar entre %d y %d.', YearWindow::EARLIEST, $current + 1));
-		}
-		$begun = match (true) {
-			$anio < $current => 12,
-			$anio > $current => 0,
-			default => (int)gmdate('n', $now),
-		};
+		$begun = $this->begun($anio);
 
 		$result = $this->db->executeQuery('SELECT file_id, mtime, context, serie, anio, mes, estab, error FROM *PREFIX*estadistica_planilla');
 		$known = [];
@@ -346,9 +435,11 @@ class Planillas {
 		ksort($anios);
 
 		$deis = $this->deisMonths($anio);
+		$writes = $this->destination() !== null;
 		$series = [];
 		foreach (self::SERIES as $serie) {
 			$meses = [];
+			$form = $writes && $this->versions->newest($serie, $anio) !== null;
 			foreach ($serie === 'P' ? [6, 12] : range(1, 12) as $mes) {
 				$key = "$serie $anio $mes";
 				$entry = $placed[$key] ?? null;
@@ -363,6 +454,7 @@ class Planillas {
 					'motivo' => $entry['motivo'] ?? null,
 					'cifras' => isset($read[$key]) ? 'planilla' : ($published ? 'deis' : null),
 					'archivo' => $entry === null ? null : $this->shown($entry),
+					'crear' => $form && $entry === null && $mes <= $begun,
 				];
 			}
 			$series[] = ['serie' => $serie, 'meses' => $meses];
@@ -400,7 +492,7 @@ class Planillas {
 			'nombre' => $entry['nombre'],
 			'carpeta' => str_replace('/', ' / ', $entry['carpeta']),
 			'version' => $version === false ? null : FormVersions::identity($version)['version'],
-			'enlace' => $nodes === [] ? null : "/f/{$entry['id']}?openfile=true",
+			'enlace' => $nodes === [] ? null : $this->link($entry['id']),
 			'puede_editar' => array_filter($nodes, static fn (Node $node): bool => $node->isUpdateable()) !== [],
 		];
 	}

@@ -116,6 +116,11 @@ class FormVersions {
 		}
 	}
 
+	/** The blank form of $name, a held version, as DEIS published it. */
+	public function form(string $name): string {
+		return $this->appData->getFolder(self::FOLDER_PREFIX . $name)->getFile(self::formFile($name))->getContent();
+	}
+
 	public function holds(string $name): bool {
 		return $this->folder($name)?->fileExists(self::SUMS) === true;
 	}

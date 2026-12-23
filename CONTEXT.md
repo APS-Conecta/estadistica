@@ -41,7 +41,9 @@ the diccionario of the versión de formulario it says it is. For each serie and 
 planilla is the local series, and DEIS's figures for that month are not. Its origen is «planilla del establecimiento».
 **Planillas REM** shows every account each serie and month of a year as «Leída», «Rechazada» (with the reason), «En
 llenado» (DEIS's blank form, or saved and not read yet), «Falta», «DEIS» (no planilla, and DEIS published the month's
-figures) or empty (the month has not begun): the newest saved file of that serie and month says which.
+figures) or empty (the month has not begun): the newest saved file of that serie and month says which. «Crear», on a
+month with no planilla, is offered to whoever may write in the planilla folder: it copies DEIS's blank form, unchanged,
+to «<año>/Serie <serie>/<año>-<mes> Serie <serie>.xlsm» there and opens it; a file already there opens as it is.
 Whoever saves a planilla that is refused is notified, with the reason.
 
 **Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-bm`, `rem-bs`, `rem-d`, `rem-p`,
