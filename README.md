@@ -11,7 +11,7 @@ Cifras REM del establecimiento y el avance de las Metas Sanitarias
 ## Qué hace
 
 - Guarda las cifras REM que el DEIS publica para todos los establecimientos del país, etiquetadas con el diccionario oficial de cada año, y en Consultar, Preguntas y Tableros muestra solo las del establecimiento.
-- Sigue mes a mes las Metas Sanitarias de Atención Primaria (Metas I a VIII) en las vistas Resumen y Metas Sanitarias.
+- Sigue mes a mes las Metas Sanitarias de Atención Primaria (Metas I a VIII) en las vistas Resumen y Metas Sanitarias, y el widget «Metas sanitarias» de la página de inicio de Nextcloud las muestra desde la que está más lejos de cumplir.
 - Responde consultas armadas en cuatro pasos en Consultar, sobre las series REM A y P o sobre un Archivo de la unidad; una consulta se guarda como pregunta, y las preguntas se reúnen en tableros. Otras aplicaciones usan las mismas fuentes, consultas, preguntas y tableros por la API OCS que describe `openapi.json`.
 - Guarda solo conteos agregados que publican el DEIS y FONASA, o que el establecimiento escribe en su propia planilla REM o en sus Archivos de la unidad, y no toca datos de pacientes.
 - En Administración → Estadística, que se puede delegar a cualquier grupo, se fijan la ventana de años y la carpeta de planillas, se registran los Archivos de la unidad, se carga la población de FONASA y se escriben las metas comprometidas de cada año.
