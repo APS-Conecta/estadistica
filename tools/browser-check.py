@@ -2847,6 +2847,35 @@ def report_page(page, where, token):
     page.emulate_media(media="screen")
     page.set_viewport_size(size)
 
+    # An address naming anything after the report is unknown; a refused GET resumen says why, with nothing to print.
+    open_address(page, "#/informe/1")
+    try:
+        page.wait_for_url("**#/resumen", timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: #/informe/1 did not open the Resumen")
+    resumen = "**/apps/estadistica/api/v1/resumen*"
+    page.route(
+        resumen,
+        lambda route: route.fulfill(
+            status=422,
+            json={
+                "ocs": {
+                    "meta": {"status": "failure"},
+                    "data": {"message": "Rechazado por la prueba."},
+                }
+            },
+        ),
+    )
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/resumen")
+    open_address(page, "#/informe")
+    failures += says(
+        page, where, "Rechazado por la prueba.", "a refused report", exact=False
+    )
+    if page.get_by_role("button", name="Imprimir").count():
+        failures.append(f"{where}: a refused report still offers «Imprimir»")
+    page.unroute(resumen)
+    ASKED_REFUSALS.remove("/apps/estadistica/api/v1/resumen")
+
     # A meta's panel, open on the Resumen, stays off the paper too.
     open_address(page, "#/resumen")
     page.locator(".estadistica-resumen__meta button").first.click()
