@@ -442,8 +442,8 @@ final class PlanillasTest extends IntegrationTestCase {
 	}
 
 	/** DEIS's diccionario at $path, as the yearly zip of $anio brings it, read the way a REM load reads it. */
-	private function loadBsDictionary(int $anio, string $path): void {
-		$name = sprintf('Diccionarios/DICCIONARIO CODIGOS SBS_%02d_V1.0.xlsm', $anio % 100);
+	private function loadBsDictionary(int $anio, string $path, string $version = '1.0'): void {
+		$name = sprintf('Diccionarios/DICCIONARIO CODIGOS SBS_%02d_V%s.xlsm', $anio % 100, $version);
 		$range = new LocalRange(ZipFixture::zip([$name => (string)file_get_contents($path)]));
 		Server::get(Catalog::class)->load($range, ZipDirectory::read($range), $anio, 'BS');
 	}
@@ -492,6 +492,9 @@ final class PlanillasTest extends IntegrationTestCase {
 			$this->planillas()->scan();
 
 			$counted();
+			$this->db()->executeStatement("UPDATE *PREFIX*estadistica_dictionary SET checked_at = 1 WHERE $years AND anio = 2027");
+			$counted();
+			self::assertSame(1, (int)$this->db()->executeQuery("SELECT checked_at FROM *PREFIX*estadistica_dictionary WHERE $years AND anio = 2027")->fetchOne(), 'a stored version is not read again');
 			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = 2026 AND serie = 'BS'");
 			}
@@ -506,10 +509,10 @@ final class PlanillasTest extends IntegrationTestCase {
 			}
 			$broken = (string)tempnam(sys_get_temp_dir(), 'broken');
 			file_put_contents($broken, 'not a workbook');
-			$this->loadBsDictionary(2027, $broken);
+			$this->loadBsDictionary(2027, $broken, '1.1');
 			unlink($broken);
 			$counted();
-			$range = new LocalRange(ZipFixture::zip(['Diccionarios/DICCIONARIO CODIGOS SBS_27_V1.0.xlsm' => 'not a workbook']));
+			$range = new LocalRange(ZipFixture::zip(['Diccionarios/DICCIONARIO CODIGOS SBS_27_V1.1.xlsm' => 'not a workbook']));
 			self::assertTrue(Server::get(Catalog::class)->judged(2027, 'BS', DictionaryParser::member(ZipDirectory::read($range), 'BS')));
 
 			$this->loadBsDictionary(2027, $without);
