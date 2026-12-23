@@ -13,6 +13,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
   reading, and a refusal notifies the person who saved it, with the reason and a link to the file. Each saved version
   is told once; the notification goes away once the file is read. A file saved by no known person, and the reading of
   every file again after an upgrade, send nothing.
+- **«Informe del mes»** (#210): a button on the Resumen and on Metas Sanitarias opens one page with the
+  establecimiento, the month, the eight metas with result, people, goal and people missing, the month's planillas and
+  the sources with their dates; «Imprimir» opens the browser's print, one Carta page without the menu or a panel.
 - **«Planillas REM»** (#202): every account sees the five series by the twelve months of a year, each month «Leída»,
   «Rechazada» with its reason, «En llenado», «Falta», «DEIS» or empty, and opens a planilla it can reach in
   Euro-Office, read-only or to edit by its own permission. The menu counts the refused ones, the Resumen counts the

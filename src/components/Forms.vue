@@ -146,16 +146,8 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsGet, ocsMessageFrom, warnError } from '../api.js'
 import { MONTHS } from '../aps/dates.js'
-import { mdiAlertCircleOutline, mdiCheck, mdiClockOutline, mdiDatabaseOutline, mdiFileOutline, mdiOpenInNew } from '../icons.js'
-
-/** Each estado GET planillas answers: its word, its icon and what the panel says of it. */
-const STATES = {
-	leida: { label: 'Leída', icon: mdiCheck, about: 'Sus cifras ya se usan.' },
-	rechazada: { label: 'Rechazada', icon: mdiAlertCircleOutline, about: 'Sus cifras no se usan hasta corregirla.' },
-	en_llenado: { label: 'En llenado', icon: mdiFileOutline, about: 'El formulario está en blanco, o se guardó y todavía no se lee.' },
-	falta: { label: 'Falta', icon: mdiClockOutline, about: 'Todavía no hay planilla de este mes.' },
-	deis: { label: 'DEIS', icon: mdiDatabaseOutline, about: 'No hay planilla propia: se usan las cifras publicadas por el DEIS.' },
-}
+import { mdiOpenInNew } from '../icons.js'
+import { PLANILLA_STATES as STATES } from '../status.js'
 
 /** Where a month's figures come from. */
 const SOURCES = { planilla: 'De la planilla del establecimiento', deis: 'Datos públicos del DEIS' }
