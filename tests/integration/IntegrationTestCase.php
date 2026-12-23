@@ -22,6 +22,7 @@ use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\SavedContent;
+use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Service\YearWindow;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -58,6 +59,20 @@ abstract class IntegrationTestCase extends TestCase {
 
 	/** @var array<string, ?string> app-config keys this test wrote, with what to put back (null = absent) */
 	private array $restore = [];
+
+	/** The fuentes over $window, which a test clocks. */
+	final protected function sourcesOn(YearWindow $window): Sources {
+		return new Sources(
+			Server::get(IngestStateMapper::class),
+			Server::get(Catalog::class),
+			Server::get(Register::class),
+			$window,
+			Server::get(PivImporter::class),
+			Server::get(Archivos::class),
+			Server::get(EstablishmentConfig::class),
+			$this->db(),
+		);
+	}
 
 	/** Empties app data of every versión de formulario. */
 	final protected function forgetFormVersions(): void {

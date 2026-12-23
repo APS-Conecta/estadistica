@@ -81,14 +81,17 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * Every fuente this install holds: REM Serie A and P, year by year (the
+	 * Every fuente this install holds: the five REM series, year by year (the
 	 * configured establishment's rows alone), the establishments, and FONASA's Población Inscrita Validada (piv). Each says
-	 * where it comes from (origen: datos públicos DEIS, or FONASA), up to when
+	 * where it comes from (origen: datos públicos DEIS, or FONASA; for a REM fuente also «planilla del
+	 * establecimiento» or «datos públicos DEIS y planilla del establecimiento»), up to when
 	 * (fecha_corte: YYYY-MM for REM, the newest corte's YYYY-MM-DD for the
 	 * PIV), how many rows it holds, and whether it is whole (estado: ok,
 	 * incompleto, sin datos). A REM year also says how many of its códigos no
 	 * dictionary explains (sin_descripcion) and whose dictionary labels it
-	 * (etiquetas_de). These are of tipo sistema, with no archivo.
+	 * (etiquetas_de). A REM year's fecha_corte may come from a planilla, and its
+	 * filas are the planillas' when DEIS holds no row of the establishment's for
+	 * that year. These are of tipo sistema, with no archivo.
 	 *
 	 * Then each Archivo de la unidad, by name: id archivo-<id>, tipo archivo,
 	 * origen «archivo de la unidad, guardado el DD-MM-AAAA», fecha_corte its
@@ -98,17 +101,17 @@ class ApiController extends OCSController {
 	 *
 	 * @return DataResponse<Http::STATUS_OK, list<array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, tipo: string, archivo: ?array{rechazo: ?string, rechazado_el: ?int, dimensiones: list<string>, numericas: list<string>}}>, array{}>
 	 *
-	 * 200: The fuentes, REM Serie A, REM Serie P, the establishments, the PIV, then the Archivos de la unidad
+	 * 200: The fuentes, REM Series A, BM, BS, D and P, the establishments, the PIV, then the Archivos de la unidad
 	 */
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/fuentes')]
 	public function fuentes(): DataResponse {
-		return new DataResponse($this->sources->all());
+		return new DataResponse($this->sources->served());
 	}
 
 	/**
-	 * One fuente, with its catálogo. For rem-a and rem-p, one year's hojas,
+	 * One fuente, with its catálogo. For a REM serie, one year's hojas,
 	 * secciones, prestaciones (código and label) and columns (col01…col50 and
 	 * label), from that year's DICCIONARIO CODIGOS or, for a year without one,
 	 * from the nearest later year's (etiquetas_de). For establecimientos, the
@@ -121,7 +124,7 @@ class ApiController extends OCSController {
 	 * refused rather than answered with an empty catálogo (epi's blank lesson:
 	 * an empty answer is only for a question that was understood).
 	 *
-	 * @param string $id rem-a, rem-p, establecimientos, piv or archivo-<id>
+	 * @param string $id rem-a, rem-bm, rem-bs, rem-d, rem-p, establecimientos, piv or archivo-<id>
 	 * @param ?int $anio for REM, the year whose catálogo to read; the newest loaded year when omitted
 	 * @return DataResponse<Http::STATUS_OK, array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}>, tipo: string, archivo: ?array{rechazo: ?string, rechazado_el: ?int, dimensiones: list<string>, numericas: list<string>}, catalogo: array<string, mixed>}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>|DataResponse<Http::STATUS_NOT_FOUND, list<empty>, array{}>
 	 *

@@ -49,7 +49,8 @@ statement.
   a whole hoja's 50 columns took 2.9 s of the limit. A write that reached the executor fails
   in PostgreSQL. A statement past the timeout is cancelled and answered as a Spanish 422.
 - **Names resolve on the server.** A hoja or sección becomes the códigos that the periodo's dictionaries put there:
-  each year's own, or the nearest later year's (`Catalog::scope`). One that nothing resolves is refused in Spanish.
+  each year's own (the yearly zip's diccionario, else the held versión de formulario's), or the nearest later year's
+  (`Catalog::scope`). One that nothing resolves is refused in Spanish.
 - **The establishment is app config's** (`deis_code`, suite ADR-0009). A request whose `establecimiento` names
   another is refused, and without one configured a REM consulta is refused: there are no figures to show.
 

@@ -35,7 +35,7 @@ use Psr\Log\LoggerInterface;
  *   kept for that year means nothing changed since the check that found the
  *   year settled, and it costs 0 bytes (research: 304 on If-None-Match).
  * - **The central directory of a year that did change** (two ≈ 66 KB Range
- *   requests). Serie A or P is queued only when its CRC-32 or size differs
+ *   requests). A serie is queued only when its CRC-32 or size differs
  *   from the member last judged on its content (IngestState::memberCrc), or
  *   its DICCIONARIO's from the one last judged (Catalog::judged): a dictionary
  *   DEIS republishes alone is read again with its serie. The ETag says when to
@@ -212,12 +212,12 @@ class DeisRepository {
 	 * Queues each serie of $year whose member is not the one last judged.
 	 *
 	 * @return bool whether anything was queued
-	 * @throws RefusedException the zip has no Serie A or P under a name DEIS has used
+	 * @throws RefusedException the zip has no serie under a name DEIS has used
 	 */
 	private function queueChanged(int $year, ZipDirectory $directory): bool {
 		$series = $directory->series();
 		if ($series === []) {
-			throw new RefusedException('El ZIP no trae la Serie A ni la Serie P con un nombre conocido. Puede que el DEIS haya cambiado el nombre de sus archivos.');
+			throw new RefusedException('El ZIP no trae ninguna serie del REM con un nombre conocido. Puede que el DEIS haya cambiado el nombre de sus archivos.');
 		}
 
 		$queued = false;

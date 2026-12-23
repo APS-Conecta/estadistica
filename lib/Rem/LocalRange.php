@@ -13,8 +13,8 @@ use OCA\Estadistica\Exception\RefusedException;
  * storage by DroppedFiles, or a fixture a test generated.
  *
  * It keeps the list of what it was asked for. That list is the a3 evidence
- * that the importer reads the central directory and then only Serie A/P
- * members, never BS, BM or D (ZipDirectoryTest).
+ * that the importer reads the central directory and then only the members
+ * asked for, never another serie's or a dictionary (ZipDirectoryTest).
  */
 final class LocalRange implements RangeReader {
 	private const UNREADABLE = 'No se pudo leer el archivo recibido.';

@@ -92,7 +92,7 @@ class RemLoader {
 		return ['rows' => (int)$row['n'], 'fechaCorte' => $row['mes'] === null ? null : sprintf('%04d-%02d', $year, (int)$row['mes'])];
 	}
 
-	/** Every row of $year, both series: a year the window let go (RemImporter::forget). */
+	/** Every row of $year, every serie: a year the window let go (RemImporter::forget). */
 	public function forget(int $year): void {
 		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_rem WHERE anio = ?', [$year]);
 	}

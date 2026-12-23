@@ -13,7 +13,7 @@ use OCA\Estadistica\Exception\RefusedException;
  *
  * The importer reads the central directory and then only the member it needs
  * (acceptance a3), so it never needs the zip whole. From DEIS that is two
- * ≈ 66 KB Range requests plus one Serie A or P member (HttpRange, Slice 3);
+ * ≈ 66 KB Range requests plus one serie member (HttpRange, Slice 3);
  * from an admin's drop it is a local copy (LocalRange). One importer serves
  * both (docs/adr/0004).
  *

@@ -30,8 +30,8 @@
   from DEIS otherwise.
 - **A daily check, and one member per hourly tick.** When nothing is queued and a day has passed, the check sends one
   conditional HEAD per year in the window. For each year that changed, it reads the central directory (≈ 2 × 66 KB)
-  and queues each Serie A or P member whose CRC-32 or size differs from the one last judged. A year's ETag is kept
-  only once nothing of the year is queued.
+  and queues each member of the series A, BM, BS, D and P whose CRC-32 or size differs from the one last judged. A
+  year's ETag is kept only once nothing of the year is queued.
 - **Each year is checked on its own.** A year that fails is recorded, and the next is still checked. A 404 is quiet
   only for the current year, which DEIS may not have published yet. For a past year it means the address moved
   (epidemiologia ADR-0014).
@@ -54,8 +54,8 @@
 
 ## Amendment (2026-09-28, Slice 4): the dictionaries and the Base de Establecimientos
 
-- **Context.** Each `SERIE_REM_<año>.zip` also carries that year's DICCIONARIO CODIGOS for Serie A and P: `.xlsx` or
-  `.xlsm` from 2017, BIFF `.xls` before. The Base de Establecimientos is on the same host, one xlsx per year at
+- **Context.** Each `SERIE_REM_<año>.zip` also carries that year's DICCIONARIO CODIGOS for the series A, BM, BS, D and
+  P: `.xlsx` or `.xlsm` from 2017, BIFF `.xls` before. The Base de Establecimientos is on the same host, one xlsx per year at
   `ContenidoSitioWeb2020/Establecimientos/Base de Establecimientos <año>.xlsx`. Measured 2026-09-28: 2025 answers
   200 at 1.0 MB with 5,563 establishments; 2026 is not out yet.
 - **Decision.**
