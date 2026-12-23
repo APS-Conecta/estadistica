@@ -533,7 +533,6 @@ final class ArchivosTest extends IntegrationTestCase {
 	/** @return array<string, array{array<string, mixed>, string}> a consulta's change, and why it is refused over an Archivo de la unidad */
 	public static function archivoRefusals(): array {
 		return [
-			'comparar' => [['comparar' => ['nacional' => true]], 'Un Archivo de la unidad no se compara con el país ni con pares: sus cifras son solo de la unidad.'],
 			'promedio_establecimiento' => [['metrica' => 'promedio_establecimiento'], 'Un Archivo de la unidad se resume solo con suma: el promedio por establecimiento divide por establecimientos, y el archivo es de una unidad.'],
 			'an unknown number column' => [['filtros' => ['columnas' => ['Altas']]], 'El archivo no tiene una columna de números «Altas»: tiene Controles o Inasistencias.'],
 			'a dimension as a number column' => [['filtros' => ['columnas' => ['Sector']]], 'El archivo no tiene una columna de números «Sector»: tiene Controles o Inasistencias.'],

@@ -2,8 +2,8 @@
 <info xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://apps.nextcloud.com/schema/apps/info.xsd">
     <id>estadistica</id>
     <name>Estadística</name>
-    <summary>Cifras REM del establecimiento junto al promedio nacional y de pares, y el avance de las Metas Sanitarias</summary>
-    <description><![CDATA[Las cifras REM que el DEIS publica para todo el país, etiquetadas con su diccionario oficial, para comparar el establecimiento con el promedio nacional y con establecimientos parecidos; y el avance mes a mes de las Metas Sanitarias de Atención Primaria. Consultable por todo el personal.
+    <summary>Cifras REM del establecimiento y el avance de las Metas Sanitarias</summary>
+    <description><![CDATA[Las cifras REM del establecimiento, de los datos que publica el DEIS y de sus planillas, etiquetadas con su diccionario oficial; y el avance mes a mes de las Metas Sanitarias de Atención Primaria. Consultable por todo el personal.
 
 No contiene información de pacientes: guarda solo conteos agregados publicados por el DEIS y FONASA.]]></description>
     <version>0.5.2</version>

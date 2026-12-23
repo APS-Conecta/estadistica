@@ -39,5 +39,5 @@
   by saving the planilla again.
 - A planilla saved mid-month makes that month partial, and the month shows what it holds. The Resumen states the
   month's source and date; it never fills in the rest from DEIS.
-- A consulta's local series becomes DEIS overlaid by planillas. The nacional, the pares and the informantes are
-  unchanged.
+- A consulta answers the local series alone, DEIS overlaid by planillas; its informantes are unchanged. The nacional
+  and the pares, which only the metas ask for, stay DEIS's.

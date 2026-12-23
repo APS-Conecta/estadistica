@@ -122,11 +122,6 @@ export default {
 
 	components: { NcActionButton, NcActions, NcButton, NcCheckboxRadioSwitch, NcDialog, NcEmptyContent, NcIconSvgWrapper, NcNoteCard, QuestionCard },
 
-	props: {
-		/** This install's establishment (initial state; Establishment::jsonSerialize). */
-		establishment: { type: Object, required: true },
-	},
-
 	emits: ['reopen'],
 
 	data() {
@@ -182,7 +177,7 @@ export default {
 		 * @param pregunta
 		 */
 		reopenable(pregunta) {
-			return stepsFrom(pregunta.consulta, pregunta.tipo, this.establishment.configured === true) !== null
+			return stepsFrom(pregunta.consulta, pregunta.tipo) !== null
 		},
 
 		/**

@@ -41,7 +41,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
  *   ages are whole bands. A meta whose denominator only a commitment gives,
  *   and a manual meta, have none.
  * - **Peers are «like ours»**: the register's establishments that share the
- *   chosen traits with this one (owner, Slice 9), as a consulta's pares: true.
+ *   chosen traits with this one (owner, Slice 9).
  * - Every REM route is asked through QueryExecutor, in one read-only snapshot,
  *   with the statement a consulta compiles to (docs/adr/0006), so a meta shows
  *   the numbers POST consultas would give for the same códigos (a15).

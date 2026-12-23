@@ -79,7 +79,7 @@ does the same, with the reason «El archivo ya no está.».
 
 **The consulta** (docs/adr/0006): a consulta over `archivo-<id>` sums the cifras of the number columns it names, kept
 to the dimension values it names, by `anio`, `mes` or the file's dimensions (`QueryCompiler::archivo`). It answers
-one series, the local one, and refuses `comparar` and `promedio_establecimiento` (`QuerySpec::from`). A meta's ruta
+one series, the local one, and refuses `promedio_establecimiento` (`QuerySpec::from`). A meta's ruta
 must name a REM fuente (`GoalSeed::parse`), so an Archivo de la unidad never feeds a meta.
 
 ## Consequences

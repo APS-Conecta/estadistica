@@ -145,15 +145,26 @@ class QueryExecutorTest extends IntegrationTestCase {
 		return array_map(static fn (array $point): array => [$point['grupo'], $point['valor'], $point['informantes']], $points);
 	}
 
-	/** a7: local, nacional and pares side by side, from one spec, the local one from config. */
-	public function testLocalNationalAndPeerSeriesComeFromOneSpec(): void {
+	/**
+	 * The country's series, which only the metas ask (GoalEvaluator), with the códigos answer() resolves for
+	 * $spec.
+	 *
+	 * @return list<array{grupo: list<int|string|null>, valor: float, informantes: int}>
+	 */
+	private function country(QuerySpec $spec): array {
+		$codigos = $spec->codigos ?: array_column($this->executor->answer($spec, $this->local())['etiquetas']['codigos'], 'codigo');
+
+		return $this->executor->readOnly(fn (): array => $this->executor->series($spec, $codigos, []));
+	}
+
+	/** A consulta that asks to compare is answered with our series alone, the local one from config. */
+	public function testAComparingConsultaIsAnsweredWithOurSeriesAlone(): void {
 		$answer = $this->executor->answer(self::spec(['comparar' => ['nacional' => true, 'pares' => ['tipo' => true]]]), $this->local());
 
 		self::assertSame([[['2099-01'], 15.0, 1], [['2099-02'], 20.0, 1]], self::flat($answer['series']['local']));
-		self::assertSame([[['2099-01'], 61.0, 3], [['2099-02'], 24.0, 2]], self::flat($answer['series']['nacional']), '900002 reported nothing in col04–05 in February');
-		self::assertSame([[['2099-01'], 55.0, 2], [['2099-02'], 20.0, 1]], self::flat($answer['series']['pares']), 'the CESFAM, 900001 and 900002');
+		self::assertSame([null, null], [$answer['series']['nacional'], $answer['series']['pares']]);
 
-		self::assertSame(['local' => '900001', 'pares' => ['tipo' => self::CESFAM]], array_slice($answer['etiquetas'], 0, 2));
+		self::assertSame(['local' => '900001', 'pares' => null], array_slice($answer['etiquetas'], 0, 2));
 		self::assertSame(
 			[[
 				'codigo' => '02010420',
@@ -168,19 +179,6 @@ class QueryExecutorTest extends IntegrationTestCase {
 		self::assertSame(['rem-a', 'datos públicos DEIS'], [$answer['fuente']['id'], $answer['fuente']['origen']]);
 	}
 
-	/** a7: promedio por establecimiento = the suma ÷ the establishments that reported a chosen cell. */
-	public function testPromedioDividesByTheEstablishmentsThatReported(): void {
-		$answer = $this->executor->answer(self::spec([
-			'metrica' => 'promedio_establecimiento',
-			'comparar' => ['nacional' => true, 'pares' => ['tipo' => self::CESFAM]],
-		]), $this->local());
-
-		self::assertSame([[['2099-01'], 15.0, 1], [['2099-02'], 20.0, 1]], self::flat($answer['series']['local']), 'one establishment: its own suma');
-		self::assertEqualsWithDelta(61 / 3, $answer['series']['nacional'][0]['valor'], 1e-9);
-		self::assertSame(12.0, $answer['series']['nacional'][1]['valor'], '24 ÷ 2: the one that reported nothing is not counted');
-		self::assertSame([27.5, 20.0], array_column($answer['series']['pares'], 'valor'));
-	}
-
 	/**
 	 * a7, REM and sección: a hoja is the códigos its dictionaries put there,
 	 * and 2098, which has none, reads 2099's. The código no dictionary knows
@@ -191,29 +189,25 @@ class QueryExecutorTest extends IntegrationTestCase {
 			'periodo' => ['desde' => '2098-01', 'hasta' => '2099-12'],
 			'filtros' => ['hoja' => 'A03', 'columnas' => ['col04']],
 			'agrupar' => ['anio'],
-			'comparar' => ['nacional' => true],
 		]);
-		$answer = $this->executor->answer($byHoja, Establishment::none());
+		$answer = $this->executor->answer($byHoja, $this->local());
 
-		self::assertNull($answer['series']['local'], 'an unconfigured install still answers the country');
-		self::assertSame([[[2098], 10.0, 2], [[2099], 167.0, 3]], self::flat($answer['series']['nacional']));
+		self::assertSame([[[2098], 10.0, 2], [[2099], 167.0, 3]], self::flat($this->country($byHoja)));
 		self::assertSame(['02010420', '03500366', '03500400', '06900300'], array_column($answer['etiquetas']['codigos'], 'codigo'));
 
 		$onlyBorrowing = self::spec([
 			'periodo' => ['desde' => '2098-01', 'hasta' => '2098-12'],
 			'filtros' => ['hoja' => 'A03', 'columnas' => ['col04']],
 			'agrupar' => [],
-			'comparar' => ['nacional' => true],
 		]);
-		self::assertSame([[[], 10.0, 2]], self::flat($this->executor->answer($onlyBorrowing, Establishment::none())['series']['nacional']), '2098 alone reads its hoja from 2099\'s dictionary');
+		self::assertSame([[[], 10.0, 2]], self::flat($this->country($onlyBorrowing)), '2098 alone reads its hoja from 2099\'s dictionary');
 
 		$bySeccion = self::spec([
 			'periodo' => ['desde' => '2099-01', 'hasta' => '2099-12'],
 			'filtros' => ['hoja' => 'A03', 'seccion' => 'SECCIÓN A: PRIMERA SECCIÓN', 'columnas' => ['col04']],
 			'agrupar' => [],
-			'comparar' => ['nacional' => true],
 		]);
-		self::assertSame([[[], 67.0, 3]], self::flat($this->executor->answer($bySeccion, Establishment::none())['series']['nacional']), 'sección B\'s 100 is out');
+		self::assertSame([[[], 67.0, 3]], self::flat($this->country($bySeccion)), 'sección B\'s 100 is out');
 	}
 
 	/**
@@ -235,19 +229,18 @@ class QueryExecutorTest extends IntegrationTestCase {
 			$changes = [
 				'filtros' => ['codigos' => ['02010420', '03500366'], 'columnas' => ['col04', 'col05']],
 				'agrupar' => $agrupar,
-				'comparar' => ['nacional' => true],
 			];
-			$suma = $this->executor->answer(self::spec($changes), Establishment::none())['series']['nacional'];
+			$suma = $this->country(self::spec($changes));
 			self::assertSame($expected, self::flat($suma), 'suma by ' . implode(', ', $agrupar));
 
-			$promedio = $this->executor->answer(self::spec($changes + ['metrica' => 'promedio_establecimiento']), Establishment::none())['series']['nacional'];
+			$promedio = $this->country(self::spec($changes + ['metrica' => 'promedio_establecimiento']));
 			self::assertEqualsWithDelta(array_map(static fn (array $point): float => $point[1] / $point[2], $expected), array_column($promedio, 'valor'), 1e-9, 'promedio by ' . implode(', ', $agrupar));
 			self::assertSame(array_column($expected, 2), array_column($promedio, 'informantes'));
 		}
 
 		foreach (['suma', 'promedio_establecimiento'] as $metrica) {
-			$nothing = self::spec(['filtros' => ['codigos' => ['06900300'], 'columnas' => ['col04', 'col05']], 'agrupar' => [], 'metrica' => $metrica, 'comparar' => ['nacional' => true]]);
-			self::assertSame([], $this->executor->answer($nothing, Establishment::none())['series']['nacional'], "$metrica of a código nobody reported");
+			$nothing = self::spec(['filtros' => ['codigos' => ['06900300'], 'columnas' => ['col04', 'col05']], 'agrupar' => [], 'metrica' => $metrica]);
+			self::assertSame([], $this->country($nothing), "$metrica of a código nobody reported");
 		}
 	}
 
@@ -255,13 +248,12 @@ class QueryExecutorTest extends IntegrationTestCase {
 	public function testAWholeHojaWithEveryColumnSumsEachReportedCell(): void {
 		$changes = [
 			'filtros' => ['hoja' => 'A03', 'columnas' => array_map(static fn (int $col): string => sprintf('col%02d', $col), range(1, 50))],
-			'comparar' => ['nacional' => true],
 		];
 
-		self::assertSame([[['2099-01'], 162.0, 3], [['2099-02'], 34.0, 3]], self::flat($this->executor->answer(self::spec($changes), Establishment::none())['series']['nacional']));
+		self::assertSame([[['2099-01'], 162.0, 3], [['2099-02'], 34.0, 3]], self::flat($this->country(self::spec($changes))));
 		self::assertSame(
 			[[['col01'], 7.0, 1], [['col04'], 167.0, 3], [['col05'], 19.0, 3], [['col50'], 3.0, 1]],
-			self::flat($this->executor->answer(self::spec(['agrupar' => ['columna']] + $changes), Establishment::none())['series']['nacional']),
+			self::flat($this->country(self::spec(['agrupar' => ['columna']] + $changes))),
 		);
 	}
 
@@ -283,7 +275,6 @@ class QueryExecutorTest extends IntegrationTestCase {
 		$spec = self::spec([
 			'periodo' => ['desde' => '2099-01', 'hasta' => '2099-12'],
 			'filtros' => ['hoja' => 'A03', 'columnas' => $columns],
-			'comparar' => ['nacional' => true],
 		]);
 
 		$points = $this->executor->readOnly(fn (): array => $this->executor->series($spec, ['02010420', '03500366', '03500400', '06900300'], []), 2000);
@@ -305,7 +296,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 			fn (array $table): string => (string)$this->db()->executeQuery("SELECT pg_relation_filenode('*PREFIX*{$table[0]}')")->fetchOne(),
 			self::serieTables(),
 		);
-		$answer = fn (): array => $this->executor->answer(self::spec(['comparar' => ['nacional' => true]]), $this->local())['series'];
+		$answer = fn (): array => $this->executor->answer(self::spec(), $this->local())['series'];
 		$before = [$files(), $answer()];
 
 		$this->runStep('000018Date20261222000000');
@@ -331,18 +322,17 @@ class QueryExecutorTest extends IntegrationTestCase {
 	}
 
 	public function testGroupingByServicioAndColumnaKeepsEachApart(): void {
-		$answer = $this->executor->answer(self::spec([
+		$spec = self::spec([
 			'periodo' => ['desde' => '2099-01', 'hasta' => '2099-01'],
 			'agrupar' => ['servicio', 'columna'],
-			'comparar' => ['nacional' => true],
-		]), $this->local());
+		]);
 
 		self::assertSame([
 			[['Servicio de Salud Dos', 'col04'], 30.0, 1],
 			[['Servicio de Salud Dos', 'col05'], 10.0, 1],
 			[['Servicio de Salud Uno', 'col04'], 16.0, 2],
 			[['Servicio de Salud Uno', 'col05'], 5.0, 1],
-		], self::flat($answer['series']['nacional']));
+		], self::flat($this->country($spec)));
 	}
 
 	/** Meta I's window: a periodo across a year stays in the calendar's order, and its labels say whose they are. */
@@ -350,29 +340,17 @@ class QueryExecutorTest extends IntegrationTestCase {
 		$answer = $this->executor->answer(self::spec([
 			'periodo' => ['desde' => '2098-11', 'hasta' => '2099-01'],
 			'filtros' => ['codigos' => ['02010420'], 'columnas' => ['col04']],
-			'comparar' => ['nacional' => true],
 		]), $this->local());
-		self::assertSame([[['2098-11'], 8.0, 1], [['2098-12'], 2.0, 1], [['2099-01'], 46.0, 3]], self::flat($answer['series']['nacional']));
+		self::assertSame([[['2098-12'], 2.0, 1], [['2099-01'], 10.0, 1]], self::flat($answer['series']['local']));
 
 		$borrowed = $this->executor->answer(self::spec(['periodo' => ['desde' => '2098-01', 'hasta' => '2098-12']]), $this->local());
 		self::assertSame('etiqueta de 2099', $borrowed['etiquetas']['codigos'][0]['nota']);
 	}
 
-	public function testPeersLikeOursNeedOursInTheRegister(): void {
-		foreach ([
-			[Establishment::none(), 'no hay establecimiento configurado'],
-			[Establishment::of('900009'), 'El establecimiento 900009 no está en la Base de Establecimientos cargada'],
-		] as [$local, $sentence]) {
-			try {
-				$this->executor->answer(self::spec(['comparar' => ['pares' => ['servicio' => true]]]), $local);
-				self::fail('peers were chosen without the local establishment');
-			} catch (RefusedException $e) {
-				self::assertStringContainsString($sentence, $e->getMessage());
-			}
-		}
-
-		$this->expectExceptionMessage('La consulta no tiene ninguna serie que calcular');
-		$this->executor->answer(self::spec(), Establishment::none());
+	public function testWithoutAConfiguredEstablishmentThereAreNoFigures(): void {
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('Falta configurar el establecimiento de esta instalación');
+		$this->executor->answer(self::spec(['comparar' => ['nacional' => true]]), Establishment::none());
 	}
 
 	/**
@@ -399,6 +377,8 @@ class QueryExecutorTest extends IntegrationTestCase {
 		self::assertSame(Http::STATUS_OK, $answered->getStatus());
 		self::assertSame('900001', $answered->getData()['etiquetas']['local'], 'no DEIS code in the request binds the configured one');
 		self::assertSame(10.0, $answered->getData()['series']['local'][0]['valor']);
+		$other = $controller->consultas(['fuente' => 'rem-a', 'periodo' => ['desde' => '2099-01', 'hasta' => '2099-01'], 'filtros' => ['codigos' => ['02010420'], 'columnas' => ['col04']]], '900002');
+		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.']], [$other->getStatus(), $other->getData()]);
 
 		foreach ([
 			['sql' => 'DROP TABLE oc_estadistica_rem'],
@@ -441,7 +421,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 			$this->executor->readOnly(fn (): array => $this->db()->executeQuery('SELECT pg_sleep(3)')->fetchAll(), 1000);
 			self::fail('the statement ran to the end');
 		} catch (RefusedException $e) {
-			self::assertSame('La consulta se canceló antes de terminar: superó el límite de 1 s, o el servidor la interrumpió. Acota el periodo, las prestaciones o la comparación.', $e->getMessage());
+			self::assertSame('La consulta se canceló antes de terminar: superó el límite de 1 s, o el servidor la interrumpió. Acota el periodo o las prestaciones.', $e->getMessage());
 		}
 		self::assertLessThan(2.5, microtime(true) - $started, 'cancelled at the timeout, not at the end of the sleep');
 

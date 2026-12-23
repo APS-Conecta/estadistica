@@ -165,11 +165,11 @@ describe('Dashboard — each card asks on its own (a8)', () => {
 		wrapper.unmount()
 	})
 
-	it('draws a pregunta saved without agrupar or metrica as QuerySpec reads it', async () => {
+	it('draws a pregunta saved without agrupar as QuerySpec reads it', async () => {
 		const bare = { ...PREGUNTAS[0], consulta: { fuente: 'rem-a', periodo: { desde: '2026-01', hasta: '2026-03' }, filtros: { codigos: ['01010101'], columnas: ['col01'] } } }
 		const wrapper = await opened({ preguntas: [bare, PREGUNTAS[1], PREGUNTAS[2]] })
 
-		expect(wrapper.findAllComponents(QuestionCard)[0].findComponent(Visualization).props('spec')).toMatchObject({ agrupar: [], metrica: 'suma' })
+		expect(wrapper.findAllComponents(QuestionCard)[0].findComponent(Visualization).props('spec')).toMatchObject({ agrupar: [] })
 		expect(consultas()[0][1]).toStrictEqual({ consulta: bare.consulta })
 		wrapper.unmount()
 	})

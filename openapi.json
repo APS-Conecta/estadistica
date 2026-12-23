@@ -3,7 +3,7 @@
     "info": {
         "title": "estadistica",
         "version": "0.5.2",
-        "description": "Cifras REM del establecimiento junto al promedio nacional y de pares, y el avance de las Metas Sanitarias",
+        "description": "Cifras REM del establecimiento y el avance de las Metas Sanitarias",
         "license": {
             "name": "AGPL-3.0-or-later"
         }
@@ -545,8 +545,8 @@
         "/ocs/v2.php/apps/estadistica/api/v1/consultas": {
             "post": {
                 "operationId": "api-consultas",
-                "summary": "Answers one consulta: the local establishment's series and, when the spec asks to compare, the national and the peer group's. Each is summed and grouped as the spec says, and comes with the labels of what was summed and the fuente it came from. The builder and the tableros ask through here, so the API returns the UI's numbers (a15). The metas' routes are the same specs, asked on the server for GET indicadores (docs/adr/0006 amendment).",
-                "description": "The spec is refused in Spanish, before any SQL, when it names anything it may not: an unknown key, a column outside col01…col50, a metric that is not suma or promedio_establecimiento (a16). A consulta that runs past 10 s is cancelled and refused the same way.\nThe local series is this install's establishment (app config), unless the request names another DEIS code: a parameter, not an implicit «ours» (suite ADR-0009). The app's own pages never send one, because a clinic selector is a governance decision nobody has taken. For each serie and month an establishment's planilla covers, its local series is the newest planilla's figures, a blank cell sin informar; the national and the peer series are DEIS's alone (docs/adr/0010).\nIt is a POST because the spec is a JSON document, and it spends the read limit because it writes nothing.",
+                "summary": "Answers one consulta: our centre's series, summed and grouped as the spec says, with the labels of what was summed and the fuente it came from. The builder and the tableros ask through here, so the API returns the UI's numbers (a15). The metas' routes are the same specs, asked on the server for GET indicadores (docs/adr/0006 amendment).",
+                "description": "The spec is refused in Spanish, before any SQL, when it names anything it may not: an unknown key, a column outside col01…col50, a metric that is not suma or promedio_establecimiento (a16). A consulta that runs past 10 s is cancelled and refused the same way.\nThe answer is our centre's series alone, the establishment in app config: comparar is accepted and ignored, and the nacional and pares fields are null. A request that names another DEIS code is refused. For each serie and month the establishment's planilla covers, its series is the newest planilla's figures, a blank cell sin informar (docs/adr/0010).\nIt is a POST because the spec is a JSON document, and it spends the read limit because it writes nothing.",
                 "tags": [
                     "api"
                 ],
@@ -579,7 +579,7 @@
                                         "type": "string",
                                         "nullable": true,
                                         "default": null,
-                                        "description": "the six-digit DEIS code of the local series; this install's when omitted"
+                                        "description": "the configured establishment's DEIS code, the one answered when omitted"
                                     }
                                 }
                             }
@@ -600,7 +600,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "The series (null where not asked for, or no establishment is configured), their labels and their fuente",
+                        "description": "Our centre's series, its labels and its fuente",
                         "content": {
                             "application/json": {
                                 "schema": {

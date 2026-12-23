@@ -6,10 +6,11 @@ import {
 	consult,
 	groupLabel,
 	initialState,
-	metricFor,
 	missing,
 	monthsOf,
+	ours,
 	specFrom,
+	stepsFrom,
 } from './query.js'
 
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
@@ -62,60 +63,65 @@ describe('specFrom — the spec the builder emits (a7)', () => {
 	it('turns Datos → Filtrar → Resumir → Visualizar into QuerySpec\'s keys, and nothing else', () => {
 		const state = walked({
 			filtrar: { desde: '2025-10', hasta: '2026-08', codigos: ['02010420'] },
-			resumir: { agrupar: ['mes', 'columna'], nacional: true, pares: { servicio: ' Servicio X ', tipo: true, nivel: '', region: null } },
+			resumir: { agrupar: ['mes', 'columna'] },
 			visualizar: { tipo: 'linea' },
 		})
 
-		expect(specFrom(state, { configured: true, catalogo: CATALOGO })).toStrictEqual({
+		expect(specFrom(state, { catalogo: CATALOGO })).toStrictEqual({
 			fuente: 'rem-a',
 			periodo: { desde: '2025-10', hasta: '2026-08' },
 			filtros: { hoja: 'A03', seccion: 'SECCIÓN A: EVALUACIONES', codigos: ['02010420'], columnas: ['col08', 'col09'] },
 			agrupar: ['mes', 'columna'],
-			metrica: 'promedio_establecimiento',
-			comparar: { nacional: true, pares: { tipo: true, servicio: 'Servicio X' } },
+			metrica: 'suma',
 		})
 	})
 
 	it('names a sección and lets the server resolve its códigos when none are picked', () => {
-		const spec = specFrom(walked(), { configured: true, catalogo: CATALOGO })
+		const spec = specFrom(walked(), { catalogo: CATALOGO })
 
 		expect(spec.filtros).toStrictEqual({ hoja: 'A03', seccion: 'SECCIÓN A: EVALUACIONES', columnas: ['col08', 'col09'] })
 	})
 
 	it('sends a sección DEIS left without a title as its códigos, which QuerySpec can name', () => {
-		const spec = specFrom(walked({ filtrar: { seccion: '', columnas: ['col01'] } }), { configured: true, catalogo: CATALOGO })
+		const spec = specFrom(walked({ filtrar: { seccion: '', columnas: ['col01'] } }), { catalogo: CATALOGO })
 
 		expect(spec.filtros).toStrictEqual({ hoja: 'A03', codigos: ['03500100', '03500101'], columnas: ['col01'] })
 	})
 
-	it('keeps the suma for one series, and asks nothing to compare when nothing is compared', () => {
-		const alone = walked({ resumir: { nacional: false, metrica: 'suma' } })
-		expect(specFrom(alone, { configured: true, catalogo: CATALOGO })).toStrictEqual({
+	it('never carries the chart type: QuerySpec refuses a key it does not know', () => {
+		const spec = specFrom(walked({ visualizar: { tipo: 'tabla' } }), { catalogo: CATALOGO })
+
+		expect(Object.keys(spec)).toStrictEqual(['fuente', 'periodo', 'filtros', 'agrupar', 'metrica'])
+		expect(JSON.stringify(spec)).not.toContain('tabla')
+	})
+})
+
+describe('stepsFrom — a saved consulta back in the steps', () => {
+	/** As the builder saved it while it compared with the country and the pares. */
+	const COMPARING = {
+		fuente: 'rem-a',
+		periodo: { desde: '2026-01', hasta: '2026-08' },
+		filtros: { hoja: 'A03', seccion: 'SECCIÓN A: EVALUACIONES', columnas: ['col08'] },
+		agrupar: ['mes'],
+		metrica: 'promedio_establecimiento',
+		comparar: { nacional: true, pares: { tipo: true } },
+	}
+
+	it('reopens one that compared, and asks our figures of it alone', () => {
+		const state = stepsFrom(COMPARING, 'barra')
+
+		expect(specFrom(state, { catalogo: CATALOGO })).toStrictEqual(ours(COMPARING))
+		expect(ours(COMPARING)).toStrictEqual({
 			fuente: 'rem-a',
 			periodo: { desde: '2026-01', hasta: '2026-08' },
-			filtros: { hoja: 'A03', seccion: 'SECCIÓN A: EVALUACIONES', columnas: ['col08', 'col09'] },
+			filtros: { hoja: 'A03', seccion: 'SECCIÓN A: EVALUACIONES', columnas: ['col08'] },
 			agrupar: ['mes'],
 			metrica: 'suma',
 		})
-
-		// Unconfigured: the country is the only series, so it may be summed.
-		const country = walked({ resumir: { nacional: true, metrica: 'suma' } })
-		expect(specFrom(country, { configured: false, catalogo: CATALOGO }).metrica).toBe('suma')
-		expect(specFrom(country, { configured: false, catalogo: CATALOGO }).comparar).toStrictEqual({ nacional: true })
 	})
 
-	it('compares as promedio por establecimiento whenever two series share the axis', () => {
-		expect(metricFor({ metrica: 'suma', nacional: true, pares: {} }, true)).toBe('promedio_establecimiento')
-		expect(metricFor({ metrica: 'suma', nacional: false, pares: { tipo: true } }, true)).toBe('promedio_establecimiento')
-		expect(metricFor({ metrica: 'suma', nacional: true, pares: { tipo: 'CESFAM' } }, false)).toBe('promedio_establecimiento')
-		expect(metricFor({ metrica: 'suma', nacional: false, pares: {} }, true)).toBe('suma')
-	})
-
-	it('never carries the chart type: QuerySpec refuses a key it does not know', () => {
-		const spec = specFrom(walked({ visualizar: { tipo: 'tabla' } }), { configured: true, catalogo: CATALOGO })
-
-		expect(Object.keys(spec)).toStrictEqual(['fuente', 'periodo', 'filtros', 'agrupar', 'metrica', 'comparar'])
-		expect(JSON.stringify(spec)).not.toContain('tabla')
+	it('shows none with a part no control has', () => {
+		expect(stepsFrom({ ...COMPARING, filtros: { ...COMPARING.filtros, columnas: ['col09', 'col08'] } }, 'barra')).toBeNull()
 	})
 })
 
@@ -133,8 +139,8 @@ describe('missing — why «Consultar» is not ready yet', () => {
 		state.filtrar.columnas = ['col01']
 		expect(missing(state, true)).toBe('')
 
-		state.resumir.nacional = false
-		expect(missing(state, false)).toBe('Compara con el país o con pares: esta instalación no tiene su establecimiento configurado.')
+		expect(missing(state, false)).toBe('Falta configurar el establecimiento de esta instalación: sin él no hay cifras REM que mostrar.')
+		expect(missing({ ...state, datos: { fuente: 'archivo-1' } }, false)).toBe('')
 
 		state.filtrar.desde = '2026-09'
 		expect(missing(state, true)).toBe('El periodo termina antes de empezar.')
@@ -157,12 +163,12 @@ describe('the periodo', () => {
 		expect(months.at(-1)).toStrictEqual({ id: '2026-08', label: 'agosto de 2026' })
 	})
 
-	it('starts on the newest year, January to its corte, grouped by month and beside the country', () => {
+	it('starts on the newest year, January to its corte, grouped by month', () => {
 		const state = initialState(FUENTES)
 
 		expect(state.datos.fuente).toBe('rem-a')
 		expect(state.filtrar).toMatchObject({ desde: '2026-01', hasta: '2026-08' })
-		expect(state.resumir).toStrictEqual({ agrupar: ['mes'], metrica: 'suma', nacional: true, pares: {} })
+		expect(state.resumir).toStrictEqual({ agrupar: ['mes'] })
 	})
 })
 
@@ -192,7 +198,7 @@ describe('consult — the one route every caller asks', () => {
 	it('posts {consulta} to the OCS consultas route and hands back the payload', async () => {
 		const answer = { series: { local: [], nacional: null, pares: null }, etiquetas: {}, fuente: {} }
 		axios.post.mockResolvedValueOnce({ data: { ocs: { meta: { status: 'ok' }, data: answer } } })
-		const spec = specFrom(walked(), { configured: true, catalogo: CATALOGO })
+		const spec = specFrom(walked(), { catalogo: CATALOGO })
 
 		await expect(consult(spec)).resolves.toBe(answer)
 		expect(axios.post).toHaveBeenCalledWith('/ocs/v2.php/apps/estadistica/api/v1/consultas', { consulta: spec })

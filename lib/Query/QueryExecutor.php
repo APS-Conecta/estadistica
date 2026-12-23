@@ -10,7 +10,6 @@ use Closure;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Domain\Establishment;
 use OCA\Estadistica\Exception\RefusedException;
-use OCA\Estadistica\Register\Register;
 use OCA\Estadistica\Rem\RemReader;
 use OCA\Estadistica\Service\Sources;
 use OCP\DB\Exception;
@@ -19,9 +18,9 @@ use Throwable;
 
 /**
  * Answers a consulta against the database (acceptance a7, a14, a16). It
- * resolves what the spec names by reference (a hoja's códigos, the peer
- * traits «like ours»), runs one compiled statement per series, and returns
- * the series with their labels and their fuente.
+ * resolves what the spec names by reference (a hoja's códigos), runs our
+ * centre's compiled statement, and returns the series with its labels and its
+ * fuente. The nacional and pares keys stay, null.
  *
  * **The guard is PostgreSQL's, not this class's.** Every statement runs in a
  * transaction opened with SET TRANSACTION … READ ONLY, with statement_timeout
@@ -31,8 +30,7 @@ use Throwable;
  * refusal. JIT is set off the same way: compiling a whole hoja's 50 columns
  * took 2.9 s of the limit (#27). REPEATABLE READ gives the whole answer one
  * snapshot: a load or a dictionary that commits mid-request cannot put the
- * local series and the national one on different data, nor the labels on
- * another dictionary than the códigos they label.
+ * labels on another dictionary than the códigos they label.
  *
  * Nextcloud issues nothing between BEGIN and the transaction's first statement
  * (lib/private/DB/Connection.php; design, Key Discoveries), so SET TRANSACTION
@@ -58,13 +56,12 @@ class QueryExecutor {
 	public function __construct(
 		private IDBConnection $db,
 		private Catalog $catalog,
-		private Register $register,
 		private Sources $sources,
 	) {
 	}
 
 	/**
-	 * @param Establishment $local the local series' establishment; none() computes no local series
+	 * @param Establishment $local our centre, whose series this is
 	 * @return Respuesta
 	 * @throws RefusedException
 	 */
@@ -72,20 +69,16 @@ class QueryExecutor {
 		if ($spec->isArchivo()) {
 			return $this->readOnly(fn (): array => $this->archivo($spec));
 		}
-		$estab = $local->isConfigured() ? (int)$local->deisCode : null;
-		if ($estab === null && !$spec->nacional && $spec->pares === []) {
-			throw new RefusedException('La consulta no tiene ninguna serie que calcular: no hay establecimiento configurado, y no se compara con el país ni con pares.');
+		if (!$local->isConfigured()) {
+			throw new RefusedException('Falta configurar el establecimiento de esta instalación: sin su código DEIS no hay cifras REM que mostrar.');
 		}
 
 		// Everything the answer reads, in the one snapshot: the códigos, the
-		// peers, the series, the labels and the fuente all describe the same
-		// dictionary and the same loads.
-		return $this->readOnly(function () use ($spec, $local, $estab): array {
+		// series, the labels and the fuente all describe the same dictionary
+		// and the same loads.
+		return $this->readOnly(function () use ($spec, $local): array {
 			$codigos = $this->codes($spec);
-			$pares = $spec->pares === [] ? null : $this->peers($spec->pares, $local);
-			$mine = $estab === null ? null : $this->series($spec, $codigos, ['estab' => $estab]);
-			$country = $spec->nacional ? $this->series($spec, $codigos, []) : null;
-			$peers = $pares === null ? null : $this->series($spec, $codigos, $pares);
+			$series = $this->series($spec, $codigos, ['estab' => (int)$local->deisCode]);
 
 			$anio = $spec->lastYear();
 			$labels = array_map(
@@ -93,8 +86,7 @@ class QueryExecutor {
 				array_values($this->catalog->labels($anio, $spec->serie, $codigos)),
 			);
 
-			return self::response($mine, $country, $peers, $estab === null ? null : $local->deisCode, $pares, $labels,
-				array_column($this->sources->all(), null, 'id')[$spec->fuente]);
+			return self::response($series, $local->deisCode, $labels, array_column($this->sources->all(), null, 'id')[$spec->fuente]);
 		});
 	}
 
@@ -113,7 +105,7 @@ class QueryExecutor {
 
 		return self::response(
 			$this->points($spec, QueryCompiler::archivo($spec, $fuente['archivo']['dimensiones'], $fuente['archivo']['numericas'])),
-			null, null, null, null, [], $fuente,
+			null, [], $fuente,
 		);
 	}
 
@@ -121,18 +113,15 @@ class QueryExecutor {
 	 * The answer's shape, in one place, so ApiContractTest reads the served
 	 * keys from it.
 	 *
-	 * @param ?list<Punto> $local
-	 * @param ?list<Punto> $nacional
-	 * @param ?list<Punto> $pares
-	 * @param ?array<string, string> $peers the peer traits, «true» resolved
+	 * @param list<Punto> $local
 	 * @param list<Etiqueta> $codigos
 	 * @param Fuente $fuente
 	 * @return Respuesta
 	 */
-	public static function response(?array $local, ?array $nacional, ?array $pares, ?string $establishment, ?array $peers, array $codigos, array $fuente): array {
+	public static function response(array $local, ?string $establishment, array $codigos, array $fuente): array {
 		return [
-			'series' => ['local' => $local, 'nacional' => $nacional, 'pares' => $pares],
-			'etiquetas' => ['local' => $establishment, 'pares' => $peers, 'codigos' => $codigos],
+			'series' => ['local' => $local, 'nacional' => null, 'pares' => null],
+			'etiquetas' => ['local' => $establishment, 'pares' => null, 'codigos' => $codigos],
 			'fuente' => $fuente,
 		];
 	}
@@ -192,7 +181,7 @@ class QueryExecutor {
 			// message names the limit without claiming it was the cause.
 			if ($driver !== null && method_exists($driver, 'getSQLState') && $driver->getSQLState() === self::CANCELLED) {
 				throw new RefusedException(sprintf(
-					'La consulta se canceló antes de terminar: superó el límite de %s s, o el servidor la interrumpió. Acota el periodo, las prestaciones o la comparación.',
+					'La consulta se canceló antes de terminar: superó el límite de %s s, o el servidor la interrumpió. Acota el periodo o las prestaciones.',
 					str_replace('.', ',', (string)($timeoutMs / 1000)),
 				));
 			}
@@ -233,34 +222,6 @@ class QueryExecutor {
 		}
 
 		return $spec->codigos;
-	}
-
-	/**
-	 * @param array<string, string|true> $traits
-	 * @return array<string, string> each trait's value, with true resolved to the local establishment's own
-	 * @throws RefusedException
-	 */
-	private function peers(array $traits, Establishment $local): array {
-		$own = null;
-		$peers = [];
-		foreach ($traits as $trait => $value) {
-			if ($value === true) {
-				if (!$local->isConfigured()) {
-					throw new RefusedException('Para elegir pares parecidos al propio establecimiento hace falta saber cuál es, y no hay establecimiento configurado.');
-				}
-				$own ??= $this->register->traits((int)$local->deisCode);
-				if ($own === null) {
-					throw new RefusedException(sprintf('El establecimiento %s no está en la Base de Establecimientos cargada: no se pueden elegir sus pares.', $local->deisCode));
-				}
-				$value = $own[$trait] ?? null;
-				if ($value === null) {
-					throw new RefusedException(sprintf('La Base de Establecimientos no tiene «%s» para el establecimiento %s: no se pueden elegir sus pares por ese rasgo.', $trait, $local->deisCode));
-				}
-			}
-			$peers[$trait] = $value;
-		}
-
-		return $peers;
 	}
 
 	/**

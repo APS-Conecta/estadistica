@@ -26,11 +26,11 @@ statement.
   - The filtros must name what is summed (a hoja, a sección within it, códigos) and the columns.
   - At most two of `anio`, `mes`, `codigo`, `columna`, and the register traits are grouped by (a7).
   - `metrica` is `suma` or `promedio_establecimiento`, which is the suma ÷ the establishments that reported.
-  - `comparar` adds the national series and a peer group's. A trait is a register value, or `true` for the local
-    establishment's own.
+  - `comparar` is accepted and ignored (#194): the answer is the local series alone, so a stored spec that asks to
+    compare keeps answering.
   - Over an Archivo de la unidad (docs/adr/0011), the filtros name its number columns (`columnas`) and, for any of
     its dimensions, the values kept (`dimensiones`); `agrupar` takes `anio`, `mes` and its dimensions, at most two;
-    `metrica` is `suma`; `comparar` and `promedio_establecimiento` are refused.
+    `metrica` is `suma`; `promedio_establecimiento` is refused.
 - **Parameter-only SQL.** `QueryCompiler` writes SQL from its own fixed text and from names the spec checked against
   closed sets: the columns, the dimensions, the traits and the two aggregates. Every value is bound. Two consultas
   that differ only in values compile to the same statement, and none of their values appears in it
@@ -43,27 +43,27 @@ statement.
 - **Each establishment is summed first.** Its sums are then summed and counted, without `count(DISTINCT)`, so
   PostgreSQL aggregates in parallel, and a trait joins those sums rather than the rows. The códigos are one bound
   `text[]`, a constant the planner hashes.
-- **One statement per series, one snapshot.** Local, national and peer series differ only in who is counted. They
-  run in one transaction opened with `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`, and
+- **One statement per series, one snapshot.** Local, national and peer series differ only in who is counted: a
+  consulta asks the local one, and the metas all three. They run in one transaction opened with `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY`, and
   `statement_timeout` is set locally through `set_config(…, true)` (10 s), and JIT is set off the same way: compiling
   a whole hoja's 50 columns took 2.9 s of the limit. A write that reached the executor fails
   in PostgreSQL. A statement past the timeout is cancelled and answered as a Spanish 422.
 - **Names resolve on the server.** A hoja or sección becomes the códigos that the periodo's dictionaries put there:
-  each year's own, or the nearest later year's (`Catalog::scope`). A peer trait of `true` becomes the local
-  establishment's register value. Either one is refused in Spanish when nothing resolves.
-- **The local establishment is a parameter.** It defaults to app config: `establecimiento` in the request, else
-  `deis_code` (suite ADR-0009). The app's own pages never send one.
+  each year's own, or the nearest later year's (`Catalog::scope`). One that nothing resolves is refused in Spanish.
+- **The establishment is app config's** (`deis_code`, suite ADR-0009). A request whose `establecimiento` names
+  another is refused, and without one configured a REM consulta is refused: there are no figures to show.
 
 ## Consequences
 
 - The answer is `{series: {local, nacional, pares}, etiquetas: {local, pares, codigos}, fuente}`. That is the M3
-  contract, and it is only extended, never reshaped. Each series is a list of `{grupo, valor, informantes}`, and
+  contract, and it is only extended, never reshaped: `series.nacional`, `series.pares` and `etiquetas.pares` are
+  null. Each series is a list of `{grupo, valor, informantes}`, and
   `grupo` lists the group's values in `agrupar`'s order.
 - Preguntas store specs verbatim from Slice 7. From then on a key is only ever added, never renamed. An unknown key
   stays a 422, so a spec that is refused today can become valid later, and a valid one never changes meaning.
 - A hoja filter is the union of its códigos over the periodo's dictionaries, not year by year (`ponytail:` in
   `Catalog::scope`). Per-year pairs measured 2–3× slower, and nothing yet shows DEIS moving a código between hojas.
-- The per-request cost is bounded: at most three statements of 10 s each, and at most 5,000 groups per series.
+- The per-request cost is bounded: a consulta runs one series statement, of 10 s and 5,000 groups at most.
   Measured on 5.76M synthetic rows, a national series takes ≈ 2 s and a local one ≈ 20 ms.
 - M2's file fuentes add a second compiler branch under the same spec and the same executor. A fuente interface is
   extracted then, not before (epidemiologia ADR-0010/0011).

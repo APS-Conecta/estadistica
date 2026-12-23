@@ -2,12 +2,7 @@
  * How a consulta's answer is drawn: the panels, the table beside them, and
  * each panel's series as MetricChart draws them (design, Slice 6; #91).
  *
- * - **One axis.** Every series of a panel shares one y-scale, and the builder
- *   compares only as promedio por establecimiento (query.js metricFor), so
- *   the local series never sits as a flat line under the country's suma.
- * - **Our establishment is the point.** The local series wears the theme's
- *   primary; the country and the peers are context in its muted text colour,
- *   told apart by their dash and named in a legend that is always there.
+ * - **One series.** Ours, in the theme's primary (the API answers no other).
  * - **A second dimension is small multiples.** One panel per value of the
  *   second grouping, all on the same scale, so a series reads the same in
  *   each. Past MAX_PANELS the answer is shown as the table only.
@@ -17,11 +12,9 @@
 import { compareText } from './aps/filters.js'
 import { dimensionName, groupLabel } from './query.js'
 
-/** The series, in their order in every panel, table and legend. */
+/** The series a consulta answers: our establishment's. */
 const SERIES = [
 	{ id: 'local', nombre: 'Tu establecimiento' },
-	{ id: 'nacional', nombre: 'Nacional' },
-	{ id: 'pares', nombre: 'Pares' },
 ]
 
 export const MAX_PANELS = 12
@@ -167,7 +160,6 @@ export function panelsOf(answer, spec) {
 				serie: serie.id,
 				nombre: serie.nombre,
 				data: firsts.map((first) => at(serie.id, grupoAt(first))?.valor ?? null),
-				informantes: firsts.map((first) => at(serie.id, grupoAt(first))?.informantes ?? null),
 			})),
 		}
 	})
@@ -194,20 +186,7 @@ export function tableOf(answer, spec) {
 }
 
 /**
- * Who reported a value, beyond the local series: «1.204 establecimientos informaron».
- *
- * @param serie
- * @param informantes
- */
-function reported(serie, informantes) {
-	if (serie === 'local' || !informantes) {
-		return null
-	}
-	return `${formatValue(informantes)} ${informantes === 1 ? 'establecimiento informó' : 'establecimientos informaron'}`
-}
-
-/**
- * A panel's series as MetricChart's: ours emphasised, each value with who reported it.
+ * A panel's series as MetricChart's, ours emphasised.
  *
  * @param panel
  */
@@ -216,6 +195,6 @@ export function linesOf(panel) {
 		id: dataset.serie,
 		name: dataset.nombre,
 		emphasis: dataset.serie === 'local',
-		points: dataset.data.map((v, i) => ({ i, v, detail: reported(dataset.serie, dataset.informantes[i]) })),
+		points: dataset.data.map((v, i) => ({ i, v })),
 	}))
 }

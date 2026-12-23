@@ -100,8 +100,8 @@ class Register {
 
 	/**
 	 * One establishment's traits, the ones a peer group is chosen by, or null
-	 * when the register does not have that establishment. A consulta reads
-	 * them for pares «like ours» (QueryExecutor).
+	 * when the register does not have that establishment. The metas read
+	 * them for pares «like ours» (GoalEvaluator).
 	 *
 	 * @return ?array<string, ?string> trait → value, QuerySpec::TRAITS
 	 */

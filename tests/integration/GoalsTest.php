@@ -1334,10 +1334,10 @@ class GoalsTest extends IntegrationTestCase {
 	/**
 	 * docs/adr/0010 through POST consultas: the local series reads January's
 	 * planilla, 6 in 02010420 col08 and nothing in 03500366 col10, where DEIS
-	 * has 2 and 1. The nacional counts DEIS's rows alone, and another
-	 * establishment's local series is its own DEIS rows: 900002's 10.
+	 * has 2 and 1. The nacional is null, and another establishment's
+	 * consulta is refused.
 	 */
-	public function testAConsultasLocalSeriesReadsThePlanillaAndItsNacionalDeis(): void {
+	public function testAConsultasLocalSeriesReadsThePlanillaAndAnswersItAlone(): void {
 		$this->planilla('enero.xlsm', 'ENERO', ['02010420' => [8 => 6]], self::SAVED);
 		$this->scan();
 		$ask = fn (string $codigo, string $columna, ?string $establecimiento = null): array => $this->api()->consultas([
@@ -1345,13 +1345,12 @@ class GoalsTest extends IntegrationTestCase {
 			'periodo' => ['desde' => '2099-01', 'hasta' => '2099-01'],
 			'filtros' => ['codigos' => [$codigo], 'columnas' => [$columna]],
 			'comparar' => ['nacional' => true],
-		], $establecimiento)->getData()['series'];
+		], $establecimiento)->getData();
 
 		$col08 = $ask('02010420', 'col08');
-		self::assertSame([6.0, 12.0], [$col08['local'][0]['valor'], $col08['nacional'][0]['valor']], 'the planilla\'s 6; the country\'s 2 + 10, DEIS\'s');
-		$col10 = $ask('03500366', 'col10');
-		self::assertSame([[], 1.0], [$col10['local'], $col10['nacional'][0]['valor']], 'a blank planilla cell is sin informar while DEIS has 1');
-		self::assertSame(10.0, $ask('02010420', 'col08', '900002')['local'][0]['valor'], 'another establishment reads DEIS');
+		self::assertSame([6.0, null], [$col08['series']['local'][0]['valor'], $col08['series']['nacional']], 'the planilla\'s 6, and no country');
+		self::assertSame([], $ask('03500366', 'col10')['series']['local'], 'a blank planilla cell is sin informar while DEIS has 1');
+		self::assertSame(['message' => 'Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.'], $ask('02010420', 'col08', '900002'));
 	}
 
 	/**

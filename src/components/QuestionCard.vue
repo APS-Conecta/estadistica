@@ -63,13 +63,9 @@ export default {
 			return this.fuenteIds !== null && !this.fuenteIds.includes(this.pregunta?.consulta.fuente)
 		},
 
-		/**
-		 * The consulta as Visualization reads it. A pregunta saved over the API
-		 * may leave out agrupar and metrica, which QuerySpec reads as none and
-		 * suma.
-		 */
+		/** The consulta as Visualization reads it: one saved over the API may leave out agrupar, which QuerySpec reads as none. */
 		asked() {
-			return { agrupar: [], metrica: 'suma', ...this.pregunta.consulta }
+			return { agrupar: [], ...this.pregunta.consulta }
 		},
 
 		/** What is asked, as text: a renamed pregunta arrives as a new object and is not asked again. */

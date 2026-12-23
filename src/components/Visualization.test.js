@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest'
+import MetricChart from './MetricChart.vue'
 import Visualization from './Visualization.vue'
 import { MAX_PANELS } from '../charts.js'
 
@@ -20,7 +21,7 @@ function answer({ series = {}, etiquetas = {}, fuente = {} } = {}) {
 	}
 }
 
-const MONTHS = { local: [point(['2026-01'], 2), point(['2026-02'], 4)], nacional: [point(['2026-01'], 3.5, 1204)] }
+const MONTHS = { local: [point(['2026-01'], 2), point(['2026-02'], 4)] }
 
 function shown(props) {
 	return mount(Visualization, { props: { spec: { agrupar: ['mes'], metrica: 'suma' }, tipo: 'barra', ...props } })
@@ -33,7 +34,7 @@ describe('Visualization — one answer, drawn and told', () => {
 		expect(wrapper.findAll('.estadistica-chart')).toHaveLength(1)
 		expect(wrapper.findAll('tbody tr')).toHaveLength(2)
 		expect(wrapper.text()).toContain('Fuente: REM Serie A, datos públicos DEIS, con cifras hasta agosto de 2026.')
-		expect(wrapper.text()).toContain('Suma de lo informado; entre paréntesis, los establecimientos que informaron.')
+		expect(wrapper.text()).toContain('Suma de lo informado.')
 		expect(wrapper.text()).toContain('Tu establecimiento es el de código DEIS 900001')
 		expect(wrapper.text()).toContain('Qué se contó: 1 prestación')
 		wrapper.unmount()
@@ -48,7 +49,7 @@ describe('Visualization — one answer, drawn and told', () => {
 	})
 
 	it('says there are no figures instead of drawing an empty chart', () => {
-		const wrapper = shown({ answer: answer({ series: { local: [], nacional: [] } }) })
+		const wrapper = shown({ answer: answer({ series: { local: [] } }) })
 
 		expect(wrapper.findAll('.estadistica-chart')).toHaveLength(0)
 		expect(wrapper.text()).toContain('No hay cifras para esta consulta')
@@ -65,30 +66,46 @@ describe('Visualization — one answer, drawn and told', () => {
 		wrapper.unmount()
 	})
 
-	it('warns when the fuente is incompleto, names the peers, and says what an average is', () => {
+	it('warns when the fuente is incompleto, and tables our column alone', () => {
 		const wrapper = shown({
-			answer: answer({ series: MONTHS, etiquetas: { pares: { tipo: 'CESFAM' }, codigos: [CODIGO, { ...CODIGO, codigo: '03500366' }] }, fuente: { estado: 'incompleto' } }),
-			spec: { agrupar: ['mes'], metrica: 'promedio_establecimiento' },
+			answer: answer({ series: MONTHS, etiquetas: { codigos: [CODIGO, { ...CODIGO, codigo: '03500366' }] }, fuente: { estado: 'incompleto' } }),
 		})
 
 		expect(wrapper.text()).toContain('Algún año de esta fuente está incompleto')
-		expect(wrapper.text()).toContain('Pares: los establecimientos con tipo de establecimiento «CESFAM».')
-		expect(wrapper.text()).toContain('Promedio por establecimiento: la suma dividida por los establecimientos que informaron')
 		expect(wrapper.text()).toContain('Qué se contó: 2 prestaciones')
+		expect(wrapper.findAll('thead th').map((cell) => cell.text())).toEqual(['Mes', 'Tu establecimiento'])
+		expect(wrapper.findAll('tbody tr').map((row) => row.findAll('th, td').map((cell) => cell.text()))).toEqual([['enero de 2026', '2'], ['febrero de 2026', '4']])
+		wrapper.unmount()
+	})
+
+	it('draws every panel on one scale, up to the highest value of any panel', () => {
+		const local = [point(['2026-01', '02010420'], 8), point(['2026-01', '02010421'], 2)]
+		const wrapper = shown({ answer: answer({ series: { local } }), spec: { agrupar: ['mes', 'codigo'], metrica: 'suma' } })
+
+		const [top, bottom] = wrapper.findAll('.estadistica-chart')
+			.map((chart) => chart.findAll('.estadistica-chart__grid text[text-anchor="end"]').map((tick) => tick.text()))
+		expect(bottom, 'both panels share one scale').toEqual(top)
+		expect(top.at(-1), 'the nice ceiling of the highest value, not 100').toBe('8')
+		expect(bottom, 'not the bottom panel\'s own scale, up to its 2').not.toEqual(['0', '0,5', '1', '1,5', '2'])
 		wrapper.unmount()
 	})
 })
 
-// Every series of the answer, with two establishments behind the country's and twelve behind the peers'.
-const ALL = {
-	local: [point(['2026-01'], 2), point(['2026-02'], 4)],
-	nacional: [point(['2026-01'], 3.5, 1204), point(['2026-02'], 5, 1190)],
-	pares: [point(['2026-01'], 3, 12)],
+// MetricChart draws several series for the Resumen and the metas: ours, the country and the peers.
+const line = (id, name, points, emphasis = false) => ({ id, name, emphasis, points: points.map(([i, v, detail = null]) => ({ i, v, detail })) })
+const LINES = [
+	line('local', 'Tu establecimiento', [[0, 2], [1, 4]], true),
+	line('nacional', 'Nacional', [[0, 3.5, '1.204 establecimientos informaron'], [1, 5, '1.190 establecimientos informaron']]),
+	line('pares', 'Pares', [[0, 3, '12 establecimientos informaron'], [1, null]]),
+]
+
+function drawn(series, props = {}) {
+	return mount(MetricChart, { props: { series, labels: ['enero de 2026', 'febrero de 2026'], columns: true, unit: '', label: 'Gráfico', ...props } })
 }
 
-describe('Visualization — every series drawn by the app, named, and in its table twin', () => {
+describe('MetricChart — every series drawn by the app and named', () => {
 	it('draws a column per value as a keyboard stop that says it, our establishment emphasised, and a legend naming each series', () => {
-		const wrapper = shown({ answer: answer({ series: ALL }) })
+		const wrapper = drawn(LINES)
 
 		const chart = wrapper.find('.estadistica-chart')
 		expect(chart.findAll('.estadistica-chart__legend li').map((key) => key.text())).toEqual(['Tu establecimiento', 'Nacional', 'Pares'])
@@ -106,7 +123,7 @@ describe('Visualization — every series drawn by the app, named, and in its tab
 	})
 
 	it('emphasises nothing when the answer has no establishment of ours, and still tells the country from the peers', () => {
-		const wrapper = shown({ answer: answer({ series: { nacional: ALL.nacional, pares: ALL.pares } }) })
+		const wrapper = drawn(LINES.slice(1))
 
 		const chart = wrapper.find('.estadistica-chart')
 		expect(chart.findAll('.estadistica-chart__line--emphasis'), 'no primary without ours').toHaveLength(0)
@@ -119,7 +136,7 @@ describe('Visualization — every series drawn by the app, named, and in its tab
 	})
 
 	it('draws a line per series with a dot per value, read by keyboard above the plot', async () => {
-		const wrapper = shown({ answer: answer({ series: ALL }), tipo: 'linea' })
+		const wrapper = drawn(LINES, { columns: false })
 
 		const chart = wrapper.find('.estadistica-chart')
 		expect(chart.findAll('.estadistica-chart__legend li').map((key) => key.text())).toEqual(['Tu establecimiento', 'Nacional', 'Pares'])
@@ -133,29 +150,10 @@ describe('Visualization — every series drawn by the app, named, and in its tab
 		wrapper.unmount()
 	})
 
-	it('draws every panel on one scale, up to the highest value of any panel', () => {
-		const local = [point(['2026-01', '02010420'], 8), point(['2026-01', '02010421'], 2)]
-		const wrapper = shown({ answer: answer({ series: { local } }), spec: { agrupar: ['mes', 'codigo'], metrica: 'suma' } })
+	it('names a lone series in its legend too', () => {
+		const lone = drawn([LINES[1]])
 
-		const [top, bottom] = wrapper.findAll('.estadistica-chart')
-			.map((chart) => chart.findAll('.estadistica-chart__grid text[text-anchor="end"]').map((tick) => tick.text()))
-		expect(bottom, 'both panels share one scale').toEqual(top)
-		expect(top.at(-1), 'the nice ceiling of the highest value, not 100').toBe('8')
-		expect(bottom, 'not the bottom panel\'s own scale, up to its 2').not.toEqual(['0', '0,5', '1', '1,5', '2'])
-		wrapper.unmount()
-	})
-
-	it('names a lone series in its legend too, and holds every value in the table twin with who reported it', () => {
-		const lone = shown({ answer: answer({ series: { nacional: ALL.nacional } }) })
 		expect(lone.findAll('.estadistica-chart__legend li').map((key) => key.text())).toEqual(['Nacional'])
 		lone.unmount()
-
-		const wrapper = shown({ answer: answer({ series: ALL }) })
-		expect(wrapper.findAll('thead th').map((cell) => cell.text())).toEqual(['Mes', 'Tu establecimiento', 'Nacional', 'Pares'])
-		expect(wrapper.findAll('tbody tr').map((row) => row.findAll('th, td').map((cell) => cell.text().replace(/\s+/g, ' ')))).toEqual([
-			['enero de 2026', '2', '3,5 (1.204)', '3 (12)'],
-			['febrero de 2026', '4', '5 (1.190)', '—'],
-		])
-		wrapper.unmount()
 	})
 })

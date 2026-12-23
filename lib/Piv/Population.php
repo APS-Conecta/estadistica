@@ -22,7 +22,7 @@ use OCP\IDBConnection;
  *   by cell. Its cortes are every corte it has a figure for.
  * - The country and a peer group are FONASA's published counts only, summed
  *   over the cortes FONASA's files brought. A peer group is the register's
- *   filter, exactly as for a consulta's pares (QueryCompiler), and includes
+ *   filter, exactly as for the metas' REM pares (QueryCompiler), and includes
  *   the local establishment.
  *
  * @psalm-type Inscritos = array{corte: string, factor: float, manual: bool, bands: array<int, array<string, int>>}
