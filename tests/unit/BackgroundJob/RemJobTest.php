@@ -9,6 +9,7 @@ namespace OCA\Estadistica\Tests\Unit\BackgroundJob;
 use OCA\Estadistica\BackgroundJob\RemJob;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
+use OCA\Estadistica\Domain\Establishment;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Rem\DeisRepository;
@@ -17,6 +18,7 @@ use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
+use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\YearWindow;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -49,6 +51,8 @@ class RemJobTest extends TestCase {
 
 	private FormCheck&MockObject $forms;
 
+	private string $code = '900001';
+
 	protected function setUp(): void {
 		$this->states = $this->createMock(IngestStateMapper::class);
 		$this->drops = $this->createMock(DroppedFiles::class);
@@ -64,7 +68,10 @@ class RemJobTest extends TestCase {
 		$window = $this->createMock(YearWindow::class);
 		$window->method('firstYear')->willReturn(2023);
 
-		return new RemJob($this->createMock(ITimeFactory::class), $this->states, $this->drops, $this->importer, $this->deis, $window, $this->planillas, $this->archivos, $this->logger, $this->forms);
+		$config = $this->createMock(EstablishmentConfig::class);
+		$config->method('get')->willReturnCallback(fn (): Establishment => $this->code === '' ? Establishment::none() : Establishment::of($this->code, '', ''));
+
+		return new RemJob($this->createMock(ITimeFactory::class), $this->states, $this->drops, $this->importer, $this->deis, $window, $this->planillas, $this->archivos, $this->logger, $this->forms, $config);
 	}
 
 	private function tick(): void {
@@ -179,6 +186,38 @@ class RemJobTest extends TestCase {
 		$this->importer->expects(self::never())->method('forget');
 
 		$this->expectException(\RuntimeException::class);
+		$this->tick();
+	}
+
+	/** #197: before a load, the stored rows are made the configured establishment's. */
+	public function testTheStoredRowsAreMadeOursBeforeAQueuedPairIsLoaded(): void {
+		$this->queue();
+		$calls = [];
+		$this->importer->expects(self::once())->method('keepOnly')->with(900001)->willReturnCallback(function () use (&$calls): void {
+			$calls[] = 'keepOnly';
+		});
+		$this->importer->method('import')->willReturnCallback(function () use (&$calls): IngestState {
+			$calls[] = 'import';
+
+			return self::state(2026, 'A');
+		});
+		$this->drops->method('localCopyOf')->willReturn((string)tempnam(sys_get_temp_dir(), 'estadistica-'));
+
+		$this->tick();
+
+		self::assertSame(['keepOnly', 'import'], $calls);
+	}
+
+	/** #197: without a code nothing is removed and nothing loaded; the queue waits. */
+	public function testWithoutACodeNothingIsRemovedOrLoaded(): void {
+		$this->code = '';
+		$this->queue();
+		$this->importer->expects(self::never())->method('keepOnly');
+		$this->importer->expects(self::never())->method('import');
+		$this->deis->expects(self::never())->method('zip');
+		$this->deis->method('checkDue')->willReturn(true);
+		$this->deis->expects(self::once())->method('check');
+
 		$this->tick();
 	}
 

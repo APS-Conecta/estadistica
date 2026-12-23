@@ -478,3 +478,22 @@ describe('AdminSettings — the planilla folder and each planilla\'s state (ADR-
 		wrapper.unmount()
 	})
 })
+
+describe('AdminSettings — a REM load without an establishment (#197)', () => {
+	const answer = { ingests: [], dictionaries: [], register: { origin: null, year: null, loadedAt: null, rows: 0 }, deis }
+	const why = 'No se carga ninguna cifra REM porque falta configurar el establecimiento'
+
+	it('says why nothing is loaded', async () => {
+		const wrapper = await section(answer)
+
+		expect(wrapper.text()).toContain(why)
+		wrapper.unmount()
+	})
+
+	it('says nothing of it once a code is set', async () => {
+		const wrapper = await section({ ...answer, piv: { cortes: [], local: { deisCode: '900001', cells: [] } } })
+
+		expect(wrapper.text()).not.toContain(why)
+		wrapper.unmount()
+	})
+})

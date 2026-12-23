@@ -253,9 +253,10 @@ class Resumen {
 
 	/**
 	 * A meta's base year for its meta mínima: the last year of its histórico
-	 * that is over and whose fuente's load reaches its December, so the base
-	 * moves to a year once its December is published. Null when there is
-	 * none, and for a manual meta, which has no fuente.
+	 * that is over and whose fuente's load reaches its December, the
+	 * establishment's own, so the base moves to a year once that December is
+	 * loaded. Null when there is none, and for a manual meta, which has no
+	 * fuente.
 	 *
 	 * @param list<Historico> $historico
 	 * @param ?Fuente $fuente the numerador's

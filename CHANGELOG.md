@@ -23,6 +23,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **DEIS loads keep only our centre's rows** (#197): a member is still read and judged whole, and only the configured
+  establishment's rows are stored; what was stored of other establishments is removed by the hourly job after the
+  upgrade. A serie's fecha de corte is the establishment's own last month with a figure. A changed establishment code
+  loads the years again, and without one nothing is loaded and the administration page says why.
 - **Metas Sanitarias shows only our centre** (#195): the nacional and pares columns and the choice of pares leave the
   view, with its year selector and its `#/metas/<año>` address. `GET /api/v1/indicadores` accepts `pares` and ignores
   it; its `nacional`, `pares` and `aviso` fields stay published and are null. It and `GET /api/v1/resumen` refuse

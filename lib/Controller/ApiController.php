@@ -81,8 +81,8 @@ class ApiController extends OCSController {
 	}
 
 	/**
-	 * Every fuente this install holds: REM Serie A and P, year by year, the
-	 * establishments, and FONASA's Población Inscrita Validada (piv). Each says
+	 * Every fuente this install holds: REM Serie A and P, year by year (the
+	 * configured establishment's rows alone), the establishments, and FONASA's Población Inscrita Validada (piv). Each says
 	 * where it comes from (origen: datos públicos DEIS, or FONASA), up to when
 	 * (fecha_corte: YYYY-MM for REM, the newest corte's YYYY-MM-DD for the
 	 * PIV), how many rows it holds, and whether it is whole (estado: ok,
@@ -480,8 +480,8 @@ class ApiController extends OCSController {
 	 * fecha_corte, on the card for its mes and on each month of historico,
 	 * say where that month comes from: «planilla del establecimiento», saved
 	 * that day (YYYY-MM-DD), for a month its planilla covers (docs/adr/0010),
-	 * else «datos públicos DEIS», cut at that year's fecha de corte: its last
-	 * month whose rows reach three quarters of the month before's (YYYY-MM).
+	 * else «datos públicos DEIS», cut at that year's fecha de corte: the
+	 * establishment's own last month with a figure (YYYY-MM).
 	 * Each year of historico carries its
 	 * ruta: the numerador's and the denominador's fuente, its nombre as GET
 	 * fuentes serves it, periodo (desde, hasta: YYYY-MM, moved to that year)

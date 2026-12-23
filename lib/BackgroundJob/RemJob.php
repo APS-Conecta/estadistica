@@ -15,6 +15,7 @@ use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
+use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\YearWindow;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -39,10 +40,11 @@ use Throwable;
  *    its state and its kept ETag go together. Narrowing happens here, never in
  *    the request (the Window decision), and a window that slides with the
  *    calendar lets its oldest year go the same way.
- * 2. **Load one queued (año, serie)**, the newest year first. It is read from
- *    the admin's drop when there is one, and otherwise from DEIS by Range
- *    (docs/adr/0005). The largest member takes ≈ 3.4 min (2024 Serie A, 6.56M
- *    rows at the measured 32k rows/s), inside one cron invocation.
+ * 2. **Load one queued (año, serie)**, the newest year first. Before it, what
+ *    is stored is made the configured establishment's alone
+ *    (RemImporter::keepOnly); without one nothing is loaded and the queue
+ *    waits. It is read from the admin's drop when there is one, and otherwise
+ *    from DEIS by Range (docs/adr/0005).
  * 3. **Check DEIS, once a day** (DeisRepository::check). The check queues what
  *    changed, and the next ticks load it. The same tick takes the new versiones
  *    de formulario (FormCheck, docs/adr/0012).
@@ -66,6 +68,7 @@ class RemJob extends TimedJob {
 		private Archivos $archivos,
 		private LoggerInterface $logger,
 		private FormCheck $forms,
+		private EstablishmentConfig $establishment,
 	) {
 		parent::__construct($time);
 
@@ -106,7 +109,12 @@ class RemJob extends TimedJob {
 			return;
 		}
 
-		$next = $this->states->nextPending();
+		$ours = $this->establishment->get();
+		if ($ours->isConfigured()) {
+			$this->importer->keepOnly((int)$ours->deisCode);
+		}
+
+		$next = $ours->isConfigured() ? $this->states->nextPending() : null;
 		if ($next !== null) {
 			$this->load($next->getAnio(), $next->getSerie());
 			return;

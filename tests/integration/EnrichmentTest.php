@@ -15,6 +15,7 @@ use OCA\Estadistica\Register\RegisterParser;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Rem\ZipDirectory;
+use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
@@ -52,6 +53,7 @@ class EnrichmentTest extends IntegrationTestCase {
 			self::markTestSkipped('this instance already holds a Base de Establecimientos; run the integration suite on a throwaway instance');
 		}
 		$this->ownsRegister = true;
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
 	}
 
 	protected function tearDown(): void {
@@ -99,7 +101,7 @@ class EnrichmentTest extends IntegrationTestCase {
 		self::fail("no dictionary row for $anio");
 	}
 
-	/** a5: every stored row resolves tipo, comuna, servicio, región and dependencia, and a peer group is a filter. */
+	/** a5: every stored row resolves tipo, comuna, servicio, región and dependencia from the register. */
 	public function testEveryStoredRowResolvesItsEstablishmentFromTheRegister(): void {
 		Server::get(Register::class)->replace(self::registerRows([
 			XlsxFixture::establishment(900001),
@@ -116,17 +118,10 @@ class EnrichmentTest extends IntegrationTestCase {
 			. 'WHERE r.anio = ? AND r.serie = ?',
 			[2099, 'A'],
 		)->fetch();
-		self::assertSame(16, (int)$row['n'], '4 establishments × 2 months × 2 códigos');
+		self::assertSame(4, (int)$row['n'], '900001 × 2 months × 2 códigos');
 		foreach (['joined', 'tipo', 'comuna', 'servicio', 'region', 'dependencia'] as $attribute) {
-			self::assertSame(16, (int)$row[$attribute], "every stored row resolves its $attribute");
+			self::assertSame(4, (int)$row[$attribute], "every stored row resolves its $attribute");
 		}
-
-		$peers = (int)$this->db()->executeQuery(
-			'SELECT count(DISTINCT r.estab) FROM *PREFIX*estadistica_rem r JOIN *PREFIX*estadistica_establishment e ON e.estab = r.estab '
-			. 'WHERE r.anio = ? AND r.serie = ? AND e.tipo = ?',
-			[2099, 'A', 'Centro de Salud Familiar (CESFAM)'],
-		)->fetchOne();
-		self::assertSame(3, $peers, 'a peer group is a filter over the register');
 	}
 
 	/** The drop door: a Base de Establecimientos picked in Files replaces the whole register at once. */
@@ -225,7 +220,7 @@ class EnrichmentTest extends IntegrationTestCase {
 		$state = $this->import(2099, ['Datos/SerieA2099.csv' => ZipFixture::member(2099, ZipFixture::establishments(2)), self::DICTIONARY => 'no es una planilla']);
 
 		self::assertNull($state->getLastError());
-		self::assertSame(8, $state->getRowCount());
+		self::assertSame(4, $state->getRowCount());
 		$row = self::dictionaryRow(2099);
 		self::assertStringContainsString('no se pudo leer', (string)$row['error']);
 		self::assertSame([0, 2], [$row['codes'], $row['unmapped']], 'both códigos are «sin descripción»');
@@ -253,7 +248,7 @@ class EnrichmentTest extends IntegrationTestCase {
 		$fuentes = array_column($sources->all(), null, 'id');
 		self::assertSame(['rem-a', 'rem-p', 'establecimientos', 'piv'], array_keys($fuentes));
 		self::assertSame(
-			['anio' => 2099, 'fecha_corte' => '2099-02', 'filas' => 12, 'estado' => 'ok', 'sin_descripcion' => 1, 'etiquetas_de' => 2099],
+			['anio' => 2099, 'fecha_corte' => '2099-02', 'filas' => 4, 'estado' => 'ok', 'sin_descripcion' => 1, 'etiquetas_de' => 2099],
 			$fuentes['rem-a']['anios'][0],
 		);
 		self::assertSame(['datos públicos DEIS', '2099-02', 'ok'], [$fuentes['rem-a']['origen'], $fuentes['rem-a']['fecha_corte'], $fuentes['rem-a']['estado']]);

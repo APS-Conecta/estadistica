@@ -12,8 +12,9 @@ use OCA\Estadistica\Query\QuerySpec;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Exact SQL (acceptance a7, a16): each filter, the two metrics, the local and
- * national series from one spec, and a statement that carries no value from
+ * Exact SQL (acceptance a7, a16): each filter, the two metrics, the one series
+ * of the establishment over its rows as the planillas overlay them
+ * (docs/adr/0010, docs/adr/0014), and a statement that carries no value from
  * the spec, only placeholders.
  *
  * The hoja and sección filters reach the compiler already resolved to their
@@ -35,8 +36,13 @@ final class QueryCompilerTest extends TestCase {
 	private const WHERE = ' WHERE r.serie = ? AND r.anio BETWEEN ? AND ? AND r.anio * 100 + r.mes BETWEEN ? AND ?'
 		. ' AND r.codigo = ANY(CAST(? AS text[]))';
 
+	/** The establishment's rows, whoever asks (docs/adr/0014). */
+	private const OURS = ' AND r.estab = ?';
+
 	/** Meta I's shape: an October-to-September window, two columns, by month, each establishment summed first (#27). */
-	private const INNER = 'SELECT r.anio * 100 + r.mes AS g0, r.estab, ' . self::TOTAL . ' FROM *PREFIX*estadistica_rem r' . self::WHERE;
+	private static function inner(): string {
+		return 'SELECT r.anio * 100 + r.mes AS g0, r.estab, ' . self::TOTAL . ' FROM ' . QueryCompiler::local() . ' r' . self::WHERE . self::OURS;
+	}
 
 	/** The establishments' sums, summed and counted by month. */
 	private static function byMonth(string $inner, string $metric = 'sum(s.valor)'): string {
@@ -59,42 +65,28 @@ final class QueryCompilerTest extends TestCase {
 	 * @return list<int|string>
 	 */
 	private static function params(QuerySpec $spec, array $codigos = self::CODES): array {
-		return QueryCompiler::compile($spec, $codigos, [])['params'];
+		return QueryCompiler::compile($spec, $codigos, self::ESTAB)['params'];
 	}
 
-	/**
-	 * The national statement, for one establishment, over its rows as the
-	 * planillas overlay them (docs/adr/0010; the figures are GoalsTest's).
-	 */
-	public function testTheLocalSeriesIsTheNationalOneForOneEstablishmentOverItsPlanillas(): void {
+	public function testTheSeriesIsOneEstablishmentsOverItsPlanillas(): void {
 		self::assertSame(
-			[
-				'sql' => self::byMonth(str_replace('*PREFIX*estadistica_rem r ', QueryCompiler::local() . ' r ', self::INNER) . ' AND r.estab = ?'),
-				'params' => ['A', 2025, 2026, 202510, 202609, '{"02010420","03500366"}', self::ESTAB],
-			],
-			QueryCompiler::compile(self::spec(), self::CODES, ['estab' => self::ESTAB]),
-		);
-	}
-
-	public function testTheNationalSeriesCountsEveryEstablishment(): void {
-		self::assertSame(
-			['sql' => self::byMonth(self::INNER), 'params' => ['A', 2025, 2026, 202510, 202609, '{"02010420","03500366"}']],
-			QueryCompiler::compile(self::spec(), self::CODES, []),
+			['sql' => self::byMonth(self::inner()), 'params' => ['A', 2025, 2026, 202510, 202609, '{"02010420","03500366"}', self::ESTAB]],
+			QueryCompiler::compile(self::spec(), self::CODES, self::ESTAB),
 		);
 	}
 
 	/** a7: promedio por establecimiento = SUM ÷ the establishments informantes, one summed row each. */
 	public function testPromedioDividesTheSumByTheEstablishmentsThatReported(): void {
-		$sql = QueryCompiler::compile(self::spec(['metrica' => 'promedio_establecimiento']), self::CODES, [])['sql'];
+		$sql = QueryCompiler::compile(self::spec(['metrica' => 'promedio_establecimiento']), self::CODES, self::ESTAB)['sql'];
 
-		self::assertSame(self::byMonth(self::INNER, 'sum(s.valor) / count(*)'), $sql);
+		self::assertSame(self::byMonth(self::inner(), 'sum(s.valor) / count(*)'), $sql);
 	}
 
 	/** a7, año: a whole year is the periodo from its January to its December. */
 	public function testTheYearFilterIsItsTwelveMonths(): void {
 		$spec = self::spec(['periodo' => ['desde' => '2026-01', 'hasta' => '2026-12']]);
 
-		self::assertSame(self::byMonth(self::INNER), QueryCompiler::compile($spec, self::CODES, [])['sql']);
+		self::assertSame(self::byMonth(self::inner()), QueryCompiler::compile($spec, self::CODES, self::ESTAB)['sql']);
 		self::assertSame(['A', 2026, 2026, 202601, 202612], array_slice(self::params($spec), 0, 5));
 	}
 
@@ -110,12 +102,12 @@ final class QueryCompilerTest extends TestCase {
 
 	/** a7, REM, sección and prestación: whatever named them, the statement reads one bound list of códigos. */
 	public function testTheHojaSeccionAndPrestacionFiltersAreOneBoundListOfCodigos(): void {
-		$byHoja = QueryCompiler::compile(self::spec(['filtros' => ['hoja' => 'A03', 'columnas' => ['col08', 'col09']]]), ['02010420', '03500366', '03500400'], []);
-		$bySeccion = QueryCompiler::compile(self::spec(['filtros' => ['hoja' => 'A03', 'seccion' => 'SECCIÓN A', 'columnas' => ['col08', 'col09']]]), self::CODES, []);
-		$byCode = QueryCompiler::compile(self::spec(['filtros' => ['codigos' => ['03500366'], 'columnas' => ['col08', 'col09']]]), ['03500366'], []);
+		$byHoja = QueryCompiler::compile(self::spec(['filtros' => ['hoja' => 'A03', 'columnas' => ['col08', 'col09']]]), ['02010420', '03500366', '03500400'], self::ESTAB);
+		$bySeccion = QueryCompiler::compile(self::spec(['filtros' => ['hoja' => 'A03', 'seccion' => 'SECCIÓN A', 'columnas' => ['col08', 'col09']]]), self::CODES, self::ESTAB);
+		$byCode = QueryCompiler::compile(self::spec(['filtros' => ['codigos' => ['03500366'], 'columnas' => ['col08', 'col09']]]), ['03500366'], self::ESTAB);
 
 		foreach ([$byHoja, $bySeccion, $byCode] as $compiled) {
-			self::assertSame(self::byMonth(self::INNER), $compiled['sql']);
+			self::assertSame(self::byMonth(self::inner()), $compiled['sql']);
 		}
 		self::assertSame('{"02010420","03500366","03500400"}', $byHoja['params'][5]);
 		self::assertSame('{"02010420","03500366"}', $bySeccion['params'][5]);
@@ -132,10 +124,10 @@ final class QueryCompilerTest extends TestCase {
 	public function testGroupingByColumnaKeepsEachColumnApart(): void {
 		self::assertSame(
 			'SELECT s.g0, s.g1, sum(s.valor) AS valor, count(*) AS informantes FROM (SELECT r.codigo AS g0, c.columna AS g1, r.estab, sum(c.valor) AS valor'
-			. ' FROM *PREFIX*estadistica_rem r CROSS JOIN LATERAL (VALUES (8, r.col08), (9, r.col09)) AS c(columna, valor)'
-			. self::WHERE . ' AND c.valor IS NOT NULL GROUP BY g0, g1, r.estab) s'
+			. ' FROM ' . QueryCompiler::local() . ' r CROSS JOIN LATERAL (VALUES (8, r.col08), (9, r.col09)) AS c(columna, valor)'
+			. self::WHERE . ' AND c.valor IS NOT NULL' . self::OURS . ' GROUP BY g0, g1, r.estab) s'
 			. ' WHERE s.valor IS NOT NULL GROUP BY g0, g1 ORDER BY g0, g1 LIMIT 5001',
-			QueryCompiler::compile(self::spec(['agrupar' => ['codigo', 'columna']]), self::CODES, [])['sql'],
+			QueryCompiler::compile(self::spec(['agrupar' => ['codigo', 'columna']]), self::CODES, self::ESTAB)['sql'],
 		);
 	}
 
@@ -143,18 +135,18 @@ final class QueryCompilerTest extends TestCase {
 	public function testGroupingByATraitJoinsTheRegister(): void {
 		self::assertSame(
 			'SELECT e.servicio AS g0, sum(s.valor) AS valor, count(*) AS informantes'
-			. ' FROM (SELECT r.estab, ' . self::TOTAL . ' FROM *PREFIX*estadistica_rem r' . self::WHERE . ' GROUP BY r.estab) s'
+			. ' FROM (SELECT r.estab, ' . self::TOTAL . ' FROM ' . QueryCompiler::local() . ' r' . self::WHERE . self::OURS . ' GROUP BY r.estab) s'
 			. ' LEFT JOIN *PREFIX*estadistica_establishment e ON e.estab = s.estab'
 			. ' WHERE s.valor IS NOT NULL GROUP BY g0 ORDER BY g0 LIMIT 5001',
-			QueryCompiler::compile(self::spec(['agrupar' => ['servicio']]), self::CODES, [])['sql'],
+			QueryCompiler::compile(self::spec(['agrupar' => ['servicio']]), self::CODES, self::ESTAB)['sql'],
 		);
 	}
 
 	public function testWithoutGroupingTheStatementIsOneTotal(): void {
 		self::assertSame(
 			'SELECT sum(s.valor) AS valor, count(*) AS informantes'
-			. ' FROM (SELECT r.estab, ' . self::TOTAL . ' FROM *PREFIX*estadistica_rem r' . self::WHERE . ' GROUP BY r.estab) s WHERE s.valor IS NOT NULL',
-			QueryCompiler::compile(self::spec(['agrupar' => []]), self::CODES, [])['sql'],
+			. ' FROM (SELECT r.estab, ' . self::TOTAL . ' FROM ' . QueryCompiler::local() . ' r' . self::WHERE . self::OURS . ' GROUP BY r.estab) s WHERE s.valor IS NOT NULL',
+			QueryCompiler::compile(self::spec(['agrupar' => []]), self::CODES, self::ESTAB)['sql'],
 		);
 	}
 
@@ -168,13 +160,11 @@ final class QueryCompilerTest extends TestCase {
 			'agrupar' => ['mes'],
 		], self::YEAR);
 
-		foreach ([['estab' => self::ESTAB], []] as $who) {
-			$sql = QueryCompiler::compile($one, self::CODES, $who)['sql'];
-			self::assertSame($sql, QueryCompiler::compile($other, ['P1206010', 'A0200002', 'x.y-z'], $who)['sql']);
-			self::assertStringNotContainsString("'", $sql, 'no string literal at all');
-			foreach (['2025', '2026', '202510', '02010420', '03500366', (string)self::ESTAB] as $value) {
-				self::assertStringNotContainsString($value, $sql);
-			}
+		$sql = QueryCompiler::compile($one, self::CODES, self::ESTAB)['sql'];
+		self::assertSame($sql, QueryCompiler::compile($other, ['P1206010', 'A0200002', 'x.y-z'], self::ESTAB)['sql']);
+		self::assertStringNotContainsString("'", $sql, 'no string literal at all');
+		foreach (['2025', '2026', '202510', '02010420', '03500366', (string)self::ESTAB] as $value) {
+			self::assertStringNotContainsString($value, $sql);
 		}
 	}
 

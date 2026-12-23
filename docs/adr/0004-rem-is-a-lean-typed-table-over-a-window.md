@@ -59,3 +59,8 @@ member is cut by its publisher: 615 establishments missing, the last row cut, th
   names, stored once and joined by the six-digit code (Register). A consulta groups by its attributes.
 - `estadistica_rem` and `estadistica_ingest` are unchanged. A dictionary or register that cannot be read never holds
   back the figures: it is recorded and shown, and the previous one keeps serving.
+
+## Amendment (2026-12-23, APS-Conecta/estadistica#197): only our centre's rows
+
+ADR-0014 replaces what this decision stored: a member is still read whole, and its completeness judged whole, but
+only the configured establishment's rows go into `estadistica_rem`. The sizes above are those of the whole country.

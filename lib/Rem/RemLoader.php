@@ -7,12 +7,13 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Rem;
 
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Query\QueryExecutor;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 
 /**
- * Replaces one (año, serie) in estadistica_rem with the rows it is given, in
- * the caller's transaction. RemImporter owns that transaction: the rows and
+ * Replaces one (año, serie) in estadistica_rem with our centre's rows of those
+ * it is given (docs/adr/0014), in the caller's transaction. RemImporter owns that transaction: the rows and
  * their state commit together, or neither does (acceptance a4).
  *
  * The rows go in as PostgreSQL arrays, one per column, through
@@ -23,10 +24,6 @@ use OCP\IDBConnection;
  * Every value is a bound parameter; the SQL carries only fixed table and
  * column names. The casts are written CAST(? AS …), not ?::…, so no SQL parser
  * between here and PostgreSQL can read the cast's colon as a named parameter.
- *
- * ponytail: ≈ 32k rows/s is the ceiling inside OCP (2024 Serie A, 6.56M rows,
- * ≈ 3.4 min). The upgrade is COPY over a second connection, which the suite's
- * OCP-only rule (app doctrine AD-9, on the documentation site) and the owner rejected.
  *
  * @psalm-import-type Row from RemReader
  */
@@ -48,27 +45,51 @@ class RemLoader {
 	}
 
 	/**
+	 * Every row is read, whoever's it is; only $estab's are stored.
+	 *
 	 * @param iterable<Row> $rows
-	 * @return int the rows inserted
-	 * @throws RefusedException the member repeats a row
+	 * @throws RefusedException the member repeats a row of $estab
 	 */
-	public function replace(string $serie, int $year, iterable $rows): int {
+	public function replace(string $serie, int $year, iterable $rows, int $estab): void {
 		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_rem WHERE anio = ? AND serie = ?', [$year, $serie]);
 
-		$inserted = 0;
 		$batch = [];
 		foreach ($rows as $row) {
+			// Row = [mes, estab, …] (RemReader::rows).
+			if ($row[1] !== $estab) {
+				continue;
+			}
 			$batch[] = $row;
 			if (count($batch) === self::BATCH) {
-				$inserted += $this->insert($serie, $year, $batch);
+				$this->insert($serie, $year, $batch);
 				$batch = [];
 			}
 		}
 		if ($batch !== []) {
-			$inserted += $this->insert($serie, $year, $batch);
+			$this->insert($serie, $year, $batch);
 		}
+	}
 
-		return $inserted;
+	/** Deletes the rows of (año, serie) that are not $estab's. */
+	public function keepOnly(string $serie, int $year, int $estab): void {
+		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_rem WHERE anio = ? AND serie = ? AND estab <> ?', [$year, $serie, $estab]);
+	}
+
+	/**
+	 * What (año, serie) holds, all of it our centre's: its rows, and its last
+	 * month with a written number (YYYY-MM), the date the serie reaches.
+	 *
+	 * @return array{rows: int, fechaCorte: ?string}
+	 */
+	public function stored(string $serie, int $year): array {
+		$result = $this->db->executeQuery(
+			'SELECT count(*) AS n, max(mes) FILTER (WHERE ' . QueryExecutor::written() . ') AS mes FROM *PREFIX*estadistica_rem WHERE anio = ? AND serie = ?',
+			[$year, $serie],
+		);
+		$row = $result->fetch();
+		$result->closeCursor();
+
+		return ['rows' => (int)$row['n'], 'fechaCorte' => $row['mes'] === null ? null : sprintf('%04d-%02d', $year, (int)$row['mes'])];
 	}
 
 	/** Every row of $year, both series: a year the window let go (RemImporter::forget). */
@@ -83,7 +104,7 @@ class RemLoader {
 	 *
 	 * @param non-empty-list<Row> $batch
 	 */
-	private function insert(string $serie, int $year, array $batch): int {
+	private function insert(string $serie, int $year, array $batch): void {
 		$params = [$serie, $year];
 		foreach (array_keys($batch[0]) as $i) {
 			$column = array_column($batch, $i);
@@ -95,7 +116,7 @@ class RemLoader {
 		}
 
 		try {
-			return $this->db->executeStatement($this->insert, $params);
+			$this->db->executeStatement($this->insert, $params);
 		} catch (Exception $e) {
 			if ($e->getReason() === Exception::REASON_UNIQUE_CONSTRAINT_VIOLATION) {
 				throw new RefusedException('El archivo repite una fila (mismo establecimiento, mes y código): no se cargó.');

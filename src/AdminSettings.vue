@@ -1,9 +1,9 @@
 <template>
 	<div>
 		<NcSettingsSection
-			name="Años de historia nacional"
-			description="Cuántos años de cifras REM de todo el país guarda esta instalación: todos
-				los establecimientos, todos los meses, desde el año que elijas hasta el actual.">
+			name="Años de historia"
+			description="Cuántos años de cifras REM de tu establecimiento guarda esta instalación:
+				todos los meses, desde el año que elijas hasta el actual.">
 			<NcNoteCard v-if="failed" type="error">
 				{{ failed }}
 			</NcNoteCard>
@@ -21,7 +21,7 @@
 				:disabled="saving" />
 
 			<p class="estadistica-admin__hint">
-				{{ span }} — hasta ≈ {{ gigabytes }} GB en la base de datos y en cada respaldo.
+				{{ span }} de cifras.
 			</p>
 
 			<NcButton
@@ -35,9 +35,15 @@
 
 		<NcSettingsSection
 			name="Cifras REM cargadas"
-			description="Cada año y serie del REM se carga completo y en segundo plano, desde el DEIS o
-				desde un ZIP elegido en «Cargar un archivo a mano», junto con el diccionario de códigos de
-				ese año. Si una carga falla, se sigue mostrando la anterior y aquí queda escrito por qué.">
+			description="Cada año y serie del REM se lee completo y en segundo plano, desde el DEIS o
+				desde un ZIP elegido en «Cargar un archivo a mano», y de él se guardan solo las filas de
+				tu establecimiento, junto con el diccionario de códigos de ese año. Si una carga falla, se
+				sigue mostrando la anterior y aquí queda escrito por qué.">
+			<NcNoteCard v-if="!ingestsLoading && !ingestsFailed && !piv.local" type="warning">
+				No se carga ninguna cifra REM porque falta configurar el establecimiento de esta
+				instalación (su código DEIS). Los años en cola esperan hasta entonces.
+			</NcNoteCard>
+
 			<p v-if="deis" class="estadistica-admin__hint">
 				{{ deisText }}
 			</p>
@@ -522,13 +528,6 @@ import { messageFrom, warnError } from './api.js'
 import { monthName } from './aps/dates.js'
 import { refusalText } from './query.js'
 
-/**
- * Upper bound per year of national Serie A + P in the lean typed table
- * (research, 2025 A+P = 6.83M rows ≈ 1.08 GB with its indexes). Older years
- * are smaller, so the estimate errs on the side of the disk.
- */
-const GB_PER_YEAR = 1.1
-
 /** FONASA's age bands by their first year (PivReader::BANDS). */
 const BANDS = [
 	{ edad: 0, label: '0 a 9 años' },
@@ -651,10 +650,6 @@ export default {
 
 		span() {
 			return this.years === 1 ? '1 año' : `${this.years} años`
-		},
-
-		gigabytes() {
-			return (this.years * GB_PER_YEAR).toLocaleString('es-CL', { maximumFractionDigits: 1 })
 		},
 
 		registerText() {
