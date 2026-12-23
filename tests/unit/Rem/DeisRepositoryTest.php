@@ -314,8 +314,8 @@ class DeisRepositoryTest extends TestCase {
 		self::assertSame(['head 2026', 'get 2026', 'get 2026'], $this->methods(), 'a HEAD, then the tail and the directory');
 	}
 
-	/** a3, over HTTP: after the directory, only Serie A and P are fetched, never BS, D or a dictionary. */
-	public function testAfterTheDirectoryOnlySerieAAndPAreFetchedByRange(): void {
+	/** a3, over HTTP: after the directory, only the members asked for are fetched, never another serie's or a dictionary. */
+	public function testAfterTheDirectoryOnlyTheMembersAskedForAreFetchedByRange(): void {
 		$this->publish(2026, others: ['BS', 'D']);
 		$zip = $this->repository()->zip(2026);
 		$directory = ZipDirectory::read($zip);
@@ -337,7 +337,7 @@ class DeisRepositoryTest extends TestCase {
 			foreach ($spans as [$first, $last]) {
 				$inside = $inside || ($from >= $first && $to <= $last);
 			}
-			self::assertTrue($inside, "bytes $from-$to fall outside the Serie A and P members");
+			self::assertTrue($inside, "bytes $from-$to fall outside the members asked for");
 		}
 		self::assertCount(2 + 2 * 2, $gets, 'the tail, the directory, then a header and a data range per member');
 
@@ -373,15 +373,15 @@ class DeisRepositoryTest extends TestCase {
 
 	/**
 	 * #198: an install that settled a year before BM, BS and D were read gets
-	 * them at the next check, though the zip and its ETag are unchanged.
+	 * them at the next check, though the zip is unchanged: migration step 19
+	 * deleted its kept ETags.
 	 */
 	public function testAYearSettledBeforeBmBsAndDWereReadIsReadAgainOnce(): void {
 		$this->config[YearWindow::KEY] = 2026;
 		$this->publish(2026, others: ['BM', 'BS', 'D']);
-		// What the last release left: A and P judged, and the zip's ETag kept under its key.
+		// What step 19 leaves: A and P judged, and no ETag kept.
 		$this->queued = ['2026-A', '2026-P'];
 		$this->load();
-		$this->config['deis_etags'] = [2026 => '"1:0"'];
 		$deis = $this->repository();
 
 		$deis->check();

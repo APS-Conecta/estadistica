@@ -83,12 +83,8 @@ class DeisRepository {
 	/** Unix seconds of the last check that ran, whether it failed or not. */
 	public const KEY_CHECKED_AT = 'deis_checked_at';
 
-	/**
-	 * año → the ETag of that year's zip when a check last found the year
-	 * settled. The key changes with the series read, so that an upgrade looks
-	 * at every year again.
-	 */
-	public const KEY_ETAGS = 'deis_etags_5_series';
+	/** año → the ETag of that year's zip when a check last found the year settled. */
+	public const KEY_ETAGS = 'deis_etags';
 
 	/** What the last check could not do, one line per year. Empty when it did everything. */
 	public const KEY_ERRORS = 'deis_check_errors';

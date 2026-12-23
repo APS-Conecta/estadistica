@@ -83,12 +83,15 @@ class ApiController extends OCSController {
 	/**
 	 * Every fuente this install holds: the five REM series, year by year (the
 	 * configured establishment's rows alone), the establishments, and FONASA's Población Inscrita Validada (piv). Each says
-	 * where it comes from (origen: datos públicos DEIS, or FONASA), up to when
+	 * where it comes from (origen: datos públicos DEIS, or FONASA; for a REM fuente also «planilla del
+	 * establecimiento» or «datos públicos DEIS y planilla del establecimiento»), up to when
 	 * (fecha_corte: YYYY-MM for REM, the newest corte's YYYY-MM-DD for the
 	 * PIV), how many rows it holds, and whether it is whole (estado: ok,
 	 * incompleto, sin datos). A REM year also says how many of its códigos no
 	 * dictionary explains (sin_descripcion) and whose dictionary labels it
-	 * (etiquetas_de). These are of tipo sistema, with no archivo.
+	 * (etiquetas_de). A REM year's fecha_corte may come from a planilla, and its
+	 * filas are the planillas' when DEIS holds no row of the establishment's for
+	 * that year. These are of tipo sistema, with no archivo.
 	 *
 	 * Then each Archivo de la unidad, by name: id archivo-<id>, tipo archivo,
 	 * origen «archivo de la unidad, guardado el DD-MM-AAAA», fecha_corte its
@@ -111,7 +114,7 @@ class ApiController extends OCSController {
 	 * One fuente, with its catálogo. For a REM serie, one year's hojas,
 	 * secciones, prestaciones (código and label) and columns (col01…col50 and
 	 * label), from that year's DICCIONARIO CODIGOS or, for a year without one,
-	 * from the nearest later year's, else the nearest earlier one's (etiquetas_de). For establecimientos, the
+	 * from the nearest later year's (etiquetas_de). For establecimientos, the
 	 * register attributes a consulta groups by, each value with how many
 	 * establishments carry it. For piv, FONASA's cortes, newest first, each with how many
 	 * establishments and inscritos it holds. For an Archivo de la unidad, the

@@ -69,8 +69,8 @@ class ZipDirectoryTest extends TestCase {
 	}
 
 	/**
-	 * Acceptance a3: after the central directory, only the Serie A and P
-	 * members are read — never BS, BM, D or a dictionary.
+	 * Acceptance a3: after the central directory, only the members asked for
+	 * are read, never another serie's or a dictionary.
 	 */
 	public function testAfterTheDirectoryOnlyTheSerieMembersAreRead(): void {
 		$path = ZipFixture::zip([
@@ -100,7 +100,7 @@ class ZipDirectoryTest extends TestCase {
 			foreach ($spans as [$from, $to]) {
 				$inside = $inside || ($offset >= $from && $offset + $length <= $to);
 			}
-			self::assertTrue($inside, "a read at $offset (+$length) falls outside the Serie A and P members");
+			self::assertTrue($inside, "a read at $offset (+$length) falls outside the members asked for");
 		}
 		self::assertCount(2 + 2 * 2, $reads, 'the tail, the directory, then a header and a data stream per member');
 	}

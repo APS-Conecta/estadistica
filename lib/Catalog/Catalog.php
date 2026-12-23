@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Catalog;
 
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Rem\MemberLines;
 use OCA\Estadistica\Rem\RangeReader;
 use OCA\Estadistica\Rem\ZipDirectory;
@@ -27,8 +28,9 @@ use Throwable;
  *
  * - **The dictionary travels with the figures.** It is read from the same zip,
  *   in the same attempt, as the serie it labels (RemImporter), whether that zip
- *   came from DEIS or was dropped by an admin. Nothing derived from it ships
- *   (a2).
+ *   came from DEIS or was dropped by an admin. While the zip has given none,
+ *   the held versión de formulario's stands in (readHeldVersion). Nothing
+ *   derived from either ships (a2).
  * - **2009–2016 ship dictionaries as BIFF .xls, which is not read.** Those
  *   years lack every código, so each takes its label by that rule. A código
  *   no dictionary explains is «sin descripción», and those are counted per
@@ -55,6 +57,7 @@ class Catalog {
 		private ITempManager $tempManager,
 		private ITimeFactory $time,
 		private LoggerInterface $logger,
+		private FormVersions $versions,
 	) {
 	}
 
@@ -95,6 +98,7 @@ class Catalog {
 		if ($codigos === []) {
 			return [];
 		}
+		$this->readHeldVersion($anio, $serie);
 
 		$result = $this->db->executeQuery(
 			'SELECT anio, codigo, hoja, seccion, prestacion, columnas FROM *PREFIX*estadistica_code '
@@ -167,9 +171,10 @@ class Catalog {
 	/**
 	 * (año, serie)'s labels as the builder browses them: hojas, their
 	 * secciones, each with its columns and prestaciones, in the planilla's
-	 * order. A year without a dictionary shows the nearest later year's, else the nearest earlier one's, which
-	 * etiquetas_de names. That dictionary may list códigos the year did not
-	 * report yet.
+	 * order. A year's own dictionary is the yearly zip's, else that of the newest
+	 * versión de formulario held for it. A year with neither shows the nearest
+	 * later year's, which etiquetas_de names. That dictionary may list códigos
+	 * the year did not report yet.
 	 *
 	 * ponytail: a borrowed catálogo is the later year's whole tree. The upgrade
 	 * is to keep only the códigos the year's rows carry (one DISTINCT per read,
@@ -228,7 +233,7 @@ class Catalog {
 	}
 
 	/**
-	 * (año, serie)'s own diccionario as a planilla is read through it: its
+	 * (año, serie)'s stored diccionario as a planilla is read through it: its
 	 * file name, which carries its version, and where each código's figures
 	 * sit. Null when the year has no diccionario of its own, or one stored
 	 * before the layout was kept: a planilla is never read through another
@@ -262,9 +267,10 @@ class Catalog {
 	/**
 	 * The códigos a consulta's hoja filter (and sección, when named) covers
 	 * over a periodo. They are the ones that the dictionaries the periodo
-	 * reads put there: each year's own or, for a year without one, the
-	 * nearest later year's (tree()'s rule). The list is empty when none does,
-	 * and the caller refuses that.
+	 * reads put there: each year's own (the yearly zip's, else the held versión
+	 * de formulario's) or, for a year without one, the nearest later year's
+	 * (tree()'s rule). The list is empty when none does, and the caller refuses
+	 * that.
 	 *
 	 * ponytail: the union over the periodo's dictionaries, not year by year.
 	 * A código that a later dictionary moved to another hoja is counted in
@@ -405,7 +411,7 @@ class Catalog {
 					'anio' => $anio, 'serie' => $serie, 'name' => $name, 'rows' => $parsed['unreadable'], 'sheets' => $parsed['skippedSheets'],
 				]);
 			}
-			$this->replace($anio, $serie, $member, $parsed);
+			$this->replace($anio, $serie, $member, $name, $parsed);
 		} finally {
 			if (is_file($path)) {
 				unlink($path);
@@ -432,16 +438,19 @@ class Catalog {
 	}
 
 	/**
-	 * The labels and their dictionary's row, together.
+	 * The labels and their dictionary's row, together. With no $member they are
+	 * a held versión de formulario's: what was judged of the zip (identity and
+	 * error) stays, and codes stays 0, which is how readHeldVersion() tells them
+	 * from the zip's.
 	 *
 	 * The labels go in as one JSON document through jsonb_to_recordset: they
 	 * are free text, which RemLoader's unquoted array literals cannot carry,
 	 * and json_encode does all the escaping. Every value is bound.
 	 *
-	 * @param Member $member
+	 * @param ?Member $member
 	 * @param Parsed $parsed
 	 */
-	private function replace(int $anio, string $serie, array $member, array $parsed): void {
+	private function replace(int $anio, string $serie, ?array $member, string $name, array $parsed): void {
 		$rows = [];
 		foreach ($parsed['entries'] as $orden => $entry) {
 			$rows[] = [
@@ -458,6 +467,8 @@ class Catalog {
 
 		$this->db->beginTransaction();
 		try {
+			// Two requests may read a held version at once: the second waits, then replaces the first's rows.
+			$this->db->executeQuery('SELECT pg_advisory_xact_lock(hashtext(?))', ["estadistica_code $anio $serie"])->closeCursor();
 			$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_code WHERE anio = ? AND serie = ?', [$anio, $serie]);
 			$this->db->executeStatement(
 				'INSERT INTO *PREFIX*estadistica_code (anio, serie, codigo, orden, hoja, seccion, prestacion, columnas, fila, celdas) '
@@ -468,12 +479,12 @@ class Catalog {
 			$this->db->executeStatement(
 				'INSERT INTO *PREFIX*estadistica_dictionary (anio, serie, name, member_crc, member_size, sheets, codes, error, checked_at) '
 				. 'VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?) '
-				. 'ON CONFLICT (anio, serie) DO UPDATE SET name = EXCLUDED.name, member_crc = EXCLUDED.member_crc, '
-				. 'member_size = EXCLUDED.member_size, sheets = EXCLUDED.sheets, codes = EXCLUDED.codes, error = NULL, checked_at = EXCLUDED.checked_at',
+				. 'ON CONFLICT (anio, serie) DO UPDATE SET name = EXCLUDED.name, sheets = EXCLUDED.sheets, codes = EXCLUDED.codes, checked_at = EXCLUDED.checked_at'
+				. ($member === null ? '' : ', member_crc = EXCLUDED.member_crc, member_size = EXCLUDED.member_size, error = NULL'),
 				[
-					$anio, $serie, DictionaryParser::fileName($member['name']), $member['crc'], $member['size'],
+					$anio, $serie, $name, $member['crc'] ?? null, $member['size'] ?? null,
 					json_encode($parsed['hojas'], JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-					count($rows), $this->time->getTime(),
+					$member === null ? 0 : count($rows), $this->time->getTime(),
 				],
 			);
 			$this->db->commit();
@@ -540,11 +551,42 @@ class Catalog {
 
 	/**
 	 * The year whose dictionary gives $anio its catálogo tree and hoja/sección
-	 * scope: its own, else the nearest later one's, else none. Each código's
-	 * label follows resolve().
+	 * scope: its own (the yearly zip's, else the held versión de formulario's),
+	 * else the nearest later one's, else none. Each código's label follows
+	 * resolve().
 	 */
 	public function labelYear(int $anio, string $serie): ?int {
-		return $this->hasLabels($anio, $serie) ? $anio : $this->nearestLater($anio, $serie) ?? $this->nearestEarlier($anio, $serie);
+		$this->readHeldVersion($anio, $serie);
+
+		return $this->hasLabels($anio, $serie) ? $anio : $this->nearestLater($anio, $serie);
+	}
+
+	/**
+	 * Stores, as (año, serie)'s labels, those of the diccionario of the newest
+	 * versión de formulario held for it, while the yearly zip has given none
+	 * (codes is 0). The workbook is parsed only when that version is not the one
+	 * stored.
+	 */
+	private function readHeldVersion(int $anio, string $serie): void {
+		$result = $this->db->executeQuery(
+			'SELECT name, codes FROM *PREFIX*estadistica_dictionary WHERE anio = ? AND serie = ?',
+			[$anio, $serie],
+		);
+		$row = $result->fetch() ?: null;
+		$result->closeCursor();
+		if ((int)($row['codes'] ?? 0) > 0) {
+			return;
+		}
+
+		$version = $this->versions->newest($serie, $anio);
+		if ($version === null) {
+			return;
+		}
+		$name = FormVersions::dictionaryFile($version);
+		// The name alone is not enough: a zip's unreadable diccionario may bear it.
+		if (($row['name'] ?? null) !== $name || !$this->hasLabels($anio, $serie)) {
+			$this->replace($anio, $serie, null, $name, $this->versions->dictionary($version));
+		}
 	}
 
 	private function hasLabels(int $anio, string $serie): bool {
@@ -556,17 +598,6 @@ class Catalog {
 		$result->closeCursor();
 
 		return $has;
-	}
-
-	private function nearestEarlier(int $anio, string $serie): ?int {
-		$result = $this->db->executeQuery(
-			'SELECT max(anio) FROM *PREFIX*estadistica_code WHERE serie = ? AND anio < ?',
-			[$serie, $anio],
-		);
-		$from = $result->fetchOne();
-		$result->closeCursor();
-
-		return $from === null || $from === false ? null : (int)$from;
 	}
 
 	private function nearestLater(int $anio, string $serie): ?int {

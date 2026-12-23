@@ -23,7 +23,8 @@ by its código (six to sixteen characters; REM's have at least eight, `02010420`
 figure is the sum of the chosen
 prestaciones × columnas.
 
-**Diccionario** — DEIS's DICCIONARIO CODIGOS for one year and serie. It labels each (año, código, columna) with its
+**Diccionario** — DEIS's DICCIONARIO CODIGOS for one year and serie: the yearly zip's and, while that has given none,
+the one of the newest versión de formulario held for that year and serie. It labels each (año, código, columna) with its
 hoja, sección, fila and column header. A código the year's own dictionary lacks (every código, for a year with no
 readable dictionary) borrows the nearest later year's label, else the nearest earlier year's, and says so. A código no
 dictionary names shows as «sin descripción», and is counted.
@@ -40,14 +41,13 @@ the diccionario of the versión de formulario it says it is. For each serie and 
 planilla is the local series, and DEIS's figures for that month are not. Its origen is «planilla del establecimiento».
 
 **Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-bm`, `rem-bs`, `rem-d`, `rem-p`,
-`establecimientos` (the Base de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the publisher, «datos públicos
-DEIS» or «FONASA»; «planilla del establecimiento» for the months a planilla covers) and its **fecha de corte**, the
-date its data was cut. A REM year's is the establishment's own last month with a written number: DEIS's figures or a planilla's, as GET fuentes
-and a consulta serve it, which then name both origins; the metas and the Resumen keep DEIS's alone. A Serie A meta's local
-series ends at its last month with a written number in that serie, planillas included (`fecha_corte_local` in the
-API). No consulta
-asks the register: it is read beside the REM.
-_Avoid_: dataset, and the publisher as a synonym: one publisher has three fuentes here.
+`establecimientos` (the Base de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the
+publisher, «datos públicos DEIS» or «FONASA»; «planilla del establecimiento» for the months a planilla covers) and its
+**fecha de corte**, the date its data was cut. A REM year's is the establishment's own last month with a written number:
+DEIS's figures or a planilla's, as GET fuentes and a consulta serve it, which then name both origins; the metas and the
+Resumen keep DEIS's alone. A Serie A meta's local series ends at its last month with a written number in that serie,
+planillas included (`fecha_corte_local` in the API). No consulta asks the register: it is read beside the REM.
+_Avoid_: dataset, and the publisher as a synonym: one publisher has six fuentes here.
 
 **Archivo de la unidad** — a table a unit keeps in Files, registered by whoever administers Estadística as a fuente
 under a name (`archivo-<id>`): a month column, its dimensions and its columns of números (docs/adr/0011). Its origen is
