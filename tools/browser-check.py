@@ -1583,7 +1583,11 @@ def by_a_trait(page, where, token, consulta):
     )
     try:
         open_address(page, "#/consultar")
-        open_the_pregunta(page, title, where)
+        navigation_entry(page, "Preguntas").click()
+        page.get_by_role("button", name=f"Ver la pregunta «{title}»").click()
+        page.locator(".estadistica-questions__item").filter(has_text=title).locator(
+            ".estadistica-chart__plot svg"
+        ).wait_for(timeout=30_000)
         open_address(page, f"#/tableros/{tablero['id']}")
         page.locator(".estadistica-card").filter(has_text=title).locator(
             ".estadistica-answer__table tbody tr"
