@@ -81,9 +81,10 @@ sudo -u www-data php "$nc/occ" config:app:set estadistica deis_code --value=<có
 6. Compilar y comprobar los paquetes de `js/`: `make bundles`.
 7. Levantar la instancia desechable en `http://localhost:8092` (`admin` / `admin`), que habilita la aplicación y reinicia los procesos web: `make instance-up`.
 8. Correr las pruebas de integración contra la instancia: `make test-integration`.
-9. Revisar el cableado contra la instancia: `make smoke`.
-10. Correr la comprobación de navegador en Chromium y Firefox: `make test-browser`.
-11. Eliminar la instancia y su base de datos: `make instance-clean`.
+9. Recrear la instancia, para que las comprobaciones siguientes partan de una limpia: `make instance-clean && make instance-up`.
+10. Revisar el cableado contra la instancia: `make smoke`.
+11. Correr la comprobación de navegador en Chromium y Firefox: `make test-browser`.
+12. Eliminar la instancia y su base de datos: `make instance-clean`.
 
 ## Publicación de versiones
 
