@@ -23,6 +23,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Removed
 
+- **Consultar's «Agrupar por» leaves out the six traits of the Base de Establecimientos** (#230): tipo, dependencia,
+  nivel de atención, servicio de salud, región and comuna give our centre a single group. The API accepts them, and a
+  pregunta saved with one opens, in Preguntas, in a tablero and in the four steps.
 - **Metas Sanitarias shows only our centre** (#195): the nacional and pares columns and the choice of pares leave the
   view, with its year selector and its `#/metas/<año>` address. `GET /api/v1/indicadores` accepts `pares` and ignores
   it; its `nacional`, `pares` and `aviso` fields stay published and are null. It and `GET /api/v1/resumen` refuse

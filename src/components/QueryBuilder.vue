@@ -345,7 +345,7 @@ export default {
 		},
 
 		dimensionOptions() {
-			return dimensionsOf(this.fuente).map((d) => ({ id: d.id, label: d.nombre }))
+			return dimensionsOf(this.fuente, this.state.resumir.agrupar).map((d) => ({ id: d.id, label: d.nombre }))
 		},
 
 		reason() {
@@ -417,7 +417,7 @@ export default {
 		chooseFuente(fuente) {
 			this.state.datos.fuente = fuente
 			this.state.filtrar = freshFilters(this.fuente)
-			this.state.resumir.agrupar = this.state.resumir.agrupar.filter((d) => this.dimensionOptions.some((option) => option.id === d))
+			this.state.resumir.agrupar = this.state.resumir.agrupar.filter((d) => dimensionsOf(this.fuente).some((option) => option.id === d))
 			this.catalogo = null
 			this.loadCatalog()
 		},
