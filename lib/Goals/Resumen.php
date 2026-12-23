@@ -134,7 +134,7 @@ class Resumen {
 		}
 		$cards = [];
 		// What Configuración typed about December of the year before the metas'.
-		$typed = $estab === null ? [] : $this->goals->commitments($anio - 1, $estab);
+		$projected = $estab === null ? [] : $this->goals->commitments($anio - 1, $estab);
 		foreach ($metas['indicadores'] as $i => $indicador) {
 			$fuente = $fuentes[$indicador['numerador']['fuente'] ?? ''] ?? null;
 			$saved = $planillas[Sources::REM[$fuente['id'] ?? ''] ?? ''] ?? [];
@@ -150,15 +150,15 @@ class Resumen {
 					'numerador' => self::ruta($moved[$year][$i]['numerador'], $fuentes, $label),
 					'denominador' => $fonasa ? self::population($fuentes[Sources::PIV]) : self::ruta($moved[$year][$i]['denominador'], $fuentes, $label),
 				];
-				$historico[] = self::year($counted['indicadores'][$i], $counted['carried'][$i], $year, $comparable, $year < $this->window->currentYear(), $fuente, $ruta, $saved, in_array(true, $counted['escrito'][$i], true));
+				$historico[] = self::year($counted['indicadores'][$i], $counted['carried'][$i], $year, $comparable, $year < $this->window->currentYear(), $fuente, $ruta, $saved, in_array(true, $counted['typed'][$i], true));
 			}
 			$meta = $history[$current]['indicadores'][$i];
-			$own = $typed[$indicador['codigo']] ?? null;
+			$own = $projected[$indicador['codigo']] ?? null;
 			$minimum = self::minimum($indicador['meta_minima'], $indicador['meta_nacional'], $own['proyeccion'] ?? self::projection($historico, $anio - 1), $anio, $own['cumplio'] ?? false);
-			$cards[] = self::card($meta, $current, $history[$current]['fecha_corte_local'], $historico, $fuente, $saved, $minimum, in_array(true, $history[$current]['escrito'][$i], true));
+			$cards[] = self::card($meta, $current, $history[$current]['fecha_corte_local'], $historico, $fuente, $saved, $minimum, in_array(true, $history[$current]['typed'][$i], true));
 		}
 
-		return [self::response($anio, $metas['nombre'], $metas['referencia'], $local->isConfigured() ? $local->deisCode : null, $cards), $history[$current]['escrito']];
+		return [self::response($anio, $metas['nombre'], $metas['referencia'], $local->isConfigured() ? $local->deisCode : null, $cards), $history[$current]['typed']];
 	}
 
 	/**
@@ -183,10 +183,10 @@ class Resumen {
 	 * @param ?Fuente $fuente the numerador's, as GET fuentes serves it
 	 * @param array<string, string> $planillas the months a planilla covers in the numerador's serie, each with the day it was saved
 	 * @param ?Minima $minima its meta mínima (minimum())
-	 * @param bool $escrito whether a figure of the current year was typed in Configuración
+	 * @param bool $typed whether a figure of the current year was typed in Configuración
 	 * @return Tarjeta
 	 */
-	public static function card(array $meta, int $anio, ?array $fechaCorteLocal, array $historico, ?array $fuente, array $planillas, ?array $minima, bool $escrito = false): array {
+	public static function card(array $meta, int $anio, ?array $fechaCorteLocal, array $historico, ?array $fuente, array $planillas, ?array $minima, bool $typed = false): array {
 		$last = null;
 		foreach ($meta['meses'] as $mes) {
 			$last = $mes['porcentaje'] === null ? $last : $mes;
@@ -209,7 +209,7 @@ class Resumen {
 			'porcentaje' => $porcentaje,
 			'cumple' => $porcentaje === null ? null : $porcentaje >= ($meta['meta_comprometida'] ?? $meta['meta_nacional']),
 			'historico' => $meta['manual'] ? [] : $historico,
-			...self::origin($fuente, $last['mes'] ?? null, $planillas, $escrito),
+			...self::origin($fuente, $last['mes'] ?? null, $planillas, $typed),
 			'meta_minima' => $minima,
 		];
 	}
@@ -278,8 +278,8 @@ class Resumen {
 	 * @param array<string, string> $planillas YYYY-MM → the day its planilla was saved
 	 * @return array{origen: ?string, fecha_corte: ?string}
 	 */
-	public static function origin(?array $fuente, ?string $mes, array $planillas, bool $escrito = false): array {
-		if ($escrito && $mes !== null) {
+	public static function origin(?array $fuente, ?string $mes, array $planillas, bool $typed = false): array {
+		if ($typed && $mes !== null) {
 			return ['origen' => self::TYPED, 'fecha_corte' => null];
 		}
 		if (isset($planillas[$mes ?? ''])) {
@@ -335,7 +335,7 @@ class Resumen {
 	 * @param array<string, string> $planillas the months a planilla covers in the numerador's serie, for origin()
 	 * @return Historico
 	 */
-	public static function year(array $meta, array $carried, int $anio, bool $comparable, bool $over, ?array $fuente, array $ruta, array $planillas, bool $escrito = false): array {
+	public static function year(array $meta, array $carried, int $anio, bool $comparable, bool $over, ?array $fuente, array $ruta, array $planillas, bool $typed = false): array {
 		if (!$comparable) {
 			return ['anio' => $anio, 'estado' => self::NOT_COMPARABLE, 'cierre' => null, 'meses' => [], 'ruta' => $ruta];
 		}
@@ -346,7 +346,7 @@ class Resumen {
 			if (!$cortes || in_array(substr($mes['mes'], 5), ['06', '12'], true)) {
 				$numerador = in_array($mes['mes'], $carried['numerador'], true) ? null : $mes['numerador'];
 				$denominador = in_array($mes['mes'], $carried['denominador'], true) ? null : $mes['denominador'];
-				$meses[] = ['mes' => $mes['mes'], 'numerador' => $numerador, 'denominador' => $denominador, 'porcentaje' => $numerador === null || $denominador === null ? null : $mes['porcentaje'], ...self::origin($fuente, $mes['mes'], $planillas, $escrito)];
+				$meses[] = ['mes' => $mes['mes'], 'numerador' => $numerador, 'denominador' => $denominador, 'porcentaje' => $numerador === null || $denominador === null ? null : $mes['porcentaje'], ...self::origin($fuente, $mes['mes'], $planillas, $typed)];
 			}
 		}
 

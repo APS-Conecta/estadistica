@@ -1039,13 +1039,13 @@ class GoalsTest extends IntegrationTestCase {
 		$rows = fn (): array => array_column($this->configuracion()->view()['metas'], null, 'codigo');
 
 		self::assertSame($shown(62.0), $this->minima()['I'], 'from the 50 % read');
-		self::assertSame(['valor' => 50.0, 'escrita' => false], $rows()['I']['proyeccion']);
+		self::assertSame(['valor' => 50.0, 'typed' => false], $rows()['I']['proyeccion']);
 		self::assertSame($shown(100.0, null), $this->minima()['VIII']);
 		self::assertNull($rows()['VIII']['proyeccion'], 'a fija minimum has none');
 
 		$this->admin()->goals(2098, [['codigo' => 'I', 'proyeccion' => 70], ['codigo' => 'T', 'proyeccion' => 10]]);
 		self::assertSame($shown(76.0), $this->minima()['I']);
-		self::assertSame(['valor' => 70.0, 'escrita' => true], $rows()['I']['proyeccion']);
+		self::assertSame(['valor' => 70.0, 'typed' => true], $rows()['I']['proyeccion']);
 		self::assertSame($shown(38.0), $this->minima()['T']);
 		$this->admin()->goals(2098, [['codigo' => 'T', 'cumplio' => true]]);
 		self::assertSame([$shown(31.0), true], [$this->minima()['T'], $rows()['T']['cumplio']]);

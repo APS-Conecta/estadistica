@@ -23,7 +23,7 @@ function meta(codigo, fields = {}) {
 		manual: false,
 		numerador: { valor: 1806, rem: true },
 		denominador: { valor: null, rem: false },
-		proyeccion: { valor: null, escrita: false },
+		proyeccion: { valor: null, typed: false },
 		cumplio: null,
 		minimo: { porcentaje: null, base: 2026, motivo: 'falta la proyección a diciembre de 2026' },
 		fija: false,
@@ -50,7 +50,7 @@ describe('GoalSettings', () => {
 	it('locks what the REM gives, asks for what is missing under its year, and points out what is wrong', async () => {
 		const wrapper = await opened(meta('II', {
 			denominador: { valor: 1000, rem: false },
-			proyeccion: { valor: 50, escrita: false },
+			proyeccion: { valor: 50, typed: false },
 			minimo: { porcentaje: 62.5, base: 2026, motivo: null },
 			comprometida: 60,
 		}), meta('III'))
@@ -67,7 +67,7 @@ describe('GoalSettings', () => {
 
 	it('saves one figure under its year, with a decimal comma, and shows the page the server answers', async () => {
 		const wrapper = await opened(meta('II', { cumplio: false }))
-		axios.put.mockResolvedValue(page(meta('II', { cumplio: false, proyeccion: { valor: 62.5, escrita: true } })))
+		axios.put.mockResolvedValue(page(meta('II', { cumplio: false, proyeccion: { valor: 62.5, typed: true } })))
 
 		await field(wrapper, 'Proyección de la Meta II').setValue('62,5')
 		await flushPromises()

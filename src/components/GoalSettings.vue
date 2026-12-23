@@ -216,7 +216,7 @@ export default {
 		},
 
 		origin(projection) {
-			if (projection.escrita) {
+			if (projection.typed) {
 				return 'escrita a mano'
 			}
 			return projection.valor === null ? 'por llenar' : 'último dato leído'

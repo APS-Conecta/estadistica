@@ -19,9 +19,9 @@ use OCP\AppFramework\Db\DoesNotExistException;
  * comprometida. The figures the REM gives are read; only the others are typed
  * (Goals::commit).
  *
- * @psalm-type Lado = array{valor: ?float, rem: bool}
- * @psalm-type Fila = array{codigo: string, nombre: string, resolucion: ?array{numerador: string, denominador: string, evaluacion: string, regla: string}, meta_nacional: float, manual: bool, numerador: Lado, denominador: Lado, proyeccion: ?array{valor: ?float, escrita: bool}, cumplio: ?bool, minimo: ?array{porcentaje: ?float, base: ?int, motivo: ?string}, fija: bool, comprometida: ?float, cumplimiento: ?float}
- * @psalm-type Respuesta = array{anio: int, anio_cifras: int, establecimiento: bool, metas: list<Fila>}
+ * @psalm-type Side = array{valor: ?float, rem: bool}
+ * @psalm-type Row = array{codigo: string, nombre: string, resolucion: ?array{numerador: string, denominador: string, evaluacion: string, regla: string}, meta_nacional: float, manual: bool, numerador: Side, denominador: Side, proyeccion: ?array{valor: ?float, typed: bool}, cumplio: ?bool, minimo: ?array{porcentaje: ?float, base: ?int, motivo: ?string}, fija: bool, comprometida: ?float, cumplimiento: ?float}
+ * @psalm-type Respuesta = array{anio: int, anio_cifras: int, establecimiento: bool, metas: list<Row>}
  */
 class Configuracion {
 	public function __construct(
@@ -40,36 +40,36 @@ class Configuracion {
 	 */
 	public function view(): array {
 		$local = $this->establishment->get();
-		[$resumen, $escrito] = $this->resumen->detail($local);
+		[$resumen, $typed] = $this->resumen->detail($local);
 		$anio = $resumen['anio'];
 		$metas = array_column($this->goals->get($anio)['indicadores'] ?? [], null, 'codigo');
 		// A manual meta has no histórico: the year being counted is the other cards'.
 		$counted = array_filter(array_map(static fn (array $card): ?int => $card['historico'][array_key_last($card['historico'])]['anio'] ?? null, $resumen['metas']));
-		$cifras = $counted === [] ? $anio : max($counted);
+		$countedYear = $counted === [] ? $anio : max($counted);
 		$estab = $local->isConfigured() ? (int)$local->deisCode : null;
 		[$own, $base, $goal] = $estab === null ? [[], [], []] : [
-			$this->goals->commitments($cifras, $estab),
+			$this->goals->commitments($countedYear, $estab),
 			$this->goals->commitments($anio - 1, $estab),
 			$this->goals->commitments($anio, $estab),
 		];
 
-		$filas = [];
+		$rows = [];
 		foreach ($resumen['metas'] as $i => $card) {
 			$codigo = $card['codigo'];
 			$meta = $metas[$codigo];
 			$meses = $card['historico'][array_key_last($card['historico'])]['meses'] ?? [];
 			$rule = $meta['meta_minima'];
-			$filas[] = [
+			$rows[] = [
 				'codigo' => $codigo,
 				'nombre' => $card['nombre'],
 				'resolucion' => $card['resolucion'],
 				'meta_nacional' => $card['meta_nacional'],
 				'manual' => $card['manual'],
-				'numerador' => self::side($meses, 'numerador', !$card['manual'] && !$escrito[$i]['numerador'], $own[$codigo]['numerador'] ?? null),
-				'denominador' => self::side($meses, 'denominador', $meta['base'] === GoalSeed::BASE_REM && !$escrito[$i]['denominador'], $own[$codigo]['denominador'] ?? null),
+				'numerador' => self::side($meses, 'numerador', !$card['manual'] && !$typed[$i]['numerador'], $own[$codigo]['numerador'] ?? null),
+				'denominador' => self::side($meses, 'denominador', $meta['base'] === GoalSeed::BASE_REM && !$typed[$i]['denominador'], $own[$codigo]['denominador'] ?? null),
 				'proyeccion' => ($rule['brecha'] ?? null) === null ? null : [
 					'valor' => $base[$codigo]['proyeccion'] ?? Resumen::projection($card['historico'], $anio - 1),
-					'escrita' => ($base[$codigo]['proyeccion'] ?? null) !== null,
+					'typed' => ($base[$codigo]['proyeccion'] ?? null) !== null,
 				],
 				'cumplio' => ($rule['brecha_si_cumplio'] ?? null) === null ? null : $base[$codigo]['cumplio'] ?? false,
 				'minimo' => $card['meta_minima'],
@@ -79,7 +79,7 @@ class Configuracion {
 			];
 		}
 
-		return ['anio' => $anio, 'anio_cifras' => $cifras, 'establecimiento' => $estab !== null, 'metas' => $filas];
+		return ['anio' => $anio, 'anio_cifras' => $countedYear, 'establecimiento' => $estab !== null, 'metas' => $rows];
 	}
 
 	/**
@@ -100,7 +100,7 @@ class Configuracion {
 			foreach ($counted['indicadores'] ?? [] as $i => $indicador) {
 				$fromRem = ['numerador' => !$indicador['manual'], 'denominador' => $newest['indicadores'][$i]['base'] === GoalSeed::BASE_REM];
 				foreach ($fromRem as $side => $routed) {
-					$rem[$indicador['codigo']][$side] = $routed && !$counted['escrito'][$i][$side]
+					$rem[$indicador['codigo']][$side] = $routed && !$counted['typed'][$i][$side]
 						&& array_filter(array_column($indicador['meses'], $side), 'is_float') !== [];
 				}
 			}
@@ -115,7 +115,7 @@ class Configuracion {
 	 * numerador, else what was typed for the year being counted.
 	 *
 	 * @param list<array<string, mixed>> $meses the year's, as the Resumen's histórico serves them
-	 * @return Lado
+	 * @return Side
 	 */
 	private static function side(array $meses, string $side, bool $routed, ?float $typed): array {
 		$counted = array_filter($meses, static fn (array $mes): bool => $mes['numerador'] !== null);

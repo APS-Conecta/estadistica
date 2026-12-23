@@ -106,7 +106,7 @@ class GoalEvaluator {
 	 * (QueryExecutor::planillas), read in that snapshot.
 	 *
 	 * @param Metas $metas
-	 * @return array<int, array{indicadores: list<Meta>, carried: list<Carried>, escrito: list<array{numerador: bool, denominador: bool}>, fecha_corte_local: ?array<string, ?string>, planillas: array<string, array<string, string>>}> by year, oldest first; the last is the current year
+	 * @return array<int, array{indicadores: list<Meta>, carried: list<Carried>, typed: list<array{numerador: bool, denominador: bool}>, fecha_corte_local: ?array<string, ?string>, planillas: array<string, array<string, string>>}> by year, oldest first; the last is the current year
 	 * @throws RefusedException
 	 */
 	public function history(array $metas, int $firstYear, Establishment $local): array {
@@ -133,7 +133,7 @@ class GoalEvaluator {
 	 * two loads, then counted month by month.
 	 *
 	 * @param non-empty-array<int, array{0: Metas, 1: array<string, Commitment>}> $years each year's metas and commitments, by year
-	 * @return array<int, array{indicadores: list<Meta>, carried: list<Carried>, escrito: list<array{numerador: bool, denominador: bool}>, fecha_corte_local: ?array<string, ?string>, planillas: array<string, array<string, string>>}>
+	 * @return array<int, array{indicadores: list<Meta>, carried: list<Carried>, typed: list<array{numerador: bool, denominador: bool}>, fecha_corte_local: ?array<string, ?string>, planillas: array<string, array<string, string>>}>
 	 * @throws RefusedException
 	 */
 	private function count(array $years, ?int $estab): array {
@@ -150,15 +150,15 @@ class GoalEvaluator {
 
 			$indicadores = [];
 			$carried = [];
-			$escrito = [];
+			$standIns = [];
 			foreach ($metas['indicadores'] as $meta) {
 				$commitment = $commitments[$meta['codigo']] ?? self::NO_COMMITMENT;
-				$typed = null;
-				$indicadores[] = self::indicator($meta, $commitment, $answers, $inscritos, $estab !== null, $anio, $months, $localThrough, $typed);
-				$escrito[] = $typed;
+				$standIn = null;
+				$indicadores[] = self::indicator($meta, $commitment, $answers, $inscritos, $estab !== null, $anio, $months, $localThrough, $standIn);
+				$standIns[] = $standIn;
 				$carried[] = self::carried($meta, $answers, $anio, $months);
 			}
-			$counted[$anio] = ['indicadores' => $indicadores, 'carried' => $carried, 'escrito' => $escrito, 'fecha_corte_local' => $own[$anio] ?? null, 'planillas' => $planillas];
+			$counted[$anio] = ['indicadores' => $indicadores, 'carried' => $carried, 'typed' => $standIns, 'fecha_corte_local' => $own[$anio] ?? null, 'planillas' => $planillas];
 		}
 
 		return $counted;
