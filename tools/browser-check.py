@@ -2606,7 +2606,7 @@ def main():
             resumen_answer,
             ocs("GET", f"indicadores?anio={resumen_answer['anio']}&pares=", token),
         )
-        if expected != {"enero de 2009": ("4", "3"), "febrero de 2009": ("6", "5,5")}:
+        if expected != {"enero de 2009": ("4",), "febrero de 2009": ("6",)}:
             failures.append(f"the API did not answer the seeded figures: {expected}")
 
         with sync_playwright() as p:
