@@ -7,7 +7,9 @@
 	month's state told by an icon and a word, and the newest planilla of a
 	serie and month in a panel: its reason, file, folder, version, where the
 	month's figures come from, and the link to open it for whoever can reach
-	the file. Every account sees it. Read from GET planillas alone.
+	the file. Every account sees it, read from GET planillas. «Crear», on a
+	month with no planilla, is shown when that answer says the person may; it
+	posts to planillas and opens the file it answers.
 -->
 <template>
 	<section class="estadistica-forms">
@@ -55,12 +57,23 @@
 							</th>
 							<td v-for="(cell, index) in row.cells" :key="index">
 								<NcButton
-									v-if="cell?.estado"
+									v-if="cell?.crear && cell.estado === 'falta'"
+									variant="secondary"
+									:aria-label="`Crear planilla Serie ${row.serie}, ${MONTHS[index]}`"
+									:disabled="creating"
+									@click="create(row.serie, cell.mes)">
+									<template #icon>
+										<NcIconSvgWrapper :path="mdiPlus" />
+									</template>
+									Crear
+								</NcButton>
+								<NcButton
+									v-else-if="cell?.estado"
 									class="estadistica-forms__cell"
 									:class="`estadistica-forms__cell--${cell.estado}`"
 									variant="tertiary"
 									:aria-label="`Serie ${row.serie}, ${MONTHS[index]}: ${STATES[cell.estado].label}`"
-									@click="open(`Serie ${row.serie}, ${MONTHS[index]}`, cell, $event.currentTarget)">
+									@click="open(`Serie ${row.serie}, ${MONTHS[index]}`, { ...cell, serie: row.serie }, $event.currentTarget)">
 									<template #icon>
 										<NcIconSvgWrapper :path="STATES[cell.estado].icon" />
 									</template>
@@ -91,7 +104,6 @@
 			<NcAppSidebar
 				v-if="panel"
 				:key="panel.opening"
-				ref="sidebar"
 				class="estadistica-forms__panel"
 				:name="panel.title"
 				:subname="String(year.anio)"
@@ -132,6 +144,16 @@
 						</template>
 						{{ panel.cell.archivo.puede_editar ? 'Abrir en Euro-Office' : 'Ver en Euro-Office' }}
 					</NcButton>
+					<NcButton
+						v-if="panel.cell.crear"
+						variant="primary"
+						:disabled="creating"
+						@click="create(panel.cell.serie, panel.cell.mes)">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiPlus" />
+						</template>
+						Crear
+					</NcButton>
 				</div>
 			</NcAppSidebar>
 		</Teleport>
@@ -144,9 +166,9 @@ import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import { ocsGet, ocsMessageFrom, warnError } from '../api.js'
+import { ocsGet, ocsMessageFrom, ocsPost, warnError } from '../api.js'
 import { MONTHS } from '../aps/dates.js'
-import { mdiOpenInNew } from '../icons.js'
+import { mdiOpenInNew, mdiPlus } from '../icons.js'
 import { PLANILLA_STATES as STATES } from '../status.js'
 
 /** Where a month's figures come from. */
@@ -165,10 +187,13 @@ export default {
 			STATES,
 			SOURCES,
 			mdiOpenInNew,
+			mdiPlus,
 			year: null,
 			failed: '',
 			/** How many times a year was asked for: an answer of an earlier asking is dropped. */
 			asked: 0,
+			/** «Crear» was pressed and is not answered yet. */
+			creating: false,
 			/** The open panel ({title, cell, opening}); opener is the button that opened it. */
 			panel: null,
 			opener: null,
@@ -216,11 +241,31 @@ export default {
 			return generateUrl(link)
 		},
 
-		async open(title, cell, opener) {
+		/** Makes the month's planilla, or finds it, and leaves for it; an answer after another year was asked is dropped. */
+		async create(serie, mes) {
+			const asking = this.asked
+			const anio = this.year.anio
+			const current = () => asking === this.asked && this.$el.isConnected
+			this.creating = true
+			try {
+				const { enlace } = await ocsPost('planillas', { anio, serie, mes })
+				if (current()) {
+					window.location.assign(generateUrl(enlace))
+				}
+			} catch (error) {
+				warnError('could not create the planilla', error)
+				const failed = await ocsMessageFrom(error, 'No se pudo crear la planilla. Revisa la conexión e inténtalo de nuevo.')
+				if (current()) {
+					Object.assign(this, { failed, panel: null })
+				}
+			}
+			this.creating = false
+		},
+
+		open(title, cell, opener) {
 			this.panel = { title, cell, opening: (this.panel?.opening ?? 0) + 1 }
+			// The panel takes the focus itself once it has slid in; taking it before scrolls the page sideways.
 			this.opener = opener
-			await this.$nextTick()
-			this.$refs.sidebar?.focus()
 		},
 
 		async close() {
