@@ -9,6 +9,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **A «Metas sanitarias» dashboard widget** (#171): the newest metas, furthest from cumple first, each with its
+  percentage and its meta comprometida, or the meta nacional when none is typed. It links to the Resumen.
 - **DEIS's new form versions arrive by themselves** (#199): the daily check reads DEIS's REM page and keeps each blank
   form of the five series with its diccionario, once the two agree. The administration section lists the version in
   use per serie and why a newer one is not.
