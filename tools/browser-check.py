@@ -14,25 +14,27 @@ It also checks a8 in a browser: a second user, who is no admin and in no
 delegated group, opens the same tablero and sees the same figures with no
 controls to change it.
 
-And the Resumen (docs/adr/0009), the view the app opens on: each card shows
-the figure and the status GET resumen answers, its figures are GET
-indicadores' local series for the card's month, a keyboard reaches every
-card's buttons, each count tile filters the cards and says how many it
-shows, it renders in the light and the dark theme with each
-status in Nextcloud's own colours (#85), and the cards fit a phone's width.
+And the Resumen (docs/adr/0009), the view the app opens on: it counts the metas
+below, above and waiting as GET resumen answers them, and its rows show that
+answer's figures, which are GET indicadores' local series for each meta's month;
+a keyboard reaches every row's button, and it fits a phone's width. Over figures
+routed into GET resumen (with_metas_figures), in the light and the dark theme,
+the furthest meta from its goal is listed first, each waiting one says its figure
+and its people, a press on a row opens its panel, and no name is cut, with the
+panel open and on a phone too (#196).
 Metas Sanitarias is one table of the newest metas, grouped as below, above and
 waiting, whose rows open by keyboard to a panel with Avance, Por mes and
 Cálculo, and read as cards on a phone (#195). Meta II's Cálculo says its
 missing denominador is the figure the centre writes, and names no FONASA age
 bands (#188).
 
-And a meta's detail (#86), in Chromium and Firefox, light and dark: a card's
-title opens it on Avance, whose chart draws at its container's width with
+And a meta's detail (#86), in Chromium and Firefox, light and dark: a row's
+name opens it on Avance, whose chart draws at its container's width with
 13 px text and the newest year in the theme's primary, and reads a month by
-keyboard; Cálculo names the REM sheet; Escape gives the focus back; the
-card's figure opens it on Por mes. The newest metas have no figures of their own
-here, so that page alone gets GET resumen with one meta given a figure
-and two years of histórico (with_a_historico).
+keyboard, its status in Nextcloud's own colours (#85); Cálculo names the REM
+sheet; Escape gives the focus back; an evolution's name opens it too. The newest
+metas have no figures of their own here, so that page alone gets GET resumen
+with one meta given a figure and two years of histórico (with_a_historico).
 
 And the shell (#84), in Chromium and in Firefox under the CSP Nextcloud
 serves: every view opens from the navigation, marked as the open one,
@@ -186,7 +188,7 @@ SPEC = {
 # The navigation's views, in its order: the chunk each fetches when it first
 # opens, and what it shows once it has its figures.
 VIEWS = [
-    ("Resumen", "resumen", ".estadistica-meta"),
+    ("Resumen", "resumen", ".estadistica-resumen__meta"),
     ("Metas Sanitarias", "metas", ".estadistica-goals h2"),
     # Its steps, or «Todavía no hay cifras REM» on an instance that has loaded none.
     (
@@ -1953,49 +1955,46 @@ def api_figures(answer):
 
 
 def resumen_figures(page):
-    """{card: (percentage, «N de D», status)} as the Resumen's cards show them; None where a card has none."""
-    cards = page.locator(".estadistica-meta")
-    cards.first.wait_for(timeout=30_000)
+    """{código: the percentage} as the Resumen's rows show them; None where a row has none."""
+    rows = page.locator(".estadistica-resumen__meta")
+    rows.first.wait_for(timeout=30_000)
     figures = {}
-    for i in range(cards.count()):
-        card = cards.nth(i)
-        shown = [
-            card.locator(part)
-            for part in (".estadistica-meta__porcentaje", ".estadistica-meta__cuenta")
-        ]
-        figures[card.locator(".estadistica-meta__codigo").inner_text().strip()] = tuple(
-            part.inner_text().strip() if part.count() else None for part in shown
-        ) + (card.locator(".estadistica-estado").inner_text().strip(),)
+    for i in range(rows.count()):
+        row = rows.nth(i)
+        shown = row.locator(".estadistica-resumen__porcentaje")
+        codigo = row.locator("button").inner_text().strip().split(". ")[0]
+        figures[codigo] = shown.inner_text().strip() if shown.count() else None
     return figures
-
-
-def resumen_status(meta):
-    """The word a card's status says (status.js): the engine's estado first, then the engine's own cumple."""
-    if meta["estado"]:
-        return "Falta el denominador oficial"
-    if meta["porcentaje"] is None:
-        return "Sin informar"
-    return "Cumple" if meta["cumple"] else "No cumple"
 
 
 def resumen_api_figures(answer):
-    """The same, from GET resumen, formatted as the cards format them."""
-    figures = {}
-    for meta in answer["metas"]:
-        judged = meta["estado"] is None and meta["porcentaje"] is not None
-        figures[f"Meta {meta['codigo']} {answer['anio']}"] = (
-            f"{es_cl(meta['porcentaje'])} %" if judged else None,
-            f"{es_cl(meta['numerador'])} de {es_cl(meta['denominador'])}"
-            if judged and not meta["manual"]
-            else None,
-            resumen_status(meta),
-        )
-    return figures
+    """The same, from GET resumen, formatted as the rows format them."""
+    return {
+        meta["codigo"]: None
+        if meta["cumple"] is None
+        else f"{es_cl(meta['porcentaje'])} %"
+        for meta in answer["metas"]
+    }
 
 
-def resumen_controls(answer):
-    """The cards with a button: every one, as each title opens its detail (#86)."""
-    return sorted(f"Meta {meta['codigo']} {answer['anio']}" for meta in answer["metas"])
+def counts_of(answers):
+    """The Resumen's three counts, from each meta's cumple."""
+    below, above, waiting = (
+        sum(meta["cumple"] is cumple for meta in answers)
+        for cumple in (False, True, None)
+    )
+    return [
+        f"{below} bajo la meta",
+        f"{above} sobre la meta",
+        f"{waiting} {'espera' if waiting == 1 else 'esperan'} un dato",
+    ]
+
+
+def resumen_counts(page):
+    return [
+        " ".join(c.split())
+        for c in page.locator(".estadistica-resumen__cuentas li").all_inner_texts()
+    ]
 
 
 def resumen_against_indicadores(resumen, indicadores):
@@ -2031,45 +2030,21 @@ def resumen_against_indicadores(resumen, indicadores):
 
 
 def keyboard_reaches(page, count):
-    """The cards whose buttons a keyboard focuses, tabbing from the top of the page."""
+    """The rows whose buttons a keyboard focuses, tabbing from the top of the page."""
     reached = []
     for _ in range(80 + 2 * count):
         page.keyboard.press("Tab")
-        card = page.evaluate(
-            "() => document.activeElement.matches('.estadistica-meta button')"
-            " ? document.activeElement.closest('.estadistica-meta').querySelector('.estadistica-meta__codigo').innerText.trim() : null"
+        codigo = page.evaluate(
+            "() => document.activeElement.matches('.estadistica-resumen__meta button')"
+            " ? document.activeElement.innerText.trim().split('. ')[0] : null"
         )
-        if card and card not in reached:
-            reached.append(card)
+        if codigo and codigo not in reached:
+            reached.append(codigo)
         if len(reached) == count:
             break
     # NcContent's skip links, focused by the first Tab, cover the page until the focus leaves them.
     page.evaluate("() => document.activeElement.blur()")
     return reached
-
-
-def resumen_filters(page):
-    """Each count tile, pressed: the cards it shows and what the live region says, against its count (#85)."""
-    failures = []
-    tiles = page.get_by_role("group", name="Filtrar metas por estado").get_by_role(
-        "button"
-    )
-    for i in range(tiles.count()):
-        tile = tiles.nth(i)
-        tile.click()
-        count = int(tile.locator(".estadistica-tiles__count").inner_text())
-        said = page.locator(".estadistica-resumen [role=status]").inner_text().strip()
-        shown = page.locator(".estadistica-meta").count()
-        if (
-            tile.get_attribute("aria-pressed") != "true"
-            or shown != count
-            or not said.startswith(f"{count} meta")
-        ):
-            failures.append(
-                f"the Resumen's tile «{tile.inner_text()}» shows {shown} cards and says {said!r}"
-            )
-    tiles.first.click()
-    return failures
 
 
 def resumen_theme(page, theme):
@@ -2087,11 +2062,15 @@ def resumen_theme(page, theme):
 
 
 def with_metas_figures(answer):
-    """GET resumen with every figure of the year before the metas': Meta I below its goal, Meta V above it, the rest
-    waiting."""
+    """GET resumen with every figure of the year before the metas': Metas I and VI below their goal, VI the further,
+    Meta V above it, the rest waiting."""
     year = answer["anio"] - 1
     # código: meta_nacional, numerador, denominador, porcentaje, cumple
-    figures = {"I": (90, 18, 31, 58.06, False), "V": (50, 30, 50, 60, True)}
+    figures = {
+        "I": (90, 18, 31, 58.06, False),
+        "V": (50, 30, 50, 60, True),
+        "VI": (72, 2, 20, 10, False),
+    }
     for meta in answer["metas"]:
         if not meta["manual"]:
             meta["historico"] = [
@@ -2122,13 +2101,50 @@ def with_metas_figures(answer):
     return answer, year
 
 
+@contextmanager
+def routed_figures(page):
+    """GET resumen answered by with_metas_figures while the block runs; yields what it served: the answer and the year."""
+    shown = {}
+    resumen = "**/apps/estadistica/api/v1/resumen*"
+
+    def synthetic(route):
+        response = route.fetch()
+        body = response.json()
+        body["ocs"]["data"], shown["year"] = with_metas_figures(body["ocs"]["data"])
+        shown["answer"] = body["ocs"]["data"]
+        route.fulfill(response=response, json=body)
+
+    page.route(resumen, synthetic)
+    try:
+        yield shown
+    finally:
+        page.unroute(resumen, synthetic)
+
+
+def names_whole(page, selector, metas, where):
+    """Every meta's name, III's and IV's too, is written whole by the buttons `selector` matches: it wraps, never cut."""
+    shown = page.locator(selector).evaluate_all(
+        "(buttons) => buttons.map((button) => { const text = button.querySelector('.button-vue__text');"
+        " return [text.textContent.trim().replace(/\\s+/g, ' '),"
+        " text.scrollWidth - text.clientWidth, text.scrollHeight - text.clientHeight,"
+        " button.getBoundingClientRect().right - button.parentElement.getBoundingClientRect().right] })"
+    )
+    said = {text for text, *over in shown if max(over) <= 1}
+    cut = [
+        f"{meta['codigo']}. {meta['nombre']}"
+        for meta in metas
+        if f"{meta['codigo']}. {meta['nombre']}" not in said
+    ]
+    return [f"{where}: {selector} does not write whole: {cut}"] if cut else []
+
+
 def metas_figures(page, where, year):
     """The routed answer as the table says it: the groups, Meta I's and Meta V's cells, and the earlier year."""
     failures = []
     groups = [
         g.strip() for g in page.locator(".estadistica-goals__group").all_inner_texts()
     ]
-    expected = ["Bajo la meta (1)", "Sobre la meta (1)", "Esperan un dato (6)"]
+    expected = ["Bajo la meta (2)", "Sobre la meta (1)", "Esperan un dato (5)"]
     if groups != expected:
         failures.append(f"{where}: the metas table is grouped {groups!r}")
     cells = {}
@@ -2156,21 +2172,6 @@ def metas_figures(page, where, year):
         not in page.locator(".estadistica-goals").inner_text()
     ):
         failures.append(f"{where}: the view does not say the figures are of {year}")
-    names = page.locator(".estadistica-goals__open").evaluate_all(
-        "(buttons) => buttons.map((button) => { const text = button.querySelector('.button-vue__text');"
-        " return { title: button.title, said: text.textContent.trim().replace(/\\s+/g, ' '),"
-        " height: text.getBoundingClientRect().height, font: parseFloat(getComputedStyle(text).fontSize) } })"
-    )
-    for name in names:
-        # One line is under twice the letter; two lines are over it.
-        if name["height"] > 2 * name["font"]:
-            failures.append(
-                f"{where}: the name «{name['said']}» takes more than a line"
-            )
-        if name["title"] != name["said"]:
-            failures.append(
-                f"{where}: the name «{name['said']}» has the title {name['title']!r}"
-            )
     return failures
 
 
@@ -2221,30 +2222,21 @@ def calculo_facts(sidebar, where):
 
 
 def metas_rows(page, where):
-    """Metas Sanitarias as one table (#195), over figures of the year before: the groups and their figures, one line
-    per meta, a row opening its panel by keyboard, the panel's three tabs, the table beside the open panel, and on a
+    """Metas Sanitarias as one table (#195), over figures of the year before: the groups and their figures, every name
+    whole, a row opening its panel by keyboard, the panel's three tabs, the table beside the open panel, and on a
     phone the rows as cards."""
-    shown = {}
-    resumen = "**/apps/estadistica/api/v1/resumen*"
-
-    def synthetic(route):
-        response = route.fetch()
-        body = response.json()
-        body["ocs"]["data"], shown["year"] = with_metas_figures(body["ocs"]["data"])
-        route.fulfill(response=response, json=body)
-
-    page.route(resumen, synthetic)
-    navigation_entry(page, "Metas Sanitarias").click()
-    button = page.locator(".estadistica-goals__open").first
-    try:
-        button.wait_for(timeout=30_000)
-    except PlaywrightTimeout:
-        page.unroute(resumen, synthetic)
-        return [
-            f"{where}: Metas Sanitarias shows no meta row (.estadistica-goals__open)"
-        ]
-    page.unroute(resumen, synthetic)
+    with routed_figures(page) as shown:
+        navigation_entry(page, "Metas Sanitarias").click()
+        button = page.locator(".estadistica-goals__open").first
+        try:
+            button.wait_for(timeout=30_000)
+        except PlaywrightTimeout:
+            return [
+                f"{where}: Metas Sanitarias shows no meta row (.estadistica-goals__open)"
+            ]
+    metas = shown["answer"]["metas"]
     failures = metas_figures(page, where, shown["year"])
+    failures += names_whole(page, ".estadistica-goals__open", metas, where)
     page.screenshot(path=str(SHOTS / f"{where}-metas-tabla.png"), full_page=True)
     failures += letters(page, f"{where}, the metas table")
     button.focus()
@@ -2259,6 +2251,9 @@ def metas_rows(page, where):
     if tabs != ["Avance", "Por mes", "Cálculo"]:
         failures.append(f"{where}: the panel's tabs are {tabs!r}")
     failures += metas_beside_the_panel(page, where)
+    failures += names_whole(
+        page, ".estadistica-goals__open", metas, f"{where}, beside the panel"
+    )
     page.screenshot(path=str(SHOTS / f"{where}-metas-panel.png"), full_page=True)
     failures += letters(page, f"{where}, a meta's panel open")
     sidebar.get_by_role("tab", name="Cálculo").click()
@@ -2287,6 +2282,9 @@ def metas_rows(page, where):
         failures.append(f"{where}: at 390 px the metas table keeps its header row")
     page.screenshot(path=str(SHOTS / f"{where}-metas-telefono.png"), full_page=True)
     failures += letters(page, f"{where}, the metas table at 390 px")
+    failures += names_whole(
+        page, ".estadistica-goals__open", metas, f"{where}, at 390 px"
+    )
     page.set_viewport_size(size)
     return failures
 
@@ -2315,6 +2313,117 @@ def metas_typed_denominador(page, where):
     return []
 
 
+def resumen_rows(page, where):
+    """The Resumen (#196) over the same routed figures: the counts, as the metas table groups them; the metas below the
+    goal with the furthest first; each waiting one with the figure it lacks and its people, never a percentage; every
+    name whole, with the panel open too and on a phone; a press on a row opening the panel; and each evolution."""
+    with routed_figures(page) as shown:
+        open_address(page, "#/resumen")
+        try:
+            page.locator(".estadistica-resumen__meta").first.wait_for(timeout=30_000)
+        except PlaywrightTimeout:
+            return [
+                f"{where}: the Resumen shows no meta row (.estadistica-resumen__meta)"
+            ]
+    metas = shown["answer"]["metas"]
+    failures = []
+    if resumen_counts(page) != counts_of(metas):
+        failures.append(
+            f"{where}: the Resumen counts {resumen_counts(page)}, not {counts_of(metas)}"
+        )
+    sections = [
+        (
+            section.locator("h3").inner_text().strip(),
+            [
+                name.split(". ")[0]
+                for name in section.locator("li button").all_inner_texts()
+            ],
+        )
+        for section in page.locator(".estadistica-resumen__grupo").all()
+    ]
+    waiting = [meta["codigo"] for meta in metas if meta["cumple"] is None]
+    wanted = [
+        ("Bajo la meta", ["VI", "I"]),
+        ("Sobre la meta", ["V"]),
+        ("Esperan un dato", waiting),
+    ]
+    if sections != wanted:
+        failures.append(f"{where}: the Resumen lists {sections}, not {wanted}")
+    rows = {
+        row.locator("button").inner_text().strip().split(". ")[0]: " ".join(
+            row.inner_text().split()
+        )
+        for row in page.locator(".estadistica-resumen__meta").all()
+    }
+    said = {
+        "I": "Faltan 10 personas para llegar a la meta nacional (90 %).",
+        "VI": "Faltan 13 personas para llegar a la meta nacional (72 %).",
+        "V": "Alcanzada",
+        "II": "Falta el denominador oficial de",
+    }
+    failures += [
+        f"{where}: Meta {codigo}'s row reads {rows.get(codigo)!r}, without {text!r}"
+        for codigo, text in said.items()
+        if text not in rows.get(codigo, "")
+    ]
+    if "6 personas ya contadas." not in rows.get("II", ""):
+        failures.append(f"{where}: Meta II's row reads {rows.get('II')!r}")
+    failures += [
+        f"{where}: the waiting Meta {codigo} shows a percentage: {rows[codigo]!r}"
+        for codigo in waiting
+        if "%" in rows.get(codigo, "%")
+    ]
+    bars = page.locator(".estadistica-resumen__meta [role=meter]").count()
+    if bars != 3:
+        failures.append(f"{where}: {bars} rows carry a bar, not 3")
+    charts = page.locator(".estadistica-resumen__evolucion figure").count()
+    if charts != sum(not meta["manual"] for meta in metas):
+        failures.append(f"{where}: the Resumen draws {charts} evolutions")
+    names = ".estadistica-resumen__meta .estadistica-resumen__abrir"
+    failures += names_whole(page, names, metas, where)
+    page.screenshot(path=str(SHOTS / f"{where}-resumen-cifras.png"), full_page=True)
+    failures += letters(page, f"{where}, the Resumen with figures", ["small"])
+    row = page.locator(".estadistica-resumen__meta").filter(
+        has=page.get_by_role("button", name=re.compile(r"^V\. "))
+    )
+    # The row itself, not its name.
+    row.locator(".estadistica-resumen__porcentaje").click()
+    sidebar = page.locator("aside.app-sidebar")
+    try:
+        sidebar.wait_for(timeout=30_000)
+        slid_in(page)
+    except PlaywrightTimeout:
+        return failures + [f"{where}: a press on Meta V's row did not open its panel"]
+    if (
+        not sidebar.locator(".app-sidebar-header__mainname")
+        .inner_text()
+        .startswith("Meta V ")
+    ):
+        failures.append(f"{where}: a press on Meta V's row opened another panel")
+    failures += names_whole(page, names, metas, f"{where}, beside the panel")
+    page.screenshot(path=str(SHOTS / f"{where}-resumen-panel.png"), full_page=True)
+    page.keyboard.press("Escape")
+    try:
+        sidebar.wait_for(state="detached", timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: Escape did not close the panel on the Resumen")
+    if not row.locator("button").evaluate("(b) => document.activeElement === b"):
+        failures.append(
+            f"{where}: closing the panel did not give the focus back to Meta V's name"
+        )
+    size = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 800})
+    failures += letters(page, f"{where}, the Resumen at 390 px")
+    failures += names_whole(page, names, metas, f"{where}, the Resumen at 390 px")
+    page.screenshot(
+        path=str(SHOTS / f"{where}-resumen-telefono.png"),
+        full_page=True,
+        animations="disabled",
+    )
+    page.set_viewport_size(size)
+    return failures
+
+
 def dark_resumen(browser, name):
     """The Resumen and Metas Sanitarias in the dark theme, which Nextcloud's default theme follows from the system."""
     page = browser.new_context(
@@ -2324,20 +2433,7 @@ def dark_resumen(browser, name):
     log_in(page, ADMIN, ADMIN_PASSWORD)
     resumen_figures(page)
     page.screenshot(path=str(SHOTS / f"{name}-resumen-oscuro.png"), full_page=True)
-    failures = resumen_theme(page, f"{name} dark")
-    card = page.locator(".estadistica-meta").first.evaluate(
-        "(card) => getComputedStyle(card).backgroundColor"
-    )
-    if (
-        sum(
-            int(part)
-            for part in card[card.index("(") + 1 : card.index(")")].split(",")[:3]
-        )
-        > 3 * 128
-    ):
-        failures.append(
-            f"{name}: in the dark theme a Resumen card is still light ({card})"
-        )
+    failures = resumen_rows(page, f"{name}-oscuro")
     failures += metas_rows(page, f"{name}-oscuro")
     return failures + [f"console error in the {name} dark theme: {e}" for e in errors]
 
@@ -2468,13 +2564,16 @@ def resumen_detail(browser, name, scheme):
 
     page.route("**/apps/estadistica/api/v1/resumen*", synthetic)
     log_in(page, ADMIN, ADMIN_PASSWORD)
-    page.locator(".estadistica-meta").first.wait_for(timeout=30_000)
-    failures = letters(page, f"{where}, the Resumen", [".estadistica-meta__cuenta"])
+    page.locator(".estadistica-resumen__meta").first.wait_for(timeout=30_000)
+    failures = letters(page, f"{where}, the Resumen", ["small"])
     sidebar = page.locator("aside.app-sidebar")
     selected = lambda: (
         sidebar.locator("[role=tab][aria-selected=true]").inner_text().strip()
     )
-    title = page.get_by_role("button", name=shown["meta"]["nombre"], exact=True)
+    name_of = f"{shown['meta']['codigo']}. {shown['meta']['nombre']}"
+    title = page.locator(".estadistica-resumen__meta").get_by_role(
+        "button", name=name_of, exact=True
+    )
     title.click()
     plot = sidebar.locator(".estadistica-chart__plot svg")
     try:
@@ -2491,8 +2590,9 @@ def resumen_detail(browser, name, scheme):
         )
     if selected() != "Avance":
         failures.append(
-            f"{where}: a card's title opened the detail on {selected()!r}, not Avance"
+            f"{where}: a row's name opened the detail on {selected()!r}, not Avance"
         )
+    failures += resumen_theme(page, where)
     failures += letters(
         page,
         f"{where}, the Avance tab",
@@ -2537,26 +2637,28 @@ def resumen_detail(browser, name, scheme):
         failures.append(f"{where}: the Cálculo tab shows {calculo[:200]!r}")
     failures += letters(page, f"{where}, the Cálculo tab")
 
-    figure = title.locator("xpath=ancestor::article").locator(
-        ".estadistica-meta__cifra"
+    chart = page.locator(".estadistica-resumen__evolucion").get_by_role(
+        "button", name=name_of, exact=True
     )
-    for opener, tab in ((title, "Avance"), (figure, "Por mes")):
-        if opener is figure:
+    for opener, what in ((title, "name"), (chart, "evolution")):
+        if opener is chart:
             opener.click()
             sidebar.wait_for(timeout=30_000)
             slid_in(page)
-            if selected() != tab:
+            if selected() != "Avance":
                 failures.append(
-                    f"{where}: a card's figure opened the detail on {selected()!r}, not {tab}"
+                    f"{where}: an evolution's name opened the detail on {selected()!r}"
                 )
         page.keyboard.press("Escape")
         try:
             sidebar.wait_for(state="detached", timeout=10_000)
         except PlaywrightTimeout:
-            failures.append(f"{where}: Escape did not close the detail opened on {tab}")
+            failures.append(
+                f"{where}: Escape did not close the detail opened by {what}"
+            )
         if not opener.evaluate("(button) => document.activeElement === button"):
             failures.append(
-                f"{where}: closing the detail opened on {tab} did not give the focus back to its button"
+                f"{where}: closing the detail opened by {what} did not give the focus back to its button"
             )
     if "estadistica-detalle.js" not in fetched:
         failures.append(
@@ -2581,7 +2683,6 @@ ROLES = {
         "[class*='__about']",
         "caption",
         "small",
-        ".estadistica-meta__cuenta",
         ".estadistica-detail__cuenta",
         ".estadistica-month-table__count",
         ".estadistica-answer__who",
@@ -2808,16 +2909,19 @@ def main():
             page.screenshot(path=str(SHOTS / "resumen.png"), full_page=True)
             if shown_resumen != resumen:
                 failures.append(
-                    f"the Resumen's cards show {shown_resumen}, the API answers {resumen}"
+                    f"the Resumen's rows show {shown_resumen}, the API answers {resumen}"
                 )
-            controls = resumen_controls(resumen_answer)
+            if resumen_counts(page) != counts_of(resumen_answer["metas"]):
+                failures.append(
+                    f"the Resumen counts {resumen_counts(page)}, the API answers {counts_of(resumen_answer['metas'])}"
+                )
+            controls = sorted(resumen)
             reached = keyboard_reaches(page, len(controls))
             if sorted(reached) != controls:
                 failures.append(
-                    f"a keyboard reaches the buttons of only these Resumen cards: {reached}, not {controls}"
+                    f"a keyboard reaches the buttons of only these Resumen rows: {reached}, not {controls}"
                 )
-            failures += resumen_filters(page)
-            failures += resumen_theme(page, "light")
+            failures += resumen_rows(page, "chromium")
             failures += metas_rows(page, "chromium")
             failures += metas_typed_denominador(page, "chromium")
 
@@ -2919,7 +3023,7 @@ def main():
                 f"console error for the second user: {e}" for e in reader_errors
             ]
 
-            # A phone: the cards stack, and nothing is wider than the screen.
+            # A phone: the rows stack, and nothing is wider than the screen.
             phone = browser.new_context(
                 viewport={"width": 375, "height": 800}
             ).new_page()
@@ -3071,13 +3175,13 @@ def main():
         "ok    a8: a second user reads the tablero, with no control to change it but the tablero's actions"
     )
     print(
-        "ok    the Resumen opens first, its cards show GET resumen's figures and status, which are GET indicadores' local months, a keyboard reaches each card's buttons, each tile filters and says so, and it fits a phone"
+        "ok    the Resumen opens first, its counts and rows show GET resumen's figures, which are GET indicadores' local months, the furthest from its goal first, every name whole, a keyboard reaches each row's button, and it fits a phone"
     )
     print(
-        "ok    the Resumen's status badges take the light and the dark theme's own colours, and Metas Sanitarias is one grouped table whose rows open a three-tab panel by keyboard and read as cards on a phone, in Chromium and Firefox"
+        "ok    a panel's status badges take the light and the dark theme's own colours, and Metas Sanitarias is one grouped table whose rows open a three-tab panel by keyboard and read as cards on a phone, in Chromium and Firefox"
     )
     print(
-        "ok    a meta's detail opens on Avance from its title and on Por mes from its figure, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox"
+        "ok    a meta's detail opens on Avance from its row's name and its evolution's, its chart at its container's width in the theme's primary, read by keyboard, Escape giving the focus back, light and dark, in Chromium and Firefox"
     )
     print(
         f"ok    Chromium and Firefox open every view from the navigation, each with its chunk, light and dark, and «{SETTINGS}» opens the admin section for an admin only"

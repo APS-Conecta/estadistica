@@ -1,10 +1,11 @@
 <!--
-	Resumen (docs/adr/0009, #83): the view that opens first. One card per meta
-	of the newest metas, for this install's establishment (MetaCard). At the
-	top, once for the page, up to which month each REM series has data; and the
-	counts of each status, which filter the cards, with a polite line saying how many are shown. Read from GET resumen alone, so the page shows what
-	the API answers. A card's title opens its detail beside the cards on
-	Avance, and its figure on Por mes (#86); closing it gives the focus back.
+	Resumen (docs/adr/0009, #83, #196): the view that opens first, for this
+	install's establishment. At the top, up to which month each REM series has
+	data, and how many metas are below, above and waiting, as Metas Sanitarias
+	groups them. Then one row per meta, the furthest from its goal first, with
+	a bar and the people missing; the ones waiting say which figure; then each
+	meta's evolution. Read from GET resumen alone. A row or a chart's name
+	opens the meta's panel; closing it gives the focus back.
 -->
 <template>
 	<section class="estadistica-resumen">
@@ -26,17 +27,71 @@
 			<p class="estadistica-resumen__hint">
 				{{ freshness }}
 			</p>
-
-			<FilterTiles v-model="filtro" :counts="counts" />
-			<p class="estadistica-resumen__hint" role="status">
-				{{ shownText }}
+			<p v-if="earlierText" class="estadistica-resumen__hint">
+				{{ earlierText }}
 			</p>
 
-			<ul class="estadistica-resumen__metas">
-				<li v-for="meta in shown" :key="meta.codigo">
-					<MetaCard :meta="meta" :anio="resumen.anio" @open="(tab, event) => open(meta, tab, event.currentTarget)" />
+			<ul class="estadistica-resumen__cuentas">
+				<li v-for="count in counts" :key="count.label">
+					<strong>{{ count.value }}</strong> {{ count.label }}
 				</li>
 			</ul>
+
+			<section v-for="group in ordered" :key="group.label" class="estadistica-resumen__grupo">
+				<h3>{{ group.label }}</h3>
+				<ul>
+					<!-- The row's click is the name button's too, so a keyboard opens it. -->
+					<li
+						v-for="meta in group.metas"
+						:key="meta.codigo"
+						class="estadistica-resumen__meta"
+						:class="{ 'estadistica-resumen__meta--waiting': meta.cumple === null }"
+						@click="open(meta, 'avance', $event.currentTarget.querySelector('button'))">
+						<div>
+							<NcButton class="estadistica-resumen__abrir" variant="tertiary-no-background" alignment="start">
+								{{ nameOf(meta) }}
+							</NcButton>
+							<small v-if="meta.cumple === null">{{ lackingOf(meta) }} {{ countedTextOf(meta) }}</small>
+							<small v-else>{{ gapOf(meta) }}</small>
+						</div>
+						<template v-if="meta.cumple !== null">
+							<GoalMeter
+								:value="meta.porcentaje"
+								:target="targetOf(meta)"
+								:targetName="targetNameOf(meta)"
+								:label="meterLabelOf(meta, resumen.anio)" />
+							<strong class="estadistica-resumen__porcentaje">{{ formatValue(meta.porcentaje) }} %</strong>
+						</template>
+					</li>
+				</ul>
+			</section>
+
+			<section v-if="charts.length">
+				<h3>Evolución</h3>
+				<p class="estadistica-resumen__hint">
+					En porcentaje; en personas cuando no hay porcentaje.
+				</p>
+				<div class="estadistica-resumen__evolucion">
+					<div v-for="chart in charts" :key="chart.meta.codigo">
+						<h4>
+							<NcButton
+								class="estadistica-resumen__abrir"
+								variant="tertiary-no-background"
+								alignment="start"
+								@click="open(chart.meta, 'avance', $event.currentTarget)">
+								{{ nameOf(chart.meta) }}
+							</NcButton>
+						</h4>
+						<MetricChart
+							:series="chart.series"
+							:target="chart.percentage ? targetOf(chart.meta) : null"
+							:targetName="targetTitleOf(chart.meta)"
+							:max="chart.percentage ? 100 : 0"
+							:unit="chart.percentage ? '%' : ''"
+							:label="chartLabelOf(chart.meta)" />
+					</div>
+				</div>
+			</section>
 
 			<!-- Mounted afresh on each opening, so each one moves the focus into the panel. -->
 			<DetailSidebar
@@ -52,40 +107,51 @@
 </template>
 
 <script>
+import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import FilterTiles from './FilterTiles.vue'
-import MetaCard from './MetaCard.vue'
+import GoalMeter from './GoalMeter.vue'
+import MetricChart from './MetricChart.vue'
 import { monthName } from '../aps/dates.js'
+import { formatValue, seriesOf } from '../charts.js'
 import metas from '../composables/metas.js'
-import { countByFilter, FILTERS, statusOf } from '../status.js'
+import { chartLabelOf, countedTextOf, gapOf, lackingOf, meterLabelOf, nameOf, targetNameOf, targetOf, targetTitleOf } from '../status.js'
 
 export default {
 	name: 'EstadisticaResumen',
 
-	components: { FilterTiles, MetaCard, NcNoteCard },
+	components: { GoalMeter, MetricChart, NcButton, NcNoteCard },
 
 	mixins: [metas],
 
-	data() {
-		return {
-			/** The pressed filter tile's id (FILTERS). */
-			filtro: 'todas',
-		}
-	},
-
 	computed: {
+		/** How many metas are below, above and waiting. */
 		counts() {
-			return countByFilter(this.resumen.metas)
+			const [below, above, waiting] = this.allGroups.map((group) => group.metas.length)
+			return [
+				{ value: below, label: 'bajo la meta' },
+				{ value: above, label: 'sobre la meta' },
+				{ value: waiting, label: waiting === 1 ? 'espera un dato' : 'esperan un dato' },
+			]
 		},
 
-		shown() {
-			return this.filtro === 'todas' ? this.resumen.metas : this.resumen.metas.filter((meta) => statusOf(meta).filter === this.filtro)
+		/** The groups, each judged one with the furthest from its goal first, in points, as the «Metas sanitarias» widget orders them; the waiting keep the resolución's order. */
+		ordered() {
+			const short = (meta) => targetOf(meta) - meta.porcentaje
+			return this.groups.map((group) => ({
+				...group,
+				metas: group.cumple === null ? group.metas : group.metas.toSorted((a, b) => short(b) - short(a)),
+			}))
 		},
 
-		shownText() {
-			const count = this.shown.length
-			const metas = `${count} ${count === 1 ? 'meta' : 'metas'}`
-			return this.filtro === 'todas' ? `${metas}.` : `${metas}: ${FILTERS.find((filter) => filter.id === this.filtro).label.toLowerCase()}.`
+		/** Each meta with a figure in a comparable year: its percentages, or its people when no month has one. */
+		charts() {
+			return this.resumen.metas.flatMap((meta) => {
+				const has = (series) => series.some((line) => line.points.some((point) => point.v !== null))
+				const percentages = seriesOf(meta)
+				const percentage = has(percentages)
+				const series = percentage ? percentages : seriesOf(meta, 'numerador')
+				return has(series) ? [{ meta, percentage, series }] : []
+			})
 		},
 
 		/** Up to which month each REM series the metas count has data, said once: «REM Serie A: datos al octubre de 2026», Serie P's as its corte; with none, that there are no figures yet. */
@@ -101,64 +167,114 @@ export default {
 		},
 	},
 
+	methods: {
+		chartLabelOf,
+		countedTextOf,
+		formatValue,
+		gapOf,
+		lackingOf,
+		meterLabelOf,
+		nameOf,
+		targetNameOf,
+		targetOf,
+		targetTitleOf,
+	},
 }
 </script>
 
 <style scoped>
 .estadistica-resumen {
+	container-type: inline-size;
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
 }
 
-.estadistica-resumen > p,
-.estadistica-resumen > h2 {
+.estadistica-resumen p,
+.estadistica-resumen h2,
+.estadistica-resumen h3,
+.estadistica-resumen h4 {
 	margin: 0;
 }
 
-.estadistica-resumen__hint {
+.estadistica-resumen__hint,
+.estadistica-resumen small {
 	color: var(--color-text-maxcontrast);
 }
 
-/* As many cards as fit, one per row on a phone. */
-.estadistica-resumen__metas {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-	gap: 12px;
+.estadistica-resumen ul {
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
-</style>
 
-<style>
-/* A button that reads as its text: a card's title, which opens its detail
-   on Avance, and its figure, which opens it on Por mes, underlined as a
-   link. */
-.estadistica-resumen .estadistica-cifra,
-.estadistica-resumen .estadistica-cifra:hover,
-.estadistica-resumen .estadistica-meta__abrir,
-.estadistica-resumen .estadistica-meta__abrir:hover {
-	min-height: 0;
-	margin: 0;
-	padding: 0;
-	border: none;
-	background: none;
-	color: inherit;
-	font: inherit;
-	text-align: start;
+.estadistica-resumen .estadistica-resumen__cuentas {
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(var(--default-grid-baseline) * 2) calc(var(--default-grid-baseline) * 8);
+}
+
+.estadistica-resumen__cuentas strong {
+	display: block;
+	font-size: var(--estadistica-title);
+	line-height: 1.2;
+}
+
+.estadistica-resumen__meta {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(80px, 200px) 5em;
+	align-items: center;
+	gap: calc(var(--default-grid-baseline) * 3);
+	padding-block: var(--default-grid-baseline);
+	border-block-end: 1px solid var(--color-border);
 	cursor: pointer;
 }
 
-.estadistica-resumen .estadistica-cifra .button-vue__text,
-.estadistica-resumen .estadistica-meta__abrir .button-vue__text {
-	padding: 0;
-	font-weight: inherit;
-	white-space: normal;
+.estadistica-resumen__meta--waiting {
+	grid-template-columns: minmax(0, 1fr);
 }
 
-.estadistica-resumen .estadistica-cifra {
-	text-decoration: underline dotted;
-	text-underline-offset: 0.2em;
+.estadistica-resumen__meta:hover {
+	background-color: var(--color-background-hover);
+}
+
+.estadistica-resumen small {
+	display: block;
+}
+
+.estadistica-resumen__porcentaje {
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
+/* On a phone, or beside the panel, the bar takes its own line. */
+@container (max-width: 560px) {
+	.estadistica-resumen__meta:not(.estadistica-resumen__meta--waiting) {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.estadistica-resumen__meta > :first-child {
+		grid-column: 1 / -1;
+	}
+}
+
+/* A button that reads as its text, lined up with the line under it. A name is never cut: it wraps. */
+.estadistica-resumen .estadistica-resumen__abrir {
+	max-inline-size: 100%;
+	height: auto;
+	min-height: 0;
+	padding: 0;
+}
+
+.estadistica-resumen__abrir :deep(.button-vue__text) {
+	padding: 0;
+	white-space: normal;
+	text-align: start;
+}
+
+.estadistica-resumen__evolucion {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+	gap: calc(var(--default-grid-baseline) * 6);
 }
 </style>

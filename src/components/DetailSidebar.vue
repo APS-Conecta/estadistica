@@ -28,11 +28,11 @@
 							:value="meta.porcentaje"
 							:target="target"
 							:targetName="targetName"
-							:label="`Meta ${meta.codigo} ${anio} frente a su ${targetName}`" />
+							:label="meterLabelOf(meta, anio)" />
 						<p>{{ gapText }}</p>
 					</template>
 					<p v-else-if="counted">
-						{{ formatValue(counted.numerador) }} personas ya contadas.
+						{{ counted }}
 					</p>
 					<StatusBadge :status="status" />
 
@@ -40,8 +40,8 @@
 						<MetricChart
 							:series="series"
 							:target="target"
-							:targetName="`${targetName[0].toUpperCase()}${targetName.slice(1)}`"
-							:label="`Meta ${meta.codigo} por mes y año; sus valores están en «Por mes».`" />
+							:targetName="targetTitleOf(meta)"
+							:label="chartLabelOf(meta)" />
 					</template>
 					<NcEmptyContent v-else name="Todavía no hay cifras" :description="status.label">
 						<template #icon>
@@ -92,9 +92,9 @@ import MonthTable from './MonthTable.vue'
 import RouteList from './RouteList.vue'
 import StatusBadge from './StatusBadge.vue'
 import { monthName } from '../aps/dates.js'
-import { formatValue } from '../charts.js'
+import { formatValue, seriesOf } from '../charts.js'
 import { mdiChartLine, mdiDatabaseOutline, mdiViewGridOutline } from '../icons.js'
-import { countedOf, missingOf, statusOf, targetNameOf, targetOf } from '../status.js'
+import { chartLabelOf, countedTextOf, gapOf, meterLabelOf, statusOf, targetNameOf, targetOf, targetTitleOf } from '../status.js'
 
 export default {
 	name: 'DetailSidebar',
@@ -128,7 +128,7 @@ export default {
 		},
 
 		counted() {
-			return countedOf(this.meta)
+			return countedTextOf(this.meta)
 		},
 
 		target() {
@@ -139,16 +139,8 @@ export default {
 			return targetNameOf(this.meta)
 		},
 
-		/** How far the meta is from its target, in people where it counts people. */
 		gapText() {
-			const goal = `la ${this.targetName} (${formatValue(this.target)} %)`
-			if (this.meta.cumple) {
-				return `Alcanzada: llega a ${goal}.`
-			}
-			const missing = missingOf(this.meta)
-			return missing === null
-				? `Bajo ${goal}.`
-				: `${missing === 1 ? 'Falta 1 persona' : `Faltan ${formatValue(missing)} personas`} para llegar a ${goal}.`
+			return gapOf(this.meta)
 		},
 
 		/** The comparable years, oldest first: those with figures to show. */
@@ -161,20 +153,8 @@ export default {
 			return this.meta.historico.filter((year) => year.estado !== null)
 		},
 
-		/** One line per comparable year; the newest is the point, the earlier ones are context. */
 		series() {
-			const newest = this.meta.historico.at(-1)?.anio
-			return this.years.map((year) => ({
-				id: String(year.anio),
-				name: year.anio === newest ? `${year.anio} (más reciente)` : String(year.anio),
-				short: String(year.anio),
-				emphasis: year.anio === newest,
-				points: year.meses.map((mes) => ({
-					i: Number(mes.mes.slice(5)) - 1,
-					v: mes.porcentaje,
-					detail: mes.porcentaje === null ? null : `${formatValue(mes.numerador)} de ${formatValue(mes.denominador)}`,
-				})),
-			}))
+			return seriesOf(this.meta)
 		},
 	},
 
@@ -185,7 +165,10 @@ export default {
 	},
 
 	methods: {
+		chartLabelOf,
 		formatValue,
+		meterLabelOf,
+		targetTitleOf,
 		monthName,
 	},
 }

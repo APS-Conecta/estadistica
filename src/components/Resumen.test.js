@@ -4,7 +4,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import NcAppSidebar from '@nextcloud/vue/components/NcAppSidebar'
 import Resumen from './Resumen.vue'
-import { mdiAlertCircleOutline, mdiCheck, mdiClose, mdiMinusCircleOutline } from '../icons.js'
 
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateOcsUrl: (url) => `/ocs/v2.php${url}` }))
@@ -80,196 +79,129 @@ async function shown(response = ok(answer()), options = {}) {
 	return wrapper
 }
 
-/** A card by its meta: «Meta I 2026» starts it. */
-const card = (wrapper, codigo) => wrapper.findAll('article').find((article) => article.text().startsWith(`Meta ${codigo} `))
+/** A judged or waiting meta's row, by its código: its name starts «I. ». */
+const row = (wrapper, codigo) => wrapper.findAll('.estadistica-resumen__meta').find((li) => li.text().startsWith(`${codigo}. `))
 
-/** The cards shown, by their meta. */
-const heads = (wrapper) => wrapper.findAll('article').map((article) => article.text().split(' 2026')[0])
+/** A section's heading and the códigos of its rows, in the order shown. */
+const sections = (wrapper) => wrapper.findAll('.estadistica-resumen__grupo').map((section) => [section.find('h3').text(), section.findAll('.estadistica-resumen__meta').map((li) => li.text().split('. ')[0])])
 
-/** The card's figure: its % and «N de D», or its cumplimiento informado. */
-const figure = (wrapper, codigo) => card(wrapper, codigo).find('.estadistica-meta__cifra')
+/** The counts at the top, as read. */
+const counts = (wrapper) => wrapper.findAll('.estadistica-resumen__cuentas li').map((li) => li.text().replace(/\s+/g, ' '))
 
-/** The filter tiles, and one by its label. */
-const tiles = (wrapper) => wrapper.find('[role="group"]').findAll('button')
-const tile = (wrapper, label) => tiles(wrapper).find((button) => button.text().endsWith(label))
-
-/** The card's title, which opens its detail on Avance. */
-const title = (wrapper, codigo) => card(wrapper, codigo).find('h3 button')
+/** A row's name, which opens its detail. */
+const title = (wrapper, codigo) => row(wrapper, codigo).find('button')
 
 beforeEach(() => {
 	axios.get.mockReset()
 })
 
-describe('Resumen — the newest metas, one card each (docs/adr/0009, #85)', () => {
-	it('reads GET resumen alone and names each card by its title, under its meta and the metas year', async () => {
+describe('Resumen — what is below, above and missing (#196)', () => {
+	it('reads GET resumen alone and counts the metas below, above and waiting', async () => {
 		const wrapper = await shown()
 
 		expect(axios.get).toHaveBeenCalledTimes(1)
 		expect(axios.get).toHaveBeenCalledWith(RESUMEN, { params: {} })
 		expect(wrapper.find('h2').text()).toBe('Metas Sanitarias 2026')
-		const articles = wrapper.findAll('article')
-		expect(articles.map((article) => article.text().split(' 2026')[0])).toEqual(['Meta I', 'Meta V', 'Meta VII', 'Meta II', 'Meta IV.A', 'Meta VI', 'Meta VIII'])
-		expect(articles.map((article) => wrapper.find(`[id="${article.attributes('aria-labelledby')}"]`).text())).toEqual([
-			'Recuperación del desarrollo psicomotor',
-			'La meta V',
-			'La meta VII',
-			'La meta II',
-			'La meta IV.A',
-			'La meta VI',
-			'La meta VIII',
-		])
-		expect(articles.every((article) => article.attributes('tabindex') === undefined), 'a card is reached by its buttons').toBe(true)
+		expect(counts(wrapper)).toEqual(['2 bajo la meta', '2 sobre la meta', '3 esperan un dato'])
 		wrapper.unmount()
 	})
 
-	it('says once for the page up to which month each REM series has data, Serie P as its corte, and no card dates itself', async () => {
+	it('lists the metas by distance to their goal, the furthest first, then the ones waiting', async () => {
+		const data = answer()
+		// Meta VII, served after V, is further from its goal: 30 points against V's 8,2.
+		Object.assign(data.metas[2], { porcentaje: 25, numerador: 15 })
+		const wrapper = await shown(ok(data))
+
+		expect(sections(wrapper)).toEqual([
+			['Bajo la meta', ['VII', 'V']],
+			['Sobre la meta', ['VIII', 'I']],
+			['Esperan un dato', ['II', 'IV.A', 'VI']],
+		])
+		wrapper.unmount()
+	})
+
+	it('writes each judged meta with its percentage, a bar and the people missing', async () => {
+		const wrapper = await shown()
+
+		expect(row(wrapper, 'V').text()).toContain('36,8 %')
+		expect(row(wrapper, 'V').text()).toContain('Faltan 289 personas para llegar a la meta nacional (45 %).')
+		expect(row(wrapper, 'I').text()).toContain('Alcanzada: llega a la meta comprometida (50 %).')
+		const meter = row(wrapper, 'I').find('[role="meter"]')
+		expect(meter.attributes('aria-valuetext')).toBe('58,3 %; meta comprometida 50 %')
+		wrapper.unmount()
+
+		const data = answer()
+		Object.assign(data.metas[1], { numerador: 1575, denominador: 3501 })
+		Object.assign(data.metas[6], { porcentaje: 80, cumple: false })
+		const short = await shown(ok(data))
+		expect(row(short, 'V').text()).toContain('Falta 1 persona para llegar a la meta nacional (45 %).')
+		expect(row(short, 'VIII').text()).toContain('Bajo la meta nacional (100 %).')
+		short.unmount()
+	})
+
+	it('says which figure each waiting meta lacks and its people, never a percentage', async () => {
+		const data = answer()
+		data.metas.push(
+			meta('III', { historico: [year(2026, [[null, 40, null]])] }),
+			meta('IX', { historico: [year(2026, [[1, null, null]])] }),
+			meta('X', { historico: [year(2026, [[null, 4, null], [1, null, null]])] }),
+		)
+		Object.assign(data.metas[6], { porcentaje: null, cumple: null })
+		const wrapper = await shown(ok(data))
+
+		expect(row(wrapper, 'II').text()).toContain('Falta el denominador oficial de 2026.')
+		expect(row(wrapper, 'II').text()).toContain('140 personas ya contadas.')
+		expect(row(wrapper, 'IV.A').text()).not.toContain('personas')
+		expect(row(wrapper, 'VI').text()).toContain('Faltan el numerador y el denominador.')
+		expect(row(wrapper, 'III').text()).toContain('Falta el numerador.')
+		expect(row(wrapper, 'IX').text()).toContain('Falta el denominador.')
+		expect(row(wrapper, 'IX').text()).toContain('1 persona ya contada.')
+		expect(row(wrapper, 'X').text()).toContain('Sin informar.')
+		expect(row(wrapper, 'VIII').text()).toContain('Falta el cumplimiento que informa quien administra Estadística.')
+		for (const codigo of ['II', 'III', 'IV.A', 'VI', 'VIII', 'IX', 'X']) {
+			expect(row(wrapper, codigo).text(), `Meta ${codigo}`).not.toContain('%')
+			expect(row(wrapper, codigo).find('[role="meter"]').exists(), `Meta ${codigo}`).toBe(false)
+		}
+		wrapper.unmount()
+	})
+
+	it('draws an evolution per meta with figures, in percentages or else in people', async () => {
+		const data = withHistorico()
+		data.metas[3].historico = [year(2026, [[40, null, null]])]
+		const wrapper = await shown(ok(data))
+
+		const charts = wrapper.findAll('.estadistica-resumen__evolucion > div')
+		expect(charts.map((chart) => chart.find('h4').text().split('. ')[0])).toEqual(['I', 'II'])
+		expect(charts[0].find('figure').text()).toContain('Meta comprometida (50 %)')
+		expect(charts[1].find('figure').text()).not.toContain('%')
+		wrapper.unmount()
+	})
+
+	it('says once for the page up to which month each REM series has data, Serie P as its corte', async () => {
 		const wrapper = await shown(ok(withSources()))
 
 		expect(wrapper.text()).toContain('REM Serie A: datos al octubre de 2026 · REM Serie P: corte de junio de 2026')
-		expect(wrapper.text().match(/datos al|corte de/gi)).toHaveLength(2)
 		wrapper.unmount()
 	})
 
-	it('says the metas have no figures yet when no REM series has data, as newly loaded metas before any figure', async () => {
-		const wrapper = await shown(ok({ ...answer(), anio: 2027, nombre: 'Metas Sanitarias 2027', metas: [meta('I'), meta('VIII', { manual: true, meta_nacional: 100 })] }))
+	it('says when the figures are of an earlier year than the metas, and that there are none yet', async () => {
+		const earlier = await shown(ok({ ...withHistorico(), anio: 2027 }))
+		expect(earlier.text()).toContain('Las Metas Sanitarias 2027 se calculan con las cifras de 2026, hasta que se lean planillas de 2027.')
+		earlier.unmount()
 
-		expect(wrapper.find('h2 + p').text()).toBe('Metas Sanitarias 2027: sin cifras todavía')
-		wrapper.unmount()
+		const none = await shown(ok({ ...answer(), anio: 2027, nombre: 'Metas Sanitarias 2027', metas: [meta('I'), meta('VIII', { manual: true, meta_nacional: 100 })] }))
+		expect(none.find('h2 + p').text()).toBe('Metas Sanitarias 2027: sin cifras todavía')
+		expect(none.text()).not.toContain('se calculan con')
+		expect(counts(none)).toEqual(['0 bajo la meta', '0 sobre la meta', '2 esperan un dato'])
+		expect(sections(none)).toEqual([['Esperan un dato', ['I', 'VIII']]])
+		expect(none.find('.estadistica-resumen__evolucion').exists()).toBe(false)
+		none.unmount()
 	})
 
-	it('counts the metas of each status exactly, with a tile only for a status some meta holds', async () => {
-		const wrapper = await shown()
+	it('writes one meta waiting in the singular', async () => {
+		const wrapper = await shown(ok({ ...answer(), metas: [meta('I')] }))
 
-		const group = wrapper.find('[role="group"]')
-		expect(group.attributes('aria-label')).toBe('Filtrar metas por estado')
-		expect(tiles(wrapper).map((tile) => tile.text())).toEqual([
-			'7 Todas las metas',
-			'2 Cumplen',
-			'2 No cumplen',
-			'2 Falta el denominador',
-			'1 Sin informar',
-		])
-
-		const data = answer()
-		data.metas = data.metas.filter((one) => one.porcentaje !== null)
-		const judged = await shown(ok(data))
-		expect(tiles(judged).map((tile) => tile.text())).toEqual(['4 Todas las metas', '2 Cumplen', '2 No cumplen'])
-		wrapper.unmount()
-		judged.unmount()
-	})
-
-	it('filters the cards by a tile and says, politely, how many metas it shows', async () => {
-		const wrapper = await shown()
-
-		const live = wrapper.find('[role="status"]')
-		expect(live.text()).toBe('7 metas.')
-		expect(tiles(wrapper).map((tile) => tile.attributes('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false'])
-
-		await tile(wrapper, 'No cumplen').trigger('click')
-		expect(heads(wrapper)).toEqual(['Meta V', 'Meta VII'])
-		expect(live.text()).toBe('2 metas: no cumplen.')
-		expect(tile(wrapper, 'No cumplen').attributes('aria-pressed')).toBe('true')
-		expect(tile(wrapper, 'Todas las metas').attributes('aria-pressed')).toBe('false')
-
-		await tile(wrapper, 'Falta el denominador').trigger('click')
-		expect(heads(wrapper)).toEqual(['Meta II', 'Meta IV.A'])
-		expect(live.text()).toBe('2 metas: falta el denominador.')
-
-		await tile(wrapper, 'Todas las metas').trigger('click')
-		expect(heads(wrapper)).toHaveLength(7)
-		expect(live.text()).toBe('7 metas.')
-		wrapper.unmount()
-	})
-
-	it('says each status as its icon and its word, and the gap to the target in points', async () => {
-		const wrapper = await shown()
-
-		const badge = (codigo) => card(wrapper, codigo).find('.estadistica-estado')
-		for (const [codigo, icon, word] of [
-			['I', mdiCheck, 'Cumple'],
-			['V', mdiClose, 'No cumple'],
-			['II', mdiAlertCircleOutline, 'Falta el denominador oficial'],
-			['IV.A', mdiAlertCircleOutline, 'Falta el denominador oficial'],
-			['VI', mdiMinusCircleOutline, 'Sin informar'],
-			['VIII', mdiCheck, 'Cumple'],
-		]) {
-			expect(badge(codigo).text(), `Meta ${codigo}'s word`).toBe(word)
-			expect(badge(codigo).find('path').attributes('d'), `Meta ${codigo}'s icon`).toBe(icon)
-		}
-		expect(card(wrapper, 'I').text()).toContain('+8,3 puntos frente a la meta comprometida (50 %).')
-		expect(card(wrapper, 'V').text()).toContain('−8,2 puntos frente a la meta nacional (45 %).')
-		expect(card(wrapper, 'VIII').text()).toContain('+0 puntos frente a la meta nacional (100 %).')
-		wrapper.unmount()
-	})
-
-	it('shows the percentage and «N de D» as one figure, with a meter against the target', async () => {
-		const wrapper = await shown()
-
-		expect(figure(wrapper, 'I').text().replace(/\s+/g, ' ')).toBe('58,3 % 7 de 12')
-		expect(figure(wrapper, 'V').text().replace(/\s+/g, ' ')).toBe('36,8 % 1.287 de 3.500,5')
-		expect(figure(wrapper, 'VIII').text(), 'a cumplimiento informado has no «N de D»').toBe('100 %')
-		const meter = card(wrapper, 'I').find('[role="meter"]')
-		expect(meter.attributes('aria-label')).toBe('Meta I 2026 frente a su meta comprometida')
-		expect(meter.attributes('aria-valuenow')).toBe('58.33')
-		expect(meter.attributes('aria-valuetext')).toBe('58,3 %; meta comprometida 50 %')
-		wrapper.unmount()
-	})
-
-	it('says why a meta has no percentage, keeps the numerador already counted, and never shows sin informar as a figure', async () => {
-		const wrapper = await shown()
-
-		expect(card(wrapper, 'II').text()).toContain('Sin porcentaje: falta el denominador oficial de 2026.')
-		expect(card(wrapper, 'II').text()).toContain('140 en el numerador, a febrero de 2026')
-		expect(card(wrapper, 'IV.A').text()).toContain('Sin porcentaje: falta el denominador oficial de 2026.')
-		expect(card(wrapper, 'VI').text()).toContain('Nadie informó esta meta en el periodo.')
-		for (const codigo of ['II', 'IV.A', 'VI']) {
-			expect(card(wrapper, codigo).text(), `Meta ${codigo}`).not.toMatch(/\d %|Cumple/)
-			expect(card(wrapper, codigo).find('[role="meter"]').exists(), `Meta ${codigo}`).toBe(false)
-		}
-		wrapper.unmount()
-
-		const data = answer()
-		Object.assign(data.metas[6], { porcentaje: null, cumple: null })
-		const manual = await shown(ok(data))
-		expect(card(manual, 'VIII').text()).toContain('Todavía no se ha informado su cumplimiento.')
-		expect(card(manual, 'VIII').text()).not.toMatch(/\d %/)
-		manual.unmount()
-	})
-
-	it('keeps a Serie P numerador already counted at its corte', async () => {
-		const data = answer()
-		data.metas[3].historico = [year(2026, [], {
-			meses: [{ mes: '2026-06', numerador: 412, denominador: null, porcentaje: null }],
-			ruta: { numerador: { fuente: 'rem-p', nombre: 'REM Serie P' } },
-		})]
-		const wrapper = await shown(ok(data))
-
-		expect(card(wrapper, 'II').text()).toContain('412 en el numerador, al corte de junio de 2026')
-		wrapper.unmount()
-	})
-
-	it('shows each meta mínima as a reference from its base year\'s cierre, and why a meta has none (#51)', async () => {
-		const minima = {
-			I: { porcentaje: 62, base: 2025, motivo: null },
-			V: { porcentaje: 52.6, base: 2025, motivo: null },
-			VII: { porcentaje: 68, base: 2025, motivo: 'sin la meta comprometida 2025, se cierra el 40 % de la brecha' },
-			II: { porcentaje: null, base: 2025, motivo: 'falta el denominador oficial de 2025' },
-			'IV.A': { porcentaje: null, base: null, motivo: 'no hay cierre comparable' },
-			VIII: { porcentaje: 100, base: null, motivo: null },
-		}
-		const data = answer()
-		data.metas = data.metas.map((card) => ({ ...card, meta_minima: minima[card.codigo] ?? null }))
-		const wrapper = await shown(ok(data))
-
-		expect(card(wrapper, 'I').text()).toContain('Meta mínima 2026: 62,0 % — referencia: la meta la fija el Servicio de Salud')
-		expect(card(wrapper, 'I').text()).toContain('Desde el cierre 2025.')
-		expect(card(wrapper, 'V').text()).toContain('Meta mínima 2026: 52,6 % — referencia: la meta la fija el Servicio de Salud')
-		expect(card(wrapper, 'VII').text()).toContain('Desde el cierre 2025; sin la meta comprometida 2025, se cierra el 40 % de la brecha.')
-		expect(card(wrapper, 'II').text()).toContain('Sin meta mínima 2026: falta el denominador oficial de 2025.')
-		expect(card(wrapper, 'IV.A').text()).toContain('Sin meta mínima 2026: no hay cierre comparable.')
-		expect(card(wrapper, 'VIII').text()).toContain('Meta mínima 2026: 100,0 % — referencia: la meta la fija el Servicio de Salud')
-		expect(card(wrapper, 'VIII').text()).not.toContain('cierre')
-		expect(card(wrapper, 'VI').text()).not.toContain('mínima')
+		expect(counts(wrapper)).toEqual(['0 bajo la meta', '0 sobre la meta', '1 espera un dato'])
 		wrapper.unmount()
 	})
 
@@ -361,7 +293,7 @@ function withSources() {
 	return resumen
 }
 
-describe('Resumen — a meta\'s detail beside the cards: Avance, Por mes and Cálculo (#86, #195)', () => {
+describe('Resumen — a meta\'s detail beside the rows: Avance, Por mes and Cálculo (#86, #195)', () => {
 	// The panel is its own chunk. Compiling it on the first click can take longer than vi.waitFor's 1 s on a loaded
 	// host, so it is loaded once here: the waits below then cover only the click and the render.
 	beforeAll(() => import('./DetailSidebar.vue'))
@@ -388,7 +320,13 @@ describe('Resumen — a meta\'s detail beside the cards: Avance, Por mes and Cá
 		return panel(wrapper)
 	}
 
-	it('opens on Avance from a card\'s title, in the app sidebar beside the content, with the figure and the status', async () => {
+	/** Opens a meta's panel from its row, then presses a tab. */
+	const onTab = async (wrapper, codigo, name) => {
+		await opened(wrapper, title(wrapper, codigo))
+		await panel(wrapper).findAll('[role="tab"]').find((tab) => tab.text() === name).trigger('click')
+	}
+
+	it('opens on Avance from a row\'s name, in the app sidebar beside the content, with the figure and the status', async () => {
 		const wrapper = await mounted()
 
 		const sidebar = await opened(wrapper, title(wrapper, 'I'))
@@ -402,11 +340,10 @@ describe('Resumen — a meta\'s detail beside the cards: Avance, Por mes and Cá
 		wrapper.unmount()
 	})
 
-	it('opens on Por mes from a card\'s figure: every month with its source, and Cálculo names the REM sheet, never its códigos', async () => {
+	it('writes in Por mes every month with its source, and Cálculo names the REM sheet, never its códigos', async () => {
 		const wrapper = await mounted()
 
-		await opened(wrapper, figure(wrapper, 'I'))
-		expect(selected(wrapper)).toBe('Por mes')
+		await onTab(wrapper, 'I', 'Por mes')
 		const rows = showing(wrapper).findAll('tbody tr').map((row) => row.findAll('th, td').map((cell) => cell.text()))
 		expect(rows[0]).toEqual(['octubre de 2026', '58,3 % (7 de 12)', 'datos públicos DEIS, con cifras hasta noviembre de 2026'])
 
@@ -417,12 +354,10 @@ describe('Resumen — a meta\'s detail beside the cards: Avance, Por mes and Cá
 		expect(text).toContain('Referencia: MINSAL, Orientaciones Técnicas Metas Sanitarias 2026, Anexo 3.')
 		expect(text).not.toMatch(/02010420|casilla|c[oó]digo/i)
 
-		await opened(wrapper, figure(wrapper, 'V'))
-		await panel(wrapper).findAll('[role="tab"]').find((tab) => tab.text() === 'Cálculo').trigger('click')
+		await onTab(wrapper, 'V', 'Cálculo')
 		expect(showing(wrapper).text()).toContain('Se cuenta en el REM P4.')
 		expect(showing(wrapper).text(), 'a denominador not counted in the REM').toContain('Población inscrita validada (FONASA).')
-		await opened(wrapper, figure(wrapper, 'VIII'))
-		await panel(wrapper).findAll('[role="tab"]').find((tab) => tab.text() === 'Cálculo').trigger('click')
+		await onTab(wrapper, 'VIII', 'Cálculo')
 		expect(showing(wrapper).text()).toContain('Lo informa quien administra Estadística: no se cuenta en el REM.')
 		wrapper.unmount()
 	})
@@ -432,7 +367,7 @@ describe('Resumen — a meta\'s detail beside the cards: Avance, Por mes and Cá
 		Object.assign(resumen.metas[0].historico[2].meses[9], { origen: 'planilla del establecimiento', fecha_corte: '2026-11-09' })
 		const wrapper = await mounted(resumen)
 
-		await opened(wrapper, figure(wrapper, 'I'))
+		await onTab(wrapper, 'I', 'Por mes')
 		const october = showing(wrapper).findAll('tbody tr')[0].findAll('th, td').map((cell) => cell.text())
 		expect(october[0]).toBe('octubre de 2026')
 		expect(october[2]).toBe('planilla del establecimiento, guardada el 9 de noviembre de 2026')
@@ -489,11 +424,12 @@ describe('Resumen — a meta\'s detail beside the cards: Avance, Por mes and Cá
 		wrapper.unmount()
 	})
 
-	it('closes with Escape or its close button and gives the focus back to the title or the figure that opened it, each opening a panel of its own', async () => {
+	it('closes with Escape or its close button and gives the focus back to the button that opened it, each opening a panel of its own', async () => {
 		const wrapper = await mounted()
+		const charted = wrapper.find('.estadistica-resumen__evolucion h4 button')
 
-		const first = await opened(wrapper, figure(wrapper, 'V'))
-		for (const [button, close] of [[title(wrapper, 'I'), 'Escape'], [figure(wrapper, 'I'), 'button'], [title(wrapper, 'IV.A'), 'button']]) {
+		const first = await opened(wrapper, title(wrapper, 'V'))
+		for (const [button, close] of [[title(wrapper, 'I'), 'Escape'], [charted, 'button'], [title(wrapper, 'IV.A'), 'button']]) {
 			expect(button.element.tagName).toBe('BUTTON')
 			await opened(wrapper, button)
 			expect(first.exists(), 'each opening opens a panel of its own').toBe(false)
@@ -511,11 +447,13 @@ describe('Resumen — a meta\'s detail beside the cards: Avance, Por mes and Cá
 		wrapper.unmount()
 	})
 
-	it('opens from the title of every card, a meta with no histórico on «Todavía no hay cifras»', async () => {
+	it('opens from a press anywhere on a row, a meta with no histórico on «Todavía no hay cifras»', async () => {
 		const wrapper = await mounted()
 
-		expect(wrapper.findAll('article h3 button')).toHaveLength(7)
-		await opened(wrapper, title(wrapper, 'IV.A'))
+		row(wrapper, 'IV.A').element.click()
+		await vi.waitFor(() => expect(panel(wrapper).exists()).toBe(true))
+		await flushPromises()
+		expect(panel(wrapper).props('name')).toBe('Meta IV.A 2026')
 		expect(showing(wrapper).text()).toContain('Todavía no hay cifras')
 		expect(showing(wrapper).text()).toContain('Falta el denominador oficial')
 		expect(showing(wrapper).find('svg[role="img"]').exists()).toBe(false)
