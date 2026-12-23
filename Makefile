@@ -129,7 +129,7 @@ aps-drift: aps-sync
 # tab's chunk (#43) — pack-app itself refuses only an empty js/.
 # CI's js job, the release's build and the smoke run this one list.
 BUNDLES := main.js main.js.LICENSE.txt admin.js admin.js.LICENSE.txt \
-	resumen.js consultar.js preguntas.js tableros.js metas.js configuracion.js
+	resumen.js consultar.js preguntas.js tableros.js metas.js planillas.js configuracion.js
 # Every page loads the main bundle: over this many bytes, `make bundles` fails (#23).
 MAIN_BUDGET := 720000
 # A bundle that holds `sourcesContent` embeds a css-loader source map: a whole .vue file (#23).

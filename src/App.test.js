@@ -12,11 +12,12 @@ const { loaded, tab, user, served } = vi.hoisted(() => {
 		// __esModule: Vue's async loader takes `default` only from a module namespace.
 		return { __esModule: true, default: { name, render: () => null } }
 	}
-	return { loaded, tab, user: { isAdmin: false }, served: { administers: false } }
+	return { loaded, tab, user: { isAdmin: false }, served: { administers: false, rechazadas: 0 } }
 })
 
 vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => user }))
-vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => `/index.php${url}` }))
+vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => `/index.php${url}`, generateOcsUrl: (url) => `/ocs/v2.php${url}` }))
+vi.mock('@nextcloud/axios', () => ({ default: { get: async () => ({ data: { ocs: { data: { rechazadas: served.rechazadas } } } }) } }))
 vi.mock('@nextcloud/initial-state', () => ({
 	loadState: (app, key, fallback) => ({ establishment: { configured: true }, administers: served.administers })[key] ?? fallback,
 }))
@@ -26,6 +27,7 @@ vi.mock('./components/Dashboard.vue', tab('tableros', 'EstadisticaDashboard'))
 vi.mock('./components/GoalSettings.vue', tab('configuracion', 'GoalSettings'))
 vi.mock('./components/Goals.vue', tab('metas', 'SanitaryGoals'))
 vi.mock('./components/Resumen.vue', tab('resumen', 'EstadisticaResumen'))
+vi.mock('./components/Forms.vue', tab('planillas', 'RemForms'))
 
 const entries = (wrapper) => wrapper.findAll('.app-navigation a')
 const entry = (wrapper, label) => entries(wrapper).find((a) => a.text() === label)
@@ -41,16 +43,29 @@ describe('App', () => {
 	beforeEach(() => {
 		user.isAdmin = false
 		served.administers = false
+		served.rechazadas = 0
 		// The address carries the view (#127): each test opens the page at none.
 		window.history.replaceState(null, '', '/')
 		// Nextcloud's page holds the skip links NcContent adds.
 		document.body.innerHTML = '<div id="skip-actions"></div>'
 	})
 
-	it('lists the five views in the navigation, the last three under «Análisis», opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
+	it('counts the refused planillas beside «Planillas REM», and none when there are none', async () => {
+		const none = mount(App)
+		await flushPromises()
+		expect(none.find('.app-navigation .counter-bubble__counter').exists()).toBe(false)
+		none.unmount()
+
+		served.rechazadas = 2
 		const wrapper = mount(App)
 		await flushPromises()
-		expect(menu(wrapper)).toEqual(['Resumen', 'Metas Sanitarias', 'Análisis', 'Consultar', 'Preguntas', 'Tableros'])
+		expect(wrapper.find('.app-navigation .counter-bubble__counter').text()).toBe('2')
+	})
+
+	it('lists the six views in the navigation, the last three under «Análisis», opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
+		const wrapper = mount(App)
+		await flushPromises()
+		expect(menu(wrapper)).toEqual(['Resumen', 'Metas Sanitarias', 'Planillas REM', 'Análisis', 'Consultar', 'Preguntas', 'Tableros'])
 		expect(current(wrapper)).toEqual(['Resumen'])
 		expect(title(wrapper)).toBe('Resumen')
 		expect(wrapper.findComponent({ name: 'EstadisticaResumen' }).exists()).toBe(true)

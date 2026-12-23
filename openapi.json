@@ -4167,6 +4167,298 @@
                     }
                 }
             }
+        },
+        "/ocs/v2.php/apps/estadistica/api/v1/planillas": {
+            "get": {
+                "operationId": "api-planillas",
+                "summary": "«Planillas REM»: the planillas of one year, serie by month, for every account. A month's estado is «leida», «rechazada» (motivo, the Spanish reason), «en_llenado» (DEIS's blank form, or saved and not read yet), «falta», «deis» (no planilla, and DEIS published the month's figures) or null (not begun); P has June and December alone. cifras says where the month's figures come from («planilla», «deis» or null). No figure is served. archivo names the newest saved file of that serie and month, its folder and its version de formulario; enlace (a path of this Nextcloud) is given only when the person who asks can reach the file themselves, and puede_editar is their own permission on it. otros are the files no serie and month can be told of. rechazadas counts the refused ones of every year. mes is the last month of the year that has begun, and anios the years to offer.",
+                "tags": [
+                    "api"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "anio",
+                        "in": "query",
+                        "description": "the year, the current one when omitted",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The year's planillas",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "anio",
+                                                        "mes",
+                                                        "anios",
+                                                        "rechazadas",
+                                                        "series",
+                                                        "otros"
+                                                    ],
+                                                    "properties": {
+                                                        "anio": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        },
+                                                        "mes": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        },
+                                                        "anios": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "integer",
+                                                                "format": "int64"
+                                                            }
+                                                        },
+                                                        "rechazadas": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        },
+                                                        "series": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "serie",
+                                                                    "meses"
+                                                                ],
+                                                                "properties": {
+                                                                    "serie": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "meses": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "object",
+                                                                            "required": [
+                                                                                "mes",
+                                                                                "estado",
+                                                                                "motivo",
+                                                                                "cifras",
+                                                                                "archivo"
+                                                                            ],
+                                                                            "properties": {
+                                                                                "mes": {
+                                                                                    "type": "integer",
+                                                                                    "format": "int64"
+                                                                                },
+                                                                                "estado": {
+                                                                                    "type": "string",
+                                                                                    "nullable": true
+                                                                                },
+                                                                                "motivo": {
+                                                                                    "type": "string",
+                                                                                    "nullable": true
+                                                                                },
+                                                                                "cifras": {
+                                                                                    "type": "string",
+                                                                                    "nullable": true
+                                                                                },
+                                                                                "archivo": {
+                                                                                    "type": "object",
+                                                                                    "nullable": true,
+                                                                                    "required": [
+                                                                                        "nombre",
+                                                                                        "carpeta",
+                                                                                        "version",
+                                                                                        "enlace",
+                                                                                        "puede_editar"
+                                                                                    ],
+                                                                                    "properties": {
+                                                                                        "nombre": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "carpeta": {
+                                                                                            "type": "string"
+                                                                                        },
+                                                                                        "version": {
+                                                                                            "type": "string",
+                                                                                            "nullable": true
+                                                                                        },
+                                                                                        "enlace": {
+                                                                                            "type": "string",
+                                                                                            "nullable": true
+                                                                                        },
+                                                                                        "puede_editar": {
+                                                                                            "type": "boolean"
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        "otros": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "estado",
+                                                                    "motivo",
+                                                                    "archivo"
+                                                                ],
+                                                                "properties": {
+                                                                    "estado": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "motivo": {
+                                                                        "type": "string",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "archivo": {
+                                                                        "type": "object",
+                                                                        "required": [
+                                                                            "nombre",
+                                                                            "carpeta",
+                                                                            "version",
+                                                                            "enlace",
+                                                                            "puede_editar"
+                                                                        ],
+                                                                        "properties": {
+                                                                            "nombre": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "carpeta": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "version": {
+                                                                                "type": "string",
+                                                                                "nullable": true
+                                                                            },
+                                                                            "enlace": {
+                                                                                "type": "string",
+                                                                                "nullable": true
+                                                                            },
+                                                                            "puede_editar": {
+                                                                                "type": "boolean"
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Understood and refused, a year out of range — {message: the Spanish sentence}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "tags": [

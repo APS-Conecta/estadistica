@@ -72,8 +72,19 @@ function answer() {
 	}
 }
 
+/** GET planillas of June 2026: Serie A read, P and BM not. */
+function planillas() {
+	const cell = (mes, estado) => ({ mes, estado })
+	return { anio: 2026, mes: 6, series: [
+		{ serie: 'A', meses: [cell(5, 'leida'), cell(6, 'leida')] },
+		{ serie: 'P', meses: [cell(6, 'falta'), cell(12, null)] },
+		{ serie: 'BM', meses: [cell(6, 'rechazada')] },
+	] }
+}
+
 async function shown(response = ok(answer()), options = {}) {
-	axios.get.mockReturnValueOnce(response)
+	// GET resumen is asked first, then GET planillas.
+	axios.get.mockReturnValueOnce(response).mockReturnValueOnce(ok(planillas()))
 	const wrapper = mount(Resumen, options)
 	await flushPromises()
 	return wrapper
@@ -96,13 +107,22 @@ beforeEach(() => {
 })
 
 describe('Resumen — what is below, above and missing (#196)', () => {
-	it('reads GET resumen alone and counts the metas below, above and waiting', async () => {
+	it('counts no planillas when GET planillas fails', async () => {
+		axios.get.mockReturnValueOnce(ok(answer())).mockReturnValueOnce(refused(500))
+		const wrapper = mount(Resumen)
+		await flushPromises()
+
+		expect(counts(wrapper)).toEqual(['2 bajo la meta', '2 sobre la meta', '3 esperan un dato'])
+		wrapper.unmount()
+	})
+
+	it('counts the metas below, above and waiting, and the planillas of the month read', async () => {
 		const wrapper = await shown()
 
-		expect(axios.get).toHaveBeenCalledTimes(1)
-		expect(axios.get).toHaveBeenCalledWith(RESUMEN, { params: {} })
+		expect(axios.get).toHaveBeenCalledTimes(2)
+		expect(axios.get).toHaveBeenNthCalledWith(1, RESUMEN, { params: {} })
 		expect(wrapper.find('h2').text()).toBe('Metas Sanitarias 2026')
-		expect(counts(wrapper)).toEqual(['2 bajo la meta', '2 sobre la meta', '3 esperan un dato'])
+		expect(counts(wrapper)).toEqual(['2 bajo la meta', '2 sobre la meta', '3 esperan un dato', '1 de 3 planillas de junio de 2026 leídas'])
 		wrapper.unmount()
 	})
 
@@ -183,7 +203,7 @@ describe('Resumen — what is below, above and missing (#196)', () => {
 	it('says once for the page up to which month each REM series has data, Serie P as its corte', async () => {
 		const wrapper = await shown(ok(withSources()))
 
-		expect(wrapper.text()).toContain('REM Serie A: datos al octubre de 2026 · REM Serie P: corte de junio de 2026')
+		expect(wrapper.text()).toContain('REM Serie A: datos a octubre de 2026 · REM Serie P: corte de junio de 2026')
 		wrapper.unmount()
 	})
 
@@ -195,7 +215,7 @@ describe('Resumen — what is below, above and missing (#196)', () => {
 		const none = await shown(ok({ ...answer(), anio: 2027, nombre: 'Metas Sanitarias 2027', metas: [meta('I'), meta('VIII', { manual: true, meta_nacional: 100 })] }))
 		expect(none.find('h2 + p').text()).toBe('Metas Sanitarias 2027: sin cifras todavía')
 		expect(none.text()).not.toContain('se calculan con')
-		expect(counts(none)).toEqual(['0 bajo la meta', '0 sobre la meta', '2 esperan un dato'])
+		expect(counts(none)).toEqual(['0 bajo la meta', '0 sobre la meta', '2 esperan un dato', '1 de 3 planillas de junio de 2026 leídas'])
 		expect(sections(none)).toEqual([['Esperan un dato', ['I', 'VIII']]])
 		expect(none.find('.estadistica-resumen__evolucion').exists()).toBe(false)
 		none.unmount()
@@ -204,7 +224,7 @@ describe('Resumen — what is below, above and missing (#196)', () => {
 	it('writes one meta waiting in the singular', async () => {
 		const wrapper = await shown(ok({ ...answer(), metas: [meta('I')] }))
 
-		expect(counts(wrapper)).toEqual(['0 bajo la meta', '0 sobre la meta', '1 espera un dato'])
+		expect(counts(wrapper)).toEqual(['0 bajo la meta', '0 sobre la meta', '1 espera un dato', '1 de 3 planillas de junio de 2026 leídas'])
 		wrapper.unmount()
 	})
 

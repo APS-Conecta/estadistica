@@ -1388,6 +1388,7 @@ class GoalsTest extends IntegrationTestCase {
 			Server::get(SavedContent::class),
 			$this->evaluator(),
 			$this->resumen(),
+			Server::get(Planillas::class),
 		);
 	}
 

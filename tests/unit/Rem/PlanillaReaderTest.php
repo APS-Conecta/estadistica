@@ -126,6 +126,12 @@ class PlanillaReaderTest extends TestCase {
 		self::assertSame(self::read(XlsxFixture::form2026('A', $figures)), self::read($macros));
 	}
 
+	public function testAFormWithNoCodeAndNoMonthOfAVersionNotHeldIsABlankOne(): void {
+		$blank = XlsxFixture::form2026('A', [], ['C3' => null, 'D3' => null, 'E3' => null, 'F3' => null, 'G3' => null, 'H3' => null, 'B6' => null]);
+
+		self::assertNull(PlanillaReader::read(XlsxReader::open($blank), self::ESTABLISHMENT, static fn (): ?array => null));
+	}
+
 	/**
 	 * Built in the test, not here: tearDown removes every fixture file.
 	 *

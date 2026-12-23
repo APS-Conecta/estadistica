@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **«Planillas REM»** (#202): every account sees the five series by the twelve months of a year, each month «Leída»,
+  «Rechazada» with its reason, «En llenado», «Falta», «DEIS» or empty, and opens a planilla it can reach in
+  Euro-Office, read-only or to edit by its own permission. The menu counts the refused ones, the Resumen counts the
+  month's read ones, and `GET /api/v1/planillas` serves it. A blank form reads «En llenado», never «Rechazada».
 - **«Configuración» → «Metas Sanitarias»** (#206): whoever administers Estadística completes, in the app, the
   numerador and denominador the REM does not give, the projection to December, Meta II's «Cumple la de 2026» and each
   meta comprometida; a figure from the REM is locked. The meta mínima follows the projection by Res. Exenta 732's

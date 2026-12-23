@@ -173,7 +173,7 @@ abstract class IntegrationTestCase extends TestCase {
 	}
 
 	/** The planilla folder as the app wires it, chosen by $uid the way the FilePicker drives it; $rootFolder stands in for the instance's Files. */
-	final protected function planillasFor(string $uid, ?IRootFolder $rootFolder = null): Planillas {
+	final protected function planillasFor(string $uid, ?IRootFolder $rootFolder = null, ?ITimeFactory $time = null): Planillas {
 		return new Planillas(
 			Server::get(IDBConnection::class),
 			Server::get(IAppConfig::class),
@@ -183,7 +183,7 @@ abstract class IntegrationTestCase extends TestCase {
 			Server::get(Catalog::class),
 			Server::get(FormVersions::class),
 			Server::get(ITempManager::class),
-			Server::get(ITimeFactory::class),
+			$time ?? Server::get(ITimeFactory::class),
 			Server::get(LoggerInterface::class),
 			Server::get(IJobList::class),
 			Server::get(TeamFolder::class),

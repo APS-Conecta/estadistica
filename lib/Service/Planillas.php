@@ -12,6 +12,7 @@ use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Query\QueryCompiler;
+use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Rem\PlanillaReader;
 use OCA\Estadistica\Rem\RemReader;
 use OCA\Estadistica\Xlsx\XlsxReader;
@@ -21,6 +22,7 @@ use OCP\BackgroundJob\IJobList;
 use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
+use OCP\Files\Node;
 use OCP\Files\NotFoundException;
 use OCP\Files\NotPermittedException;
 use OCP\IAppConfig;
@@ -47,9 +49,15 @@ use Throwable;
  *   and all. The folders are the single truth.
  * - **States.** «leido», with its serie and month; «rechazado», with the
  *   Spanish reason; «reemplazado», a leído planilla that is not the one that
- *   counts for its serie and month (QueryCompiler::PLANILLAS). Only
- *   «rechazado» is stored as such: the others are read from the files beside
- *   them.
+ *   counts for its serie and month (QueryCompiler::PLANILLAS); «en_llenado»,
+ *   DEIS's blank form, kept with no establishment. Only «rechazado» is stored
+ *   as such: the others are read from the row and the ones beside it. A
+ *   verdict keeps the serie, year and month its NOMBRE sheet says, refused
+ *   ones too, and in `context` the versión de formulario with the
+ *   establishment it was judged under (judged()).
+ * - **The year** (year()) is what every account is shown: serie by month, over
+ *   the files as they are now, so a file saved and not read yet is «en
+ *   llenado». It gives no figure, and a file's link only to whom can open it.
  *
  * A leído planilla's figures are kept in estadistica_planilla_rem, apart from
  * DEIS's, with their file, and the newest one of each serie and month is its
@@ -59,12 +67,18 @@ use Throwable;
  * figure and queues none.
  *
  * @psalm-type Status = array{folder: ?string, owner: ?string, error: ?string, files: list<array{name: string, mtime: int, state: string, serie: ?string, anio: ?int, mes: ?int, error: ?string}>}
+ * @psalm-type PlanillaFile = array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}
+ * @psalm-type Celda = array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?PlanillaFile}
+ * @psalm-type Year = array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<Celda>}>, otros: list<array{estado: string, motivo: ?string, archivo: PlanillaFile}>}
  */
 class Planillas {
 	use TTransactional;
 
 	public const KEY_OWNER = 'planilla_owner';
 	public const KEY_FOLDER = 'planilla_folder';
+
+	/** The series in the order «Planillas REM» lists them. */
+	private const SERIES = ['A', 'P', 'BM', 'BS', 'D'];
 
 	/** A REM form weighs under 2 MB (2026 SA: 1.6 MB). Past this, a file is not copied to be read. */
 	private const MAX_BYTES = 64 * 1024 * 1024;
@@ -129,11 +143,7 @@ class Planillas {
 	 * one, and forgets the ones gone. Outcomes are recorded, not thrown.
 	 */
 	public function scan(): void {
-		// Keyed by file id: the chosen folder may be, or lie inside, the team folder.
-		$files = [];
-		foreach ([$this->teamFolder->find(), $this->folder()] as $root) {
-			$files += $root === null ? [] : $this->filesIn($root);
-		}
+		$files = array_map(static fn (array $found): File => $found[0], $this->files());
 
 		$result = $this->db->executeQuery('SELECT file_id, mtime, context FROM *PREFIX*estadistica_planilla');
 		$known = [];
@@ -153,7 +163,7 @@ class Planillas {
 		$context = $this->context();
 		foreach ($files as $id => $file) {
 			[$mtime, $judged] = $known[$id] ?? [null, ''];
-			if ($mtime !== $file->getMTime() || ($judged !== $context && !$this->stillWaits($judged, $context))) {
+			if ($mtime !== $file->getMTime() || !$this->stands($judged, $context)) {
 				$this->read($file, $context);
 			}
 		}
@@ -166,7 +176,7 @@ class Planillas {
 		$path = $folder === null ? null : $this->rootFolder->getUserFolder($owner)->getRelativePath($folder->getPath());
 
 		$result = $this->db->executeQuery(
-			'SELECT p.name, p.mtime, p.serie, p.anio, p.mes, p.error, n.file_id AS newest FROM *PREFIX*estadistica_planilla p '
+			'SELECT p.name, p.mtime, p.serie, p.anio, p.mes, p.estab, p.error, n.file_id AS newest FROM *PREFIX*estadistica_planilla p '
 			. 'LEFT JOIN (' . QueryCompiler::PLANILLAS . ') n USING (file_id) '
 			. 'ORDER BY p.anio DESC NULLS LAST, p.mes DESC, p.serie, p.mtime DESC, p.file_id DESC',
 		);
@@ -175,7 +185,12 @@ class Planillas {
 			$files[] = [
 				'name' => (string)$row['name'],
 				'mtime' => (int)$row['mtime'],
-				'state' => $row['error'] !== null ? 'rechazado' : ($row['newest'] !== null ? 'leido' : 'reemplazado'),
+				'state' => match (true) {
+					$row['error'] !== null => 'rechazado',
+					$row['estab'] === null => 'en_llenado',
+					$row['newest'] !== null => 'leido',
+					default => 'reemplazado',
+				},
 				'serie' => $row['serie'],
 				'anio' => $row['anio'] === null ? null : (int)$row['anio'],
 				'mes' => $row['mes'] === null ? null : (int)$row['mes'],
@@ -192,6 +207,190 @@ class Planillas {
 				: null,
 			'files' => $files,
 		];
+	}
+
+	/**
+	 * «Planillas REM»: the year $anio, the current one when null, as the person
+	 * asking sees it. Each serie's months (P's June and December) say estado:
+	 * «leida», «rechazada» (with motivo), «en_llenado», «falta», «deis» (no
+	 * planilla, and DEIS published the month's figures) or null (not begun).
+	 * The newest saved file of a serie and month gives them; cifras says where
+	 * the month's figures come from. A file with no serie or month to place it
+	 * by is in otros. mes is the last month of $anio that has begun.
+	 *
+	 * @return Year
+	 * @throws RefusedException
+	 */
+	public function year(?int $anio = null): array {
+		$now = $this->time->getTime();
+		$current = (int)gmdate('Y', $now);
+		$anio ??= $current;
+		if ($anio < YearWindow::EARLIEST || $anio > $current + 1) {
+			throw new RefusedException(sprintf('El año de las planillas debe estar entre %d y %d.', YearWindow::EARLIEST, $current + 1));
+		}
+		$begun = match (true) {
+			$anio < $current => 12,
+			$anio > $current => 0,
+			default => (int)gmdate('n', $now),
+		};
+
+		$result = $this->db->executeQuery('SELECT file_id, mtime, context, serie, anio, mes, estab, error FROM *PREFIX*estadistica_planilla');
+		$known = [];
+		while (($row = $result->fetch()) !== false) {
+			$known[(int)$row['file_id']] = $row;
+		}
+		$result->closeCursor();
+
+		// The newest file first, as QueryCompiler::PLANILLAS picks the one that counts.
+		$files = $this->files();
+		uksort($files, static fn (int $a, int $b): int => [$files[$b][0]->getMTime(), $b] <=> [$files[$a][0]->getMTime(), $a]);
+
+		$placed = $read = $loose = [];
+		$anios = [$current - 1 => true, $current => true];
+		foreach ($files as $id => [$file, $carpeta]) {
+			$row = $known[$id] ?? null;
+			// '' is the context of a file Nextcloud did not hand over: not read yet either.
+			$judged = $row !== null && (int)$row['mtime'] === $file->getMTime() && $row['context'] !== '';
+			$named = preg_match('/^(20\d{2})-(0[1-9]|1[0-2])\b/', $file->getName(), $month) === 1;
+			$serie = $row['serie'] ?? (preg_match('/\bSerie (BM|BS|A|D|P)\b/i', "$carpeta/{$file->getName()}", $match) === 1 ? strtoupper($match[1]) : null);
+			$of = isset($row['anio']) ? (int)$row['anio'] : ($named ? (int)$month[1] : null);
+			$mes = isset($row['mes']) ? (int)$row['mes'] : ($named ? (int)$month[2] : null);
+			$state = match (true) {
+				!$judged => 'en_llenado',
+				$row['error'] !== null => 'rechazada',
+				$row['estab'] === null => 'en_llenado',
+				default => 'leida',
+			};
+			$entry = [
+				'id' => $id,
+				'estado' => $state,
+				'motivo' => $state === 'rechazada' ? (string)$row['error'] : null,
+				'carpeta' => $carpeta,
+				'nombre' => $file->getName(),
+				'context' => (string)($row['context'] ?? ''),
+			];
+
+			if ($serie === null || $of === null || $mes === null || ($serie === 'P' && $mes % 6 !== 0)) {
+				$loose[] = $entry;
+				continue;
+			}
+			$placed["$serie $of $mes"] ??= $entry;
+			// A planilla read before and saved since keeps its figures until it is read again.
+			if ($row !== null && $row['error'] === null && $row['estab'] !== null) {
+				$read["$serie $of $mes"] = true;
+			}
+			if ($of <= $current + 1) {
+				$anios[$of] = true;
+			}
+		}
+		ksort($anios);
+
+		$deis = $this->deisMonths($anio);
+		$series = [];
+		foreach (self::SERIES as $serie) {
+			$meses = [];
+			foreach ($serie === 'P' ? [6, 12] : range(1, 12) as $mes) {
+				$key = "$serie $anio $mes";
+				$entry = $placed[$key] ?? null;
+				$published = isset($deis["$serie $mes"]);
+				$meses[] = [
+					'mes' => $mes,
+					'estado' => $entry['estado'] ?? match (true) {
+						$published => 'deis',
+						$mes <= $begun => 'falta',
+						default => null,
+					},
+					'motivo' => $entry['motivo'] ?? null,
+					'cifras' => isset($read[$key]) ? 'planilla' : ($published ? 'deis' : null),
+					'archivo' => $entry === null ? null : $this->shown($entry),
+				];
+			}
+			$series[] = ['serie' => $serie, 'meses' => $meses];
+		}
+
+		$refused = static fn (array $entry): bool => $entry['estado'] === 'rechazada';
+
+		return [
+			'anio' => $anio,
+			'mes' => $begun,
+			'anios' => array_keys($anios),
+			'rechazadas' => count(array_filter($placed, $refused)) + count(array_filter($loose, $refused)),
+			'series' => $series,
+			'otros' => array_map(fn (array $entry): array => [
+				'estado' => $entry['estado'],
+				'motivo' => $entry['motivo'],
+				'archivo' => $this->shown($entry),
+			], $loose),
+		];
+	}
+
+	/**
+	 * A file as the year shows it. Its link, and whether it opens to edit, are
+	 * what the person asking holds in their own Files: the team folder «REM»
+	 * as them, or the chosen folder shared with them.
+	 *
+	 * @param array{id: int, nombre: string, carpeta: string, context: string} $entry
+	 * @return PlanillaFile
+	 */
+	private function shown(array $entry): array {
+		$uid = (string)$this->userSession->getUser()?->getUID();
+		$nodes = $this->rootFolder->getUserFolder($uid)->getById($entry['id']);
+		$version = strstr(ltrim($entry['context'], '?'), ' ', true);
+
+		return [
+			'nombre' => $entry['nombre'],
+			'carpeta' => str_replace('/', ' / ', $entry['carpeta']),
+			'version' => $version === false ? null : FormVersions::identity($version)['version'],
+			'enlace' => $nodes === [] ? null : "/f/{$entry['id']}?openfile=true",
+			'puede_editar' => array_filter($nodes, static fn (Node $node): bool => $node->isUpdateable()) !== [],
+		];
+	}
+
+	/**
+	 * The months of $anio DEIS published a figure of the establishment's for.
+	 *
+	 * @return array<string, true> keyed «serie mes»
+	 */
+	private function deisMonths(int $anio): array {
+		$local = $this->establishment->get();
+		if (!$local->isConfigured()) {
+			return [];
+		}
+
+		$result = $this->db->executeQuery(
+			'SELECT DISTINCT serie, mes FROM *PREFIX*estadistica_rem WHERE estab = ? AND anio = ? AND ' . QueryExecutor::written(),
+			[(int)$local->deisCode, $anio],
+		);
+		$months = [];
+		while (($row = $result->fetch()) !== false) {
+			$months[$row['serie'] . ' ' . (int)$row['mes']] = true;
+		}
+		$result->closeCursor();
+
+		return $months;
+	}
+
+	/**
+	 * Every file of the team folder «REM» and of the chosen one, at any depth,
+	 * with the folder it lies in: «REM/2027/Serie A», or the path in its
+	 * chooser's Files. Keyed by file id: the chosen folder may be, or lie
+	 * inside, the team folder.
+	 *
+	 * @return array<int, array{File, string}>
+	 */
+	private function files(): array {
+		$files = [];
+		$team = $this->teamFolder->find();
+		if ($team !== null) {
+			$files += $this->filesIn($team, TeamFolder::MOUNT_POINT);
+		}
+		$chosen = $this->folder();
+		if ($chosen !== null) {
+			$owner = $this->appConfig->getValueString(Application::APP_ID, self::KEY_OWNER);
+			$files += $this->filesIn($chosen, trim((string)$this->rootFolder->getUserFolder($owner)->getRelativePath($chosen->getPath()), '/'));
+		}
+
+		return $files;
 	}
 
 	/** The chosen folder as its owner sees it, or null: none chosen, or it cannot be reached. */
@@ -212,38 +411,46 @@ class Planillas {
 		return $node instanceof Folder ? $node : null;
 	}
 
-	/** @return array<int, File> every file under $folder, at any depth, by its id */
-	private function filesIn(Folder $folder): array {
+	/** @return array<int, array{File, string}> every file under $folder, at any depth, by its id, with its folder's path from $path */
+	private function filesIn(Folder $folder, string $path): array {
 		$files = [];
 		foreach ($folder->getDirectoryListing() as $node) {
 			if ($node instanceof Folder) {
-				$files += $this->filesIn($node);
+				$files += $this->filesIn($node, "$path/{$node->getName()}");
 			} elseif ($node instanceof File) {
-				$files[$node->getId()] = $node;
+				$files[$node->getId()] = [$node, $path];
 			}
 		}
 
 		return $files;
 	}
 
-	/** What every verdict depends on beyond the file itself: the configured establishment. */
+	/**
+	 * What every verdict depends on beyond the file itself: the configured
+	 * establishment. The salt changes when what a verdict keeps does, so every
+	 * file is read once again.
+	 */
 	private function context(): string {
-		return hash('sha256', (string)$this->establishment->get()->deisCode);
+		return hash('sha256', 'v2 ' . $this->establishment->get()->deisCode);
 	}
 
 	/**
-	 * The context of a file refused for want of the version $name: the version,
-	 * and as much of $context as the column holds beside it.
+	 * The context of a verdict on a form of the versión $name, led by «?» when
+	 * it waits for that version: the name, and as much of $context as the
+	 * column holds beside it.
 	 */
-	private static function waiting(string $name, string $context): string {
+	private static function judged(string $name, string $context): string {
 		return $name . ' ' . substr($context, 0, 32);
 	}
 
-	/** Whether $judged says a file waits for a version still missing, under this same $context. */
-	private function stillWaits(string $judged, string $context): bool {
+	/** Whether the verdict $judged holds under $context: judged under it, and not waiting for a version that has arrived. */
+	private function stands(string $judged, string $context): bool {
 		$name = strstr($judged, ' ', true);
+		if ($name === false) {
+			return $judged === $context;
+		}
 
-		return $name !== false && $judged === self::waiting($name, $context) && $this->layout($name) === null;
+		return $judged === self::judged($name, $context) && ($name[0] !== '?' || $this->layout(substr($name, 1)) === null);
 	}
 
 	/**
@@ -271,21 +478,24 @@ class Planillas {
 
 	private function read(File $file, string $context): void {
 		if ($file->getSize() > self::MAX_BYTES) {
-			$this->record($file, $context, null, 'El archivo pesa más de 64 MB: un formulario REM pesa menos de 2 MB.');
+			$this->record($file, $context, null, null, 'El archivo pesa más de 64 MB: un formulario REM pesa menos de 2 MB.');
 			return;
 		}
 
 		$local = $this->localCopy($file);
 		if ($local === null) {
 			// Ours, not the file's (a save in progress locks it, or its storage is down): judged again at the next run.
-			$this->record($file, '', null, 'No se pudo leer el archivo de Nextcloud; se vuelve a intentar en la próxima hora.');
+			$this->record($file, '', null, null, 'No se pudo leer el archivo de Nextcloud; se vuelve a intentar en la próxima hora.');
 			return;
 		}
 
 		$missing = null;
+		$form = null;
 		try {
+			$xlsx = XlsxReader::open($local);
+			$form = PlanillaReader::form($xlsx);
 			$planilla = PlanillaReader::read(
-				XlsxReader::open($local),
+				$xlsx,
 				$this->establishment->get()->deisCode,
 				function (int $anio, string $serie, string $version) use (&$missing): ?array {
 					$name = FormVersions::nameOf($serie, $anio, $version);
@@ -295,15 +505,21 @@ class Planillas {
 					return $layout;
 				},
 			);
-			$this->record($file, $context, $planilla, null);
+			// A blank form keeps what it says, with no establishment: it counts for nothing.
+			$this->record($file, $this->contextOf($form, $context), $form, $planilla, null);
 		} catch (RefusedException $e) {
-			$this->record($file, $missing === null ? $context : self::waiting($missing, $context), null, $e->getMessage());
+			$this->record($file, $missing === null ? $this->contextOf($form, $context) : self::judged("?$missing", $context), $form, null, $e->getMessage());
 		} catch (Throwable $e) {
 			$this->logger->warning('Reading the planilla {name} failed', ['name' => $file->getName(), 'exception' => $e]);
-			$this->record($file, $context, null, 'La planilla no se pudo leer por un error interno; el detalle quedó en el registro del servidor.');
+			$this->record($file, $context, null, null, 'La planilla no se pudo leer por un error interno; el detalle quedó en el registro del servidor.');
 		} finally {
 			unlink($local);
 		}
+	}
+
+	/** @param ?array{serie: string, anio: int, version: string} $form what the file's NOMBRE sheet says, null for no REM form */
+	private function contextOf(?array $form, string $context): string {
+		return $form === null ? $context : self::judged(FormVersions::nameOf($form['serie'], $form['anio'], $form['version']), $context);
 	}
 
 	/**
@@ -340,15 +556,16 @@ class Planillas {
 	/**
 	 * A file's verdict and its figures, together.
 	 *
-	 * @param ?array{serie: string, anio: int, mes: int, estab: int, rows: list<list<int|string|null>>} $planilla
+	 * @param ?array{serie: string, anio: int, version: string, mes: ?int} $form what its NOMBRE sheet says
+	 * @param ?array{serie: string, anio: int, mes: int, estab: int, rows: list<list<int|string|null>>} $planilla null for a refused file and a blank form
 	 */
-	private function record(File $file, string $context, ?array $planilla, ?string $error): void {
+	private function record(File $file, string $context, ?array $form, ?array $planilla, ?string $error): void {
 		$id = $file->getId();
-		$this->atomic(function () use ($file, $id, $context, $planilla, $error): void {
+		$this->atomic(function () use ($file, $id, $context, $form, $planilla, $error): void {
 			$was = $this->forget($id);
 			$this->db->executeStatement(
 				'INSERT INTO *PREFIX*estadistica_planilla (file_id, name, mtime, context, serie, anio, mes, estab, error, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-				[$id, mb_substr($file->getName(), 0, 255), $file->getMTime(), $context, $planilla['serie'] ?? null, $planilla['anio'] ?? null, $planilla['mes'] ?? null, $planilla['estab'] ?? null, $error, $this->time->getTime()],
+				[$id, mb_substr($file->getName(), 0, 255), $file->getMTime(), $context, $form['serie'] ?? null, $form['anio'] ?? null, $form['mes'] ?? null, $planilla['estab'] ?? null, $error, $this->time->getTime()],
 			);
 			if ($planilla !== null && $planilla['rows'] !== []) {
 				$this->insert($id, $planilla);
@@ -389,7 +606,7 @@ class Planillas {
 	/** Forgets a file's verdict and figures; true when it was leído, so a local series changes. */
 	private function forget(int $id): bool {
 		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_rem WHERE file_id = ?', [$id]);
-		$leido = $this->db->executeStatement('DELETE FROM *PREFIX*estadistica_planilla WHERE file_id = ? AND error IS NULL', [$id]) > 0;
+		$leido = $this->db->executeStatement('DELETE FROM *PREFIX*estadistica_planilla WHERE file_id = ? AND error IS NULL AND estab IS NOT NULL', [$id]) > 0;
 		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_planilla WHERE file_id = ?', [$id]);
 
 		return $leido;

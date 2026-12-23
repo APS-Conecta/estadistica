@@ -190,6 +190,7 @@ SPEC = {
 VIEWS = [
     ("Resumen", "resumen", ".estadistica-resumen__meta"),
     ("Metas Sanitarias", "metas", ".estadistica-goals h2"),
+    ("Planillas REM", "planillas", ".estadistica-forms__grid"),
     # Its steps, or «Todavía no hay cifras REM» on an instance that has loaded none.
     (
         "Consultar",
@@ -2047,10 +2048,11 @@ def counts_of(answers):
 
 
 def resumen_counts(page):
+    """The three counts of the metas; planillas_page checks the fourth, the planillas'."""
     return [
         " ".join(c.split())
         for c in page.locator(".estadistica-resumen__cuentas li").all_inner_texts()
-    ]
+    ][:3]
 
 
 def resumen_against_indicadores(resumen, indicadores):
@@ -2350,6 +2352,231 @@ def metas_rows(page, where):
         page, ".estadistica-goals__open", metas, f"{where}, at 390 px"
     )
     page.set_viewport_size(size)
+    return failures
+
+
+def planillas_answer(anio):
+    """GET planillas as the year of March `anio` answers it: a month of each estado, one file to open and edit, one to
+    read, one out of reach, and a file no month can be told of."""
+
+    def archivo(nombre, enlace, puede_editar):
+        return {
+            "nombre": nombre,
+            "carpeta": f"REM / {anio} / Serie A",
+            "version": "1.0",
+            "enlace": enlace,
+            "puede_editar": puede_editar,
+        }
+
+    def cell(mes, estado, motivo=None, cifras=None, file=None):
+        return {
+            "mes": mes,
+            "estado": estado,
+            "motivo": motivo,
+            "cifras": cifras,
+            "archivo": file,
+        }
+
+    a = [
+        cell(
+            1,
+            "leida",
+            cifras="planilla",
+            file=archivo("enero.xlsm", "/f/11?openfile=true", True),
+        ),
+        cell(
+            2,
+            "rechazada",
+            "La planilla no dice su mes (hoja NOMBRE, celda B6).",
+            "deis",
+            archivo("febrero.xlsm", "/f/12?openfile=true", False),
+        ),
+        cell(3, "en_llenado", file=archivo("marzo.xlsm", None, False)),
+    ] + [cell(mes, None) for mes in range(4, 13)]
+    return {
+        "anio": anio,
+        "mes": 3,
+        "anios": [anio - 1, anio],
+        "rechazadas": 1,
+        "series": [
+            {"serie": "A", "meses": a},
+            {"serie": "P", "meses": [cell(6, None), cell(12, None)]},
+            {
+                "serie": "BM",
+                "meses": [cell(1, "deis", cifras="deis"), cell(2, "falta")]
+                + [cell(mes, None) for mes in range(3, 13)],
+            },
+        ],
+        "otros": [
+            {
+                "estado": "en_llenado",
+                "motivo": None,
+                "archivo": archivo("sin mes.xlsm", None, False),
+            }
+        ],
+    }
+
+
+def planillas_page(page, where):
+    """«Planillas REM» (#202) over a routed GET planillas: each month's estado in words, P in June and December alone,
+    an empty month not begun, the refused counted in the menu, the panel's reason, file and link by what the person may
+    do, the Resumen's count of the month, a refused read, a late answer of another year dropped; wide and at 390 px."""
+    state = {"refuse": False, "held": None, "hold": None}
+
+    def planillas(route):
+        if state["refuse"]:
+            route.fulfill(
+                status=422,
+                json={
+                    "ocs": {
+                        "meta": {"status": "failure"},
+                        "data": {"message": "Rechazado por la prueba."},
+                    }
+                },
+            )
+            return
+        asked = re.search(r"anio=(\d{4})", route.request.url)
+        anio = int(asked.group(1)) if asked else 2027
+        if state["hold"] == anio:
+            state["hold"], state["held"] = None, route
+            return
+        route.fulfill(
+            json={"ocs": {"meta": {"status": "ok"}, "data": planillas_answer(anio)}}
+        )
+
+    pattern = re.compile(r"/apps/estadistica/api/v1/planillas(\?|$)")
+    page.route(pattern, planillas)
+    try:
+        return planillas_walk(page, where, state)
+    finally:
+        page.unroute(pattern)
+        if "/apps/estadistica/api/v1/planillas" in ASKED_REFUSALS:
+            ASKED_REFUSALS.remove("/apps/estadistica/api/v1/planillas")
+
+
+def planillas_walk(page, where, state):
+    """planillas_page's steps, over the routed answer."""
+    open_address(page, "#/resumen")
+    failures = []
+    try:
+        page.locator(".estadistica-resumen__cuentas li").filter(
+            has_text="planillas de marzo de 2027 leídas"
+        ).wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: the Resumen counts no planillas of the month")
+    open_address(page, "#/planillas")
+    grid = page.locator(".estadistica-forms__grid")
+    try:
+        grid.wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        return failures + [f"{where}: «Planillas REM» shows no grid"]
+    rows = {
+        serie: [
+            " ".join(text.split())
+            for text in grid.locator("tbody tr")
+            .filter(has_text=f"Serie {serie}")
+            .locator("td")
+            .all_inner_texts()
+        ]
+        for serie in ("A", "P", "BM")
+    }
+    if rows != {
+        "A": ["Leída", "Rechazada", "En llenado"] + [""] * 9,
+        "P": [""] * 12,
+        "BM": ["DEIS", "Falta"] + [""] * 10,
+    }:
+        failures.append(f"{where}: the grid reads {rows}")
+    menu = navigation_entry(page, "Planillas REM").locator("xpath=ancestor::li[1]")
+    if menu.locator(".counter-bubble__counter").all_inner_texts() != ["1"]:
+        failures.append(f"{where}: the menu does not count the refused planilla")
+    failures += says(
+        page, where, "sin mes.xlsm: En llenado", "a file no month can be told of"
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-planillas-estados.png"), full_page=True)
+
+    panel = page.locator("aside.estadistica-forms__panel")
+    opener = grid.get_by_role("button", name="Serie A, febrero: Rechazada", exact=True)
+    opener.click()
+    for text in (
+        "La planilla no dice su mes (hoja NOMBRE, celda B6).",
+        "febrero.xlsm",
+        "REM / 2027 / Serie A",
+        "Oficial del DEIS, versión 1.0",
+        "Datos públicos del DEIS",
+    ):
+        failures += says(panel, where, text, "a refused planilla's panel", exact=False)
+    link = panel.get_by_role("link", name="Ver en Euro-Office", exact=True)
+    if not link.count() or not link.get_attribute("href").endswith(
+        "/f/12?openfile=true"
+    ):
+        failures.append(
+            f"{where}: a planilla the person only reads has no link «Ver en Euro-Office»"
+        )
+    page.screenshot(path=str(SHOTS / f"{where}-planillas-panel.png"))
+    page.keyboard.press("Escape")
+    try:
+        panel.wait_for(state="detached", timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(f"{where}: Escape did not close the planilla panel")
+    failures += (
+        []
+        if opener.evaluate("(b) => b === document.activeElement")
+        else [f"{where}: closing the panel lost the focus"]
+    )
+
+    grid.get_by_role("button", name="Serie A, enero: Leída", exact=True).click()
+    link = panel.get_by_role("link", name="Abrir en Euro-Office", exact=True)
+    try:
+        link.wait_for(timeout=10_000)
+    except PlaywrightTimeout:
+        failures.append(
+            f"{where}: a planilla the person edits has no link «Abrir en Euro-Office»"
+        )
+    grid.get_by_role("button", name="Serie A, marzo: En llenado", exact=True).click()
+    failures += says(panel, where, "marzo.xlsm", "a blank form's panel")
+    if panel.get_by_role("link", name=re.compile("Euro-Office")).count():
+        failures.append(f"{where}: a file the person cannot reach has a link")
+    page.keyboard.press("Escape")
+
+    # The year before is held until the current one is asked for again: its late answer must change nothing.
+    state["hold"] = 2026
+    page.get_by_role("button", name="2026", exact=True).click()
+    with page.expect_response(re.compile(r"planillas\?anio=2027")):
+        page.get_by_role("button", name="2027", exact=True).click()
+    state["held"].fulfill(
+        json={"ocs": {"meta": {"status": "ok"}, "data": planillas_answer(2026)}}
+    )
+    page.wait_for_load_state("networkidle")
+    if (
+        not page.locator(".estadistica-forms__grid caption")
+        .inner_text()
+        .startswith("Planillas REM 2027")
+    ):
+        failures.append(
+            f"{where}: a late answer of another year replaced the one asked last"
+        )
+
+    size = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 800})
+    # The menu, open since the desktop width, is closed to see the page.
+    if "app-navigation--closed" not in page.locator(".app-navigation").get_attribute(
+        "class"
+    ):
+        page.locator("button.app-navigation-toggle").click()
+    page.wait_for_function(
+        "() => document.querySelector('.app-navigation').getBoundingClientRect().right <= 1"
+    )
+    failures += letters(page, f"{where}, Planillas REM at 390 px")
+    page.screenshot(path=str(SHOTS / f"{where}-planillas-telefono.png"), full_page=True)
+    page.set_viewport_size(size)
+
+    state["refuse"] = True
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/planillas")
+    page.reload()
+    failures += says(
+        page, where, "Rechazado por la prueba.", "a refused read", exact=False
+    )
+    state["refuse"] = False
     return failures
 
 
@@ -3080,6 +3307,7 @@ def main():
             failures += metas_rows(page, "chromium")
             failures += metas_typed_denominador(page, "chromium")
             failures += configuracion_page(page, "chromium")
+            failures += planillas_page(page, "chromium")
 
             rows = open_the_tablero(page, f"Tablero navegador {RUN}")
             shown = card_figures(rows)
@@ -3247,6 +3475,7 @@ def main():
             fetched = chunks_fetched(page)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             failures += walk_the_navigation(page, fetched, "firefox")
+            failures += planillas_page(page, "firefox")
             failures += addresses(page, "firefox", pregunta)
             failures += tablero_links(page, "firefox", tablero, token)
             failures += reopen(page, "firefox", token, pregunta)

@@ -39,6 +39,7 @@ work.*
 |---|---|---|
 | `GET /` (`PageController`) | logged-in users | `#[NoAdminRequired]`, `#[NoCSRFRequired]` (GET) |
 | OCS `GET /api/v1/fuentes`, `/fuentes/{id}`, `/indicadores` (`ApiController`) | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]` |
+| OCS `GET /api/v1/planillas` (`ApiController`) | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]`. Every account gets each planilla's state, refusal reason, file name, folder path and version, the chosen folder's included, and no figure; a file's link and whether it may edit come from the asker's own Files (`Planillas::year`) |
 | OCS **`POST /api/v1/consultas`** (`ApiController`) | logged-in users | `#[UserRateLimit]`; the spec is compiled to bound SQL (`lib/Query/QueryCompiler.php`, ADR-0006) |
 | OCS preguntas and tableros: `GET`, `POST`, `PUT {id}`, `DELETE {id}` (`ApiController`) | logged-in users | `#[UserRateLimit]`; only the creator or an admin may change or delete (`SavedContent::owner`, `ForbiddenException`); unauthenticated writes return 403 (estadistica #4) |
 | Admin: `PUT /admin/window`, `POST /admin/drop`, `GET /admin/ingests`, `PUT /admin/planillas`, `POST /admin/archivos`, `GET /admin/archivos/hojas`, `POST /admin/archivos/{id}/leer`, `GET /admin/archivos/{id}/preguntas`, `DELETE /admin/archivos/{id}`, `PUT /admin/piv`, `GET /admin/goals`, `PUT /admin/goals` (`AdminController`) | **admins, and users delegated the Estadística admin setting** | `#[AuthorizedAdminSetting(settings: AdminSettings::class)]` on each action (`lib/Controller/AdminController.php:73,94,111,132,144,150,159,168,174,188,197,209`; ADR-0003) |
@@ -57,7 +58,7 @@ work.*
 - **Staff-supplied workbooks are untrusted.** A planilla is DEIS's macro-enabled form, saved by whoever can
   write in the folder. Macros never run: only the workbook's XML parts are read, `xl/vbaProject.bin` is
   never opened, and a formula counts as the value last saved with it: its text is read only to find which
-  cells a total showing 0 adds up, and it is never evaluated. Its file name and refusal reason reach the admin
+  cells a total showing 0 adds up, and it is never evaluated. Its file name and refusal reason reach every account and the admin
   section as text, which Vue escapes.
 - **A unit's CSV is untrusted.** Its header names and dimension values reach the database as bound values
   and the admin section as text, which Vue escapes; nothing in it runs.

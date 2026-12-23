@@ -848,6 +848,9 @@ export default {
 			if (file.state === 'rechazado') {
 				return `Rechazada: ${file.error}`
 			}
+			if (file.state === 'en_llenado') {
+				return 'En llenado'
+			}
 			const month = `Serie ${file.serie}, ${monthName(`${file.anio}-${String(file.mes).padStart(2, '0')}`)}`
 			return file.state === 'leido' ? `Leída: ${month}` : `Reemplazada por una más reciente de la ${month}`
 		},

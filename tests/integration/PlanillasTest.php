@@ -80,7 +80,7 @@ final class PlanillasTest extends IntegrationTestCase {
 		$this->appConfig()->deleteKey(Application::APP_ID, Planillas::KEY_FOLDER);
 		// No folder: the scan forgets every planilla it read.
 		$this->planillas()->scan();
-		foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
+		foreach (['estadistica_code', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
 			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [self::YEAR]);
 		}
 		$this->forgetFormVersions();
@@ -290,6 +290,7 @@ final class PlanillasTest extends IntegrationTestCase {
 		$folder->method('getDirectoryListing')->willReturn([$unreadable, $marzo]);
 		$userFolder = $this->createMock(Folder::class);
 		$userFolder->method('getFirstNodeById')->willReturn($folder);
+		$userFolder->method('getById')->willReturn([]);
 		$rootFolder = $this->createMock(IRootFolder::class);
 		$rootFolder->method('getUserFolder')->willReturn($userFolder);
 
@@ -297,6 +298,8 @@ final class PlanillasTest extends IntegrationTestCase {
 
 		self::assertSame([['marzo.xlsm', 'leido', 'A', 3], ['sin acceso.xlsm', 'rechazado', null, null]], $this->states());
 		self::assertSame('No se pudo leer el archivo de Nextcloud; se vuelve a intentar en la próxima hora.', $this->planillas()->status()['files'][1]['error']);
+		$others = $this->planillasFor(self::UID, $rootFolder)->year()['otros'];
+		self::assertSame(['en_llenado'], array_column($others, 'estado'), 'not handed over yet is not read yet');
 	}
 
 	/** Adds DEIS's 2027 pair of $name to the versions this install holds. */
@@ -495,7 +498,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			$this->db()->executeStatement("UPDATE *PREFIX*estadistica_dictionary SET checked_at = 1 WHERE $years AND anio = 2027");
 			$counted();
 			self::assertSame(1, (int)$this->db()->executeQuery("SELECT checked_at FROM *PREFIX*estadistica_dictionary WHERE $years AND anio = 2027")->fetchOne(), 'a stored version is not read again');
-			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_code', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = 2026 AND serie = 'BS'");
 			}
 			$counted();
@@ -504,7 +507,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertSame(FormVersions::dictionaryFile('SBS_27_V1.1'), $sources->one('rem-bs', 2027)['catalogo']['diccionario'], 'the newest version held');
 
 			// A zip whose diccionario cannot be read: the version's stays in use, and the zip's is not asked for again.
-			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_code', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
 			}
 			$broken = (string)tempnam(sys_get_temp_dir(), 'broken');
@@ -520,7 +523,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertSame('DICCIONARIO CODIGOS SBS_27_V1.0.xlsm', $catalogo['diccionario']);
 			self::assertFalse($listed($catalogo), 'the zip\'s diccionario wins');
 		} finally {
-			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_code', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
 			}
 		}
@@ -665,7 +668,145 @@ final class PlanillasTest extends IntegrationTestCase {
 		$this->provision(EstablishmentConfig::KEY_DEIS, '900002');
 		$this->planillas()->scan();
 
-		self::assertSame([['marzo.xlsm', 'rechazado', null, null]], $this->states());
+		self::assertSame([['marzo.xlsm', 'rechazado', 'A', 3]], $this->states());
+	}
+
+	/** A clock at $date (UTC), for the months that have begun. */
+	private function clock(string $date): ITimeFactory {
+		$time = $this->createStub(ITimeFactory::class);
+		$time->method('getTime')->willReturn((int)strtotime($date . ' 12:00 UTC'));
+
+		return $time;
+	}
+
+	/**
+	 * The year as $uid is shown it, on $date: serie → month → [estado, motivo, cifras].
+	 *
+	 * @return array<string, array<int, array{?string, ?string, ?string}>>
+	 */
+	private static function grid(array $year): array {
+		$grid = [];
+		foreach ($year['series'] as $serie) {
+			foreach ($serie['meses'] as $cell) {
+				$grid[$serie['serie']][$cell['mes']] = [$cell['estado'], $cell['motivo'], $cell['cifras']];
+			}
+		}
+
+		return $grid;
+	}
+
+	/** The cell of $serie and $mes, and its file. */
+	private static function cell(array $year, string $serie, int $mes): array {
+		$series = array_column($year['series'], 'meses', 'serie');
+
+		return array_column($series[$serie], null, 'mes')[$mes];
+	}
+
+	public function testTheYearSaysEachMonthsStateByWhatIsSavedAndWhatDeisPublished(): void {
+		$this->save('2096-01 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'ENERO']);
+		$this->save('febrero.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'FEBRERO', 'C3' => 9, 'D3' => 0, 'E3' => 0, 'F3' => 0, 'G3' => 0, 'H3' => 2]);
+		$this->planillas()->scan();
+		// Saved after the last reading: not read yet.
+		$this->save('2096-03 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'MARZO']);
+		// DEIS holds January and February of BM, and January of A, of this establishment.
+		$this->db()->executeStatement(
+			"INSERT INTO *PREFIX*estadistica_rem (serie, anio, mes, estab, codigo, col01) VALUES ('BM', ?, 1, 900001, '01010101', 1), ('BM', ?, 2, 900001, '01010101', 0), ('A', ?, 1, 900001, '01010101', 1), ('D', ?, 1, 900002, '01010101', 1)",
+			[self::YEAR, self::YEAR, self::YEAR, self::YEAR],
+		);
+
+		$year = $this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'))->year(self::YEAR);
+
+		$grid = self::grid($year);
+		self::assertSame(['leida', null, 'planilla'], $grid['A'][1]);
+		self::assertSame(['rechazada', 'La planilla es del establecimiento 900002, no del configurado en esta instalación (900001).', null], $grid['A'][2]);
+		self::assertSame(['en_llenado', null, null], $grid['A'][3]);
+		self::assertSame(['falta', null, null], $grid['A'][4]);
+		self::assertSame(['falta', null, null], $grid['A'][7]);
+		self::assertSame([null, null, null], $grid['A'][8]);
+		self::assertSame(['deis', null, 'deis'], $grid['BM'][1]);
+		self::assertSame(['deis', null, 'deis'], $grid['BM'][2]);
+		self::assertSame(['falta', null, null], $grid['D'][1], 'another establishment\'s figures are not ours');
+		self::assertSame(['A', 'P', 'BM', 'BS', 'D'], array_column($year['series'], 'serie'));
+		self::assertSame(range(1, 12), array_keys($grid['BS']));
+		self::assertSame([6 => ['falta', null, null], 12 => [null, null, null]], $grid['P']);
+		self::assertSame(1, $year['rechazadas']);
+		self::assertSame(7, $year['mes']);
+		self::assertSame([self::YEAR - 1, self::YEAR], $year['anios']);
+		self::assertSame([], $year['otros']);
+		$file = self::cell($year, 'A', 1)['archivo'];
+		self::assertSame(['2096-01 Serie A.xlsm', self::FOLDER, '1.2'], [$file['nombre'], $file['carpeta'], $file['version']]);
+
+		$july = $this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'));
+		self::assertSame(['falta', null, null], self::grid($july->year(self::YEAR - 1))['BS'][12], 'a past year has begun whole');
+		self::assertSame([null, null, null], self::grid($july->year(self::YEAR + 1))['BS'][1], 'and a coming one not at all');
+		// Saved again since it was read: its figures stand until the next reading.
+		$this->save('2096-01 Serie A.xlsm', ['01010101' => [1 => 9]], 1790000001, ['B6' => 'ENERO']);
+		self::assertSame(['en_llenado', null, 'planilla'], self::grid($july->year(self::YEAR))['A'][1]);
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('El año de las planillas debe estar entre 2009 y 2097.');
+		$this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'))->year(2008);
+	}
+
+	public function testABlankFormNobodyHasFilledIsEnLlenadoWhateverItsName(): void {
+		$this->hold('SA_27_V1.0');
+		$this->put('2027-01 Serie A.xlsm', self::official('form', 'SA_27_V1.0'), 1790000000);
+		$this->put('cualquiera.xlsm', self::official('form', 'SA_27_V1.0'), 1790000000);
+		// A figure typed with neither the code nor the month is not a blank form.
+		$this->put('2027-02 Serie A.xlsm', $this->copy($this->filled(self::official('form', 'SA_27_V1.0'), 'FEBRERO', ['A03' => ['D20' => 3]]), static function (string $part, string $xml): string {
+			return (string)preg_replace('~<c r="(?:[C-H]3|B6)"([^>]*?)(?:/>|>.*?</c>)~s', '', $xml);
+		}), 1790000000);
+		$this->planillas()->scan();
+
+		$year = $this->planillasFor(self::UID, time: $this->clock('2027-03-15'))->year(2027);
+
+		self::assertSame(['en_llenado', null, null], self::grid($year)['A'][1]);
+		self::assertSame('rechazada', self::grid($year)['A'][2][0]);
+		self::assertStringContainsString('no trae el código del establecimiento', (string)self::grid($year)['A'][2][1]);
+		self::assertSame([['en_llenado', 'cualquiera.xlsm']], array_map(static fn (array $other): array => [$other['estado'], $other['archivo']['nombre']], $year['otros']));
+		self::assertSame(1, $year['rechazadas']);
+		$states = array_column($this->planillas()->status()['files'], 'state', 'name');
+		self::assertSame(['en_llenado', 'en_llenado', 'rechazado'], [$states['2027-01 Serie A.xlsm'], $states['cualquiera.xlsm'], $states['2027-02 Serie A.xlsm']]);
+	}
+
+	public function testTheLinkToAFileFollowsWhatThePersonMayDoWithIt(): void {
+		$team = $this->teamFolder();
+		$this->occ('group:add', 'estadistica-lectores');
+		$users = Server::get(IUserManager::class);
+		$made = [];
+		try {
+			foreach (['estadistica-lector', 'estadistica-ajeno'] as $uid) {
+				$made[$uid] = $users->createUser($uid, bin2hex(random_bytes(12)) . 'Aa1!');
+			}
+			$this->occ('group:adduser', 'estadistica-lectores', 'estadistica-lector');
+			$this->occ('groupfolders:group', (string)$this->teamFolder, 'estadistica-lectores', 'read');
+			Server::get(IEventDispatcher::class)->dispatchTyped(new InvalidateMountCacheEvent(null));
+			$saved = $this->save('2096-01 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'ENERO'], $this->planillas()->serieFolder($team, self::YEAR, 'A'));
+			$this->save('2096-02 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'FEBRERO']);
+			$this->planillas()->scan();
+
+			$seen = function (string $uid): array {
+				$year = $this->planillasFor($uid, time: $this->clock(self::YEAR . '-07-15'))->year(self::YEAR);
+
+				return array_map(static fn (int $mes): array => [
+					self::cell($year, 'A', $mes)['estado'],
+					self::cell($year, 'A', $mes)['archivo']['enlace'],
+					self::cell($year, 'A', $mes)['archivo']['puede_editar'],
+				], [1, 2]);
+			};
+
+			$link = '/f/' . $saved->getId() . '?openfile=true';
+			self::assertSame([['leida', $link, false], ['leida', null, false]], $seen('estadistica-lector'), 'the team folder to read, the chosen one not shared');
+			self::assertSame([['leida', null, false], ['leida', null, false]], $seen('estadistica-ajeno'));
+			self::assertSame([$link, true], array_slice($seen(self::UID)[0], 1));
+			self::assertSame(true, $seen(self::UID)[1][2], 'the chooser edits in their own folder');
+			self::assertSame('REM / ' . self::YEAR . ' / Serie A', self::cell($this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'))->year(self::YEAR), 'A', 1)['archivo']['carpeta']);
+		} finally {
+			foreach ($made as $user) {
+				$user->delete();
+			}
+			$this->occ('group:delete', 'estadistica-lectores');
+		}
 	}
 
 	public function testAFileIsNotAFolder(): void {

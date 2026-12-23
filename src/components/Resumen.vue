@@ -1,11 +1,11 @@
 <!--
 	Resumen (docs/adr/0009, #83, #196): the view that opens first, for this
 	install's establishment. At the top, up to which month each REM series has
-	data, and how many metas are below, above and waiting, as Metas Sanitarias
-	groups them. Then one row per meta, the furthest from its goal first, with
+	data, how many metas are below, above and waiting, as Metas Sanitarias
+	groups them, and how many of this month's planillas are read. Then one row per meta, the furthest from its goal first, with
 	a bar and the people missing; the ones waiting say which figure; then each
-	meta's evolution. Read from GET resumen alone. A row or a chart's name
-	opens the meta's panel; closing it gives the focus back.
+	meta's evolution. The metas are read from GET resumen, the planillas
+	from GET planillas. A row or a chart's name opens the meta's panel; closing it gives the focus back.
 -->
 <template>
 	<section class="estadistica-resumen">
@@ -110,6 +110,7 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import GoalMeter from './GoalMeter.vue'
 import MetricChart from './MetricChart.vue'
+import { ocsGet, warnError } from '../api.js'
 import { monthName } from '../aps/dates.js'
 import { formatValue, seriesOf } from '../charts.js'
 import metas from '../composables/metas.js'
@@ -122,15 +123,32 @@ export default {
 
 	mixins: [metas],
 
+	data() {
+		return {
+			/** The current year's planillas; null until read. */
+			planillas: null,
+		}
+	},
+
 	computed: {
-		/** How many metas are below, above and waiting. */
+		/** How many metas are below, above and waiting, and how many of the month's planillas are read. */
 		counts() {
 			const [below, above, waiting] = this.allGroups.map((group) => group.metas.length)
 			return [
 				{ value: below, label: 'bajo la meta' },
 				{ value: above, label: 'sobre la meta' },
 				{ value: waiting, label: waiting === 1 ? 'espera un dato' : 'esperan un dato' },
+				...this.planillasCount,
 			]
+		},
+
+		/** «2 de 4 planillas de enero de 2027 leídas», over the series that have the month; none until read. */
+		planillasCount() {
+			const { anio, mes, series } = this.planillas ?? { series: [] }
+			const cells = series.flatMap((serie) => serie.meses.filter((cell) => cell.mes === mes))
+			return cells.length
+				? [{ value: `${cells.filter((cell) => cell.estado === 'leida').length} de ${cells.length}`, label: `planillas de ${monthName(`${anio}-${String(mes).padStart(2, '0')}`)} leídas` }]
+				: []
 		},
 
 		/** The groups, each judged one with the furthest from its goal first, in points, as the «Metas sanitarias» widget orders them; the waiting keep the resolución's order. */
@@ -153,17 +171,25 @@ export default {
 			})
 		},
 
-		/** Up to which month each REM series the metas count has data, said once: «REM Serie A: datos al octubre de 2026», Serie P's as its corte; with none, that there are no figures yet. */
+		/** Up to which month each REM series the metas count has data, said once: «REM Serie A: datos a octubre de 2026», Serie P's as its corte; with none, that there are no figures yet. */
 		freshness() {
 			const series = new Map()
 			for (const meta of this.resumen.metas) {
 				const numerador = meta.historico.at(-1)?.ruta?.numerador
 				if (numerador && meta.datos_al && !series.has(numerador.fuente)) {
-					series.set(numerador.fuente, `${numerador.nombre}: ${numerador.fuente === 'rem-p' ? 'corte de' : 'datos al'} ${monthName(meta.datos_al)}`)
+					series.set(numerador.fuente, `${numerador.nombre}: ${numerador.fuente === 'rem-p' ? 'corte de' : 'datos a'} ${monthName(meta.datos_al)}`)
 				}
 			}
 			return series.size ? [...series.values()].join(' · ') : `Metas Sanitarias ${this.resumen.anio}: sin cifras todavía`
 		},
+	},
+
+	async mounted() {
+		try {
+			this.planillas = await ocsGet('planillas')
+		} catch (error) {
+			warnError('could not read the planillas', error)
+		}
 	},
 
 	methods: {

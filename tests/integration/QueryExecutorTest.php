@@ -19,6 +19,7 @@ use OCA\Estadistica\Register\RegisterParser;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Service\EstablishmentConfig;
+use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
@@ -340,6 +341,7 @@ class QueryExecutorTest extends IntegrationTestCase {
 			Server::get(SavedContent::class),
 			Server::get(GoalEvaluator::class),
 			Server::get(ResumenStore::class),
+			Server::get(Planillas::class),
 		);
 
 		$answered = $controller->consultas(['fuente' => 'rem-a', 'periodo' => ['desde' => '2099-01', 'hasta' => '2099-01'], 'filtros' => ['codigos' => ['02010420'], 'columnas' => ['col04']]]);
