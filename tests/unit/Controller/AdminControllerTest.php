@@ -11,6 +11,7 @@ use OCA\Estadistica\Controller\AdminController;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormCheck;
+use OCA\Estadistica\Form\HandLoad;
 use OCA\Estadistica\Goals\Configuracion;
 use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
@@ -56,7 +57,8 @@ final class AdminControllerTest extends TestCase {
 		return new AdminController($this->createMock(IRequest::class), $this->window, $this->drops,
 			$this->createMock(IngestStateMapper::class), $this->deis, $this->createMock(Catalog::class),
 			$this->createMock(Register::class), $this->piv, $this->goals, $this->planillas, $this->createMock(ResumenStore::class),
-			$this->createMock(Archivos::class), $this->createMock(FormCheck::class));
+			$this->createMock(Archivos::class), $this->createMock(FormCheck::class),
+			$this->createMock(HandLoad::class));
 	}
 
 	/** The choice is recorded first; only then is DEIS asked again, and the window answered as stored. */

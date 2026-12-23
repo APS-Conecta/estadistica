@@ -22,7 +22,6 @@ use OCA\Estadistica\Rem\ZipDirectory;
 use OCA\Estadistica\Xlsx\XlsxReader;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\AppData\IAppDataFactory;
-use OCP\Files\File;
 use OCP\Files\IAppData;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
@@ -70,6 +69,8 @@ use OCP\Lock\LockedException;
  * statement, so none is left unqueued beside a file the job will remove.
  */
 class DroppedFiles {
+	use OwnFiles;
+
 	private const FOLDER = 'drops';
 
 	/** A DEIS REM zip weighs 100–246 MB (research). This stops a mistaken pick before it is copied. */
@@ -110,7 +111,7 @@ class DroppedFiles {
 	 * @throws RefusedException
 	 */
 	public function accept(string $path): array {
-		$local = $this->localCopy($this->open($path));
+		$local = $this->localCopy($this->openOwn($path, self::MAX_BYTES, 'El archivo supera 1 GB; un ZIP del DEIS pesa menos de 300 MB.')[1]);
 
 		try {
 			if (self::isSeed($local)) {
@@ -223,43 +224,6 @@ class DroppedFiles {
 				$file->delete();
 			}
 		}
-	}
-
-	/**
-	 * The zip's stream, resolved against the caller's OWN user folder, which is
-	 * the entire access rule (territorio's ImportFiles::fileInNextcloud). A path
-	 * that is not theirs does not resolve, and Folder::get() normalizes `..`
-	 * away rather than climbing out.
-	 *
-	 * @return resource
-	 * @throws RefusedException
-	 */
-	private function open(string $path) {
-		try {
-			$node = $this->rootFolder
-				->getUserFolder((string)$this->userSession->getUser()?->getUID())
-				->get($path);
-		} catch (NotFoundException|NotPermittedException) {
-			throw new RefusedException('No se encontró ese archivo en tus archivos de Nextcloud.');
-		}
-
-		if (!$node instanceof File) {
-			throw new RefusedException('Eso es una carpeta, no un archivo.');
-		}
-		if ($node->getSize() > self::MAX_BYTES) {
-			throw new RefusedException('El archivo supera 1 GB; un ZIP del DEIS pesa menos de 300 MB.');
-		}
-
-		try {
-			$stream = $node->fopen('r');
-		} catch (NotPermittedException|LockedException) {
-			$stream = false;
-		}
-		if ($stream === false) {
-			throw new RefusedException('No se pudo leer ese archivo de Nextcloud.');
-		}
-
-		return $stream;
 	}
 
 	/**

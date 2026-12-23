@@ -9,6 +9,9 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **«Configuración» → «Formularios del DEIS»** (#209): per serie, the version in use and since when, the last look at
+  DEIS and what failed; «Cargar una versión a mano» takes the form and its diccionario from the person's Files and
+  checks them as the daily look does, so an install without internet can start.
 - **«Crear»** (#203): on a month without a planilla, whoever may write in the planilla folder puts DEIS's blank form,
   unchanged, at «<año>/Serie <serie>/<año>-<mes> Serie <serie>.xlsm» of the team folder «REM», without one of the chosen
   folder, and it opens in Euro-Office. A file already there opens and nothing is written, also when two people press at

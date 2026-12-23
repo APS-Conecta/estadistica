@@ -11,6 +11,7 @@ use OCA\Estadistica\Controller\AdminController;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormCheck;
+use OCA\Estadistica\Form\HandLoad;
 use OCA\Estadistica\Goals\Configuracion;
 use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
@@ -93,6 +94,7 @@ class PivImportTest extends IntegrationTestCase {
 			Server::get(ResumenStore::class),
 			$this->archivosFor(self::UID),
 			Server::get(FormCheck::class),
+			Server::get(HandLoad::class),
 		);
 	}
 
