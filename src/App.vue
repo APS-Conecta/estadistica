@@ -67,7 +67,10 @@
 					<SanitaryGoals v-if="view === 'metas'" />
 					<MonthReport v-if="view === 'informe'" :establishment="establishment" :planillas="planillas" />
 					<RemForms v-if="view === 'planillas'" @refused="refused = $event" />
-					<GoalSettings v-if="view === 'configuracion'" />
+					<template v-if="view === 'configuracion'">
+						<GoalSettings />
+						<FormVersions />
+					</template>
 				</template>
 			</div>
 		</NcAppContent>
@@ -109,6 +112,7 @@ const SanitaryGoals = lazyTab(() => import(/* webpackChunkName: "metas" */ './co
 const MonthReport = lazyTab(() => import(/* webpackChunkName: "informe" */ './components/Report.vue'))
 const RemForms = lazyTab(() => import(/* webpackChunkName: "planillas" */ './components/Forms.vue'))
 const GoalSettings = lazyTab(() => import(/* webpackChunkName: "configuracion" */ './components/GoalSettings.vue'))
+const FormVersions = lazyTab(() => import(/* webpackChunkName: "configuracion" */ './components/FormVersions.vue'))
 const QueryBuilder = lazyTab(() => import(/* webpackChunkName: "consultar" */ './components/QueryBuilder.vue'))
 const SavedQuestions = lazyTab(() => import(/* webpackChunkName: "preguntas" */ './components/Questions.vue'))
 
@@ -164,6 +168,7 @@ export default {
 	components: {
 		EstadisticaDashboard,
 		EstadisticaResumen,
+		FormVersions,
 		MonthReport,
 		RemForms,
 		GoalSettings,

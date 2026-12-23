@@ -12,6 +12,7 @@ use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Form\FormCheck;
+use OCA\Estadistica\Form\HandLoad;
 use OCA\Estadistica\Goals\Configuracion;
 use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
@@ -59,6 +60,7 @@ class AdminController extends Controller {
 		private ResumenStore $resumen,
 		private Archivos $archivos,
 		private FormCheck $forms,
+		private HandLoad $handLoad,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -121,6 +123,22 @@ class AdminController extends Controller {
 			'resumen' => $this->resumen->status(),
 			'forms' => $this->forms->status(),
 		]);
+	}
+
+	/** «Configuración» → «Formularios del DEIS», as FormCheck::status serves it. */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function forms(): JSONResponse {
+		return $this->attempt(fn (): array => $this->forms->status());
+	}
+
+	/**
+	 * A versión de formulario and its diccionario, both picked in the caller's
+	 * own Files, checked and kept at once (HandLoad). A refused pair stores
+	 * nothing; a version already held is not replaced, and «added» says so.
+	 */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function addForm(string $form = '', string $dictionary = ''): JSONResponse {
+		return $this->attempt(fn (): array => $this->handLoad->load($form, $dictionary) + $this->forms->status());
 	}
 
 	/**

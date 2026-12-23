@@ -12,6 +12,7 @@ use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\HttpRange;
 use OCP\App\IAppManager;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Http\Client\IClientService;
 use OCP\IAppConfig;
 use OCP\ITempManager;
@@ -43,10 +44,15 @@ class FormCheck {
 	private const PAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 	/** A form or a diccionario weighs under 2 MB (2027 SA). */
-	private const FILE_MAX_BYTES = 64 * 1024 * 1024;
+	public const FILE_MAX_BYTES = 64 * 1024 * 1024;
+
+	public const TOO_BIG = 'El archivo pesa más de 64 MB: un formulario REM pesa menos de 2 MB.';
 
 	/** name → {reason, form, dictionary, app}: why it is not held, the ETags judged and the app version that judged them. */
 	public const KEY_FAILURES = 'form_failures';
+
+	/** When the page was last looked at, a failed look included; 0 before the first. */
+	private const KEY_CHECKED = 'form_checked_at';
 
 	/** Why the last look at the page failed, or empty. */
 	public const KEY_ERROR = 'form_check_error';
@@ -59,6 +65,7 @@ class FormCheck {
 		private ITempManager $tempManager,
 		private LoggerInterface $logger,
 		private IAppManager $appManager,
+		private ITimeFactory $time,
 	) {
 	}
 
@@ -66,6 +73,7 @@ class FormCheck {
 		if (!$this->deis->online()) {
 			return;
 		}
+		$this->appConfig->setValueInt(Application::APP_ID, self::KEY_CHECKED, $this->time->getTime());
 
 		try {
 			$links = $this->links();
@@ -90,10 +98,11 @@ class FormCheck {
 	}
 
 	/**
-	 * What the admin section shows: the version in use per serie, and what
-	 * failed among the versions newer than that one.
+	 * What the admin section and «Formularios del DEIS» show: the version in use
+	 * per serie, what failed among the versions newer than that one, and when
+	 * DEIS was last looked at.
 	 *
-	 * @return array{inUse: list<array{serie: string, name: ?string, since: ?int}>, failures: list<array{name: string, reason: string}>, error: ?string}
+	 * @return array{inUse: list<array{serie: string, name: ?string, since: ?int}>, failures: list<array{name: string, reason: string}>, error: ?string, checked: ?int}
 	 */
 	public function status(): array {
 		$inUse = $this->versions->inUse();
@@ -107,7 +116,9 @@ class FormCheck {
 		}
 		$error = $this->appConfig->getValueString(Application::APP_ID, self::KEY_ERROR);
 
-		return ['inUse' => $inUse, 'failures' => $failures, 'error' => $error === '' ? null : $error];
+		$checked = $this->appConfig->getValueInt(Application::APP_ID, self::KEY_CHECKED);
+
+		return ['inUse' => $inUse, 'failures' => $failures, 'error' => $error === '' ? null : $error, 'checked' => $checked === 0 ? null : $checked];
 	}
 
 	/**
@@ -156,7 +167,7 @@ class FormCheck {
 			}
 			foreach (['form' => $form, 'dictionary' => $dictionary] as $key => $file) {
 				if ($file->size() > self::FILE_MAX_BYTES) {
-					throw new RefusedException('El archivo pesa más de 64 MB: un formulario REM pesa menos de 2 MB.');
+					throw new RefusedException(self::TOO_BIG);
 				}
 				$paths[$key] = (string)$this->tempManager->getTemporaryFile('.xlsm');
 				$file->copyTo($paths[$key]);

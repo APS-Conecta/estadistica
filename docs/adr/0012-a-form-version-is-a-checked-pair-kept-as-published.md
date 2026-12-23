@@ -1,7 +1,7 @@
 # ADR-0012 — A form version is a checked pair, kept as published
 
 - **Status:** accepted (2026-12-22)
-- **Affects:** `lib/Form/FormVersions.php`, `lib/Form/FormCheck.php`, `lib/BackgroundJob/RemJob.php`,
+- **Affects:** `lib/Form/FormVersions.php`, `lib/Form/FormCheck.php`, `lib/Form/HandLoad.php`, `lib/BackgroundJob/RemJob.php`,
   `lib/Controller/AdminController.php`
 
 ## Context
@@ -28,6 +28,8 @@
 - **Only `repositoriodeis.minsal.cl` is asked for files**, whatever the page links.
 - **The admin section says** the version in use per serie, and why a newer one is not in use.
 - **`'has_internet_connection' => false`** makes no call.
+- **A pair is also loaded by hand** (`HandLoad::load`), from the caller's own Files: the form keeps DEIS's file name,
+  which is the version it is checked and kept under by the same `FormVersions::add`. «Formularios del DEIS» serves it.
 
 ## Consequences
 
