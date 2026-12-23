@@ -42,6 +42,7 @@ use OCP\IURLGenerator;
 use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Notification\IManager as INotificationManager;
+use OCP\Notification\INotification;
 use OCP\Server;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Container\ContainerInterface;
@@ -890,13 +891,19 @@ final class PlanillasTest extends IntegrationTestCase {
 	/** @return list<array{string, string, string}> subject, message and link of each notification $uid holds of this app */
 	private function told(string $uid = self::UID): array {
 		$manager = Server::get(INotificationManager::class);
-		$held = Server::get(Handler::class)->get($manager->createNotification()->setApp(Application::APP_ID)->setUser($uid));
 
 		return array_values(array_map(static function ($notification) use ($manager): array {
 			$shown = $manager->prepare($notification, 'es');
 
 			return [$shown->getParsedSubject(), $shown->getParsedMessage(), $shown->getLink()];
-		}, $held));
+		}, $this->held($uid)));
+	}
+
+	/** @return list<INotification> the notifications of this app $uid holds, not yet prepared */
+	private function held(string $uid = self::UID): array {
+		$mine = Server::get(INotificationManager::class)->createNotification()->setApp(Application::APP_ID)->setUser($uid);
+
+		return array_values(Server::get(Handler::class)->get($mine));
 	}
 
 	/** A form of another establishment, which this one refuses. */
@@ -1388,11 +1395,9 @@ final class PlanillasTest extends IntegrationTestCase {
 		$apps = $this->createStub(IAppManager::class);
 		$apps->method('isEnabledForUser')->willReturnCallback(static fn (string $app): bool => $app === 'eurooffice');
 
-		$manager = Server::get(INotificationManager::class);
-		$held = Server::get(Handler::class)->get($manager->createNotification()->setApp(Application::APP_ID)->setUser(self::UID));
 		$notifier = new Notifier(Server::get(IURLGenerator::class), $this->planillasFor(self::UID, apps: $apps), Server::get(IUserManager::class));
 
-		self::assertStringEndsWith('/index.php/apps/eurooffice/' . $file->getId(), $notifier->prepare(array_values($held)[0], 'es')->getLink());
+		self::assertStringEndsWith('/index.php/apps/eurooffice/' . $file->getId(), $notifier->prepare($this->held()[0], 'es')->getLink());
 	}
 
 	public function testAFileIsNotAFolder(): void {
