@@ -485,6 +485,8 @@ class ApiController extends OCSController {
 	 * that day (YYYY-MM-DD), for a month its planilla covers (docs/adr/0010),
 	 * else «datos públicos DEIS», cut at that year's fecha de corte: the
 	 * establishment's own last month with a figure (YYYY-MM).
+	 * A month counted over a figure typed in Configuración has origen
+	 * «escrito en Configuración» and a null fecha_corte.
 	 * Each year of historico carries its
 	 * ruta: the numerador's and the denominador's fuente, its nombre as GET
 	 * fuentes serves it, periodo (desde, hasta: YYYY-MM, moved to that year)
@@ -496,16 +498,14 @@ class ApiController extends OCSController {
 	 *
 	 * meta_minima (Res. Exenta 732) is the lowest meta comprometida the
 	 * meta's seed rule allows, a reference only: porcentaje, rounded half up
-	 * to one decimal, from the cierre of base, the last year of historico
-	 * that is over and whose December is published, and for Meta II, from a
-	 * cierre over 40 %, that year's meta comprometida. motivo says why there
-	 * is no porcentaje («falta el denominador oficial de <año>», «no
-	 * hay cierre comparable de <año>», «no hay cierre comparable» when the
-	 * ventana holds no complete year), or why Meta II applies its stricter
-	 * branch. A fixed minimum (Metas VII and VIII) is the same from any
-	 * cierre, with base null. Null when the seed writes no rule. referencia
-	 * cites the metas' resolución
-	 * and OOTT.
+	 * to one decimal, from the proyección to December of the year before the
+	 * metas' (base): the one typed in Configuración, else the last figure read
+	 * of that year; Meta II's stricter branch applies unless «Cumple la de
+	 * <año>» is ticked there. motivo says why there is no porcentaje («falta la
+	 * proyección a diciembre de <año>») and is null otherwise. A fixed minimum
+	 * (Metas VII and VIII) is the same from any proyección, with base null.
+	 * Null when the seed writes no rule. referencia cites the metas'
+	 * resolución and OOTT.
 	 *
 	 * The establishment is this install's (app config); a request that names
 	 * another is refused (suite ADR-0009). Its Resumen is the stored one,

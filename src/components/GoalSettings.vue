@@ -77,10 +77,10 @@
 							</template>
 							<template v-else>
 								<input
-									v-bind="input(meta, side.field, meta[side.field].valor, page.anio_cifras)"
+									v-bind="input(meta, side.field, meta[side.field].valor, figuresYear(meta))"
 									inputmode="numeric"
 									:aria-label="`${side.label} de la Meta ${meta.codigo}`">
-								<small>{{ meta[side.field].valor === null ? 'por llenar' : 'escrito a mano' }}, {{ page.anio_cifras }}</small>
+								<small>{{ meta[side.field].valor === null ? 'por llenar' : 'escrito a mano' }}, {{ figuresYear(meta) }}</small>
 							</template>
 							<small v-if="side.field === 'numerador' && over(meta)" class="estadistica-settings__warning" role="status">
 								Mayor que el denominador
@@ -93,13 +93,12 @@
 									inputmode="decimal"
 									:aria-label="`Proyección de la Meta ${meta.codigo}`">
 								<small>{{ origin(meta.proyeccion) }}, dic. {{ page.anio - 1 }}</small>
-								<label v-if="meta.cumplio !== null" class="estadistica-settings__check">
-									<input
-										type="checkbox"
-										:checked="meta.cumplio"
-										@change="save(meta.codigo, 'cumplio', $event.target.checked, page.anio - 1)">
+								<NcCheckboxRadioSwitch
+									v-if="meta.cumplio !== null"
+									:modelValue="meta.cumplio"
+									@update:modelValue="save(meta.codigo, 'cumplio', $event, page.anio - 1)">
 									Cumple la de {{ page.anio - 1 }}
-								</label>
+								</NcCheckboxRadioSwitch>
 							</template>
 							<span v-else>—</span>
 						</td>
@@ -112,6 +111,7 @@
 								v-bind="input(meta, 'meta', meta.comprometida, page.anio)"
 								inputmode="decimal"
 								:aria-label="`Meta comprometida de la Meta ${meta.codigo}`">
+							<small>{{ page.anio }}</small>
 							<small v-if="under(meta)" class="estadistica-settings__warning" role="status">Bajo el mínimo</small>
 							<small v-if="meta.manual && meta.cumplimiento !== null && (meta.numerador.valor === null || meta.denominador.valor === null)">
 								Cuenta el {{ formatValue(meta.cumplimiento) }} % escrito antes
@@ -127,6 +127,7 @@
 <script>
 import axios from '@nextcloud/axios'
 import { generateUrl } from '@nextcloud/router'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { messageFrom, warnError } from '../api.js'
 import { formatValue } from '../charts.js'
@@ -141,7 +142,7 @@ const url = () => generateUrl('/apps/estadistica/admin/goals')
 export default {
 	name: 'GoalSettings',
 
-	components: { NcNoteCard },
+	components: { NcCheckboxRadioSwitch, NcNoteCard },
 
 	data() {
 		return {
@@ -169,6 +170,15 @@ export default {
 
 	methods: {
 		formatValue,
+
+		/**
+		 * The year a meta's numerador and denominador belong to: a manual meta's are the metas'.
+		 *
+		 * @param meta
+		 */
+		figuresYear(meta) {
+			return meta.manual ? this.page.anio : this.page.anio_cifras
+		},
 
 		/**
 		 * A typed field's bindings: its draft while one waits, else the server's figure.
@@ -272,8 +282,7 @@ export default {
 /* Nextcloud keeps a table's text on one line: here the names and the resolución's words wrap. */
 .estadistica-settings__table th,
 .estadistica-settings__table td,
-.estadistica-settings__table p,
-.estadistica-settings__table label {
+.estadistica-settings__table p {
 	white-space: normal;
 }
 
@@ -289,12 +298,6 @@ export default {
 .estadistica-settings__table input[type='text'] {
 	width: 7em;
 	margin: 0;
-}
-
-.estadistica-settings__check {
-	display: flex;
-	align-items: center;
-	gap: var(--default-grid-baseline);
 }
 
 /* Narrower than its six columns, each row is a card: the name, then a labelled line per figure. */

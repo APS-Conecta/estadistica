@@ -6,6 +6,7 @@ import axios from '@nextcloud/axios'
 import { flushPromises, mount } from '@vue/test-utils'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import GoalSettings from './GoalSettings.vue'
 
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), put: vi.fn() } }))
@@ -62,6 +63,19 @@ describe('GoalSettings', () => {
 		expect(wrapper.text()).toContain('último dato leído, dic. 2026')
 		expect(wrapper.text()).toContain('Bajo el mínimo')
 		expect(wrapper.text()).toContain('Mayor que el denominador')
+		expect(field(wrapper, 'Meta comprometida de la Meta II').element.parentElement.querySelector('small').textContent).toBe('2027')
+		wrapper.unmount()
+	})
+
+	it('saves a manual meta\'s figures under the metas\' year', async () => {
+		const wrapper = await opened(meta('VIII', { manual: true, numerador: { valor: null, rem: false } }))
+		axios.put.mockResolvedValue(page(meta('VIII', { manual: true })))
+
+		await field(wrapper, 'Numerador de la Meta VIII').setValue('1')
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('por llenar, 2027')
+		expect(axios.put).toHaveBeenLastCalledWith(URL, { year: 2027, commitments: [{ codigo: 'VIII', numerador: 1 }] })
 		wrapper.unmount()
 	})
 
@@ -78,7 +92,7 @@ describe('GoalSettings', () => {
 		await flushPromises()
 		expect(axios.put).toHaveBeenLastCalledWith(URL, { year: 2027, commitments: [{ codigo: 'II', meta: 70 }] })
 
-		await wrapper.find('input[type="checkbox"]').setValue(true)
+		await wrapper.findComponent(NcCheckboxRadioSwitch).find('input').setValue(true)
 		await flushPromises()
 		expect(axios.put).toHaveBeenLastCalledWith(URL, { year: 2026, commitments: [{ codigo: 'II', cumplio: true }] })
 		wrapper.unmount()

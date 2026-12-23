@@ -1494,9 +1494,92 @@ class GoalsTest extends IntegrationTestCase {
 
 		$this->commitFor(2098, [['codigo' => 'III', 'denominador' => 10]]);
 
-		self::assertSame(10.0, $this->goals()->commitments(2098, 900001)['III']['denominador']);
+		self::assertSame(10.0, $this->goals()->commitments(2098, 900001, 2099)['III']['denominador']);
 		$year = array_column($this->card('III')['historico'], null, 'anio')[2098];
 		self::assertSame(10.0, array_column($year['meses'], 'denominador', 'mes')['2098-12']);
+	}
+
+	/** Meta VIII's figures are the metas' year's, whatever year is counted over them: 2099 under 2100's metas. */
+	public function testAManualMetasFiguresBelongToTheMetasYear(): void {
+		$this->goals()->store(self::seed(2100));
+		$this->commit([['codigo' => 'VIII', 'cumplimiento' => 90]]);
+
+		$this->admin()->goals(2100, [['codigo' => 'VIII', 'numerador' => 1, 'denominador' => 2]]);
+
+		self::assertSame(50.0, $this->card('VIII')['porcentaje']);
+		self::assertSame(90.0, $this->evaluate()['VIII']['cumplimiento']);
+		$this->db()->executeStatement('INSERT INTO *PREFIX*estadistica_rem (serie, anio, mes, estab, codigo, col08) VALUES (\'A\', 2100, 1, 900001, \'02010420\', 1)');
+		$this->rebuild();
+		self::assertSame(50.0, $this->card('VIII')['porcentaje'], '2100 is the year counted');
+	}
+
+	/** 2100's T is another meta than 2099's: REM routes with no figures, typed in Configuración over 2099. */
+	public function testAFigureTypedForTheNewestMetasStaysWithTheirOwnMeta(): void {
+		$this->fonasa('31-12-2098');
+		$this->goals()->store(self::otherT());
+
+		$this->admin()->goals(2099, [['codigo' => 'T', 'numerador' => 3, 'denominador' => 4]]);
+
+		self::assertSame(75.0, $this->card('T')['porcentaje']);
+		self::assertSame([45.0, 350.0, 12.86], self::december($this->evaluate()['T']));
+	}
+
+	/**
+	 * A row typed before the update is its own year's: 2099's T keeps it and
+	 * 2100's T, another meta, never reads it; 2100's C, counted against a
+	 * commitment as 2099's, still does.
+	 */
+	public function testADenominadorTypedBeforeTheUpdateIsItsOwnYears(): void {
+		$this->fonasa('31-12-2098');
+		$this->goals()->store(self::otherT());
+		foreach (['T' => 400, 'C' => 20] as $codigo => $denominador) {
+			$this->db()->executeStatement('INSERT INTO *PREFIX*estadistica_commitment (anio, codigo, estab, denominador, updated_at) VALUES (2099, ?, 900001, ?, 1)', [$codigo, $denominador]);
+		}
+		$rows = fn (): array => array_column($this->configuracion()->view()['metas'], null, 'codigo');
+
+		self::assertSame([45.0, 400.0, 11.25], self::december($this->evaluate()['T']));
+		self::assertSame(['valor' => null, 'rem' => false], $rows()['T']['denominador']);
+		self::assertSame(['valor' => 20.0, 'rem' => false], $rows()['C']['denominador']);
+		self::assertSame(20.0, $this->card('C')['denominador']);
+
+		$this->admin()->goals(2099, [['codigo' => 'T', 'numerador' => 3, 'denominador' => 4]]);
+
+		self::assertSame([45.0, 400.0, 11.25], self::december($this->evaluate()['T']), 'the 400 is still stored');
+		self::assertSame(['valor' => 4.0, 'rem' => false], $rows()['T']['denominador']);
+	}
+
+	/** A Serie P meta whose cortes never hold both sides: the REM still gives each, and neither is typed over. */
+	public function testARemFigureNoMonthWithANumeradorHoldsIsLockedToo(): void {
+		$seed = self::seed();
+		$route = static fn (string $codigo): array => ['fuente' => 'rem-p', 'periodo' => ['desde' => '2099-01', 'hasta' => '2099-12'], 'sumar' => [['codigos' => [$codigo], 'columnas' => ['col01']]]];
+		$seed['indicadores'][] = ['codigo' => 'P', 'nombre' => 'Cortes', 'indicador' => 'Cortes', 'meta_nacional' => 50, 'numerador' => $route('88888801'), 'denominador' => $route('88888802')];
+		$this->goals()->store($seed);
+		foreach ([[12, '88888801', 5], [6, '88888802', 8]] as [$mes, $codigo, $value]) {
+			$this->db()->executeStatement('INSERT INTO *PREFIX*estadistica_rem (serie, anio, mes, estab, codigo, col01) VALUES (\'P\', 2099, ?, 900001, ?, ?)', [$mes, $codigo, $value]);
+		}
+
+		self::assertSame(['valor' => 8.0, 'rem' => true], array_column($this->configuracion()->view()['metas'], null, 'codigo')['P']['denominador']);
+		$refused = $this->admin()->goals(2099, [['codigo' => 'P', 'denominador' => 3]]);
+		self::assertSame('El denominador de la Meta P sale del REM: se corrige en la planilla.', $refused->getData()['message'] ?? null);
+	}
+
+	/** @return array<string, mixed> 2100's metas, T counted by REM códigos 900001 never reported */
+	private static function otherT(): array {
+		$seed = self::seed(2100);
+		$none = ['fuente' => 'rem-a', 'periodo' => ['desde' => '2100-01', 'hasta' => '2100-12'], 'sumar' => [['codigos' => ['99999999'], 'columnas' => ['col08']]]];
+		$seed['indicadores'][2] = ['numerador' => $none, 'denominador' => $none] + $seed['indicadores'][2];
+
+		return $seed;
+	}
+
+	/**
+	 * @param array<string, mixed> $meta one of GET indicadores'
+	 * @return list<?float> December's numerador, denominador and %
+	 */
+	private static function december(array $meta): array {
+		$mes = array_column($meta['meses'], null, 'mes')['2099-12'];
+
+		return [$mes['numerador'], $mes['denominador'], $mes['porcentaje']];
 	}
 
 	/**

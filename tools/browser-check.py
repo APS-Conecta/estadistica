@@ -2362,6 +2362,20 @@ def configuracion_page(page, where):
         "INSERT INTO oc_estadistica_rem (serie, anio, mes, estab, codigo, col04) VALUES "
         f"('A', {METAS_YEAR}, 2, {LOCAL}, '09220100', 3)"
     )
+    try:
+        return configuracion_walk(page, where)
+    finally:
+        page.unroute("**/apps/estadistica/admin/goals")
+        if "/apps/estadistica/admin/goals" in ASKED_REFUSALS:
+            ASKED_REFUSALS.remove("/apps/estadistica/admin/goals")
+        psql(f"DELETE FROM oc_estadistica_commitment WHERE estab = {LOCAL}")
+        psql(
+            f"DELETE FROM oc_estadistica_rem WHERE estab = {LOCAL} AND codigo = '09220100'"
+        )
+
+
+def configuracion_walk(page, where):
+    """configuracion_page's steps, over the rows it seeded and removes."""
     open_address(page, "#/configuracion")
     table = page.locator(".estadistica-settings__table")
     meta = table.locator("tr[data-meta='III']")
@@ -2395,6 +2409,17 @@ def configuracion_page(page, where):
         failures.append(f"{where}: no figure of the REM is shown locked")
     if not meta.get_by_text(re.compile(r"^por llenar, \d{4}$")).count():
         failures.append(f"{where}: Meta III asks for no missing figure")
+    denominator = page.get_by_label("Denominador de la Meta III", exact=True)
+    denominator.fill("2")
+    denominator.press("Tab")
+    failures += says(meta, where, "Mayor que el denominador", "a numerador of 3 over 2")
+    second = table.locator("tr[data-meta='II']")
+    projected = page.get_by_label("Proyección de la Meta II", exact=True)
+    projected.fill("60")
+    projected.press("Tab")
+    failures += says(second, where, "68 %", "Meta II's minimum from 60 %")
+    second.get_by_text(f"Cumple la de {METAS_YEAR}", exact=True).click()
+    failures += says(second, where, "66 %", "Meta II's minimum once it is met")
 
     def refused(route):
         if route.request.method == "PUT":
@@ -2429,10 +2454,6 @@ def configuracion_page(page, where):
     page.screenshot(path=str(SHOTS / f"{where}-configuracion-telefono-meta.png"))
     failures += letters(page, f"{where}, Configuración at 390 px")
     page.set_viewport_size(size)
-    psql(f"DELETE FROM oc_estadistica_commitment WHERE estab = {LOCAL}")
-    psql(
-        f"DELETE FROM oc_estadistica_rem WHERE estab = {LOCAL} AND codigo = '09220100'"
-    )
     return failures
 
 
@@ -3139,6 +3160,8 @@ def main():
                 )
             if navigation_entry(reader, SETTINGS).count() != 0:
                 failures.append(f"the second user, no admin, is offered «{SETTINGS}»")
+            if navigation_entry(reader, "Configuración").count() != 0:
+                failures.append("the second user, no admin, is offered «Configuración»")
             reader.screenshot(path=str(SHOTS / "tablero-lector.png"), full_page=True)
             # #130: «Reemplazar» is offered to the pregunta's creator and whoever administers Estadística only.
             shown = next(

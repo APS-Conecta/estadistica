@@ -47,11 +47,12 @@ use OCA\Estadistica\Service\YearWindow;
  *   rule its meta comprometida follows. The metas view shows it.
  * - "meta_minima" is the meta's rule for its meta mínima (Res. Exenta 732,
  *   docs/adr/0009), in whole percents: close "brecha" % of the gap to the
- *   meta nacional, "brecha_si_cumplio" % instead when the base year reached
- *   its meta comprometida, never under "piso"; or a "fija" minimum, the same
- *   for every base. With "piso_hasta", a base up to it takes the piso itself:
- *   Meta II's «a base ≤ 40 % commits to at least 50 %» is "piso": 50 and
- *   "piso_hasta": 40. Without a rule the meta shows no meta mínima.
+ *   meta nacional from the proyección to December of the year before,
+ *   "brecha_si_cumplio" % instead when «Cumple la de <año>» is ticked, never
+ *   under "piso"; or a "fija" minimum, the same for every proyección. With
+ *   "piso_hasta", a proyección up to it takes the piso itself: Meta II's «a
+ *   base ≤ 40 % commits to at least 50 %» is "piso": 50 and "piso_hasta": 40.
+ *   Without a rule the meta shows no meta mínima.
  * - Percentages are written as percentages: meta_nacional 90 is 90 %, peso
  *   12.5 is 12.5 %, prevalencia 1.8 is 1.8 %. A meta without peso has none:
  *   the resolución de metas fixes none (2027).

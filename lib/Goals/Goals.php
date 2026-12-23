@@ -30,6 +30,9 @@ use Throwable;
  *   numerador and denominador the REM does not give, the projection to
  *   December and «Cumple la de <año>». A write changes only what it names. A
  *   new seed for the year leaves them alone: they name their meta by codigo.
+ *   Two metas of different years may share a codigo, so a numerador or
+ *   denominador typed for the newest metas over an earlier year is kept apart,
+ *   under their year too (figures()).
  *
  * Each write queues a rebuild of the stored Resumen in its own transaction
  * (ResumenJob, docs/adr/0009): a write rolled back queues none.
@@ -138,12 +141,13 @@ class Goals {
 	/**
 	 * An establishment's commitments for $anio, by the meta's codigo.
 	 *
+	 * @param ?int $metas the newest metas' year, for what was typed for them over $anio; null for $anio's own
 	 * @return array<string, Commitment>
 	 */
-	public function commitments(int $anio, int $estab): array {
+	public function commitments(int $anio, int $estab, ?int $metas = null): array {
 		$result = $this->db->executeQuery(
-			'SELECT codigo, meta, denominador, cumplimiento, numerador, proyeccion, cumplio FROM *PREFIX*estadistica_commitment WHERE anio = ? AND estab = ? ORDER BY codigo',
-			[$anio, $estab],
+			'SELECT codigo, meta, denominador, cumplimiento, numerador, proyeccion, cumplio FROM *PREFIX*estadistica_commitment WHERE anio = ? AND estab = ? AND metas = ? ORDER BY codigo',
+			[$anio, $estab, self::slot($anio, $metas ?? $anio)],
 		);
 		$commitments = [];
 		while (($row = $result->fetch()) !== false) {
@@ -155,11 +159,41 @@ class Goals {
 	}
 
 	/**
+	 * The numerador and denominador typed for each of $metas over $anio. A
+	 * manual meta's belong to the metas' own year, whatever year is counted. A
+	 * meta that counts people against a figure of the year also takes the
+	 * denominador typed for $anio's own metas, while none is typed for it.
+	 *
+	 * @param Metas $metas the newest
+	 * @return array<string, array{numerador: ?float, denominador: ?float}> by codigo
+	 */
+	public function figures(array $metas, int $anio, int $estab): array {
+		$own = $this->commitments($anio, $estab);
+		$typed = $this->commitments($anio, $estab, $metas['anio']);
+		$manual = $this->commitments($metas['anio'], $estab);
+		$figures = [];
+		foreach ($metas['indicadores'] as $meta) {
+			$codigo = $meta['codigo'];
+			$row = ($meta['manual'] ? $manual : $typed)[$codigo] ?? [];
+			$people = in_array($meta['base'], [GoalSeed::BASE_POPULATION, GoalSeed::BASE_COMMITTED], true);
+			$figures[$codigo] = [
+				'numerador' => $row['numerador'] ?? null,
+				'denominador' => $row['denominador'] ?? ($people ? $own[$codigo]['denominador'] ?? null : null),
+			];
+		}
+
+		return $figures;
+	}
+
+	/**
 	 * Writes what this install's establishment typed for $anio. Each item
 	 * names a meta of $anio's seed or of the newest one, which is counted over
 	 * $anio's figures; a key it carries replaces that figure (null clears it),
 	 * and a key or meta left out stays as it was. Refused while no
 	 * establishment is configured: the figures are its own.
+	 *
+	 * Configuración types a numerador or denominador for the newest metas, so a
+	 * meta of theirs keeps them under their year; the rest is $anio's.
 	 *
 	 * @param list<mixed> $commitments each {codigo, meta?, denominador?, cumplimiento?, numerador?, proyeccion?, cumplio?}
 	 * @param array<string, array{numerador?: bool, denominador?: bool}> $rem by codigo, the figures of $anio the REM gives, which are never typed over
@@ -177,37 +211,53 @@ class Goals {
 		$newest = $this->get($this->years()[0]) ?? $metas;
 
 		$estab = (int)$establishment->deisCode;
-		$byCode = array_column($newest['indicadores'], null, 'codigo') + array_column($metas['indicadores'], null, 'codigo');
-		$saved = $this->commitments($anio, $estab);
+		$ofNewest = array_column($newest['indicadores'], null, 'codigo');
+		$byCode = $ofNewest + array_column($metas['indicadores'], null, 'codigo');
+		$own = $this->commitments($anio, $estab);
+		$typed = $this->commitments($anio, $estab, $newest['anio']);
+		$noFigures = ['numerador' => null, 'denominador' => null];
 		$rows = [];
+		$seen = [];
 		foreach ($commitments as $item) {
 			$codigo = is_array($item) ? ($item['codigo'] ?? null) : null;
 			if (!is_string($codigo) || !isset($byCode[$codigo])) {
 				throw new RefusedException(sprintf('Cada compromiso nombra una meta de %d: %s.', $anio, implode(', ', array_keys($byCode))));
 			}
-			if (isset($rows[$codigo])) {
+			if (isset($seen[$codigo])) {
 				throw new RefusedException(sprintf('El compromiso de la Meta %s viene dos veces.', $codigo));
 			}
-			$rows[$codigo] = self::row($byCode[$codigo], $item, $saved[$codigo] ?? [], $rem[$codigo] ?? []);
+			$seen[$codigo] = true;
+			$slot = self::slot($anio, isset($ofNewest[$codigo]) ? $newest['anio'] : $anio);
+			$before = $own[$codigo] ?? [];
+			$figures = array_intersect_key(($slot === 0 ? $before : $typed[$codigo] ?? []) + $noFigures, $noFigures);
+			$row = self::row($byCode[$codigo], $item, $figures + $before, $rem[$codigo] ?? []);
+			if ($slot !== 0) {
+				$rows[] = ['codigo' => $codigo, 'metas' => $slot] + array_intersect_key($row, $noFigures);
+				$row = array_merge($row, array_intersect_key($before + $noFigures, $noFigures));
+			}
+			$rows[] = ['metas' => 0] + $row;
 		}
 		if ($rows === []) {
 			return;
 		}
 		// A meta with nothing left typed keeps no row.
-		$kept = array_values(array_filter($rows, static fn (array $row): bool => count(array_filter($row, static fn (mixed $value): bool => $value !== null)) > 1));
+		$kept = array_values(array_filter($rows, static fn (array $row): bool => array_filter(
+			array_diff_key($row, ['codigo' => true, 'metas' => true]),
+			static fn (mixed $value): bool => $value !== null,
+		) !== []));
 
 		$this->db->beginTransaction();
 		try {
-			foreach (array_keys($rows) as $codigo) {
-				$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_commitment WHERE anio = ? AND estab = ? AND codigo = ?', [$anio, $estab, (string)$codigo]);
+			foreach ($rows as $row) {
+				$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_commitment WHERE anio = ? AND estab = ? AND codigo = ? AND metas = ?', [$anio, $estab, $row['codigo'], $row['metas']]);
 			}
 			if ($kept !== []) {
 				// The table's one INSERT, naming every column (lesson #74); the rows
 				// ride one bound JSON document, the way PivImporter writes its.
 				$this->db->executeStatement(
-					'INSERT INTO *PREFIX*estadistica_commitment (anio, codigo, estab, meta, denominador, cumplimiento, numerador, proyeccion, cumplio, updated_at) '
-					. 'SELECT CAST(? AS smallint), t.codigo, CAST(? AS integer), t.meta, t.denominador, t.cumplimiento, t.numerador, t.proyeccion, t.cumplio, CAST(? AS bigint) '
-					. 'FROM jsonb_to_recordset(CAST(? AS jsonb)) AS t(codigo text, meta double precision, denominador double precision, cumplimiento double precision, numerador double precision, proyeccion double precision, cumplio boolean)',
+					'INSERT INTO *PREFIX*estadistica_commitment (anio, codigo, estab, metas, meta, denominador, cumplimiento, numerador, proyeccion, cumplio, updated_at) '
+					. 'SELECT CAST(? AS smallint), t.codigo, CAST(? AS integer), t.metas, t.meta, t.denominador, t.cumplimiento, t.numerador, t.proyeccion, t.cumplio, CAST(? AS bigint) '
+					. 'FROM jsonb_to_recordset(CAST(? AS jsonb)) AS t(codigo text, metas smallint, meta double precision, denominador double precision, cumplimiento double precision, numerador double precision, proyeccion double precision, cumplio boolean)',
 					[$anio, $estab, $this->time->getTime(), json_encode($kept, JSON_THROW_ON_ERROR)],
 				);
 			}
@@ -265,6 +315,11 @@ class Goals {
 		}
 
 		return $row;
+	}
+
+	/** The `metas` a row of $anio carries for the metas of $metas: 0 for $anio's own, as every row typed before the column. */
+	private static function slot(int $anio, int $metas): int {
+		return $metas === $anio ? 0 : $metas;
 	}
 
 	/**

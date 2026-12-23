@@ -98,9 +98,9 @@ class GoalEvaluator {
 	 * the establishment, from a planilla or from DEIS, and never past the
 	 * metas' own, which it is with no figure at all: October's metas of next
 	 * year are counted over this year's figures. Every year is asked in one read-only snapshot.
-	 * Each year reads its own denominador comprometido, the official figure
-	 * of that year; the meta comprometida and the cumplimiento informado stay
-	 * the metas year's. Beside each meta, the months its local Serie P
+	 * Each year reads the figures typed for it (Goals::figures), the official
+	 * ones of that year; the meta comprometida and the cumplimiento informado
+	 * stay the metas year's. Beside each meta, the months its local Serie P
 	 * figure only carries an earlier corte (carried()); and, the same beside
 	 * every year, the months the establishment's planillas cover
 	 * (QueryExecutor::planillas), read in that snapshot.
@@ -115,12 +115,12 @@ class GoalEvaluator {
 		$newest = $estab === null ? [] : $this->goals->commitments($metas['anio'], $estab);
 		$years = [];
 		foreach (range(min($firstYear, $current), $current) as $year) {
-			$own = $estab === null ? [] : $this->goals->commitments($year, $estab);
+			$figures = $estab === null ? [] : $this->goals->figures($metas, $year, $estab);
 			$commitments = [];
 			foreach ($metas['indicadores'] as $meta) {
 				$codigo = $meta['codigo'];
-				// The figures typed in Configuración are the year's own; the meta comprometida is the metas'.
-				$commitments[$codigo] = ['numerador' => $own[$codigo]['numerador'] ?? null, 'denominador' => $own[$codigo]['denominador'] ?? null] + ($newest[$codigo] ?? self::NO_COMMITMENT);
+				// The figures typed in Configuración are the year's (Goals::figures); the meta comprometida is the metas'.
+				$commitments[$codigo] = ($figures[$codigo] ?? []) + ($newest[$codigo] ?? self::NO_COMMITMENT);
 			}
 			$years[$year] = [GoalSeed::shift($metas, $year - $metas['anio']), $commitments];
 		}

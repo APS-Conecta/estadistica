@@ -17,9 +17,11 @@ use OCP\Migration\SimpleMigrationStep;
 
 /**
  * What Configuración types beside the meta comprometida: the numerador the REM
- * does not give, the projection to December and «Cumple la de <año>». The rows
- * typed before stay as they are. The stored Resumen is rebuilt: its meta
- * mínima starts from the projection.
+ * does not give, the projection to December and «Cumple la de <año>». A
+ * numerador or denominador typed for the newest metas over an earlier year is
+ * a row of its own, `metas` their year; `metas` 0 is the row's own year, as
+ * every row typed before is. The stored Resumen is rebuilt: its meta mínima
+ * starts from the projection.
  */
 class Version000020Date20261223000000 extends SimpleMigrationStep {
 	public function __construct(
@@ -35,6 +37,11 @@ class Version000020Date20261223000000 extends SimpleMigrationStep {
 			if (!$table->hasColumn($column)) {
 				$table->addColumn($column, $type, ['notnull' => false]);
 			}
+		}
+		if (!$table->hasColumn('metas')) {
+			$table->addColumn('metas', Types::SMALLINT, ['notnull' => true, 'default' => 0]);
+			$table->dropPrimaryKey();
+			$table->setPrimaryKey(['anio', 'codigo', 'estab', 'metas']);
 		}
 
 		return $schema;
