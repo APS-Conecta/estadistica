@@ -36,6 +36,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The Resumen says what is below, above and missing** (#196): it opens with how many metas are below their goal,
+  above it and waiting for a figure; then one row per meta, the furthest from its goal first, with a bar and the
+  people missing; the ones waiting, each saying which figure; then each meta's evolution. A name is never cut, there
+  or in the table of Metas Sanitarias. The cards and their filter tiles are gone.
 - **Metas Sanitarias is one table** (#195): the eight metas, grouped below, above and waiting for a figure, each with
   its result, people, how many are missing, its meta and the date of its data. A meta opens a panel with «Avance»,
   «Por mes» and «Cálculo», the last in Res. Exenta 732's words; the Resumen's panel is the same. The 2027 seed is

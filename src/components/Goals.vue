@@ -21,8 +21,8 @@
 
 		<template v-else>
 			<h2>{{ resumen.nombre }}</h2>
-			<p v-if="earlier" class="estadistica-goals__hint">
-				Las Metas Sanitarias {{ resumen.anio }} se calculan con las cifras de {{ earlier }}, hasta que se lean planillas de {{ resumen.anio }}.
+			<p v-if="earlierText" class="estadistica-goals__hint">
+				{{ earlierText }}
 			</p>
 
 			<table class="estadistica-table estadistica-goals__table">
@@ -44,14 +44,13 @@
 						v-for="meta in group.metas"
 						:key="meta.codigo"
 						class="estadistica-goals__meta"
-						@click="open(meta, 'avance', $event.currentTarget.querySelector('button'))">
+						@click="open(meta, $event.currentTarget.querySelector('button'))">
 						<th scope="row">
 							<NcButton
 								class="estadistica-goals__open"
 								variant="tertiary-no-background"
-								alignment="start"
-								:title="`${meta.codigo}. ${meta.nombre}`">
-								{{ meta.codigo }}. {{ meta.nombre }}
+								alignment="start">
+								{{ nameOf(meta) }}
 							</NcButton>
 						</th>
 						<td :data-label="COLUMNS[1]">
@@ -78,7 +77,6 @@
 				v-if="panel"
 				:key="panel.opening"
 				:meta="panel.meta"
-				:tab="panel.tab"
 				:anio="resumen.anio"
 				:referencia="resumen.referencia"
 				@close="close" />
@@ -92,7 +90,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { monthName } from '../aps/dates.js'
 import { formatValue } from '../charts.js'
 import metas from '../composables/metas.js'
-import { countedOf, missingOf, statusOf, targetOf } from '../status.js'
+import { countedOf, missingOf, nameOf, statusOf, targetOf } from '../status.js'
 
 const COLUMNS = ['Meta', 'Resultado', 'Personas', 'Faltan', 'Meta exigida', 'Datos a']
 
@@ -107,25 +105,10 @@ export default {
 		return { COLUMNS }
 	},
 
-	computed: {
-		/** The year the figures are of, when it is earlier than the metas'. */
-		earlier() {
-			const years = this.resumen.metas.map((meta) => meta.historico.at(-1)?.anio).filter(Boolean)
-			const year = Math.max(...years)
-			return years.length && year < this.resumen.anio ? year : null
-		},
-
-		/** The metas below their goal, above it and waiting for a figure; an empty group is left out. */
-		groups() {
-			return [['Bajo la meta', false], ['Sobre la meta', true], ['Esperan un dato', null]]
-				.map(([label, cumple]) => ({ label, metas: this.resumen.metas.filter((meta) => meta.cumple === cumple) }))
-				.filter((group) => group.metas.length > 0)
-		},
-	},
-
 	methods: {
 		missingOf,
 		monthName,
+		nameOf,
 		statusOf,
 		targetOf,
 
@@ -182,14 +165,19 @@ export default {
 	text-align: start;
 }
 
-/* One line per meta: the name takes what the figures leave and ends in an ellipsis; its title says it whole. */
+/* A name is never cut: it takes what the figures leave and wraps. */
 .estadistica-goals__open {
 	max-inline-size: 100%;
+	height: auto;
+}
+
+.estadistica-goals__open :deep(.button-vue__text) {
+	white-space: normal;
+	text-align: start;
 }
 
 .estadistica-goals__table tbody th:first-child {
 	inline-size: 100%;
-	max-inline-size: 0;
 }
 
 .estadistica-goals__table td {
@@ -226,16 +214,6 @@ export default {
 
 	.estadistica-goals__table tbody th:first-child {
 		inline-size: auto;
-		max-inline-size: none;
-	}
-
-	.estadistica-goals__open {
-		height: auto;
-	}
-
-	.estadistica-goals__open :deep(.button-vue__text) {
-		white-space: normal;
-		text-align: start;
 	}
 
 	.estadistica-goals__table td {
