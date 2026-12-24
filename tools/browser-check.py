@@ -3019,6 +3019,16 @@ def series_walk(page, where, section):
         if said is informa or row.locator("td").count() != (12 if informa else 1):
             failures.append(f"{where}: «Serie D» reads wrong with its tick {informa}")
     open_address(page, "#/configuracion")
+    pattern = "**/apps/estadistica/admin/planillas/series"
+    refusal = "Rechazado por la prueba."
+    page.route(
+        pattern, lambda route: route.fulfill(status=422, json={"message": refusal})
+    )
+    section.get_by_text("Serie D (mensual)", exact=True).click()
+    failures += says(section, where, refusal, "a refused series save")
+    if not section.get_by_role("checkbox", name="Serie D (mensual)").is_checked():
+        failures.append(f"{where}: a refused series save unticks the serie")
+    page.unroute(pattern)
     return failures
 
 
