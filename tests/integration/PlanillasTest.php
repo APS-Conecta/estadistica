@@ -277,11 +277,13 @@ final class PlanillasTest extends IntegrationTestCase {
 		$this->teamFolder();
 		$uid = 'estadistica-rem-llenador';
 		$groups = Server::get(IGroupManager::class);
-		$made = array_map($groups->createGroup(...), [TeamFolder::STAFF, TeamFolder::SOME, 'estadistica-equipo', 'estadistica-a-mano']);
+		$made = array_map($groups->createGroup(...), [TeamFolder::STAFF, TeamFolder::SOME, 'estadistica-equipo', 'estadistica-a-mano', 'estadistica-lectura']);
 		$person = Server::get(IUserManager::class)->get($uid) ?? self::newUser($uid);
 		try {
 			$groups->get(TeamFolder::STAFF)?->addUser($person);
 			$groups->get('estadistica-equipo')?->addUser($person);
+			$groups->get('estadistica-lectura')?->addUser($person);
+			$this->occ('groupfolders:group', $this->teamFolder, 'estadistica-lectura', 'read', 'share');
 			$this->occ('groupfolders:group', $this->teamFolder, 'estadistica-a-mano', 'read', 'write', 'share');
 			$team = Server::get(TeamFolder::class);
 			$fills = static fn (): array => array_column($team->choices() ?? [], 'fills', 'id');
@@ -298,6 +300,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertTrue($folder->isCreatable() && $file->isUpdateable() && $file->isDeletable());
 			self::assertFalse($folder->isShareable(), 'the folder is not shared by whoever fills');
 			self::assertFalse($file->isShareable(), 'nor is a file in it');
+			self::assertSame(1, $this->grants()['estadistica-lectura'], 'added by hand with share, not chosen, it reads');
 
 			$team->choose(['estadistica-a-mano']);
 

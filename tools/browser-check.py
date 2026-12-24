@@ -2933,6 +2933,13 @@ def permisos_walk(page, where, made):
         admins.wait_for(state="attached", timeout=30_000)
     except PlaywrightTimeout:
         return failures + [f"{where}: «Planillas y permisos» lists no group"]
+    failures += says(
+        section,
+        where,
+        "También se lee la carpeta «/planillas-navegador»",
+        "the folder chosen before, beside the team folder",
+        exact=False,
+    )
     if not (some.is_checked() and some.is_disabled()) or admins.is_checked():
         failures.append(f"{where}: the groups do not start with SOME alone, always on")
     section.get_by_text("admin", exact=True).click()

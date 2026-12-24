@@ -145,10 +145,10 @@ export default {
 			}
 			window.OC.dialogs.filepicker(
 				'Elegir la carpeta de las planillas',
-				(path) => this.save(async () => {
-					await axios.put(api(), { path })
-					return axios.get(api())
-				}, 'Carpeta guardada. Sus planillas se leen en la próxima hora.'),
+				(path) => this.save(
+					() => axios.put(api(), { path }),
+					'Carpeta guardada. Sus planillas se leen en la próxima hora.',
+				),
 				false,
 				['httpd/unix-directory'],
 				true,

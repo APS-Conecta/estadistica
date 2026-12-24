@@ -145,12 +145,14 @@ class AdminController extends Controller {
 	/**
 	 * The folder where the establishment saves its planillas, picked in the
 	 * caller's own Files with the platform's picker, which hands over a path.
-	 * The job reads it at its next run, as the person who chose it, and the
-	 * section lists each file's state (docs/adr/0010).
+	 * The job reads it at its next run, as the person who chose it (docs/adr/0010).
 	 */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function planillas(string $path = ''): JSONResponse {
-		return $this->attempt(fn (): array => $this->planillas->choose($path));
+		return $this->attempt(function () use ($path): array {
+			$this->planillas->choose($path);
+			return $this->planillas->settings();
+		});
 	}
 
 	/** «Configuración» → «Planillas y permisos», as Planillas::settings serves it. */

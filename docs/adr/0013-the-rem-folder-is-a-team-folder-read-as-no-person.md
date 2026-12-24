@@ -15,7 +15,8 @@
   creates no team folder.
 - **The app keeps the folder's groups from then on** (`TeamFolder::choose`, saved in «Configuración» → «Planillas y
   permisos»): each group chosen to fill the planillas, and `role-jefe-some`, gets that same grant; `all-staff` gets
-  read. A group taken out, and one added by hand that writes and is not chosen, is left reading. No grant is removed.
+  read. A group taken out, and one added by hand that writes or shares and is not chosen, is left reading. No grant is
+  removed.
 - **The folder's groups are the only record of who fills**; the app stores no copy of the choice.
 - **Inside it, `<año>/Serie <serie>`** holds a planilla of that year and serie (`Planillas::serieFolder`).
 - **The app reads the whole tree, as no person:** it mounts the folder through the Team folders app's own classes,

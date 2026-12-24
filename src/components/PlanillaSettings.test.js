@@ -83,8 +83,7 @@ describe('PlanillaSettings', () => {
 		expect(switches(wrapper)).toHaveLength(0)
 		expect(wrapper.text()).toContain('Todavía no hay una carpeta de planillas elegida.')
 		expect(wrapper.text()).toContain('No se encuentra la carpeta de planillas elegida.')
-		axios.put.mockResolvedValueOnce({ data: {} })
-		axios.get.mockResolvedValueOnce(page({ folder: '/Planillas REM', owner: 'admin', link: '/f/9' }))
+		axios.put.mockResolvedValueOnce(page({ folder: '/Planillas REM', owner: 'admin', link: '/f/9' }))
 
 		await wrapper.find('button').trigger('click')
 		await flushPromises()

@@ -93,8 +93,8 @@ class TeamFolder {
 	}
 
 	/**
-	 * The groups $chosen and SOME fill the planillas and STAFF reads them. A group taken out keeps reading; no grant
-	 * is removed, so a group an administrator added by hand stays.
+	 * The groups $chosen and SOME fill the planillas and STAFF reads them. A group taken out, and one added by hand
+	 * that writes or shares and is not chosen, is left reading; no grant is removed.
 	 *
 	 * @param list<string> $chosen
 	 * @throws RefusedException
@@ -108,8 +108,9 @@ class TeamFolder {
 		}
 
 		$wanted = [];
-		foreach (array_column($this->choices() ?? [], 'fills', 'id') as $id => $fills) {
-			if ($fills) {
+		foreach (array_column($this->choices() ?? [], 'id') as $id) {
+			// Team folders ORs a person's groups, so a share bit left here would add to a chosen group's grant.
+			if ((($folder->groups[$id]['permissions'] ?? 0) & (self::WRITES | Constants::PERMISSION_SHARE)) !== 0) {
 				$wanted[$id] = Constants::PERMISSION_READ;
 			}
 		}
