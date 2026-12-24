@@ -54,6 +54,9 @@ And every view's address (#127), in Chromium and Firefox: each opens its view, a
 and Forward step between the views opened; an unknown address opens the Resumen as #/resumen; and a
 half-built consulta survives a visit to Tableros without reaching the address.
 
+And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
+Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
+
 And «Informe del mes» (#210), in Chromium and Firefox: it opens from the Resumen and from Metas Sanitarias with the
 eight metas, the month's planillas and the sources, «Imprimir» opens the browser's print, and printed it is one Carta
 page, black on white from the dark theme too, with no menu, bar or panel.
@@ -353,7 +356,7 @@ IGNORED = []
 # for a tablero the server doesn't have (#128) and PUT preguntas/<id> for a pregunta deleted meanwhile (#130), which
 # the browser logs as a failed resource; and, until archivo_in_consultar's end only, its GET fuentes/<id>, POST
 # consultas and POST preguntas (#138), configuracion_page's refused PUT admin/goals (#206) and formularios_page's refused,
-# aborted and already-held loads of admin/forms (#209). Let through as IGNORED is, and said at the end with it.
+# aborted and already-held loads of admin/forms (#209), and permisos_page's refused and aborted admin/planillas (#207). Let through as IGNORED is, and said at the end with it.
 ASKED_REFUSALS = []
 
 
@@ -1099,36 +1102,24 @@ def archivo_in_consultar(page, where, token, fuente):
 
 def admin_fits_a_phone(page):
     """Administración → Estadística on a phone (#22): every table fits its section or scrolls inside it, and the
-    page, which Nextcloud scrolls in its .app-content, never scrolls sideways. The planilla table shows only with a
-    file and the archivos table only with an archivo, so GET ingests answers one more of each."""
+    page, which Nextcloud scrolls in its .app-content, never scrolls sideways. The archivos table shows only with an
+    archivo, so GET ingests answers one more."""
 
-    def with_a_planilla(route):
+    def with_a_refused_one(route):
         response = route.fetch()
         body = response.json()
-        body["planillas"]["files"].append(
-            {
-                "name": "REM serie A marzo corregida.xlsm",
-                "mtime": int(time.time()),
-                "state": "rechazado",
-                "serie": None,
-                "anio": None,
-                "mes": None,
-                "error": "La planilla es del establecimiento 900002, no del configurado.",
-            }
-        )
         body["archivos"].append(REFUSED_ARCHIVO)
         route.fulfill(response=response, json=body)
 
-    page.route("**/apps/estadistica/admin/ingests", with_a_planilla)
+    page.route("**/apps/estadistica/admin/ingests", with_a_refused_one)
     page.goto(f"{BASE}/index.php/settings/admin/estadistica")
     for shown in (
-        ".estadistica-admin__planillas",
         ".estadistica-admin__archivos",
         "input[aria-label='Mujeres de 0 a 9 años']",
     ):
         page.locator(shown).first.wait_for(timeout=30_000)
     # Nextcloud scrolls the page in its .app-content, which a full-page screenshot does not reach.
-    page.locator(".estadistica-admin__planillas").scroll_into_view_if_needed()
+    page.locator(".estadistica-admin__archivos").scroll_into_view_if_needed()
     page.screenshot(path=str(SHOTS / "ajustes-telefono.png"))
     return page.evaluate("""() => [...document.querySelectorAll('.settings-section')]
         .filter((section) => section.querySelector('table') && section.scrollWidth > section.clientWidth)
@@ -2887,6 +2878,111 @@ def formularios_page(page, where, token):
             occ("config:system:delete", "has_internet_connection")
 
 
+def permisos_page(page, where, token):
+    """«Planillas y permisos» (#207): without a team folder «REM», the folder is chosen with the picker; with one, a
+    group ticked is read back from the folder after a reload, «Jefe/a de SOME» is always on and the folder is linked.
+    A refused or aborted save, a missing picker and an aborted read are said. The team folder is removed after."""
+    ASKED_REFUSALS.append("/apps/estadistica/admin/planillas")
+    in_files("MKCOL", "planillas-navegador", token)
+    made = []
+    try:
+        return permisos_walk(page, where, made)
+    finally:
+        page.unroute("**/apps/estadistica/admin/planillas**")
+        ASKED_REFUSALS.remove("/apps/estadistica/admin/planillas")
+        for folder in made:
+            occ("groupfolders:delete", folder, "--force")
+        in_files("DELETE", "planillas-navegador", token)
+        occ("config:app:delete", "estadistica", "planilla_owner")
+        occ("config:app:delete", "estadistica", "planilla_folder")
+
+
+def permisos_walk(page, where, made):
+    """permisos_page's steps, over the folders it makes."""
+    open_address(page, "#/configuracion")
+    section = page.locator(".estadistica-permisos")
+    failures = says(
+        section,
+        where,
+        "Todavía no hay una carpeta de planillas elegida.",
+        "no team folder and no chosen one",
+    )
+    pick_in_files(page, "/planillas-navegador")
+    choose = section.get_by_role("button", name="Elegir la carpeta en Archivos…")
+    choose.click()
+    failures += says(
+        section,
+        where,
+        "Carpeta guardada. Sus planillas se leen en la próxima hora.",
+        "a folder picked in Files",
+    )
+    page.evaluate("() => { delete window.OC.dialogs.filepicker }")
+    choose.click()
+    failures += says(
+        section,
+        where,
+        "Esta versión de Nextcloud no ofrece el selector de archivos.",
+        "a missing picker",
+    )
+
+    made.append(occ("groupfolders:create", "REM").stdout.strip())
+    page.reload()
+    some = section.get_by_role("checkbox", name="Jefe/a de SOME")
+    admins = section.get_by_role("checkbox", name="admin", exact=True)
+    try:
+        admins.wait_for(state="attached", timeout=30_000)
+    except PlaywrightTimeout:
+        return failures + [f"{where}: «Planillas y permisos» lists no group"]
+    failures += says(
+        section,
+        where,
+        "También se lee la carpeta «/planillas-navegador»",
+        "the folder chosen before, beside the team folder",
+        exact=False,
+    )
+    if not (some.is_checked() and some.is_disabled()) or admins.is_checked():
+        failures.append(f"{where}: the groups do not start with SOME alone, always on")
+    section.get_by_text("admin", exact=True).click()
+    failures += says(section, where, "Guardado. Rige desde ahora.", "a group ticked")
+    page.reload()
+    failures += says(section, where, "REM", "the team folder, linked")
+    if not admins.is_checked():
+        failures.append(f"{where}: the group ticked is not read back from the folder")
+    if section.get_by_role("link", name="REM").count() != 1:
+        failures.append(f"{where}: a member of the folder gets no link to it")
+    section.screenshot(path=str(SHOTS / f"{where}-permisos.png"))
+
+    pattern = "**/apps/estadistica/admin/planillas**"
+    refusal = "No existe el grupo «admin»: recarga la página y elige de nuevo."
+    for said, answer, what in (
+        (
+            refusal,
+            lambda route: route.fulfill(status=422, json={"message": refusal}),
+            "a refused save",
+        ),
+        (
+            "No se pudo guardar. Revisa la conexión e inténtalo de nuevo.",
+            lambda route: route.abort(),
+            "a save that never arrives",
+        ),
+    ):
+        page.route(pattern, answer)
+        section.get_by_text("admin", exact=True).click()
+        failures += says(section, where, said, what)
+        if not admins.is_checked():
+            failures.append(f"{where}: {what} unticks the group")
+        page.unroute(pattern)
+    page.route(pattern, lambda route: route.abort())
+    page.reload()
+    failures += says(
+        section,
+        where,
+        "No se pudo leer quién llena las planillas. Revisa la conexión e inténtalo de nuevo.",
+        "a read that never arrives",
+    )
+    return failures
+
+
 def forget_form_versions():
     """App data emptied of every versión de formulario."""
     subprocess.run(
@@ -3959,6 +4055,7 @@ def main():
             failures += metas_typed_denominador(page, "chromium")
             failures += configuracion_page(page, "chromium")
             failures += formularios_page(page, "chromium", token)
+            failures += permisos_page(page, "chromium", token)
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -4131,6 +4228,7 @@ def main():
             failures += walk_the_navigation(page, fetched, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
+            failures += permisos_page(page, "firefox", token)
             failures += report_page(page, "firefox", token)
             failures += report_in_dark(firefox, "firefox")
             failures += addresses(page, "firefox", pregunta)
@@ -4265,6 +4363,9 @@ def main():
     )
     print(
         "ok    «Formularios del DEIS» takes a pair from Files on an install without internet, refuses a mismatched one with the reason, replaces nothing, says why a request or the picker fails and fits a phone, in Chromium and Firefox"
+    )
+    print(
+        "ok    «Planillas y permisos» picks a folder without a team folder «REM», reads the groups ticked back from it with one, and says a refused or aborted save and read and a missing picker, in Chromium and Firefox"
     )
     print("\nAll good.")
     return 0

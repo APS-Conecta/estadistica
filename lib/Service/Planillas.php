@@ -148,6 +148,20 @@ class Planillas {
 		return $this->status();
 	}
 
+	/**
+	 * «Configuración» → «Planillas y permisos»: status(), with groups (TeamFolder::choices(), null without the team
+	 * folder «REM») and link, the folder in Files for a person who reaches it.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function settings(): array {
+		$groups = $this->teamFolder->choices();
+		$id = ($groups === null ? $this->folder() : $this->teamFolder->find())?->getId();
+		$reached = $id !== null && $this->reach((string)$this->userSession->getUser()?->getUID(), $id) !== [];
+
+		return $this->status() + ['groups' => $groups, 'link' => $reached ? "/f/$id" : null];
+	}
+
 	/** «<año>/Serie <serie>» inside $root, a planillas folder, made when it is not there yet. */
 	public function serieFolder(Folder $root, int $anio, string $serie): Folder {
 		foreach ([(string)$anio, "Serie $serie"] as $name) {

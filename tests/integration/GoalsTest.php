@@ -37,6 +37,7 @@ use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
+use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Service\YearWindow;
 use OCA\Estadistica\Tests\Unit\Piv\PivFixture;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
@@ -1665,6 +1666,7 @@ class GoalsTest extends IntegrationTestCase {
 			$this->archivosFor('admin'),
 			Server::get(FormCheck::class),
 			Server::get(HandLoad::class),
+			Server::get(TeamFolder::class),
 		);
 	}
 }

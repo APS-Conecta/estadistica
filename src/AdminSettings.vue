@@ -132,61 +132,6 @@
 		</NcSettingsSection>
 
 		<NcSettingsSection
-			name="Planillas del establecimiento"
-			description="El formulario REM del DEIS que tu establecimiento llena cada mes (.xlsm o .xlsx),
-				guardado en una carpeta de Archivos. La carpeta se revisa cada hora, y por cada serie y mes
-				cuenta la planilla guardada más reciente: sus cifras reemplazan las del DEIS en la serie del
-				establecimiento, y una celda en blanco queda sin informar. Los meses sin planilla siguen siendo del DEIS.">
-			<p class="estadistica-admin__hint">
-				{{ planillas.folder === null
-					? 'Todavía no hay una carpeta de planillas elegida.'
-					: `Carpeta: «${planillas.folder}», en los archivos de ${planillas.owner}.` }}
-			</p>
-
-			<NcNoteCard v-if="planillas.error" type="warning">
-				{{ planillas.error }}
-			</NcNoteCard>
-
-			<NcNoteCard v-if="planillaFailed" type="error">
-				{{ planillaFailed }}
-			</NcNoteCard>
-
-			<NcNoteCard v-else-if="planillaChosen" type="success">
-				Carpeta guardada. Sus planillas se leen en la próxima hora.
-			</NcNoteCard>
-
-			<div v-if="planillas.files.length > 0" class="estadistica-admin__scroll">
-				<table class="estadistica-admin__table estadistica-admin__planillas">
-					<thead>
-						<tr>
-							<th>Archivo</th>
-							<th>Guardado</th>
-							<th>Estado</th>
-						</tr>
-					</thead>
-					<tbody>
-						<tr v-for="file in planillas.files" :key="`${file.name}-${file.mtime}`">
-							<td class="estadistica-admin__label">
-								{{ file.name }}
-							</td>
-							<td>{{ when(file.mtime) }}</td>
-							<td :class="{ 'estadistica-admin__error': file.state === 'rechazado' }">
-								{{ planillaState(file) }}
-							</td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
-
-			<NcButton
-				:disabled="planillaChoosing"
-				class="estadistica-admin__field"
-				@click="pickPlanillaFolder">
-				Elegir la carpeta en Archivos…
-			</NcButton>
-		</NcSettingsSection>
-
-		<NcSettingsSection
 			name="Archivos de la unidad"
 			description="Una tabla que una unidad lleva en Archivos (CSV, o una hoja de un XLSX), con nombre propio, se
 				vuelve una fuente que el equipo consulta. La primera fila es el encabezado, con una columna «mes», «periodo» o «fecha»; una
@@ -488,10 +433,6 @@ export default {
 			dropping: false,
 			dropped: null,
 			dropFailed: '',
-			planillas: { folder: null, owner: null, error: null, files: [] },
-			planillaChoosing: false,
-			planillaChosen: false,
-			planillaFailed: '',
 			archivos: [],
 			archivoNombre: '',
 			// The XLSX picked and its sheets, until one is registered; empty for a CSV.
@@ -651,7 +592,6 @@ export default {
 				this.register = data.register
 				this.deis = data.deis
 				this.forms = data.forms
-				this.planillas = data.planillas
 				this.archivos = data.archivos
 				this.piv = data.piv
 				this.fillPivCells()
@@ -701,39 +641,6 @@ export default {
 				this.dropFailed = await messageFrom(error, 'No se pudo recibir el archivo. Revisa la conexión e inténtalo de nuevo.')
 			} finally {
 				this.dropping = false
-			}
-		},
-
-		/** The platform's picker, folders only: like pickZip, it hands back a path. */
-		pickPlanillaFolder() {
-			if (!window.OC?.dialogs?.filepicker) {
-				this.planillaFailed = 'Esta versión de Nextcloud no ofrece el selector de archivos.'
-				return
-			}
-
-			window.OC.dialogs.filepicker(
-				'Elegir la carpeta de las planillas',
-				(path) => this.choosePlanillaFolder(path),
-				false,
-				['httpd/unix-directory'],
-				true,
-				window.OC.dialogs.FILEPICKER_TYPE_CHOOSE,
-			)
-		},
-
-		async choosePlanillaFolder(path) {
-			this.planillaChoosing = true
-			this.planillaChosen = false
-			this.planillaFailed = ''
-			try {
-				const { data } = await axios.put(generateUrl('/apps/estadistica/admin/planillas'), { path })
-				this.planillas = data
-				this.planillaChosen = true
-			} catch (error) {
-				warnError('could not choose the planilla folder', error)
-				this.planillaFailed = await messageFrom(error, 'No se pudo guardar la carpeta. Revisa la conexión e inténtalo de nuevo.')
-			} finally {
-				this.planillaChoosing = false
 			}
 		},
 
@@ -842,17 +749,6 @@ export default {
 		columnsText(archivo) {
 			const sums = archivo.numericas.length === 0 ? 'ninguna columna de números' : `suma ${archivo.numericas.join(', ')}`
 			return archivo.dimensiones.length === 0 ? `${sums}.` : `${sums}; por ${archivo.dimensiones.join(', ')}.`
-		},
-
-		planillaState(file) {
-			if (file.state === 'rechazado') {
-				return `Rechazada: ${file.error}`
-			}
-			if (file.state === 'en_llenado') {
-				return 'En llenado'
-			}
-			const month = `Serie ${file.serie}, ${monthName(`${file.anio}-${String(file.mes).padStart(2, '0')}`)}`
-			return file.state === 'leido' ? `Leída: ${month}` : `Reemplazada por una más reciente de la ${month}`
 		},
 
 		status(ingest) {

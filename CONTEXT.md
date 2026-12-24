@@ -38,7 +38,8 @@ The daily look takes it from DEIS; whoever administers Estadística also loads o
 atención, servicio de salud, región and comuna, which the catalogue of establishments serves.
 
 **Planilla** — the REM form the establishment fills in for one serie and month, as kept in Nextcloud: in the team folder
-«REM», or in the folder an administrator chose (docs/adr/0013). It is read with
+«REM», or in the folder whoever administers Estadística chose (docs/adr/0013). Who fills them is chosen in
+«Planillas y permisos» and written as the team folder's groups, its only record. It is read with
 the diccionario of the versión de formulario it says it is. For each serie and month it covers, the newest saved
 planilla is the local series, and DEIS's figures for that month are not. Its origen is «planilla del establecimiento».
 **Planillas REM** shows every account each serie and month of a year as «Leída», «Rechazada» (with the reason), «En
