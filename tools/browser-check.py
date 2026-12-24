@@ -148,7 +148,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 BASE = os.environ.get("ESTADISTICA_URL", "http://localhost:8092")
 APP = f"{BASE}/index.php/apps/estadistica/"
@@ -2987,10 +2987,15 @@ def permisos_walk(page, where, made):
     return failures
 
 
+def month_line(page):
+    """The Resumen's «… de N planillas … leídas»."""
+    return page.locator(".estadistica-resumen__cuentas li").filter(has_text="leídas")
+
+
 def month_count(page):
     """The planillas of the month the Resumen says there are."""
     open_address(page, "#/resumen")
-    said = page.locator(".estadistica-resumen__cuentas li").filter(has_text="leídas")
+    said = month_line(page)
     said.wait_for(timeout=30_000)
     return int(re.search(r"de (\d+)", said.inner_text()).group(1))
 
@@ -3006,9 +3011,16 @@ def series_walk(page, where, section):
         failures += says(
             section, where, "Guardado. Rige desde ahora.", "a serie ticked"
         )
-        if (found := month_count(page)) != count:
+        # A change of the hash, not a load: the count must follow the tick without one.
+        change_hash(page, "#/resumen")
+        try:
+            expect(month_line(page)).to_contain_text(
+                re.compile(rf"de {count}\b"), timeout=30_000
+            )
+        except AssertionError:
+            found = month_line(page).all_inner_texts()
             failures.append(
-                f"{where}: the Resumen counts {found} planillas, not {count}"
+                f"{where}: the Resumen counts {found}, not {count} planillas"
             )
         open_address(page, "#/planillas")
         row = page.locator(".estadistica-forms__grid tbody tr").filter(

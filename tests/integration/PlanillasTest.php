@@ -1251,11 +1251,6 @@ final class PlanillasTest extends IntegrationTestCase {
 		$months = array_column($year['series'], 'meses', 'serie');
 		self::assertSame([[], [], 12], [$months['A'], $months['BS'], count($months['D'])]);
 		self::assertSame([2, 1], [$marked['rechazadas'], $year['rechazadas']], 'the refused February of Serie A is not counted, the file of no serie is');
-		self::assertSame(
-			['leido', 'rechazado'],
-			array_values(array_intersect(['leido', 'rechazado'], array_column($this->planillas()->status()['files'], 'state'))),
-			'its files are still read',
-		);
 		try {
 			$march->create(2027, 'BS', 1);
 			self::fail('it was not refused');
@@ -1269,6 +1264,14 @@ final class PlanillasTest extends IntegrationTestCase {
 		self::assertSame($marked, $july->year(self::YEAR), 'marked again, its months are back as they were');
 		$march->create(2027, 'BS', 1);
 		self::assertTrue($this->folder->nodeExists('2027/Serie BS/2027-01 Serie BS.xlsm'));
+
+		// A file saved while its serie is unticked is read like any other.
+		$this->planillas()->report(['P', 'BM', 'BS', 'D']);
+		$file = $this->save('2096-03 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'MARZO']);
+		$this->planillas()->scan();
+
+		self::assertContains(['2096-03 Serie A.xlsm', 'leido', 'A', 3], $this->states());
+		self::assertSame(['01010101' => ['5.000000', null, null]], $this->figures($file));
 	}
 
 	public function testCrearPutsDeisBlankFormInTheTeamFolderByteForByteAndTellsNobody(): void {
