@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-24
+
 ### Added
 
 - **The series the centre reports** (#208): «Planillas y permisos» lists the five with a tick each, all on at first. A

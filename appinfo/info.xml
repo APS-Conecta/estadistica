@@ -6,7 +6,7 @@
     <description><![CDATA[Las cifras REM del establecimiento, de los datos que publica el DEIS y de sus planillas, etiquetadas con su diccionario oficial; y el avance mes a mes de las Metas Sanitarias de Atención Primaria. Consultable por todo el personal.
 
 No contiene información de pacientes: guarda solo conteos agregados publicados por el DEIS y FONASA.]]></description>
-    <version>0.5.2</version>
+    <version>0.6.0</version>
     <licence>AGPL-3.0-or-later</licence>
     <author>Daniel Espinoza</author>
     <namespace>Estadistica</namespace>
