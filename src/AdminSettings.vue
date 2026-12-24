@@ -871,7 +871,7 @@ export default {
 		},
 
 		seriesText(series) {
-			return series.map((serie) => `Serie ${serie}`).join(' y ')
+			return new Intl.ListFormat('es').format(series.map((serie) => `Serie ${serie}`))
 		},
 
 		count(n) {

@@ -89,6 +89,7 @@ final class PlanillasTest extends IntegrationTestCase {
 		}
 		$this->appConfig()->deleteKey(Application::APP_ID, Planillas::KEY_OWNER);
 		$this->appConfig()->deleteKey(Application::APP_ID, Planillas::KEY_FOLDER);
+		$this->appConfig()->deleteKey(Application::APP_ID, Planillas::KEY_UNREPORTED);
 		// No folder: the scan forgets every planilla it read.
 		$this->planillas()->scan();
 		Server::get(IUserSession::class)->setUser(null);
@@ -1224,6 +1225,50 @@ final class PlanillasTest extends IntegrationTestCase {
 		self::assertInstanceOf(File::class, $file);
 
 		return $file;
+	}
+
+	public function testAnUnmarkedSerieIsNeverPendingAndHasNoCrearAndItsFilesAreStillRead(): void {
+		$this->hold('SBS_27_V1.0');
+		$this->save('2096-01 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'ENERO']);
+		$this->save('2096-02 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'FEBRERO', 'C3' => 9, 'D3' => 0, 'E3' => 0, 'F3' => 0, 'G3' => 0, 'H3' => 2]);
+		// No REM form and no serie in its name: refused, and listed apart.
+		$this->folder->newFile('notas.xlsm', 'no es un formulario')->touch(1790000000);
+		$this->planillas()->scan();
+		$july = $this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'));
+		$march = $this->planillasFor(self::UID, time: $this->clock('2027-03-15'));
+		self::assertSame(array_fill(0, 5, true), array_column($this->planillas()->settings()['series'], 'informa'), 'nothing saved reports the five');
+		$marked = $july->year(self::YEAR);
+
+		// «Serie A» and «Serie BS» unticked.
+		$this->planillas()->report(['P', 'BM', 'D']);
+
+		self::assertSame(
+			[['serie' => 'A', 'informa' => false], ['serie' => 'P', 'informa' => true], ['serie' => 'BM', 'informa' => true], ['serie' => 'BS', 'informa' => false], ['serie' => 'D', 'informa' => true]],
+			$this->planillas()->settings()['series'],
+		);
+		$year = $july->year(self::YEAR);
+		self::assertSame([false, true, true, false, true], array_column($year['series'], 'informa'));
+		$months = array_column($year['series'], 'meses', 'serie');
+		self::assertSame([[], [], 12], [$months['A'], $months['BS'], count($months['D'])]);
+		self::assertSame([2, 1], [$marked['rechazadas'], $year['rechazadas']], 'the refused February of Serie A is not counted, the file of no serie is');
+		self::assertSame(
+			['leido', 'rechazado'],
+			array_values(array_intersect(['leido', 'rechazado'], array_column($this->planillas()->status()['files'], 'state'))),
+			'its files are still read',
+		);
+		try {
+			$march->create(2027, 'BS', 1);
+			self::fail('it was not refused');
+		} catch (RefusedException $e) {
+			self::assertSame('Este centro no informa la Serie BS: márcala en «Planillas y permisos» para crear sus planillas.', $e->getMessage());
+		}
+		self::assertFalse($this->folder->nodeExists('2027'), 'the refused «Crear» writes nothing');
+
+		$this->planillas()->report(['A', 'P', 'BM', 'BS', 'D']);
+
+		self::assertSame($marked, $july->year(self::YEAR), 'marked again, its months are back as they were');
+		$march->create(2027, 'BS', 1);
+		self::assertTrue($this->folder->nodeExists('2027/Serie BS/2027-01 Serie BS.xlsm'));
 	}
 
 	public function testCrearPutsDeisBlankFormInTheTeamFolderByteForByteAndTellsNobody(): void {

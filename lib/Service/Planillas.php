@@ -65,6 +65,10 @@ use Throwable;
  * - **The year** (year()) is what every account is shown: serie by month, over
  *   the files as they are now, so a file saved and not read yet is «en
  *   llenado». It gives no figure, and a file's link only to whom can open it.
+ * - **The series the centre reports** (report()) are a setting of the app, all
+ *   five until one is unticked. An unticked one has no month in the year, so
+ *   nothing of it is pending or counted and it has no «Crear». Its files are
+ *   read and counted in the figures as any other.
  * - **«Crear»** (create()) puts DEIS's blank form, byte for byte, at
  *   «<año>/Serie <serie>/<año>-<mes> Serie <serie>.xlsm» of the team folder
  *   «REM», else of the chosen one, as the person who presses reaches it. A file
@@ -84,13 +88,16 @@ use Throwable;
  * @psalm-type Status = array{folder: ?string, owner: ?string, error: ?string, files: list<array{name: string, mtime: int, state: string, serie: ?string, anio: ?int, mes: ?int, error: ?string}>}
  * @psalm-type PlanillaFile = array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}
  * @psalm-type Celda = array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?PlanillaFile, repetidas: list<PlanillaFile>, crear: bool}
- * @psalm-type Year = array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<Celda>}>, otros: list<array{estado: string, motivo: ?string, archivo: PlanillaFile}>}
+ * @psalm-type Year = array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, informa: bool, meses: list<Celda>}>, otros: list<array{estado: string, motivo: ?string, archivo: PlanillaFile}>}
  */
 class Planillas {
 	use TTransactional;
 
 	public const KEY_OWNER = 'planilla_owner';
 	public const KEY_FOLDER = 'planilla_folder';
+
+	/** The series unticked in «Planillas y permisos»; nothing saved is all five reported. */
+	public const KEY_UNREPORTED = 'planilla_unreported';
 
 	/** The advisory lock under which «Crear» looks for a planilla's file and makes it. */
 	public const CREATE_LOCK = 'estadistica planilla crear';
@@ -149,7 +156,21 @@ class Planillas {
 	}
 
 	/**
-	 * «Configuración» → «Planillas y permisos»: status(), with groups (TeamFolder::choices(), null without the team
+	 * The series the centre reports, from now on $series: one the app does not read is dropped.
+	 *
+	 * @param list<string> $series
+	 */
+	public function report(array $series): void {
+		$this->appConfig->setValueArray(Application::APP_ID, self::KEY_UNREPORTED, array_values(array_diff(self::SERIES, $series)));
+	}
+
+	/** @return list<string> the series the centre reports, in SERIES' order */
+	private function reported(): array {
+		return array_values(array_diff(self::SERIES, $this->appConfig->getValueArray(Application::APP_ID, self::KEY_UNREPORTED)));
+	}
+
+	/**
+	 * «Configuración» → «Planillas y permisos»: status(), with series (each one and whether the centre reports it), groups (TeamFolder::choices(), null without the team
 	 * folder «REM») and link, the folder in Files for a person who reaches it.
 	 *
 	 * @return array<string, mixed>
@@ -159,7 +180,10 @@ class Planillas {
 		$id = ($groups === null ? $this->folder() : $this->teamFolder->find())?->getId();
 		$reached = $id !== null && $this->reach((string)$this->userSession->getUser()?->getUID(), $id) !== [];
 
-		return $this->status() + ['groups' => $groups, 'link' => $reached ? "/f/$id" : null];
+		$reported = $this->reported();
+		$series = array_map(static fn (string $serie): array => ['serie' => $serie, 'informa' => in_array($serie, $reported, true)], self::SERIES);
+
+		return $this->status() + ['series' => $series, 'groups' => $groups, 'link' => $reached ? "/f/$id" : null];
 	}
 
 	/** «<año>/Serie <serie>» inside $root, a planillas folder, made when it is not there yet. */
@@ -187,6 +211,9 @@ class Planillas {
 		$begun = $this->begun($anio);
 		if (!in_array($serie, self::SERIES, true) || !in_array($mes, self::months($serie), true)) {
 			throw new RefusedException('No hay una planilla de esa serie en ese mes: la Serie P se informa en junio y diciembre.');
+		}
+		if (!in_array($serie, $this->reported(), true)) {
+			throw new RefusedException("Este centro no informa la Serie $serie: márcala en «Planillas y permisos» para crear sus planillas.");
 		}
 		if ($mes > $begun) {
 			throw new RefusedException('Ese mes todavía no empieza.');
@@ -398,6 +425,8 @@ class Planillas {
 	 * serie and month when there are two or more, newest, which counts, first. crear: the person asking may make the
 	 * month's planilla (create()). A file with no serie, month or year the
 	 * route answers to place it by is in otros. mes is the last month of $anio that has begun.
+	 * informa: the centre reports the serie (report()); without it the serie has no month, and rechazadas
+	 * leaves its files out.
 	 *
 	 * @return Year
 	 * @throws RefusedException
@@ -436,6 +465,7 @@ class Planillas {
 			};
 			$entry = [
 				'id' => $id,
+				'serie' => $serie,
 				'estado' => $state,
 				'motivo' => $state === 'rechazada' ? (string)$row['error'] : null,
 				'carpeta' => $carpeta,
@@ -463,11 +493,13 @@ class Planillas {
 
 		$deis = $this->deisMonths($anio);
 		$writes = $this->destination() !== null;
+		$reported = $this->reported();
 		$series = [];
 		foreach (self::SERIES as $serie) {
 			$meses = [];
+			$informa = in_array($serie, $reported, true);
 			$form = $writes && $this->versions->newest($serie, $anio) !== null;
-			foreach (self::months($serie) as $mes) {
+			foreach ($informa ? self::months($serie) : [] as $mes) {
 				$key = "$serie $anio $mes";
 				$entry = $placed[$key] ?? null;
 				$published = isset($deis["$serie $mes"]);
@@ -485,10 +517,12 @@ class Planillas {
 					'crear' => $form && $entry === null && $mes <= $begun,
 				];
 			}
-			$series[] = ['serie' => $serie, 'meses' => $meses];
+			$series[] = ['serie' => $serie, 'informa' => $informa, 'meses' => $meses];
 		}
 
-		$refused = static fn (array $entry): bool => $entry['estado'] === 'rechazada';
+		// A file no serie can be told of is counted: it may be a reported one's.
+		$refused = static fn (array $entry): bool => $entry['estado'] === 'rechazada'
+			&& ($entry['serie'] === null || in_array($entry['serie'], $reported, true));
 
 		return [
 			'anio' => $anio,
@@ -508,7 +542,7 @@ class Planillas {
 	 * A file as the year shows it. Its link, and whether it opens to edit, are
 	 * what the person asking holds (reach()).
 	 *
-	 * @param array{id: int, nombre: string, carpeta: string, context: string} $entry
+	 * @param array{id: int, serie: ?string, nombre: string, carpeta: string, context: string} $entry
 	 * @return PlanillaFile
 	 */
 	private function shown(array $entry): array {

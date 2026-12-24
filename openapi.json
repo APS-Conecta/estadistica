@@ -4263,11 +4263,15 @@
                                                                 "type": "object",
                                                                 "required": [
                                                                     "serie",
+                                                                    "informa",
                                                                     "meses"
                                                                 ],
                                                                 "properties": {
                                                                     "serie": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "informa": {
+                                                                        "type": "boolean"
                                                                     },
                                                                     "meses": {
                                                                         "type": "array",

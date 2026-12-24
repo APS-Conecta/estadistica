@@ -555,7 +555,7 @@ class ApiController extends OCSController {
 	 * anios the years to offer.
 	 *
 	 * @param ?int $anio the year, the current one when omitted
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, meses: list<array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}, repetidas: list<array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}>, crear: bool}>}>, otros: list<array{estado: string, motivo: ?string, archivo: array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, mes: int, anios: list<int>, rechazadas: int, series: list<array{serie: string, informa: bool, meses: list<array{mes: int, estado: ?string, motivo: ?string, cifras: ?string, archivo: ?array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}, repetidas: list<array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}>, crear: bool}>}>, otros: list<array{estado: string, motivo: ?string, archivo: array{nombre: string, carpeta: string, version: ?string, enlace: ?string, puede_editar: bool}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The year's planillas
 	 * 422: Understood and refused, a year out of range — {message: the Spanish sentence}

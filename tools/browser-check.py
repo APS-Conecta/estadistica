@@ -2403,13 +2403,15 @@ def planillas_answer(anio, writes=True):
         "anios": [anio - 1, anio],
         "rechazadas": 1,
         "series": [
-            {"serie": "A", "meses": a},
-            {"serie": "P", "meses": [cell(6, None), cell(12, None)]},
+            {"serie": "A", "informa": True, "meses": a},
+            {"serie": "P", "informa": True, "meses": [cell(6, None), cell(12, None)]},
             {
                 "serie": "BM",
+                "informa": True,
                 "meses": [cell(1, "deis", cifras="deis"), cell(2, "falta")]
                 + [cell(mes, None) for mes in range(3, 13)],
             },
+            {"serie": "BS", "informa": False, "meses": []},
         ],
         "otros": [
             {
@@ -2952,6 +2954,8 @@ def permisos_walk(page, where, made):
         failures.append(f"{where}: a member of the folder gets no link to it")
     section.screenshot(path=str(SHOTS / f"{where}-permisos.png"))
 
+    failures += series_walk(page, where, section)
+
     pattern = "**/apps/estadistica/admin/planillas**"
     refusal = "No existe el grupo «admin»: recarga la página y elige de nuevo."
     for said, answer, what in (
@@ -2980,6 +2984,41 @@ def permisos_walk(page, where, made):
         "No se pudo leer quién llena las planillas. Revisa la conexión e inténtalo de nuevo.",
         "a read that never arrives",
     )
+    return failures
+
+
+def month_count(page):
+    """The planillas of the month the Resumen says there are."""
+    open_address(page, "#/resumen")
+    said = page.locator(".estadistica-resumen__cuentas li").filter(has_text="leídas")
+    said.wait_for(timeout=30_000)
+    return int(re.search(r"de (\d+)", said.inner_text()).group(1))
+
+
+def series_walk(page, where, section):
+    """The series the centre reports (#208): «Serie D» unticked leaves the Resumen's count without a reload and reads
+    «Este centro no la informa» in «Planillas REM»; ticked again, its months are back. Ends on «Configuración»."""
+    before = month_count(page)
+    failures = []
+    for informa, count in ((False, before - 1), (True, before)):
+        open_address(page, "#/configuracion")
+        section.get_by_text("Serie D (mensual)", exact=True).click()
+        failures += says(
+            section, where, "Guardado. Rige desde ahora.", "a serie ticked"
+        )
+        if (found := month_count(page)) != count:
+            failures.append(
+                f"{where}: the Resumen counts {found} planillas, not {count}"
+            )
+        open_address(page, "#/planillas")
+        row = page.locator(".estadistica-forms__grid tbody tr").filter(
+            has_text="Serie D"
+        )
+        row.wait_for(timeout=30_000)
+        said = "Este centro no la informa" in row.inner_text()
+        if said is informa or row.locator("td").count() != (12 if informa else 1):
+            failures.append(f"{where}: «Serie D» reads wrong with its tick {informa}")
+    open_address(page, "#/configuracion")
     return failures
 
 

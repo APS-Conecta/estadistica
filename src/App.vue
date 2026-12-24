@@ -69,7 +69,7 @@
 					<RemForms v-if="view === 'planillas'" @refused="refused = $event" />
 					<template v-if="view === 'configuracion'">
 						<GoalSettings />
-						<PlanillaSettings />
+						<PlanillaSettings @saved="readPlanillas" />
 						<FormVersions />
 					</template>
 				</template>
@@ -201,6 +201,8 @@ export default {
 			builderOpened: false,
 			/** The current year's planillas, which the Resumen counts; null until read. */
 			planillas: null,
+			/** How many times they were asked for: an answer of an earlier asking is dropped. */
+			askedPlanillas: 0,
 			/** The refused planillas, which the menu counts. */
 			refused: 0,
 			settingsUrl: getCurrentUser()?.isAdmin ? generateUrl('/settings/admin/estadistica') : null,
@@ -238,9 +240,14 @@ export default {
 	methods: {
 		/** The counts of the menu and the Resumen; without an answer they show none, and «Planillas REM» says why. */
 		async readPlanillas() {
+			const asking = ++this.askedPlanillas
 			try {
-				this.planillas = await ocsGet('planillas')
-				this.refused = this.planillas.rechazadas
+				const planillas = await ocsGet('planillas')
+				if (asking !== this.askedPlanillas) {
+					return
+				}
+				this.planillas = planillas
+				this.refused = planillas.rechazadas
 			} catch (error) {
 				warnError('could not read the planillas', error)
 			}

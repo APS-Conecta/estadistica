@@ -29,6 +29,8 @@ vi.mock('./components/QueryBuilder.vue', tab('consultar', 'QueryBuilder'))
 vi.mock('./components/Questions.vue', tab('preguntas', 'SavedQuestions'))
 vi.mock('./components/Dashboard.vue', tab('tableros', 'EstadisticaDashboard'))
 vi.mock('./components/GoalSettings.vue', tab('configuracion', 'GoalSettings'))
+vi.mock('./components/PlanillaSettings.vue', tab('configuracion', 'PlanillaSettings'))
+vi.mock('./components/FormVersions.vue', tab('configuracion', 'FormVersions'))
 vi.mock('./components/Goals.vue', tab('metas', 'SanitaryGoals'))
 vi.mock('./components/Resumen.vue', tab('resumen', 'EstadisticaResumen'))
 vi.mock('./components/Forms.vue', tab('planillas', 'RemForms'))
@@ -156,6 +158,27 @@ describe('App', () => {
 		expect(card.props('type')).toBe('error')
 		expect(card.text()).toContain('No se pudo cargar esta vista.')
 		expect(wrapper.findComponent({ name: 'EstadisticaDashboard' }).exists()).toBe(false)
+	})
+
+	it('asks GET planillas again after each save in «Planillas y permisos», dropping an earlier answer that arrives late', async () => {
+		served.administers = true
+		window.history.replaceState(null, '', '#/configuracion')
+		const wrapper = mount(App)
+		await vi.waitFor(() => expect(wrapper.findComponent({ name: 'PlanillaSettings' }).exists()).toBe(true))
+		const held = []
+		const usual = get.getMockImplementation()
+		get.mockImplementation((url) => url.endsWith('/planillas') ? new Promise((resolve) => held.push(resolve)) : usual(url))
+		const settings = wrapper.findComponent({ name: 'PlanillaSettings' })
+		const answer = (rechazadas) => ({ data: { ocs: { data: { anio: 2026, mes: 6, rechazadas, series: [] } } } })
+
+		settings.vm.$emit('saved')
+		settings.vm.$emit('saved')
+		held[1](answer(3))
+		held[0](answer(7))
+		await flushPromises()
+
+		expect(wrapper.find('.app-navigation .counter-bubble__counter').text()).toBe('3')
+		get.mockImplementation(usual)
 	})
 
 	it('asks GET planillas once for the menu\'s count and the Resumen\'s, and shows neither when it fails', async () => {

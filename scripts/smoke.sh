@@ -290,6 +290,17 @@ is "$(web_as "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" -H 'Content-Type: applicat
 	"a delegate's choice without a team folder «REM» is refused (422)" \
 	"a delegate's choice without a team folder was NOT refused with 422"
 
+# The series the centre reports (#208): what they change is the integration suite's; here, the route and who may.
+is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}' \
+	-X PUT --data '{"series":[]}' "$PLANILLAS/series")" '403' \
+	"a user outside the delegated group cannot choose the series reported (403)" \
+	"a user outside the delegated group was NOT refused choosing the series with 403"
+fetch "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" -H 'Content-Type: application/json' \
+	-X PUT --data '{"series":["A","P","BM","BS","D"]}' "$PLANILLAS/series"
+is "$CODE" '200' \
+	"a delegate chooses the series the centre reports (200)" \
+	"a delegate could NOT choose the series the centre reports"
+
 # A save of a spreadsheet there queues its reading; refused, whoever saved it is notified (#204).
 is "$(web_as "$DELEGATE" "$DELEGATE_TOKEN" -o /dev/null -w '%{http_code}' \
 	-X PUT --data-binary 'no es un formulario' "$BASE/remote.php/dav/files/$DELEGATE/planillas/mala.xlsx")" '201' \

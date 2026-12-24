@@ -23,6 +23,7 @@ return [
 		['name' => 'admin#planillaSettings', 'url' => '/admin/planillas', 'verb' => 'GET'],
 		['name' => 'admin#planillas', 'url' => '/admin/planillas', 'verb' => 'PUT'],
 		['name' => 'admin#planillaGroups', 'url' => '/admin/planillas/groups', 'verb' => 'PUT'],
+		['name' => 'admin#planillaSeries', 'url' => '/admin/planillas/series', 'verb' => 'PUT'],
 		['name' => 'admin#archivo', 'url' => '/admin/archivos', 'verb' => 'POST'],
 		['name' => 'admin#archivoSheets', 'url' => '/admin/archivos/hojas', 'verb' => 'GET'],
 		['name' => 'admin#removeArchivo', 'url' => '/admin/archivos/{id}', 'verb' => 'DELETE'],
