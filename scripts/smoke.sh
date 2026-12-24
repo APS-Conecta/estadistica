@@ -273,6 +273,23 @@ is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H 'Content-Type: applicat
 	"a user outside the delegated group cannot choose the planilla folder (403)" \
 	"a user outside the delegated group was NOT refused the planilla folder with 403"
 
+# «Planillas y permisos» (#207): who fills is the integration suite's; here, who may read and save it.
+fetch "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" "$PLANILLAS"
+is "$CODE" '200' \
+	"a delegate reads «Planillas y permisos» (200)" \
+	"a delegate could NOT read «Planillas y permisos»"
+is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_code}' "$PLANILLAS")" '403' \
+	"a user outside the delegated group cannot read «Planillas y permisos» (403)" \
+	"a user outside the delegated group was NOT refused «Planillas y permisos» with 403"
+is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}' \
+	-X PUT --data '{"groups":[]}' "$PLANILLAS/groups")" '403' \
+	"a user outside the delegated group cannot choose who fills (403)" \
+	"a user outside the delegated group was NOT refused choosing who fills with 403"
+is "$(web_as "$DELEGATE" "$DELEGATE_TOKEN" -H "$OCSH" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}' \
+	-X PUT --data '{"groups":[]}' "$PLANILLAS/groups")" '422' \
+	"a delegate's choice without a team folder «REM» is refused (422)" \
+	"a delegate's choice without a team folder was NOT refused with 422"
+
 # A save of a spreadsheet there queues its reading; refused, whoever saved it is notified (#204).
 is "$(web_as "$DELEGATE" "$DELEGATE_TOKEN" -o /dev/null -w '%{http_code}' \
 	-X PUT --data-binary 'no es un formulario' "$BASE/remote.php/dav/files/$DELEGATE/planillas/mala.xlsx")" '201' \

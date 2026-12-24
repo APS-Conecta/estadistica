@@ -21,6 +21,7 @@ use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\Planillas;
+use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Service\YearWindow;
 use OCA\Estadistica\Settings\AdminSettings;
 use OCP\AppFramework\Controller;
@@ -61,6 +62,7 @@ class AdminController extends Controller {
 		private Archivos $archivos,
 		private FormCheck $forms,
 		private HandLoad $handLoad,
+		private TeamFolder $teamFolder,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -107,7 +109,7 @@ class AdminController extends Controller {
 	 * silent (a4): a check that cannot reach DEIS must not read as a quiet day
 	 * (docs/adr/0005). And the PIV: FONASA's cortes, and this install's
 	 * establishment's figures, FONASA's beside the ones typed here. And the
-	 * planilla folder, with each file's state, and the Archivos de la unidad.
+	 * Archivos de la unidad.
 	 * And the versión de formulario in use per serie, with what failed.
 	 */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -118,7 +120,6 @@ class AdminController extends Controller {
 			'register' => $this->register->status(),
 			'deis' => $this->deis->status(),
 			'piv' => $this->piv->status(),
-			'planillas' => $this->planillas->status(),
 			'archivos' => $this->archivos->status(),
 			'resumen' => $this->resumen->status(),
 			'forms' => $this->forms->status(),
@@ -150,6 +151,26 @@ class AdminController extends Controller {
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
 	public function planillas(string $path = ''): JSONResponse {
 		return $this->attempt(fn (): array => $this->planillas->choose($path));
+	}
+
+	/** «Configuración» → «Planillas y permisos», as Planillas::settings serves it. */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function planillaSettings(): JSONResponse {
+		return $this->attempt(fn (): array => $this->planillas->settings());
+	}
+
+	/**
+	 * The groups chosen to fill the planillas, written as the groups of the team folder «REM» (TeamFolder::choose),
+	 * which are the only record of the choice.
+	 *
+	 * @param list<string> $groups
+	 */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function planillaGroups(array $groups = []): JSONResponse {
+		return $this->attempt(function () use ($groups): array {
+			$this->teamFolder->choose(array_values(array_map(strval(...), $groups)));
+			return $this->planillas->settings();
+		});
 	}
 
 	/**

@@ -9,6 +9,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **«Configuración» → «Planillas y permisos»** (#207): whoever administers Estadística chooses the Nextcloud groups
+  that fill the planillas; they are written as the groups of the team folder «REM», which reads them back. «Jefe/a de
+  SOME» always fills, all staff always read, nobody who fills can share, and a group added to the folder by hand stays
+  in it. Each change applies at the person's next request. Without the team folder the section offers the choice of a
+  folder, which leaves the administration page together with its list of files; «Planillas REM» shows their state.
 - **Two planillas of one month, or one saved under the wrong month, are pointed out** (#205): a month of «Planillas
   REM» that two or more read files say warns «repetida» and names them; the newest still counts. A file whose name
   starts with a month («2027-01 …») and whose NOMBRE sheet says another is refused: «La planilla dice febrero, pero

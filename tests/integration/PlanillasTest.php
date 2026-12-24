@@ -38,6 +38,7 @@ use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Files\ISetupManager;
 use OCP\Files\Mount\IMountManager;
+use OCP\IGroupManager;
 use OCP\IURLGenerator;
 use OCP\IUserManager;
 use OCP\IUserSession;
@@ -239,7 +240,112 @@ final class PlanillasTest extends IntegrationTestCase {
 		$off->method('isEnabledForAnyone')->willReturn(false);
 		$container = $this->createMock(ContainerInterface::class);
 		$container->expects(self::never())->method('get');
-		self::assertNull((new TeamFolder($off, $container, Server::get(IRootFolder::class), Server::get(IMountManager::class)))->find());
+		self::assertNull((new TeamFolder(
+			$off,
+			$container,
+			Server::get(IRootFolder::class),
+			Server::get(IMountManager::class),
+			Server::get(IGroupManager::class),
+			Server::get(IEventDispatcher::class),
+		))->find());
+	}
+
+	/** The groups of the team folder «REM» as the Team folders app lists them: each one's permissions. */
+	private function grants(): array {
+		foreach (json_decode(implode('', $this->occ('groupfolders:list', '--output=json')), true) as $folder) {
+			if ((string)$folder['id'] === $this->teamFolder) {
+				$grants = array_map(static fn (array|int $grant): int => is_array($grant) ? $grant['permissions'] : $grant, $folder['groups_list'] ?? $folder['groups']);
+				ksort($grants);
+
+				return $grants;
+			}
+		}
+
+		return [];
+	}
+
+	/** The team folder «REM» as $uid reaches it at their next request. */
+	private function nextRequest(string $uid): Folder {
+		Server::get(ISetupManager::class)->tearDown();
+		$folder = Server::get(IRootFolder::class)->getUserFolder($uid)->get(TeamFolder::MOUNT_POINT);
+		self::assertInstanceOf(Folder::class, $folder);
+
+		return $folder;
+	}
+
+	public function testAChosenGroupFillsAndOnceTakenOutOnlyReadsAndNeverShares(): void {
+		$this->teamFolder();
+		$uid = 'estadistica-rem-llenador';
+		$groups = Server::get(IGroupManager::class);
+		$made = array_map($groups->createGroup(...), [TeamFolder::STAFF, TeamFolder::SOME, 'estadistica-equipo', 'estadistica-a-mano']);
+		$person = Server::get(IUserManager::class)->get($uid) ?? self::newUser($uid);
+		try {
+			$groups->get(TeamFolder::STAFF)?->addUser($person);
+			$groups->get('estadistica-equipo')?->addUser($person);
+			$this->occ('groupfolders:group', $this->teamFolder, 'estadistica-a-mano', 'read', 'write', 'share');
+			$team = Server::get(TeamFolder::class);
+			$fills = static fn (): array => array_column($team->choices() ?? [], 'fills', 'id');
+			self::assertTrue($fills()['estadistica-a-mano'], 'a group added by hand is in the list');
+			self::assertFalse($fills()['estadistica-equipo']);
+			self::assertArrayNotHasKey(TeamFolder::STAFF, $fills());
+			self::assertArrayNotHasKey(TeamFolder::SOME, $fills());
+
+			$team->choose(['estadistica-equipo', 'estadistica-a-mano']);
+
+			self::assertTrue($fills()['estadistica-equipo']);
+			$folder = $this->nextRequest($uid);
+			$file = $folder->newFile('llenada.xlsm', 'x');
+			self::assertTrue($folder->isCreatable() && $file->isUpdateable() && $file->isDeletable());
+			self::assertFalse($folder->isShareable(), 'the folder is not shared by whoever fills');
+			self::assertFalse($file->isShareable(), 'nor is a file in it');
+
+			$team->choose(['estadistica-a-mano']);
+
+			$folder = $this->nextRequest($uid);
+			$file = $folder->get('llenada.xlsm');
+			self::assertTrue($file->isReadable());
+			self::assertFalse($folder->isCreatable() || $file->isUpdateable() || $file->isDeletable());
+			$grants = $this->grants();
+			self::assertSame(1, $grants[TeamFolder::STAFF]);
+			self::assertSame(15, $grants[TeamFolder::SOME]);
+			self::assertSame(15, $grants['estadistica-a-mano']);
+			self::assertSame(1, $grants['estadistica-equipo'], 'taken out, it keeps reading');
+			self::assertSame(1, $grants['admin'], 'a group added by hand that was not chosen reads, and stays');
+		} finally {
+			$person->delete();
+			foreach ($made as $group) {
+				$group?->delete();
+			}
+		}
+	}
+
+	public function testWhatCannotBeChosenIsRefusedAndAGroupNobodyHasIsNotGranted(): void {
+		$team = Server::get(TeamFolder::class);
+		self::assertNull($team->choices(), 'no team folder');
+		$this->assertRefused(static fn () => $team->choose([]), 'No hay una carpeta de equipo «REM»');
+
+		$settings = $this->planillas()->settings();
+		self::assertNull($settings['groups']);
+		self::assertSame('/f/' . $this->folder->getId(), $settings['link']);
+
+		$this->teamFolder();
+		$this->assertRefused(static fn () => $team->choose(['estadistica-no-existe']), 'No existe el grupo «estadistica-no-existe»');
+		$team->choose([]);
+		self::assertSame(['admin' => 1], $this->grants(), 'this instance has neither all-staff nor role-jefe-some');
+		self::assertSame('/f/' . $team->find()?->getId(), $this->planillas()->settings()['link']);
+
+		$this->occ('groupfolders:group', $this->teamFolder, 'admin', '--delete');
+		Server::get(ISetupManager::class)->tearDown();
+		self::assertNull($this->planillas()->settings()['link'], 'no link for whoever cannot reach the folder');
+	}
+
+	private function assertRefused(callable $write, string $sentence): void {
+		try {
+			$write();
+			self::fail("not refused: $sentence");
+		} catch (RefusedException $e) {
+			self::assertStringContainsString($sentence, $e->getMessage());
+		}
 	}
 
 	public function testAPlanillaSavedInTheFolderIsReadAndItsFiguresKeptApartFromDeis(): void {
