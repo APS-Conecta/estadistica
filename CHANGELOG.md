@@ -9,6 +9,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The series the centre reports** (#208): «Planillas y permisos» lists the five with a tick each, all on at first. A
+  serie without its tick reads «Este centro no la informa» in «Planillas REM», is left out of the Resumen's count, the
+  menu's refused count and «Informe del mes», and has no «Crear»; its files are still read. `PUT
+  /admin/planillas/series` saves them, and `GET /api/v1/planillas` says `informa` for each serie.
 - **«Configuración» → «Planillas y permisos»** (#207): whoever administers Estadística chooses the Nextcloud groups that
   fill the planillas; they are written as the groups of the team folder «REM» and read back from it. «Jefe/a de SOME»
   always fills, all staff always read, nobody who fills can share, and a group added to the folder by hand stays in it.

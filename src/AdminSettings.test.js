@@ -295,6 +295,19 @@ describe('AdminSettings — a metas file (a9)', () => {
 		delete window.OC
 	})
 
+	it('names the series of a dropped zip as a Spanish list', async () => {
+		const wrapper = await section(noMore)
+		window.OC = { dialogs: { filepicker: (title, pick) => pick('/SerieREM2026.zip') } }
+		axios.post.mockResolvedValueOnce({ data: { anio: 2026, series: ['A', 'BM', 'BS', 'D', 'P'] } })
+		axios.get.mockResolvedValueOnce({ data: { ...noMore, piv: NO_PIV, archivos: [] } })
+
+		await wrapper.findAll('button').find((button) => button.text() === 'Elegir un archivo en Archivos…').trigger('click')
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('cifras de 2026 (Serie A, Serie BM, Serie BS, Serie D y Serie P)')
+		wrapper.unmount()
+	})
+
 	it('says what a dropped metas file brought', async () => {
 		const wrapper = await section(noMore)
 		window.OC = { dialogs: { filepicker: (title, pick) => pick('/metas-2027.json') } }

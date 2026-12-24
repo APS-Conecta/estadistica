@@ -148,7 +148,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 BASE = os.environ.get("ESTADISTICA_URL", "http://localhost:8092")
 APP = f"{BASE}/index.php/apps/estadistica/"
@@ -2403,13 +2403,15 @@ def planillas_answer(anio, writes=True):
         "anios": [anio - 1, anio],
         "rechazadas": 1,
         "series": [
-            {"serie": "A", "meses": a},
-            {"serie": "P", "meses": [cell(6, None), cell(12, None)]},
+            {"serie": "A", "informa": True, "meses": a},
+            {"serie": "P", "informa": True, "meses": [cell(6, None), cell(12, None)]},
             {
                 "serie": "BM",
+                "informa": True,
                 "meses": [cell(1, "deis", cifras="deis"), cell(2, "falta")]
                 + [cell(mes, None) for mes in range(3, 13)],
             },
+            {"serie": "BS", "informa": False, "meses": []},
         ],
         "otros": [
             {
@@ -2952,6 +2954,8 @@ def permisos_walk(page, where, made):
         failures.append(f"{where}: a member of the folder gets no link to it")
     section.screenshot(path=str(SHOTS / f"{where}-permisos.png"))
 
+    failures += series_walk(page, where, section)
+
     pattern = "**/apps/estadistica/admin/planillas**"
     refusal = "No existe el grupo «admin»: recarga la página y elige de nuevo."
     for said, answer, what in (
@@ -2980,6 +2984,63 @@ def permisos_walk(page, where, made):
         "No se pudo leer quién llena las planillas. Revisa la conexión e inténtalo de nuevo.",
         "a read that never arrives",
     )
+    return failures
+
+
+def month_line(page):
+    """The Resumen's «… de N planillas … leídas»."""
+    return page.locator(".estadistica-resumen__cuentas li").filter(has_text="leídas")
+
+
+def month_count(page):
+    """The planillas of the month the Resumen says there are."""
+    open_address(page, "#/resumen")
+    said = month_line(page)
+    said.wait_for(timeout=30_000)
+    return int(re.search(r"de (\d+)", said.inner_text()).group(1))
+
+
+def series_walk(page, where, section):
+    """The series the centre reports (#208): «Serie D» unticked leaves the Resumen's count without a reload and reads
+    «Este centro no la informa» in «Planillas REM»; ticked again, its months are back. Ends on «Configuración»."""
+    before = month_count(page)
+    failures = []
+    for informa, count in ((False, before - 1), (True, before)):
+        open_address(page, "#/configuracion")
+        section.get_by_text("Serie D (mensual)", exact=True).click()
+        failures += says(
+            section, where, "Guardado. Rige desde ahora.", "a serie ticked"
+        )
+        # A change of the hash, not a load: the count must follow the tick without one.
+        change_hash(page, "#/resumen")
+        try:
+            expect(month_line(page)).to_contain_text(
+                re.compile(rf"de {count}\b"), timeout=30_000
+            )
+        except AssertionError:
+            found = month_line(page).all_inner_texts()
+            failures.append(
+                f"{where}: the Resumen counts {found}, not {count} planillas"
+            )
+        open_address(page, "#/planillas")
+        row = page.locator(".estadistica-forms__grid tbody tr").filter(
+            has_text="Serie D"
+        )
+        row.wait_for(timeout=30_000)
+        said = "Este centro no la informa" in row.inner_text()
+        if said is informa or row.locator("td").count() != (12 if informa else 1):
+            failures.append(f"{where}: «Serie D» reads wrong with its tick {informa}")
+    open_address(page, "#/configuracion")
+    pattern = "**/apps/estadistica/admin/planillas/series"
+    refusal = "Rechazado por la prueba."
+    page.route(
+        pattern, lambda route: route.fulfill(status=422, json={"message": refusal})
+    )
+    section.get_by_text("Serie D (mensual)", exact=True).click()
+    failures += says(section, where, refusal, "a refused series save")
+    if not section.get_by_role("checkbox", name="Serie D (mensual)").is_checked():
+        failures.append(f"{where}: a refused series save unticks the serie")
+    page.unroute(pattern)
     return failures
 
 

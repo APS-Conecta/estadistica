@@ -3,7 +3,8 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <!--
-	«Planillas REM»: the five series by the twelve months of a year, each
+	«Planillas REM»: the five series by the twelve months of a year, a serie the
+	centre does not report said so in place of its months, each
 	month's state told by an icon and a word, and the newest planilla of a
 	serie and month in a panel. A month two or more read planillas say warns in
 	its cell and names them in the panel. The panel has the reason, file, folder, version, where the
@@ -56,6 +57,9 @@
 							<th scope="row">
 								Serie {{ row.serie }}
 							</th>
+							<td v-if="!row.informa" :colspan="MONTHS.length" class="estadistica-forms__no-informada">
+								Este centro no la informa
+							</td>
 							<td v-for="(cell, index) in row.cells" :key="index">
 								<NcButton
 									v-if="cell?.crear && cell.estado === 'falta'"
@@ -219,7 +223,8 @@ export default {
 		rows() {
 			return this.year.series.map((series) => ({
 				serie: series.serie,
-				cells: MONTHS.map((month, index) => series.meses.find((cell) => cell.mes === index + 1)),
+				informa: series.informa,
+				cells: series.informa ? MONTHS.map((month, index) => series.meses.find((cell) => cell.mes === index + 1)) : [],
 			}))
 		},
 	},
@@ -335,6 +340,11 @@ export default {
 	padding-inline: var(--default-grid-baseline);
 	text-align: center;
 	white-space: nowrap;
+}
+
+.estadistica-forms__grid td.estadistica-forms__no-informada {
+	text-align: start;
+	color: var(--color-text-maxcontrast);
 }
 
 .estadistica-forms__grid th:first-child {

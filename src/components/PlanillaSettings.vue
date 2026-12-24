@@ -7,7 +7,8 @@
 	Estadística: which groups fill the planillas, written as the groups of the
 	team folder «REM» and read back from there (docs/adr/0013), and that folder.
 	Without the team folder, the folder where the planillas are kept is chosen
-	in the person's Files (docs/adr/0010). Read from GET admin/planillas; each
+	in the person's Files (docs/adr/0010). Then the series the centre reports,
+	each ticked until unticked. Read from GET admin/planillas; each
 	change is saved at once.
 -->
 <template>
@@ -83,6 +84,23 @@
 				Elegir la carpeta en Archivos…
 			</NcButton>
 		</template>
+
+		<template v-if="page">
+			<h4>Series que informa el centro</h4>
+			<p class="estadistica-permisos__hint">
+				Las que no marques no aparecen como pendientes.
+			</p>
+			<div role="group" aria-label="Series que informa el centro">
+				<NcCheckboxRadioSwitch
+					v-for="{ serie, informa } in page.series"
+					:key="serie"
+					:modelValue="informa"
+					:disabled="saving"
+					@update:modelValue="report(serie, $event)">
+					Serie {{ serie }} ({{ serie === 'P' ? 'junio y diciembre' : 'mensual' }})
+				</NcCheckboxRadioSwitch>
+			</div>
+		</template>
 	</section>
 </template>
 
@@ -100,6 +118,8 @@ export default {
 	name: 'PlanillaSettings',
 
 	components: { NcButton, NcCheckboxRadioSwitch, NcNoteCard },
+
+	emits: ['saved'],
 
 	data() {
 		return {
@@ -137,6 +157,20 @@ export default {
 			)
 		},
 
+		/**
+		 * The series ticked are sent whole, as the groups are.
+		 *
+		 * @param serie the one ticked or unticked
+		 * @param informa
+		 */
+		report(serie, informa) {
+			const series = this.page.series.filter((one) => (one.serie === serie ? informa : one.informa)).map((one) => one.serie)
+			return this.save(
+				() => axios.put(api('/series'), { series }),
+				'Guardado. Rige desde ahora.',
+			)
+		},
+
 		/** The platform's picker, folders only: it hands back a path. */
 		pickFolder() {
 			if (!window.OC?.dialogs?.filepicker) {
@@ -167,6 +201,7 @@ export default {
 			try {
 				this.page = (await request()).data
 				this.saved = said
+				this.$emit('saved')
 			} catch (error) {
 				warnError('could not save the planilla settings', error)
 				this.failed = await messageFrom(error, 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.')

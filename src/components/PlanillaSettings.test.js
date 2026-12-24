@@ -92,4 +92,25 @@ describe('PlanillaSettings', () => {
 		expect(wrapper.text()).toContain('Carpeta: «/Planillas REM», en los archivos de admin.')
 		expect(wrapper.text()).toContain('Sus planillas se leen en la próxima hora.')
 	})
+
+	it('lists the series with a tick each, saves the ticked ones whole and says it saved', async () => {
+		const series = (bs) => ['A', 'P', 'BM', 'BS', 'D'].map((serie) => ({ serie, informa: serie !== 'BS' || bs }))
+		const wrapper = await opened({ series: series(true) })
+
+		expect(switches(wrapper).map((box) => [box.text(), box.props('modelValue')])).toEqual([
+			['Serie A (mensual)', true],
+			['Serie P (junio y diciembre)', true],
+			['Serie BM (mensual)', true],
+			['Serie BS (mensual)', true],
+			['Serie D (mensual)', true],
+		])
+		axios.put.mockResolvedValueOnce(page({ series: series(false) }))
+
+		switches(wrapper)[3].vm.$emit('update:modelValue', false)
+		await flushPromises()
+
+		expect(axios.put).toHaveBeenCalledWith(`${URL}/series`, { series: ['A', 'P', 'BM', 'D'] })
+		expect(switches(wrapper)[3].props('modelValue')).toBe(false)
+		expect(wrapper.emitted('saved')).toHaveLength(1)
+	})
 })

@@ -86,7 +86,7 @@ class AdminController extends Controller {
 	/**
 	 * A file the admin put in their own Files and picked there. The platform's
 	 * picker hands over a path, never bytes.
-	 * - A REM zip is checked now: a zip, with Serie A or P, of a year inside
+	 * - A REM zip is checked now: a zip, with Serie A, BM, BS, D or P, of a year inside
 	 *   the window. A wrong file is refused in this request, in Spanish. A
 	 *   right one loads in the background, one serie per hourly run (RemJob).
 	 * - A Base de Establecimientos loads now.
@@ -171,6 +171,19 @@ class AdminController extends Controller {
 	public function planillaGroups(array $groups = []): JSONResponse {
 		return $this->attempt(function () use ($groups): array {
 			$this->teamFolder->choose(array_values(array_map(strval(...), $groups)));
+			return $this->planillas->settings();
+		});
+	}
+
+	/**
+	 * The series ticked in «Planillas y permisos» as the ones the centre reports (Planillas::report).
+	 *
+	 * @param list<string> $series
+	 */
+	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
+	public function planillaSeries(array $series = []): JSONResponse {
+		return $this->attempt(function () use ($series): array {
+			$this->planillas->report(array_values(array_map(strval(...), $series)));
 			return $this->planillas->settings();
 		});
 	}
