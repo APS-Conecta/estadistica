@@ -1545,6 +1545,56 @@ final class PlanillasTest extends IntegrationTestCase {
 		self::assertSame([['2096-02 Serie A.xlsm', 'leido', 'A', 2]], $this->states());
 	}
 
+	/** The refused file's name, sorting before or after the read one's, saved before or after it. */
+	public static function refusedBesideARead(): array {
+		return [
+			'an earlier name, saved later' => ['2096-01 Serie A.xlsm', 'enero', 1790000060],
+			'a later name, saved later' => ['2096-05 Serie A.xlsm', 'mayo', 1790000060],
+			'an earlier name, saved first' => ['2096-01 Serie A.xlsm', 'enero', 1789999940],
+			'a later name, saved first' => ['2096-05 Serie A.xlsm', 'mayo', 1789999940],
+		];
+	}
+
+	#[DataProvider('refusedBesideARead')]
+	public function testARefusedFileIsListedApartWhenItsMonthHasAReadPlanilla(string $name, string $savedAs, int $mtime): void {
+		$read = $this->save('2096-03 Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'MARZO']);
+		$this->save($name, ['01010101' => [1 => 7]], $mtime, ['B6' => 'MARZO']);
+		$this->planillas()->scan();
+		$july = $this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'));
+		$why = "La planilla dice marzo, pero está guardada como $savedAs.";
+		$others = static fn (array $year): array => array_map(
+			static fn (array $other): array => [$other['estado'], $other['motivo'], $other['archivo']['nombre']],
+			$year['otros'],
+		);
+
+		$year = $july->year(self::YEAR);
+
+		self::assertSame(['leida', null, 'planilla'], self::grid($year)['A'][3]);
+		$file = self::cell($year, 'A', 3)['archivo'];
+		self::assertSame(['2096-03 Serie A.xlsm', $this->planillas()->link($read->getId(), Server::get(IUserManager::class)->get(self::UID))], [$file['nombre'], $file['enlace']]);
+		self::assertSame([['rechazada', $why, $name]], $others($year));
+		self::assertSame(1, $year['rechazadas']);
+
+		$before = $july->year(self::YEAR - 1);
+		self::assertSame([[], 1], [$before['otros'], $before['rechazadas']], 'another year counts it and does not list it');
+
+		// Saved again and not read yet, the read one keeps its figures and its month.
+		$this->save('2096-03 Serie A.xlsm', ['01010101' => [1 => 9]], 1790000030, ['B6' => 'MARZO']);
+		$year = $july->year(self::YEAR);
+		self::assertSame(['en_llenado', null, 'planilla'], self::grid($year)['A'][3]);
+		self::assertSame([['rechazada', $why, $name]], $others($year));
+
+		$this->planillas()->report(['P', 'BM', 'BS', 'D']);
+		$year = $july->year(self::YEAR);
+		self::assertSame([[], 0], [$year['otros'], $year['rechazadas']], 'a serie the centre does not report has neither');
+		$this->planillas()->report(['A', 'P', 'BM', 'BS', 'D']);
+
+		$read->delete();
+		$year = $july->year(self::YEAR);
+		self::assertSame(['rechazada', $why, null], self::grid($year)['A'][3], 'alone, it is its month\'s');
+		self::assertSame([[], 1], [$year['otros'], $year['rechazadas']]);
+	}
+
 	public function testAnUnderscoreAfterTheMonthStillNamesIt(): void {
 		$this->save('2096-01_Serie A.xlsm', ['01010101' => [1 => 5]], 1790000000, ['B6' => 'FEBRERO']);
 		$this->planillas()->scan();
