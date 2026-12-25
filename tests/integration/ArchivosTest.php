@@ -26,6 +26,7 @@ use OCP\Files\Folder;
 use OCP\Files\IRootFolder;
 use OCP\Server;
 use ReflectionMethod;
+use ZipArchive;
 
 /**
  * The Archivos de la unidad against the instance's real Files and PostgreSQL
@@ -263,6 +264,79 @@ final class ArchivosTest extends IntegrationTestCase {
 	 */
 	public function testAnXlsxSheetIsRefusedWholeWithItsReason(string $hoja, array $sheets, string $reason): void {
 		$this->assertRefusedWhole($this->saveWorkbook('mal.xlsx', $sheets), $hoja, $reason);
+	}
+
+	/** @return array<string, array{string, float}> a part of the workbook, and the share of its size its zip declares */
+	public static function partsPastTheirSize(): array {
+		return [
+			'the sheet' => ['xl/worksheets/sheet2.xml', 0.5],
+			'the shared strings' => ['xl/sharedStrings.xml', 0.5],
+			'the workbook part, declared empty' => ['xl/workbook.xml', 0],
+			'a sheet nobody chose' => ['xl/worksheets/sheet1.xml', 0.5],
+		];
+	}
+
+	/** @dataProvider partsPastTheirSize */
+	public function testAnXlsxWhosePartInflatesPastItsDeclaredSizeIsRefusedWhole(string $part, float $share): void {
+		$file = $this->save('mal.xlsx', (string)file_get_contents(XlsxFixture::declaring(XlsxFixture::workbook(self::WORKBOOK), $part, $share)));
+
+		$this->assertRefusedWhole($file, 'Controles', 'El archivo no es una planilla Excel (.xlsx).');
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('El archivo no es una planilla Excel (.xlsx).');
+		$this->archivos()->sheets('/' . self::FOLDER . '/mal.xlsx');
+	}
+
+	public function testAnXlsxWhoseSheetIsUnderAPasswordIsRefusedWhole(): void {
+		$path = XlsxFixture::workbook(self::WORKBOOK);
+		$zip = new ZipArchive();
+		$zip->open($path);
+		self::assertTrue($zip->setEncryptionName('xl/worksheets/sheet2.xml', ZipArchive::EM_AES_256, 'clave'));
+		$zip->close();
+
+		$this->assertRefusedWhole($this->save('mal.xlsx', (string)file_get_contents($path)), 'Controles', 'El archivo no es una planilla Excel (.xlsx).');
+	}
+
+	/** WORKBOOK, its «Controles» sheet padded until the parts inflate to $bytes. */
+	private function inflatingTo(int $bytes): string {
+		$path = XlsxFixture::workbook(self::WORKBOOK);
+		$sheet = (string)tempnam(sys_get_temp_dir(), 'estadistica-sheet-');
+		$zip = new ZipArchive();
+		$zip->open($path);
+		for ($i = 0; $i < $zip->numFiles; $i++) {
+			$bytes -= $zip->statIndex($i)['size'];
+		}
+		[$head, $rows] = explode('<sheetData>', (string)$zip->getFromName('xl/worksheets/sheet2.xml'));
+		$target = fopen($sheet, 'wb');
+		fwrite($target, $head . '<sheetData>');
+		for (; $bytes > 0; $bytes -= $pad) {
+			$pad = min($bytes, 1024 * 1024);
+			fwrite($target, str_pad('<row/>', $pad));
+		}
+		fwrite($target, $rows);
+		fclose($target);
+		$zip->addFile($sheet, 'xl/worksheets/sheet2.xml');
+		$zip->close();
+		unlink($sheet);
+
+		return (string)file_get_contents($path);
+	}
+
+	public function testAnXlsxThatInflatesTo256MbIsReadInLittleMemory(): void {
+		$file = $this->save('controles.xlsx', $this->inflatingTo(256 * 1024 * 1024));
+		memory_reset_peak_usage();
+		$before = memory_get_usage();
+
+		$this->archivos()->register('/' . self::FOLDER . '/controles.xlsx', 'Controles', 'Controles');
+
+		self::assertCount(5, $this->cifras($file));
+		self::assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $before);
+	}
+
+	public function testAnXlsxThatInflatesPast256MbIsRefusedWhole(): void {
+		$file = $this->save('grande.xlsx', $this->inflatingTo(256 * 1024 * 1024 + 1));
+
+		$this->assertRefusedWhole($file, 'Controles', 'La planilla es demasiado grande para leerla (más de 256 MB descomprimida).');
 	}
 
 	/** @return array<string, array{string, string}> a file's content, and the reason it is refused whole */

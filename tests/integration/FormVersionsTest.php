@@ -160,6 +160,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 			'its diccionario is not out yet' => ['missing', 'El DEIS no publica DICCIONARIO CODIGOS SD_27_V1.1.xlsm.'],
 			'its diccionario is of another version' => ['other', 'El diccionario publicado como SD_27_V1.1 dice ser SD_27_V1.0'],
 			'its diccionario is shifted one row' => ['shifted', 'El diccionario no calza con el formulario: en la hoja D15'],
+			'its diccionario inflates past its declared size' => ['past its size', 'no es una planilla Excel'],
 			'its diccionario is not a REM form' => ['not REM', 'dice ser ninguna versión de un formulario REM'],
 		];
 	}
@@ -173,6 +174,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 			'missing' => null,
 			'other' => $dictionary,
 			'shifted' => $this->shifted($this->asVersion11($dictionary)),
+			'past its size' => $this->temporary[] = XlsxFixture::declaring($this->asVersion11($dictionary), 'xl/sharedStrings.xml', 0.5),
 			'not REM' => $this->temporary[] = XlsxFixture::register([XlsxFixture::establishment(900001)]),
 		});
 		$this->check();
@@ -358,6 +360,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 			'its diccionario is of another version' => ['other', 'El diccionario publicado como SD_27_V1.1 dice ser SD_27_V1.0'],
 			'its diccionario is shifted one row' => ['shifted', 'El diccionario no calza con el formulario: en la hoja D15'],
 			'its form says another version than its name' => ['misnamed', 'El formulario publicado como SD_27_V1.1 dice ser SD_27_V1.0'],
+			'its form inflates past its declared size' => ['past its size', 'no es una planilla Excel'],
 			'its diccionario is not a workbook' => ['not a workbook', 'no es una planilla Excel'],
 			'its form was renamed' => ['renamed', 'El formulario debe conservar el nombre con que lo publica el DEIS'],
 		];
@@ -372,6 +375,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 			'misnamed' => ['form' => self::official('form', 'SD_27_V1.0')],
 			'other' => ['dictionary' => self::official('dictionary', 'SD_27_V1.0')],
 			'shifted' => ['dictionary' => $this->shifted($dictionary)],
+			'past its size' => ['form' => $this->temporary[] = XlsxFixture::declaring($form, 'xl/sharedStrings.xml', 0.5)],
 			'not a workbook' => ['dictionary' => __FILE__],
 			'renamed' => [],
 		};

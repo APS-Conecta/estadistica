@@ -138,15 +138,27 @@ class EnrichmentTest extends IntegrationTestCase {
 		self::assertSame([IngestState::ORIGIN_FILE, null, 2], [$status['origin'], $status['year'], $status['rows']]);
 	}
 
-	public function testADroppedWorkbookThatIsNotTheBaseIsRefusedAndTheRegisterStays(): void {
+	/** @return array<string, array{\Closure(): string}> a workbook that is not a Base de Establecimientos this app reads */
+	public static function notTheBase(): array {
+		return [
+			'a dictionary' => [static fn (): string => XlsxFixture::dictionary()],
+			'a Base whose sheet inflates past its declared size' => [static fn (): string => XlsxFixture::declaring(XlsxFixture::register([XlsxFixture::establishment(900001)]), 'xl/worksheets/sheet1.xml', 0.5)],
+		];
+	}
+
+	/**
+	 * @dataProvider notTheBase
+	 * @param \Closure(): string $workbook
+	 */
+	public function testADroppedWorkbookThatIsNotTheBaseIsRefusedAndTheRegisterStays(\Closure $workbook): void {
 		Server::get(Register::class)->replace(self::registerRows([XlsxFixture::establishment(900009)]), IngestState::ORIGIN_DEIS, 2098);
-		$this->putInFiles(self::UID, self::DROPPED, XlsxFixture::dictionary());
+		$this->putInFiles(self::UID, self::DROPPED, $workbook());
 
 		try {
 			$this->dropsFor(self::UID)->accept('/' . self::DROPPED);
-			self::fail('a dictionary was taken for the register');
+			self::fail('the workbook was taken for the register');
 		} catch (RefusedException $e) {
-			self::assertStringContainsString('no es la Base de Establecimientos del DEIS', $e->getMessage());
+			self::assertStringContainsString('es la Base de Establecimientos del DEIS', $e->getMessage());
 		}
 		self::assertSame(1, Server::get(Register::class)->status()['rows']);
 	}
@@ -215,9 +227,22 @@ class EnrichmentTest extends IntegrationTestCase {
 		self::assertSame(1, self::dictionaryRow(2099)['unmapped'], 'only 09000001 is counted');
 	}
 
-	/** #74: a dictionary that is not one never holds back the figures, and says why. */
-	public function testADictionaryThatCannotBeReadKeepsTheFiguresAndSaysWhy(): void {
-		$state = $this->import(2099, ['Datos/SerieA2099.csv' => ZipFixture::member(2099, ZipFixture::establishments(2)), self::DICTIONARY => 'no es una planilla']);
+	/** @return array<string, array{\Closure(): string}> the bytes of a dictionary XlsxReader refuses */
+	public static function unreadableDictionaries(): array {
+		return [
+			'not a workbook' => [static fn (): string => 'no es una planilla'],
+			'its shared strings inflate past their declared size' => [static fn (): string => (string)file_get_contents(XlsxFixture::declaring(XlsxFixture::dictionary(), 'xl/sharedStrings.xml', 0.5))],
+		];
+	}
+
+	/**
+	 * #74: a dictionary that is not one never holds back the figures, and says why.
+	 *
+	 * @dataProvider unreadableDictionaries
+	 * @param \Closure(): string $dictionary
+	 */
+	public function testADictionaryThatCannotBeReadKeepsTheFiguresAndSaysWhy(\Closure $dictionary): void {
+		$state = $this->import(2099, ['Datos/SerieA2099.csv' => ZipFixture::member(2099, ZipFixture::establishments(2)), self::DICTIONARY => $dictionary()]);
 
 		self::assertNull($state->getLastError());
 		self::assertSame(4, $state->getRowCount());

@@ -405,6 +405,17 @@ final class PlanillasTest extends IntegrationTestCase {
 		self::assertSame([], $this->figures($ajena));
 	}
 
+	public function testAPlanillaWhosePartInflatesPastItsDeclaredSizeIsRefusedAndNothingIsKept(): void {
+		$form = XlsxFixture::form2026('A', ['01010101' => [1 => 5]], ['B7' => self::YEAR]);
+		$planilla = $this->put('marzo.xlsm', XlsxFixture::declaring($form, 'xl/worksheets/sheet2.xml', 0.5), 1790000000);
+
+		$this->planillas()->scan();
+
+		$file = $this->planillas()->status()['files'][0];
+		self::assertSame(['rechazado', 'El archivo no es una planilla Excel (.xlsx).'], [$file['state'], $file['error']]);
+		self::assertSame([], $this->figures($planilla));
+	}
+
 	/**
 	 * A file Nextcloud cannot open (its storage is unavailable, its encryption
 	 * fails) is ours to retry, and the files listed after it are still read.
