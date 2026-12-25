@@ -420,11 +420,13 @@ class Planillas {
 	 * asking sees it. Each serie's months (P's June and December) say estado:
 	 * «leida», «rechazada» (with motivo), «en_llenado», «falta», «deis» (no
 	 * planilla, and DEIS published the month's figures) or null (not begun).
-	 * The newest saved file of a serie and month gives them; cifras says where
+	 * The newest saved file of a serie and month gives them, a refused one only
+	 * when no planilla of that month has its figures counted; cifras says where
 	 * the month's figures come from. repetidas: the read files that say that
 	 * serie and month when there are two or more, newest, which counts, first. crear: the person asking may make the
 	 * month's planilla (create()). A file with no serie, month or year the
-	 * route answers to place it by is in otros. mes is the last month of $anio that has begun.
+	 * route answers to place it by is in otros, and so is a refused one of a month of $anio
+	 * that shows a planilla whose figures count. mes is the last month of $anio that has begun.
 	 * informa: the centre reports the serie (report()); without it the serie has no month, and rechazadas
 	 * leaves its files out.
 	 *
@@ -447,7 +449,7 @@ class Planillas {
 		$files = $this->files();
 		uksort($files, static fn (int $a, int $b): int => [$files[$b][0]->getMTime(), $b] <=> [$files[$a][0]->getMTime(), $a]);
 
-		$placed = $read = $readFiles = $loose = [];
+		$months = $placed = $refusedBeside = $read = $readFiles = $loose = [];
 		$anios = [$current - 1 => true, $current => true];
 		foreach ($files as $id => [$file, $carpeta]) {
 			$row = $known[$id] ?? null;
@@ -479,7 +481,7 @@ class Planillas {
 				$loose[] = $entry;
 				continue;
 			}
-			$placed["$serie $of $mes"] ??= $entry;
+			$months["$serie $of $mes"][] = $entry;
 			if ($state === 'leida') {
 				$readFiles["$serie $of $mes"][] = $entry;
 			}
@@ -490,11 +492,17 @@ class Planillas {
 			$anios[$of] = true;
 		}
 		ksort($anios);
+		foreach ($months as $key => $entries) {
+			// A refused file never takes the month of a planilla whose figures count: it is listed apart.
+			$refusedBeside[$key] = isset($read[$key]) ? array_filter($entries, static fn (array $entry): bool => $entry['estado'] === 'rechazada') : [];
+			$placed[$key] = array_values(array_diff_key($entries, $refusedBeside[$key]))[0];
+		}
 
 		$deis = $this->deisMonths($anio);
 		$writes = $this->destination() !== null;
 		$reported = $this->reported();
 		$series = [];
+		$apart = $loose;
 		foreach (self::SERIES as $serie) {
 			$meses = [];
 			$informa = in_array($serie, $reported, true);
@@ -502,6 +510,7 @@ class Planillas {
 			foreach ($informa ? self::months($serie) : [] as $mes) {
 				$key = "$serie $anio $mes";
 				$entry = $placed[$key] ?? null;
+				$apart = [...$apart, ...$refusedBeside[$key] ?? []];
 				$published = isset($deis["$serie $mes"]);
 				$meses[] = [
 					'mes' => $mes,
@@ -528,13 +537,13 @@ class Planillas {
 			'anio' => $anio,
 			'mes' => $begun,
 			'anios' => array_keys($anios),
-			'rechazadas' => count(array_filter($placed, $refused)) + count(array_filter($loose, $refused)),
+			'rechazadas' => count(array_filter(array_merge($placed, $loose, ...array_values($refusedBeside)), $refused)),
 			'series' => $series,
 			'otros' => array_map(fn (array $entry): array => [
 				'estado' => $entry['estado'],
 				'motivo' => $entry['motivo'],
 				'archivo' => $this->shown($entry),
-			], $loose),
+			], $apart),
 		];
 	}
 

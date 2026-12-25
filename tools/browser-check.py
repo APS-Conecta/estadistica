@@ -2356,7 +2356,8 @@ def metas_rows(page, where):
 
 def planillas_answer(anio, writes=True):
     """GET planillas as the year of March `anio` answers it: a month of each estado, one file to open and edit, one to
-    read, one out of reach, and a file no month can be told of. `writes`: whether the person may «Crear»."""
+    read, one out of reach, a file no month can be told of, and a refused one listed apart. `writes`: whether the
+    person may «Crear»."""
 
     def archivo(nombre, enlace, puede_editar):
         return {
@@ -2401,7 +2402,7 @@ def planillas_answer(anio, writes=True):
         "anio": anio,
         "mes": 3,
         "anios": [anio - 1, anio],
-        "rechazadas": 1,
+        "rechazadas": 2,
         "series": [
             {"serie": "A", "informa": True, "meses": a},
             {"serie": "P", "informa": True, "meses": [cell(6, None), cell(12, None)]},
@@ -2418,7 +2419,12 @@ def planillas_answer(anio, writes=True):
                 "estado": "en_llenado",
                 "motivo": None,
                 "archivo": archivo("sin mes.xlsm", None, False),
-            }
+            },
+            {
+                "estado": "rechazada",
+                "motivo": "La planilla dice enero, pero está guardada como mayo.",
+                "archivo": archivo(f"{anio}-05 Serie A.xlsm", None, False),
+            },
         ],
     }
 
@@ -2517,8 +2523,8 @@ def planillas_walk(page, where, state):
     }:
         failures.append(f"{where}: the grid reads {rows}")
     menu = navigation_entry(page, "Planillas REM").locator("xpath=ancestor::li[1]")
-    if menu.locator(".counter-bubble__counter").all_inner_texts() != ["1"]:
-        failures.append(f"{where}: the menu does not count the refused planilla")
+    if menu.locator(".counter-bubble__counter").all_inner_texts() != ["2"]:
+        failures.append(f"{where}: the menu does not count the refused planillas")
     failures += says(
         page, where, "sin mes.xlsm: En llenado", "a file no month can be told of"
     )
@@ -2619,6 +2625,15 @@ def planillas_walk(page, where, state):
     failures += says(panel, where, "marzo.xlsm", "a blank form's panel")
     if panel.get_by_role("link", name=re.compile("Euro-Office")).count():
         failures.append(f"{where}: a file the person cannot reach has a link")
+    page.locator(".estadistica-forms__otros").get_by_role(
+        "button", name="2027-05 Serie A.xlsm: Rechazada", exact=True
+    ).click()
+    failures += says(
+        panel,
+        where,
+        "La planilla dice enero, pero está guardada como mayo.",
+        "the panel of a refused file beside a read one",
+    )
     page.keyboard.press("Escape")
     failures += crear(page, where, grid, panel, state)
 
