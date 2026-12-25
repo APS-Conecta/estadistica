@@ -9,7 +9,9 @@
 	serie and month in a panel. A month two or more read planillas say warns in
 	its cell and names them in the panel. The panel has the reason, file, folder, version, where the
 	month's figures come from, and the link to open it for whoever can reach
-	the file. Every account sees it, read from GET planillas. «Crear», on a
+	the file. A file outside the table, a refused one beside a planilla whose
+	figures count among them, opens the same panel from its own list. Every
+	account sees it, read from GET planillas. «Crear», on a
 	month with no planilla, is shown when that answer says the person may; it
 	posts to planillas and opens the file it answers.
 -->

@@ -543,13 +543,15 @@ class ApiController extends OCSController {
 	 * «falta», «deis» (no planilla, and DEIS published the month's figures) or
 	 * null (not begun); P has June and December alone. cifras says where the
 	 * month's figures come from («planilla», «deis» or null). No figure is
-	 * served. archivo names the newest saved file of that serie and month, its
+	 * served. archivo names the newest saved file of that serie and month (a
+	 * refused one only when no planilla of that month has its figures counted), its
 	 * folder and its version de formulario; enlace (a path of this
 	 * Nextcloud) is given only when the person who asks can reach the file
 	 * themselves, and puede_editar is their own permission on it. repetidas are
 	 * the read files that say that serie and month when there are two or more,
 	 * each as archivo, the newest, which counts, first. otros are the
-	 * files with no serie, month or year the route answers to place them by. crear: the person who asks may
+	 * files with no serie, month or year the route answers to place them by, and
+	 * the refused ones of a month of anio that shows a planilla whose figures count. crear: the person who asks may
 	 * make that month's planilla (POST planillas). rechazadas counts the refused
 	 * ones of every year. mes is the last month of the year that has begun, and
 	 * anios the years to offer.
