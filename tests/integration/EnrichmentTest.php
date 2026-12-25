@@ -138,19 +138,20 @@ class EnrichmentTest extends IntegrationTestCase {
 		self::assertSame([IngestState::ORIGIN_FILE, null, 2], [$status['origin'], $status['year'], $status['rows']]);
 	}
 
-	/** @return array<string, array{\Closure(): string}> a workbook that is not a Base de Establecimientos this app reads */
+	/** @return array<string, array{\Closure(): string, string}> a workbook that is not a Base de Establecimientos this app reads, and the reason it is refused with */
 	public static function notTheBase(): array {
 		return [
-			'a dictionary' => [static fn (): string => XlsxFixture::dictionary()],
-			'a Base whose sheet inflates past its declared size' => [static fn (): string => XlsxFixture::declaring(XlsxFixture::register([XlsxFixture::establishment(900001)]), 'xl/worksheets/sheet1.xml', 0.5)],
+			'a dictionary' => [static fn (): string => XlsxFixture::dictionary(), 'no es la Base de Establecimientos del DEIS'],
+			'a Base whose sheet inflates past its declared size' => [static fn (): string => XlsxFixture::declaring(XlsxFixture::register([XlsxFixture::establishment(900001)]), 'xl/worksheets/sheet1.xml', 0.5), 'El ZIP no trae ninguna serie del REM, y tampoco es la Base de Establecimientos del DEIS.'],
 		];
 	}
 
 	/**
 	 * @dataProvider notTheBase
 	 * @param \Closure(): string $workbook
+	 * @param string $reason what the refusal says
 	 */
-	public function testADroppedWorkbookThatIsNotTheBaseIsRefusedAndTheRegisterStays(\Closure $workbook): void {
+	public function testADroppedWorkbookThatIsNotTheBaseIsRefusedAndTheRegisterStays(\Closure $workbook, string $reason): void {
 		Server::get(Register::class)->replace(self::registerRows([XlsxFixture::establishment(900009)]), IngestState::ORIGIN_DEIS, 2098);
 		$this->putInFiles(self::UID, self::DROPPED, $workbook());
 
@@ -158,7 +159,7 @@ class EnrichmentTest extends IntegrationTestCase {
 			$this->dropsFor(self::UID)->accept('/' . self::DROPPED);
 			self::fail('the workbook was taken for the register');
 		} catch (RefusedException $e) {
-			self::assertStringContainsString('es la Base de Establecimientos del DEIS', $e->getMessage());
+			self::assertStringContainsString($reason, $e->getMessage());
 		}
 		self::assertSame(1, Server::get(Register::class)->status()['rows']);
 	}
