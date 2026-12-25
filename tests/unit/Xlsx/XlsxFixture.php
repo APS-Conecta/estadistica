@@ -43,6 +43,21 @@ final class XlsxFixture {
 		return $path;
 	}
 
+	/** A copy of the workbook at $path whose zip declares for $part only $share of the bytes it inflates to. */
+	public static function declaring(string $path, string $part, float $share): string {
+		$zip = new ZipArchive();
+		$zip->open($path, ZipArchive::RDONLY);
+		$size = (int)($zip->statName($part)['size'] * $share);
+		$zip->close();
+
+		$copy = self::path();
+		$bytes = (string)file_get_contents($path);
+		// A part's name comes last in the zip's central directory, 22 bytes after the size declared for it.
+		file_put_contents($copy, substr_replace($bytes, pack('V', $size), (int)strrpos($bytes, $part) - 22, 4));
+
+		return $copy;
+	}
+
 	/**
 	 * A workbook. Each sheet is row number → column letter → value: a string
 	 * is written as a shared string, an int or a float as a number, and a

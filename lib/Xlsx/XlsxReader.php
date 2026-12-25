@@ -59,10 +59,12 @@ final class XlsxReader {
 		try {
 			$inflated = 0;
 			for ($i = 0; $i < $zip->numFiles; $i++) {
-				$inflated += (int)($zip->statIndex($i)['size'] ?? 0);
-			}
-			if ($inflated > self::MAX_BYTES) {
-				throw new RefusedException('La planilla es demasiado grande para leerla (más de 256 MB descomprimida).');
+				$size = (int)($zip->statIndex($i)['size'] ?? 0);
+				$inflated += $size;
+				if ($inflated > self::MAX_BYTES) {
+					throw new RefusedException('La planilla es demasiado grande para leerla (más de 256 MB descomprimida).');
+				}
+				self::holdToSize($zip, $i, $size);
 			}
 
 			$workbook = $zip->getFromName('xl/workbook.xml');
@@ -81,6 +83,25 @@ final class XlsxReader {
 			self::sheetsOf($workbook, $relations),
 			$hasStrings ? self::sharedStrings($path) : [],
 		);
+	}
+
+	/**
+	 * Refuses a part that inflates past $size, the size the zip declares for
+	 * it: the zip:// stream xml() reads does not stop there, so MAX_BYTES holds
+	 * only if every part keeps to its size. Counted in pieces, never held; a
+	 * part that does not open gives xml() nothing either.
+	 *
+	 * @throws RefusedException
+	 */
+	private static function holdToSize(ZipArchive $zip, int $index, int $size): void {
+		$stream = @$zip->getStreamIndex($index);
+		$read = 0;
+		while ($stream !== false && $read <= $size && ($piece = (string)@fread($stream, 8192)) !== '') {
+			$read += strlen($piece);
+		}
+		if ($read > $size) {
+			throw new RefusedException(self::NOT_A_WORKBOOK);
+		}
 	}
 
 	/** @return list<string> the sheet names, in workbook order */
