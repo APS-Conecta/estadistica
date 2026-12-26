@@ -37,6 +37,7 @@ tools/              comprobación de navegador con Playwright
 vendor/             copias de aps-common
 CONTEXT.md          vocabulario del dominio, en inglés
 Makefile            pruebas, instancia de desarrollo y paquetes
+NOVEDADES.md        novedades de cada versión, en español
 compose.dev.yaml    instancia desechable de Nextcloud 34 y PostgreSQL 18
 openapi.json        contrato de la API OCS, generado desde el controlador
 ```
@@ -97,7 +98,7 @@ sudo -u www-data php "$nc/occ" config:app:set estadistica deis_code --value=<có
    ```
 
 2. Regenerar `openapi.json` con la instancia levantada: `make openapi`.
-3. Pasar las entradas de `[Unreleased]` de `CHANGELOG.md` a una sección `[0.5.0]` con la fecha, y fusionar el cambio en `main` por pull request.
+3. Pasar las entradas de `[Unreleased]` de `CHANGELOG.md` a una sección `[0.5.0]` con la fecha, escribir en `NOVEDADES.md` la sección `## 0.5.0 - AAAA-MM-DD` con lo que nota una persona (sin ella, `release.yml` falla), y fusionar el cambio en `main` por pull request.
 4. Crear y subir la etiqueta:
 
    ```bash
