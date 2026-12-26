@@ -450,16 +450,18 @@ def unanswered(page, pattern):
 
 
 def spinner_shows(page, where, label):
-    """[] once the page shows the shared 32 px spinner named `label` and no wait's text on screen (#255), else the
-    failures."""
+    """[] once the page shows the shared spinner named `label`, its ring of 32 px (an icon of 38), and no wait's text on
+    screen (#255), else the failures."""
     spinner = page.get_by_role("img", name=label, exact=True)
     try:
         spinner.wait_for(timeout=30_000)
     except PlaywrightTimeout:
         return [f"{where}: no spinner is named «{label}»"]
     failures = []
-    if (size := spinner.locator("svg").get_attribute("width")) != "32":
-        failures.append(f"{where}: the spinner «{label}» is {size} px, not 32")
+    if (size := spinner.locator("svg").get_attribute("width")) != "38":
+        failures.append(
+            f"{where}: the icon of the spinner «{label}» is {size} px, not 38"
+        )
     # The app's own area: Nextcloud's bar holds loading texts of its own.
     area = page.locator(".app-content, #app-content")
     if shown := area.get_by_text(LOADING_TEXT).filter(visible=True).all_inner_texts():
