@@ -2,7 +2,7 @@
     "openapi": "3.0.3",
     "info": {
         "title": "estadistica",
-        "version": "0.6.0",
+        "version": "0.6.1",
         "description": "Cifras REM del establecimiento y el avance de las Metas Sanitarias",
         "license": {
             "name": "AGPL-3.0-or-later"
