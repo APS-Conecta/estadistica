@@ -444,6 +444,13 @@ def held(page, pattern):
     return routes
 
 
+def abort_held(page, pattern, routes):
+    """Aborts `pattern`'s kept requests, `held`'s routes, and any that comes later."""
+    page.route(pattern, lambda route: route.abort())
+    for route in routes:
+        route.abort()
+
+
 def spinner_shows(page, where, label):
     """[] once the page shows the shared 32 px spinner named `label` and no wait's text on screen (#255), else the
     failures."""
@@ -1070,8 +1077,7 @@ def archivo_in_consultar(page, where, token, fuente):
         open_address(page, "#/consultar")
         page.get_by_text(fuente.get("nombre"), exact=True).click()
         failures += spinner_shows(page, where, "Cargando las columnas del archivo…")
-        for route in waiting:
-            route.abort()
+        abort_held(page, columns, waiting)
         failures += says(
             page,
             where,
@@ -3167,10 +3173,7 @@ def formularios_walk(page, where):
     pick_in_files(page, form, dictionary)
     button.click()
     failures += busy(button, where, "Cargar una versión a mano")
-    for route in waiting:
-        route.abort()
-    page.unroute(pattern)
-    page.route(pattern, lambda route: route.abort())
+    abort_held(page, pattern, waiting)
     failures += says(
         section,
         where,
