@@ -34,10 +34,10 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
 - **Code style:** one per language, each language's standard tool as shipped (rule 13 of «Estándares de código»):
   `make style`, the first step of `make test`, checks it, and `make format` writes what the tools fix. aps-common's
   copies stay out. The theme check is the org's shared style check, the `style` job of `.github/workflows/ci.yml`.
-- **Gate before opening a PR** — what `ci.yml`, `release.yml`, `aps-agent-rules.yml` and `aps-voice-check.yml` run. This repo uses **npm**, not pnpm:
+- **Gate before opening a PR** — what `ci.yml`, `release.yml`, `aps-agent-rules.yml`, `aps-voice-check.yml` and `aps-loading-check.yml` run. This repo uses **npm**, not pnpm:
   `git clone --depth 1 https://github.com/APS-Conecta/aps-common.git ../aps-common` if it is missing;
   `make aps-drift`; `npm ci`; the org's shared style check at the commit the `style` job of
-  `.github/workflows/ci.yml` pins; the org's agent rules check at the commit `.github/workflows/aps-agent-rules.yml` pins; the org's voice check at the commit and over the paths `.github/workflows/aps-voice-check.yml` names; `npm test`; `make bundles` (builds, then asserts every bundle,
+  `.github/workflows/ci.yml` pins; the org's agent rules check at the commit `.github/workflows/aps-agent-rules.yml` pins; the org's voice check at the commit and over the paths `.github/workflows/aps-voice-check.yml` names; the org's loading check at the commit `aps-loading-check.yml` pins, over the whole checkout; `npm test`; `make bundles` (builds, then asserts every bundle,
   its `.LICENSE.txt` and each tab's chunk, that no bundle embeds a CSS source map, and the main bundle against `MAIN_BUDGET` in the `Makefile`); then
   `make test`;
   `make instance-up && make test-integration`, then `make instance-clean`; then, on a fresh instance,
