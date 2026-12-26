@@ -7,6 +7,24 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-26
+
+### Changed
+
+- «Estadística» and its administration section start on Nextcloud's spinner; if «Estadística» has not started after 20
+  seconds, a grey line under it says that it could not load and what to do (#255).
+- Every wait inside the app shows the same spinner, with no text on the screen, and a screen reader says what is
+  loading. «Consultar», «Cargar una versión a mano» and «Elegir un archivo en Archivos…» keep their label while they
+  work, are disabled and show a small spinner (#255).
+- CI runs the org's shared loading check: a loading text or a spinner of the app's own fails the pull request (#256).
+
+### Fixed
+
+- A workbook whose part inflates past the size its zip declares is refused as a file that is not a workbook, on every
+  way in, so the 256 MB limit bounds what is read (#250).
+- «Planillas REM»: a month whose planilla was read shows that planilla, not a refused file of the same serie and month.
+  The refused file is listed under «Archivos fuera de la tabla», with its reason, and counted in the menu (#253).
+
 ## [0.6.0] - 2026-12-24
 
 ### Added

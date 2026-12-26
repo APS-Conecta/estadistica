@@ -2,6 +2,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Novedades de Estadística
 
+## 0.6.1 - 2026-12-26
+
+- La aplicación y su sección de administración empiezan con el indicador de carga de Nextcloud. Si «Estadística» no ha empezado en 20 segundos, una línea dice que no se pudo cargar y qué hacer.
+- Cada espera muestra ese mismo indicador. Los botones que consultan o cargan un archivo conservan su nombre mientras trabajan.
+- «Planillas REM» muestra la planilla que se leyó de un mes aunque haya otra rechazada de la misma serie y mes. La rechazada aparece en «Archivos fuera de la tabla», con su motivo.
+- Un archivo que al abrirlo ocupa más de lo que declara se rechaza: no es una planilla.
+
 ## 0.6.0 - 2026-12-24
 
 - Antes de actualizar: la aplicación conserva solo las cifras de tu centro. Borra las de otros establecimientos y deja de comparar con el país y con centros similares.
