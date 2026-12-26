@@ -63,8 +63,8 @@ page, black on white from the dark theme too, with no menu, bar or panel.
 
 And the waits (#255), in Chromium and Firefox: with the app's scripts blocked, the app page and the admin section show
 aps-common's startup screen at once and its failure line only after 20 s; with them, the app replaces it. Every wait
-shows the shared spinner, named by what it waits for, with no wait's text on screen, and a busy button keeps its label,
-disabled, with the small spinner as its icon.
+shows the shared spinner, named by what it waits for, with no wait's text on screen, in the middle of a view that only
+waits, and a busy button keeps its label, disabled, with the small spinner as its icon.
 
 And a tablero's address (#128), in Chromium and Firefox: #/tableros/<id> opens it, and a reload keeps it, and so
 does a change of the hash to a tablero created after the view opened; Back from a tablero chosen in the picker
@@ -437,15 +437,13 @@ def says(scope, where, text, what, exact=True):
 LOADING_TEXT = re.compile(r"\b\w+(ando|endo)\b[^.]*…")
 
 
-def held(page, pattern):
-    """The routes of `pattern`'s requests, kept unanswered for a step to look at the wait and then answer them."""
+@contextmanager
+def unanswered(page, pattern):
+    """`pattern`'s requests stay unanswered inside the block, for a step to look at the wait. They are aborted at its
+    end, and so is any later one until the caller unroutes `pattern`."""
     routes = []
     page.route(pattern, lambda route: routes.append(route))
-    return routes
-
-
-def abort_held(page, pattern, routes):
-    """Aborts `pattern`'s kept requests, `held`'s routes, and any that comes later."""
+    yield
     page.route(pattern, lambda route: route.abort())
     for route in routes:
         route.abort()
@@ -462,9 +460,30 @@ def spinner_shows(page, where, label):
     failures = []
     if (size := spinner.locator("svg").get_attribute("width")) != "32":
         failures.append(f"{where}: the spinner «{label}» is {size} px, not 32")
-    if shown := page.get_by_text(LOADING_TEXT).filter(visible=True).all_inner_texts():
+    # The app's own area: Nextcloud's bar holds loading texts of its own.
+    area = page.locator(".app-content, #app-content")
+    if shown := area.get_by_text(LOADING_TEXT).filter(visible=True).all_inner_texts():
         failures.append(f"{where}: the wait «{label}» shows the text {shown}")
     return failures
+
+
+def centred(page, where, label):
+    """[] when the spinner named `label` is in the middle of the content area under the view's title, as Nextcloud's
+    Files draws its own (#255), else the failure. A spinner that is not there is spinner_shows's failure."""
+    spinner = page.get_by_role("img", name=label, exact=True).locator("svg")
+    if spinner.count() == 0:
+        return []
+    title = page.locator(".estadistica-heading").bounding_box()
+    area = page.locator(".app-content").bounding_box()
+    ring = spinner.bounding_box()
+    top = title["y"] + title["height"]
+    off = (
+        ring["x"] + ring["width"] / 2 - (area["x"] + area["width"] / 2),
+        ring["y"] + ring["height"] / 2 - (top + area["y"] + area["height"]) / 2,
+    )
+    if max(map(abs, off)) > 8:
+        return [f"{where}: the spinner «{label}» is {off} px off the view's middle"]
+    return []
 
 
 def busy(button, where, label):
@@ -1073,11 +1092,10 @@ def archivo_in_consultar(page, where, token, fuente):
     ASKED_REFUSALS.extend(refusals)
     try:
         page.route(FUENTES, with_a_column_it_lacks)
-        waiting = held(page, columns)
-        open_address(page, "#/consultar")
-        page.get_by_text(fuente.get("nombre"), exact=True).click()
-        failures += spinner_shows(page, where, "Cargando las columnas del archivo…")
-        abort_held(page, columns, waiting)
+        with unanswered(page, columns):
+            open_address(page, "#/consultar")
+            page.get_by_text(fuente.get("nombre"), exact=True).click()
+            failures += spinner_shows(page, where, "Cargando las columnas del archivo…")
         failures += says(
             page,
             where,
@@ -3169,11 +3187,10 @@ def formularios_walk(page, where):
     section.screenshot(path=str(SHOTS / f"{where}-formularios.png"))
 
     pattern = "**/apps/estadistica/admin/forms"
-    waiting = held(page, pattern)
-    pick_in_files(page, form, dictionary)
-    button.click()
-    failures += busy(button, where, "Cargar una versión a mano")
-    abort_held(page, pattern, waiting)
+    with unanswered(page, pattern):
+        pick_in_files(page, form, dictionary)
+        button.click()
+        failures += busy(button, where, "Cargar una versión a mano")
     failures += says(
         section,
         where,
@@ -4125,45 +4142,47 @@ def startup_screen(browser, where):
 
 def waits_show_the_spinner(browser, where, tablero):
     """Every wait of the app shows the shared spinner, named by what it waits for, with no wait's text on screen (#255):
-    each view's first read and the admin section's, held; Consultar's hojas; a tablero card's consulta, given the
-    tablero; and «Consultar» and the admin section's file button are busy buttons while they work."""
+    each view's first read, in the middle of the view, and the admin section's, held; Consultar's hojas;
+    a tablero card's consulta, given the tablero; and «Consultar» and the admin section's file button are busy buttons
+    while they work."""
     failures = []
     page = browser.new_page(viewport={"width": 1400, "height": 900})
     log_in(page, ADMIN, ADMIN_PASSWORD)
 
-    held(page, APP_REQUESTS)
-    for address, labels in WAITS:
-        open_address(page, address)
-        for label in labels:
-            failures += spinner_shows(page, f"{where} {address}", label)
-    page.goto(ADMIN_SECTION)
-    failures += spinner_shows(page, f"{where} admin", "Cargando las cifras REM…")
+    with unanswered(page, APP_REQUESTS):
+        for address, labels in WAITS:
+            open_address(page, address)
+            for label in labels:
+                failures += spinner_shows(page, f"{where} {address}", label)
+            if len(labels) == 1:
+                failures += centred(page, f"{where} {address}", labels[0])
+        page.goto(ADMIN_SECTION)
+        failures += spinner_shows(page, f"{where} admin", "Cargando las cifras REM…")
     page.unroute(APP_REQUESTS)
 
-    held(page, "**/api/v1/fuentes/**")
-    open_address(page, "#/consultar")
-    failures += spinner_shows(
-        page, f"{where} #/consultar", "Cargando las hojas del REM…"
-    )
+    with unanswered(page, "**/api/v1/fuentes/**"):
+        open_address(page, "#/consultar")
+        failures += spinner_shows(
+            page, f"{where} #/consultar", "Cargando las hojas del REM…"
+        )
     page.unroute("**/api/v1/fuentes/**")
 
-    held(page, "**/api/v1/consultas*")
-    open_address(page, f"#/tableros/{tablero['id']}")
-    failures += spinner_shows(page, f"{where} tablero", "Consultando…")
-    open_address(page, "#/consultar")
-    search_the_prestacion(page)
-    choose(page, "Columnas que se suman", "Total (col01)")
-    ask = page.locator(".estadistica-builder__ask button")
-    ask.click()
-    failures += busy(ask, f"{where} #/consultar", "Consultar")
-    page.unroute("**/api/v1/consultas*")
+    with unanswered(page, "**/api/v1/consultas*"):
+        open_address(page, f"#/tableros/{tablero['id']}")
+        failures += spinner_shows(page, f"{where} tablero", "Consultando…")
+        open_address(page, "#/consultar")
+        search_the_prestacion(page)
+        choose(page, "Columnas que se suman", "Total (col01)")
+        ask = page.locator(".estadistica-builder__ask button")
+        ask.click()
+        failures += busy(ask, f"{where} #/consultar", "Consultar")
 
-    held(page, "**/apps/estadistica/admin/drop")
-    page.goto(ADMIN_SECTION)
-    pick_in_files(page, "/REM-navegador.zip")
-    drop = page.get_by_role("button", name="Elegir un archivo en Archivos…")
-    drop.click()
-    failures += busy(drop, f"{where} admin", "Elegir un archivo en Archivos…")
+    with unanswered(page, "**/apps/estadistica/admin/drop"):
+        page.goto(ADMIN_SECTION)
+        pick_in_files(page, "/REM-navegador.zip")
+        drop = page.get_by_role("button", name="Elegir un archivo en Archivos…")
+        drop.click()
+        failures += busy(drop, f"{where} admin", "Elegir un archivo en Archivos…")
     page.context.close()
     return failures
 
@@ -4636,7 +4655,7 @@ def main():
         "ok    «Planillas y permisos» picks a folder without a team folder «REM», reads the groups ticked back from it with one, and says a refused or aborted save and read and a missing picker, in Chromium and Firefox"
     )
     print(
-        "ok    the app page and the admin section start on the shared startup screen, whose failure line shows after 20 s only with the scripts blocked; every wait shows the shared spinner named by what it waits for, with no wait's text on screen, and «Consultar», «Cargar una versión a mano» and «Elegir un archivo en Archivos…» are disabled under their label with the small spinner while they work, in Chromium and Firefox"
+        "ok    the app page and the admin section start on the shared startup screen, whose failure line shows after 20 s only with the scripts blocked; every wait shows the shared spinner named by what it waits for, with no wait's text on screen and in the middle of a view that only waits, and «Consultar», «Cargar una versión a mano» and «Elegir un archivo en Archivos…» are disabled under their label with the small spinner while they work, in Chromium and Firefox"
     )
     print("\nAll good.")
     return 0

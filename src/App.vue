@@ -350,6 +350,19 @@ export default {
 	font-size: var(--font-size-small, 13px);
 }
 
+/* A view that only waits fills the content area, so its spinner sits in the middle, as in Nextcloud's Files. The
+   height left out is the view title's. */
+.app-estadistica .estadistica-app {
+	box-sizing: border-box;
+	min-height: calc(100% - var(--default-clickable-area) - var(--app-navigation-padding));
+}
+
+.app-estadistica .estadistica-app > :has(> .loading-icon:only-child) {
+	display: grid;
+	flex-grow: 1;
+	max-width: none;
+}
+
 /* A title field, as every view that saves one writes it: a native input,
    which Nextcloud's own stylesheet already dresses (owner, Slice 7:
    NcTextField weighed 35 KB for three fields). */
