@@ -11,9 +11,7 @@
 			{{ loadFailed }}
 		</NcNoteCard>
 
-		<p v-else-if="preguntas === null" class="estadistica-questions__hint">
-			Cargando…
-		</p>
+		<Spinner v-else-if="preguntas === null" label="Cargando las preguntas…" />
 
 		<NcEmptyContent
 			v-else-if="preguntas.length === 0"
@@ -114,13 +112,14 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import QuestionCard from './QuestionCard.vue'
 import { ocsDelete, ocsGet, ocsMessageFrom, ocsPut, warnError } from '../api.js'
+import { Spinner } from '../aps/spinner.js'
 import { mdiPencilOutline, mdiTrashCanOutline } from '../icons.js'
 import { CHART_TYPES, loadSources, MAX_TITLE, stepsFrom, UNSHOWABLE } from '../query.js'
 
 export default {
 	name: 'SavedQuestions',
 
-	components: { NcActionButton, NcActions, NcButton, NcCheckboxRadioSwitch, NcDialog, NcEmptyContent, NcIconSvgWrapper, NcNoteCard, QuestionCard },
+	components: { NcActionButton, NcActions, NcButton, NcCheckboxRadioSwitch, NcDialog, NcEmptyContent, NcIconSvgWrapper, NcNoteCard, QuestionCard, Spinner },
 
 	emits: ['reopen'],
 

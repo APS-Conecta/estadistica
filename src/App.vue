@@ -37,7 +37,7 @@
 
 			<div class="estadistica-app">
 				<!-- The mount-failure card (farmacia L2-22): data() that cannot read
-				     its initial state renders THIS, not an eternal «Cargando…». -->
+				     its initial state renders THIS, not an endless spinner. -->
 				<NcNoteCard v-if="stateFailed" type="error">
 					No se pudieron cargar los datos de la aplicación. Recarga la página;
 					si persiste, avisa al administrador.

@@ -13,9 +13,7 @@
 			{{ loadFailed }}
 		</NcNoteCard>
 
-		<p v-else-if="tableros === null" class="estadistica-dashboards__hint">
-			Cargando…
-		</p>
+		<Spinner v-else-if="tableros === null" label="Cargando los tableros…" />
 
 		<template v-else>
 			<NcEmptyContent
@@ -155,6 +153,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import QuestionCard from './QuestionCard.vue'
 import { ocsDelete, ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
+import { Spinner } from '../aps/spinner.js'
 import { loadSources, MAX_TITLE } from '../query.js'
 
 /** A card spans one to three of the tablero's columns (SavedContent::WIDTHS). */
@@ -166,7 +165,7 @@ let nextKey = 0
 export default {
 	name: 'EstadisticaDashboard',
 
-	components: { NcActionButton, NcActions, NcButton, NcDialog, NcEmptyContent, NcNoteCard, NcSelect, QuestionCard },
+	components: { NcActionButton, NcActions, NcButton, NcDialog, NcEmptyContent, NcNoteCard, NcSelect, QuestionCard, Spinner },
 
 	props: {
 		/** The tablero the address names; null for the list alone. */

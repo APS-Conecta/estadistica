@@ -26,9 +26,7 @@
 			{{ loaded }}
 		</NcNoteCard>
 
-		<p v-if="!page && !failed" class="estadistica-forms-config__hint">
-			Cargando…
-		</p>
+		<Spinner v-if="!page && !failed" label="Cargando los formularios del DEIS…" />
 
 		<template v-if="page">
 			<table class="estadistica-table">
@@ -75,7 +73,10 @@
 			</p>
 
 			<NcButton class="estadistica-forms-config__load" :disabled="loading" @click="choose">
-				{{ loading ? 'Revisando los archivos…' : 'Cargar una versión a mano' }}
+				<template v-if="loading" #icon>
+					<Spinner inButton />
+				</template>
+				Cargar una versión a mano
 			</NcButton>
 		</template>
 	</section>
@@ -87,13 +88,14 @@ import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { messageFrom, warnError } from '../api.js'
+import { Spinner } from '../aps/spinner.js'
 
 const url = () => generateUrl('/apps/estadistica/admin/forms')
 
 export default {
 	name: 'FormVersions',
 
-	components: { NcButton, NcNoteCard },
+	components: { NcButton, NcNoteCard, Spinner },
 
 	data() {
 		return {

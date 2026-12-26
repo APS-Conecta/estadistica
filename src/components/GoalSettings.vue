@@ -17,9 +17,7 @@
 			{{ failed }}
 		</NcNoteCard>
 
-		<p v-if="!page && !failed" class="estadistica-settings__hint">
-			Cargando…
-		</p>
+		<Spinner v-if="!page && !failed" label="Cargando las metas…" />
 
 		<NcNoteCard v-if="page && !page.establecimiento" type="warning">
 			Sin un establecimiento configurado no hay metas propias que comprometer.
@@ -130,6 +128,7 @@ import { generateUrl } from '@nextcloud/router'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { messageFrom, warnError } from '../api.js'
+import { Spinner } from '../aps/spinner.js'
 import { formatValue } from '../charts.js'
 
 const SIDES = [{ field: 'numerador', label: 'Numerador' }, { field: 'denominador', label: 'Denominador' }]
@@ -142,7 +141,7 @@ const url = () => generateUrl('/apps/estadistica/admin/goals')
 export default {
 	name: 'GoalSettings',
 
-	components: { NcCheckboxRadioSwitch, NcNoteCard },
+	components: { NcCheckboxRadioSwitch, NcNoteCard, Spinner },
 
 	data() {
 		return {

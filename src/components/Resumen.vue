@@ -17,9 +17,7 @@
 			{{ NO_METAS }}
 		</NcNoteCard>
 
-		<p v-else-if="!resumen" class="estadistica-resumen__hint">
-			Cargando…
-		</p>
+		<Spinner v-else-if="!resumen" label="Cargando el resumen…" />
 
 		<template v-else>
 			<NcButton class="estadistica-resumen__informe" href="#/informe">
@@ -113,6 +111,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import GoalMeter from './GoalMeter.vue'
 import MetricChart from './MetricChart.vue'
 import { monthName } from '../aps/dates.js'
+import { Spinner } from '../aps/spinner.js'
 import { formatValue, seriesOf } from '../charts.js'
 import metas from '../composables/metas.js'
 import { chartLabelOf, countedTextOf, gapOf, lackingOf, meterLabelOf, nameOf, targetNameOf, targetOf, targetTitleOf } from '../status.js'
@@ -120,7 +119,7 @@ import { chartLabelOf, countedTextOf, gapOf, lackingOf, meterLabelOf, nameOf, ta
 export default {
 	name: 'EstadisticaResumen',
 
-	components: { GoalMeter, MetricChart, NcButton, NcNoteCard },
+	components: { GoalMeter, MetricChart, NcButton, NcNoteCard, Spinner },
 
 	mixins: [metas],
 
