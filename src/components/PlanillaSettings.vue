@@ -23,9 +23,7 @@
 			{{ saved }}
 		</NcNoteCard>
 
-		<p v-if="!page && !failed" class="estadistica-permisos__hint">
-			Cargando…
-		</p>
+		<Spinner v-if="!page && !failed" label="Cargando los permisos de las planillas…" />
 
 		<template v-if="page && page.groups">
 			<h4>Quién llena las planillas</h4>
@@ -111,13 +109,14 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { messageFrom, warnError } from '../api.js'
+import { Spinner } from '../aps/spinner.js'
 
 const api = (path = '') => generateUrl(`/apps/estadistica/admin/planillas${path}`)
 
 export default {
 	name: 'PlanillaSettings',
 
-	components: { NcButton, NcCheckboxRadioSwitch, NcNoteCard },
+	components: { NcButton, NcCheckboxRadioSwitch, NcNoteCard, Spinner },
 
 	emits: ['saved'],
 

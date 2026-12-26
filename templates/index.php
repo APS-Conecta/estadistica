@@ -1,8 +1,7 @@
 <?php
 declare(strict_types=1);
-/** The SPA host: everything renders inside this one mount point. The fallback
- * line is replaced by the app on a clean boot and left standing when the
- * bundle never mounts (farmacia's shape).
+/** The SPA host: everything renders inside this one mount point, which holds aps-common's startup screen until the
+ * app replaces it.
  */
 ?>
-<div id="estadistica">Si este mensaje no desaparece, la aplicación no pudo cargar: avisa al administrador.</div>
+<div id="estadistica"><?php print_unescaped(\APS\Common\StartupScreen::html('Estadística')); ?></div>

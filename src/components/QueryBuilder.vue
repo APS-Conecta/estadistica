@@ -29,9 +29,7 @@
 			{{ loadFailed }}
 		</NcNoteCard>
 
-		<p v-else-if="state === null" class="estadistica-builder__hint">
-			Cargando…
-		</p>
+		<Spinner v-else-if="state === null" label="Cargando las fuentes…" />
 
 		<NcEmptyContent
 			v-else-if="state.datos.fuente === null"
@@ -68,9 +66,7 @@
 					<NcNoteCard v-if="catalogFailed" type="error">
 						{{ catalogFailed }}
 					</NcNoteCard>
-					<p v-else-if="catalogo === null" class="estadistica-builder__hint">
-						{{ archivo ? 'Cargando las columnas del archivo…' : 'Cargando las hojas del REM…' }}
-					</p>
+					<Spinner v-else-if="catalogo === null" :label="archivo ? 'Cargando las columnas del archivo…' : 'Cargando las hojas del REM…'" />
 					<template v-else-if="archivo">
 						<NcSelect
 							v-model="state.filtrar.columnas"
@@ -166,7 +162,10 @@
 
 				<div class="estadistica-builder__ask">
 					<NcButton type="submit" variant="primary" :disabled="reason !== '' || asking">
-						{{ asking ? 'Consultando…' : 'Consultar' }}
+						<template v-if="asking" #icon>
+							<Spinner inButton />
+						</template>
+						Consultar
 					</NcButton>
 					<span v-if="reason" class="estadistica-builder__hint">{{ reason }}</span>
 				</div>
@@ -231,6 +230,7 @@ import SourcesPanel from './SourcesPanel.vue'
 import Visualization from './Visualization.vue'
 import { ocsGet, ocsMessageFrom, ocsPost, ocsPut, warnError } from '../api.js'
 import { textMatches } from '../aps/filters.js'
+import { Spinner } from '../aps/spinner.js'
 import {
 	CHART_TYPES,
 	consult,
@@ -258,7 +258,7 @@ const SEARCH_LIMIT = 50
 export default {
 	name: 'QueryBuilder',
 
-	components: { NcButton, NcCheckboxRadioSwitch, NcDialog, NcEmptyContent, NcNoteCard, NcSelect, NcTextField, SourcesPanel, Visualization },
+	components: { NcButton, NcCheckboxRadioSwitch, NcDialog, NcEmptyContent, NcNoteCard, NcSelect, NcTextField, SourcesPanel, Spinner, Visualization },
 
 	props: {
 		/** This install's establishment (initial state; Establishment::jsonSerialize). */

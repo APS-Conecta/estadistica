@@ -19,9 +19,7 @@
 			{{ NO_METAS }}
 		</NcNoteCard>
 
-		<p v-else-if="!resumen" class="estadistica-report__hint">
-			Cargando…
-		</p>
+		<Spinner v-else-if="!resumen" label="Cargando el informe del mes…" />
 
 		<template v-else>
 			<div class="estadistica-report__actions">
@@ -85,6 +83,7 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { monthName } from '../aps/dates.js'
+import { Spinner } from '../aps/spinner.js'
 import { formatValue } from '../charts.js'
 import metas from '../composables/metas.js'
 import { originText } from '../query.js'
@@ -98,7 +97,7 @@ const TYPED = 'escrito en Configuración'
 export default {
 	name: 'MonthReport',
 
-	components: { NcButton, NcNoteCard },
+	components: { NcButton, NcNoteCard, Spinner },
 
 	mixins: [metas],
 
@@ -188,10 +187,6 @@ export default {
 	margin: 0;
 	padding: 0;
 	list-style: none;
-}
-
-.estadistica-report__hint {
-	color: var(--color-text-maxcontrast);
 }
 
 /* The table scrolls inside itself on a phone, never the page. */

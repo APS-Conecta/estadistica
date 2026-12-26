@@ -61,6 +61,11 @@ And «Informe del mes» (#210), in Chromium and Firefox: it opens from the Resum
 eight metas, the month's planillas and the sources, «Imprimir» opens the browser's print, and printed it is one Carta
 page, black on white from the dark theme too, with no menu, bar or panel.
 
+And the waits (#255), in Chromium and Firefox: with the app's scripts blocked, the app page and the admin section show
+aps-common's startup screen at once and its failure line only after 20 s; with them, the app replaces it. Every wait
+shows the shared spinner, named by what it waits for, with no wait's text on screen, in the middle of a view that only
+waits, and a busy button keeps its label, disabled, with the small spinner as its icon.
+
 And a tablero's address (#128), in Chromium and Firefox: #/tableros/<id> opens it, and a reload keeps it, and so
 does a change of the hash to a tablero created after the view opened; Back from a tablero chosen in the picker
 returns to the list; «Copiar enlace» copies the absolute address with a toast, and a refused copy says «No se pudo
@@ -426,6 +431,75 @@ def says(scope, where, text, what, exact=True):
         return []
     except PlaywrightTimeout:
         return [f"{where}: {what} does not say «{text}»"]
+
+
+# A wait's text written on screen, a gerund and an ellipsis: no wait shows one, its spinner's label says it (#255).
+LOADING_TEXT = re.compile(r"\b\w+(ando|endo)\b[^.]*…")
+
+
+@contextmanager
+def unanswered(page, pattern):
+    """`pattern`'s requests stay unanswered inside the block, for a step to look at the wait. They are aborted at its
+    end, and so is any later one until the caller unroutes `pattern`."""
+    routes = []
+    page.route(pattern, lambda route: routes.append(route))
+    yield
+    page.route(pattern, lambda route: route.abort())
+    for route in routes:
+        route.abort()
+
+
+def spinner_shows(page, where, label):
+    """[] once the page shows the shared spinner named `label`, its ring of 32 px (an icon of 38), and no wait's text on
+    screen (#255), else the failures."""
+    spinner = page.get_by_role("img", name=label, exact=True)
+    try:
+        spinner.wait_for(timeout=30_000)
+    except PlaywrightTimeout:
+        return [f"{where}: no spinner is named «{label}»"]
+    failures = []
+    if (size := spinner.locator("svg").get_attribute("width")) != "38":
+        failures.append(
+            f"{where}: the icon of the spinner «{label}» is {size} px, not 38"
+        )
+    # The app's own area: Nextcloud's bar holds loading texts of its own.
+    area = page.locator(".app-content, #app-content")
+    if shown := area.get_by_text(LOADING_TEXT).filter(visible=True).all_inner_texts():
+        failures.append(f"{where}: the wait «{label}» shows the text {shown}")
+    return failures
+
+
+def centred(page, where, label):
+    """[] when the spinner named `label` is in the middle of the content area under the view's title, as Nextcloud's
+    Files draws its own (#255), else the failure. A spinner that is not there is spinner_shows's failure."""
+    spinner = page.get_by_role("img", name=label, exact=True).locator("svg")
+    if spinner.count() == 0:
+        return []
+    title = page.locator(".estadistica-heading").bounding_box()
+    area = page.locator(".app-content").bounding_box()
+    ring = spinner.bounding_box()
+    top = title["y"] + title["height"]
+    off = (
+        ring["x"] + ring["width"] / 2 - (area["x"] + area["width"] / 2),
+        ring["y"] + ring["height"] / 2 - (top + area["y"] + area["height"]) / 2,
+    )
+    if max(map(abs, off)) > 8:
+        return [f"{where}: the spinner «{label}» is {off} px off the view's middle"]
+    return []
+
+
+def busy(button, where, label):
+    """[] while `button` works as a busy button does (#255): disabled, its label `label` kept, and the 20 px spinner
+    as its icon; else the failure."""
+    try:
+        expect(button).to_be_disabled()
+        expect(button.locator(".button-vue__text")).to_have_text(label)
+        expect(button.locator(".button-vue__icon svg[width='20']")).to_be_visible()
+    except AssertionError:
+        return [
+            f"{where}: «{label}» is not disabled, under its label, with the 20 px spinner while it works"
+        ]
+    return []
 
 
 # An Archivo de la unidad as GET ingests answers it when its file is gone and its last read was refused: no step of
@@ -1020,9 +1094,10 @@ def archivo_in_consultar(page, where, token, fuente):
     ASKED_REFUSALS.extend(refusals)
     try:
         page.route(FUENTES, with_a_column_it_lacks)
-        page.route(columns, lambda route: route.abort())
-        open_address(page, "#/consultar")
-        page.get_by_text(fuente.get("nombre"), exact=True).click()
+        with unanswered(page, columns):
+            open_address(page, "#/consultar")
+            page.get_by_text(fuente.get("nombre"), exact=True).click()
+            failures += spinner_shows(page, where, "Cargando las columnas del archivo…")
         failures += says(
             page,
             where,
@@ -3114,9 +3189,10 @@ def formularios_walk(page, where):
     section.screenshot(path=str(SHOTS / f"{where}-formularios.png"))
 
     pattern = "**/apps/estadistica/admin/forms"
-    page.route(pattern, lambda route: route.abort())
-    pick_in_files(page, form, dictionary)
-    button.click()
+    with unanswered(page, pattern):
+        pick_in_files(page, form, dictionary)
+        button.click()
+        failures += busy(button, where, "Cargar una versión a mano")
     failures += says(
         section,
         where,
@@ -3980,6 +4056,139 @@ def menu_and_sizes(browser, name):
     return failures
 
 
+ADMIN_SECTION = f"{BASE}/index.php/settings/admin/estadistica"
+# The app's scripts, as page.route matches them: its bundles and their chunks.
+APP_SCRIPTS = "**/estadistica/js/**"
+# The app's own requests: its OCS API and its admin routes, never its page or its scripts.
+APP_REQUESTS = re.compile(r"/apps/estadistica/(api|admin)/")
+# aps-common's StartupScreen: the line it reveals after STARTUP_FAILURE_S when the app has not started.
+STARTUP_FAILURE = "«Estadística» no se pudo cargar. Recarga la página y, si sigue igual, avisa al administrador."
+STARTUP_FAILURE_S = 20
+# Each view's waits while the app's requests are held: its address and its spinners' labels.
+WAITS = [
+    ("#/resumen", ["Cargando el resumen…"]),
+    ("#/metas", ["Cargando las Metas Sanitarias…"]),
+    ("#/planillas", ["Cargando las planillas…"]),
+    ("#/consultar", ["Cargando las fuentes…"]),
+    ("#/preguntas", ["Cargando las preguntas…"]),
+    ("#/tableros", ["Cargando los tableros…"]),
+    (
+        "#/configuracion",
+        [
+            "Cargando las metas…",
+            "Cargando los permisos de las planillas…",
+            "Cargando los formularios del DEIS…",
+        ],
+    ),
+    ("#/informe", ["Cargando el informe del mes…"]),
+]
+
+
+def startup_screen(browser, where):
+    """The app page and the admin section start on aps-common's startup screen (#255): with the app's scripts
+    blocked, core's spinner shows at once, the failure line only after STARTUP_FAILURE_S, and the admin section's
+    establishment block stands; with them, the app replaces the screen and the line never shows."""
+    failures = []
+    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    log_in(page, ADMIN, ADMIN_PASSWORD)
+    for address, mount, started_on in (
+        (APP, "#estadistica", ".app-navigation"),
+        (ADMIN_SECTION, "#estadistica-admin", ".settings-section"),
+    ):
+        screen = page.locator(f"{mount} > .aps-startup")
+        line = screen.get_by_role("alert")
+        page.route(APP_SCRIPTS, lambda route: route.abort())
+        opened = time.monotonic()
+        page.goto(address, wait_until="domcontentloaded")
+        try:
+            screen.get_by_role("status").wait_for(timeout=5_000)
+        except PlaywrightTimeout:
+            failures.append(f"{where}: {address} shows no startup spinner at once")
+            page.unroute(APP_SCRIPTS)
+            continue
+        if line.is_visible():
+            failures.append(f"{where}: {address} shows the failure line at once")
+        if line.text_content().strip() != STARTUP_FAILURE:
+            failures.append(
+                f"{where}: {address}'s failure line reads «{line.text_content().strip()}»"
+            )
+        try:
+            line.wait_for(state="visible", timeout=(STARTUP_FAILURE_S + 10) * 1000)
+            if (shown_after := time.monotonic() - opened) < STARTUP_FAILURE_S:
+                failures.append(
+                    f"{where}: {address}'s failure line shows after {shown_after:.1f} s"
+                )
+        except PlaywrightTimeout:
+            failures.append(
+                f"{where}: {address}'s failure line never shows with the scripts blocked"
+            )
+        if (
+            mount == "#estadistica-admin"
+            and not page.locator("#estadistica-establishment h2").is_visible()
+        ):
+            failures.append(
+                f"{where}: the establishment block is gone with the scripts blocked"
+            )
+        page.screenshot(path=str(SHOTS / f"{where}-startup-{mount[1:]}.png"))
+        page.unroute(APP_SCRIPTS)
+
+        page.goto(address, wait_until="domcontentloaded")
+        page.locator(f"{mount} {started_on}").first.wait_for(timeout=30_000)
+        if screen.count() or page.get_by_text(STARTUP_FAILURE).count():
+            failures.append(
+                f"{where}: {address} keeps the startup screen once the app started"
+            )
+    page.context.close()
+    return failures
+
+
+def waits_show_the_spinner(browser, where, tablero):
+    """Every wait of the app shows the shared spinner, named by what it waits for, with no wait's text on screen (#255):
+    each view's first read, in the middle of the view, and the admin section's, held; Consultar's hojas;
+    a tablero card's consulta, given the tablero; and «Consultar» and the admin section's file button are busy buttons
+    while they work."""
+    failures = []
+    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    log_in(page, ADMIN, ADMIN_PASSWORD)
+
+    with unanswered(page, APP_REQUESTS):
+        for address, labels in WAITS:
+            open_address(page, address)
+            for label in labels:
+                failures += spinner_shows(page, f"{where} {address}", label)
+            if len(labels) == 1:
+                failures += centred(page, f"{where} {address}", labels[0])
+        page.goto(ADMIN_SECTION)
+        failures += spinner_shows(page, f"{where} admin", "Cargando las cifras REM…")
+    page.unroute(APP_REQUESTS)
+
+    with unanswered(page, "**/api/v1/fuentes/**"):
+        open_address(page, "#/consultar")
+        failures += spinner_shows(
+            page, f"{where} #/consultar", "Cargando las hojas del REM…"
+        )
+    page.unroute("**/api/v1/fuentes/**")
+
+    with unanswered(page, "**/api/v1/consultas*"):
+        open_address(page, f"#/tableros/{tablero['id']}")
+        failures += spinner_shows(page, f"{where} tablero", "Consultando…")
+        open_address(page, "#/consultar")
+        search_the_prestacion(page)
+        choose(page, "Columnas que se suman", "Total (col01)")
+        ask = page.locator(".estadistica-builder__ask button")
+        ask.click()
+        failures += busy(ask, f"{where} #/consultar", "Consultar")
+
+    with unanswered(page, "**/apps/estadistica/admin/drop"):
+        page.goto(ADMIN_SECTION)
+        pick_in_files(page, "/REM-navegador.zip")
+        drop = page.get_by_role("button", name="Elegir un archivo en Archivos…")
+        drop.click()
+        failures += busy(drop, f"{where} admin", "Elegir un archivo en Archivos…")
+    page.context.close()
+    return failures
+
+
 def main():
     SHOTS.mkdir(exist_ok=True)
     failures = []
@@ -4262,6 +4471,8 @@ def main():
             failures += dark_resumen(browser, "chromium")
             failures += dark_views(browser, "chromium")
             failures += menu_and_sizes(browser, "chromium")
+            failures += startup_screen(browser, "chromium")
+            failures += waits_show_the_spinner(browser, "chromium", tablero)
             failures += resumen_detail(browser, "chromium", "light") + resumen_detail(
                 browser, "chromium", "dark"
             )
@@ -4329,6 +4540,8 @@ def main():
             failures += dark_resumen(firefox, "firefox")
             failures += dark_views(firefox, "firefox")
             failures += menu_and_sizes(firefox, "firefox")
+            failures += startup_screen(firefox, "firefox")
+            failures += waits_show_the_spinner(firefox, "firefox", tablero)
             failures += resumen_detail(firefox, "firefox", "light") + resumen_detail(
                 firefox, "firefox", "dark"
             )
@@ -4442,6 +4655,9 @@ def main():
     )
     print(
         "ok    «Planillas y permisos» picks a folder without a team folder «REM», reads the groups ticked back from it with one, and says a refused or aborted save and read and a missing picker, in Chromium and Firefox"
+    )
+    print(
+        "ok    the app page and the admin section start on the shared startup screen, whose failure line shows after 20 s only with the scripts blocked; every wait shows the shared spinner named by what it waits for, with no wait's text on screen and in the middle of a view that only waits, and «Consultar», «Cargar una versión a mano» and «Elegir un archivo en Archivos…» are disabled under their label with the small spinner while they work, in Chromium and Firefox"
     )
     print("\nAll good.")
     return 0

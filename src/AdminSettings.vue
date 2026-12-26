@@ -73,9 +73,7 @@
 				{{ ingestsFailed }}
 			</NcNoteCard>
 
-			<p v-else-if="ingestsLoading" class="estadistica-admin__hint">
-				Cargando…
-			</p>
+			<Spinner v-else-if="ingestsLoading" label="Cargando las cifras REM…" />
 
 			<p v-else-if="ingests.length === 0" class="estadistica-admin__hint">
 				Todavía no hay cifras REM cargadas.
@@ -355,7 +353,10 @@
 				:disabled="dropping"
 				class="estadistica-admin__field"
 				@click="pickZip">
-				{{ dropping ? 'Revisando el archivo…' : 'Elegir un archivo en Archivos…' }}
+				<template v-if="dropping" #icon>
+					<Spinner inButton />
+				</template>
+				Elegir un archivo en Archivos…
 			</NcButton>
 		</NcSettingsSection>
 	</div>
@@ -373,6 +374,7 @@ import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { messageFrom, warnError } from './api.js'
 import { monthName } from './aps/dates.js'
+import { Spinner } from './aps/spinner.js'
 import { refusalText } from './query.js'
 
 /** FONASA's age bands by their first year (PivReader::BANDS). */
@@ -413,7 +415,7 @@ function emptyCells() {
 export default {
 	name: 'AdminSettings',
 
-	components: { NcButton, NcDialog, NcNoteCard, NcSelect, NcSettingsSection, NcTextField },
+	components: { NcButton, NcDialog, NcNoteCard, NcSelect, NcSettingsSection, NcTextField, Spinner },
 
 	data() {
 		const yearWindow = loadState('estadistica', 'window')

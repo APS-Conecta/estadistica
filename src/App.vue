@@ -37,7 +37,7 @@
 
 			<div class="estadistica-app">
 				<!-- The mount-failure card (farmacia L2-22): data() that cannot read
-				     its initial state renders THIS, not an eternal «Cargando…». -->
+				     its initial state renders THIS, not an endless spinner. -->
 				<NcNoteCard v-if="stateFailed" type="error">
 					No se pudieron cargar los datos de la aplicación. Recarga la página;
 					si persiste, avisa al administrador.
@@ -348,6 +348,19 @@ export default {
 	.estadistica-answer__who
 ) {
 	font-size: var(--font-size-small, 13px);
+}
+
+/* A view that only waits fills the content area, so its spinner sits in the middle, as in Nextcloud's Files. The
+   height left out is the view title's. */
+.app-estadistica .estadistica-app {
+	box-sizing: border-box;
+	min-height: calc(100% - var(--default-clickable-area) - var(--app-navigation-padding));
+}
+
+.app-estadistica .estadistica-app > :has(> .loading-icon:only-child) {
+	display: grid;
+	flex-grow: 1;
+	max-width: none;
 }
 
 /* A title field, as every view that saves one writes it: a native input,

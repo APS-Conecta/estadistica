@@ -14,9 +14,7 @@
 			{{ NO_METAS }}
 		</NcNoteCard>
 
-		<p v-else-if="!resumen" class="estadistica-goals__hint">
-			Cargando…
-		</p>
+		<Spinner v-else-if="!resumen" label="Cargando las Metas Sanitarias…" />
 
 		<template v-else>
 			<NcButton class="estadistica-goals__informe" href="#/informe">
@@ -90,6 +88,7 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { monthName } from '../aps/dates.js'
+import { Spinner } from '../aps/spinner.js'
 import { formatValue } from '../charts.js'
 import metas from '../composables/metas.js'
 import { nameOf, peopleOf, shortfallOf, statusOf, targetOf } from '../status.js'
@@ -99,7 +98,7 @@ const COLUMNS = ['Meta', 'Resultado', 'Personas', 'Faltan', 'Meta exigida', 'Dat
 export default {
 	name: 'SanitaryGoals',
 
-	components: { NcButton, NcNoteCard },
+	components: { NcButton, NcNoteCard, Spinner },
 
 	mixins: [metas],
 

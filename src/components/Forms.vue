@@ -21,9 +21,7 @@
 			{{ failed }}
 		</NcNoteCard>
 
-		<p v-else-if="!year" class="estadistica-forms__hint">
-			Cargando…
-		</p>
+		<Spinner v-else-if="!year" label="Cargando las planillas…" />
 
 		<template v-if="year">
 			<div class="estadistica-forms__anios" role="group" aria-label="Año">
@@ -187,6 +185,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsGet, ocsMessageFrom, ocsPost, warnError } from '../api.js'
 import { MONTHS } from '../aps/dates.js'
+import { Spinner } from '../aps/spinner.js'
 import { mdiAlertOutline, mdiOpenInNew, mdiPlus } from '../icons.js'
 import { PLANILLA_STATES as STATES } from '../status.js'
 
@@ -196,7 +195,7 @@ const SOURCES = { planilla: 'De la planilla del establecimiento', deis: 'Datos p
 export default {
 	name: 'RemForms',
 
-	components: { NcAppSidebar, NcButton, NcIconSvgWrapper, NcNoteCard },
+	components: { NcAppSidebar, NcButton, NcIconSvgWrapper, NcNoteCard, Spinner },
 
 	emits: ['refused'],
 
@@ -321,10 +320,6 @@ export default {
 	margin: 0;
 	padding: 0;
 	list-style: none;
-}
-
-.estadistica-forms__hint {
-	color: var(--color-text-maxcontrast);
 }
 
 .estadistica-forms__anios {

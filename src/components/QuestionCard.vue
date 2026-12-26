@@ -23,9 +23,7 @@
 			{{ failed }}
 		</NcNoteCard>
 
-		<p v-else-if="answer === null" class="estadistica-card__hint">
-			Consultando…
-		</p>
+		<Spinner v-else-if="answer === null" label="Consultando…" />
 
 		<Visualization
 			v-else
@@ -39,12 +37,13 @@
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import Visualization from './Visualization.vue'
 import { ocsMessageFrom, warnError } from '../api.js'
+import { Spinner } from '../aps/spinner.js'
 import { consult } from '../query.js'
 
 export default {
 	name: 'QuestionCard',
 
-	components: { NcNoteCard, Visualization },
+	components: { NcNoteCard, Spinner, Visualization },
 
 	props: {
 		/** A pregunta as GET preguntas serves it, or null when the card's pregunta was deleted. */
@@ -121,9 +120,5 @@ export default {
 .estadistica-card__head h3 {
 	flex: 1;
 	margin: 0;
-}
-
-.estadistica-card__hint {
-	color: var(--color-text-maxcontrast);
 }
 </style>

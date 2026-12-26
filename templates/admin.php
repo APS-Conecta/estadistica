@@ -4,7 +4,8 @@ declare(strict_types=1);
  * Admin section host. The establishment block is rendered here, server-side,
  * rather than by the bundle: the notice that it is missing has to stand even
  * when the script fails to load, and smoke reads it (acceptance a1). The rest
- * of the section mounts on #estadistica-admin.
+ * of the section mounts on #estadistica-admin, which holds aps-common's startup
+ * screen until the app replaces it.
  *
  * @var array{establishment: array{deisCode: string, type: string, comunaCut: string, configured: bool}} $_
  */
@@ -27,7 +28,4 @@ $establishment = $_['establishment'];
 		</p>
 	<?php endif; ?>
 </div>
-<div id="estadistica-admin">
-	<div class="aps-mount-loading" role="status" aria-live="polite">Cargando…</div>
-	<noscript><p class="aps-mount-noscript">Esta aplicación necesita JavaScript activado.</p></noscript>
-</div>
+<div id="estadistica-admin"><?php print_unescaped(\APS\Common\StartupScreen::html('Estadística')); ?></div>
