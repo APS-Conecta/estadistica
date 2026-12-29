@@ -62,8 +62,7 @@ test-integration:
 # the Makefile for targets any more: `make integration` is the shape a person types.
 integration: test-integration
 
-# A tablero card's figures against the API's, in a real browser (a15), and a
-# second user reading the tablero (a8): territorio's tools/browser-check.py
+# Every view in a real browser, its figures against the API's: territorio's tools/browser-check.py
 # pattern, Playwright for Python on the host. Needs `make instance-up` and a
 # built bundle; it seeds and removes its own synthetic rows.
 test-browser:
@@ -129,7 +128,7 @@ aps-drift: aps-sync
 # tab's chunk (#43) — pack-app itself refuses only an empty js/.
 # CI's js job, the release's build and the smoke run this one list.
 BUNDLES := main.js main.js.LICENSE.txt admin.js admin.js.LICENSE.txt \
-	resumen.js consultar.js preguntas.js tableros.js metas.js planillas.js configuracion.js
+	resumen.js metas.js planillas.js informe.js configuracion.js
 # Every page loads the main bundle: over this many bytes, `make bundles` fails (#23).
 MAIN_BUDGET := 720000
 # A bundle that holds `sourcesContent` embeds a css-loader source map: a whole .vue file (#23).
