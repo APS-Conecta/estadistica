@@ -1,8 +1,8 @@
 # Estadística
 
 The context of reading a center's own REM figures and following its Metas Sanitarias. Everything here
-is an aggregate count that DEIS, FONASA or MINSAL publishes, or that the establishment's own planilla or an
-Archivo de la unidad holds; no patient data enters this context. Every figure shown is a publisher's or the
+is an aggregate count that DEIS, FONASA or MINSAL publishes, or that the establishment's own planilla
+holds; no patient data enters this context. Every figure shown is a publisher's or the
 establishment's own as written, and nothing is estimated. The terms are Spanish because staff, the publishers and the
 public API say them in Spanish. The code around them is English, and its ADRs cite them as written here.
 
@@ -56,19 +56,13 @@ Two or more read planillas of one serie and month warn in that month and are all
 name starts with a month («2027-01 …») and whose NOMBRE sheet says another is refused.
 
 **Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-bm`, `rem-bs`, `rem-d`, `rem-p`,
-`establecimientos` (the Base de Establecimientos), `piv`, and each Archivo de la unidad. Each names its **origen** (the
+`establecimientos` (the Base de Establecimientos) and `piv`. Each names its **origen** (the
 publisher, «datos públicos DEIS» or «FONASA»; «planilla del establecimiento» for the months a planilla covers) and its
 **fecha de corte**, the date its data was cut. A REM year's is the establishment's own last month with a written number:
 DEIS's figures or a planilla's, as GET fuentes and a consulta serve it, which then name both origins; the metas and the
 Resumen keep DEIS's alone. A Serie A meta's local series ends at its last month with a written number in that serie,
 planillas included (`fecha_corte_local` in the API). No consulta asks the register: it is read beside the REM.
 _Avoid_: dataset, and the publisher as a synonym: one publisher has six fuentes here.
-
-**Archivo de la unidad** — a table a unit keeps in Files, registered by whoever administers Estadística as a fuente
-under a name (`archivo-<id>`): a month column, its dimensions and its columns of números (docs/adr/0011). Its origen is
-«archivo de la unidad, guardado el <fecha>», and its fecha de corte its last month with a figure. A file of another
-shape, or one holding a person's data, is refused whole.
-_Avoid_: planilla, which is DEIS's REM form; archivo alone, which is any file.
 
 **Incompleto** — a year and serie that loaded, but whose member failed a completeness or plausibility check. It is
 kept and shown with its reason. It never replaces a complete load of the same year and serie.
@@ -154,4 +148,4 @@ _Avoid_: prorrateado; no band is split.
 - **«Nuestro centro»** as a choice. The establishment is configuration (suite ADR-0009); a clinic selector is a
   governance decision nobody has taken.
 - **COMGES** and REM validation. Other goals and other checks belong to whatever builds them.
-- **Paciente**, RUT, nombre. A FONASA file or an Archivo de la unidad that carries a person is refused whole.
+- **Paciente**, RUT, nombre. A FONASA file that carries a person is refused whole.

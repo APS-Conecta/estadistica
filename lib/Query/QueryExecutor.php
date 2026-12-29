@@ -63,9 +63,6 @@ class QueryExecutor {
 	 * @throws RefusedException
 	 */
 	public function answer(QuerySpec $spec, Establishment $local): array {
-		if ($spec->isArchivo()) {
-			return $this->readOnly(fn (): array => $this->archivo($spec));
-		}
 		if (!$local->isConfigured()) {
 			throw new RefusedException('Falta configurar el establecimiento de esta instalación: sin su código DEIS no hay cifras REM que mostrar.');
 		}
@@ -85,25 +82,6 @@ class QueryExecutor {
 
 			return self::response($series, $local->deisCode, $labels, array_column($this->sources->served(), null, 'id')[$spec->fuente]);
 		});
-	}
-
-	/**
-	 * A consulta over an Archivo de la unidad: its one series, as the local
-	 * one, checked against the file's own columns (QueryCompiler::archivo).
-	 *
-	 * @return Respuesta
-	 * @throws RefusedException
-	 */
-	private function archivo(QuerySpec $spec): array {
-		$fuente = array_column($this->sources->served(), null, 'id')[$spec->fuente] ?? null;
-		if ($fuente === null) {
-			throw new RefusedException('La fuente ya no existe.');
-		}
-
-		return self::response(
-			$this->points($spec, QueryCompiler::archivo($spec, $fuente['archivo']['dimensiones'], $fuente['archivo']['numericas'])),
-			null, [], $fuente,
-		);
 	}
 
 	/**

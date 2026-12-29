@@ -1,14 +1,5 @@
-/** The sentences that say where a figure comes from, or why a file was refused. */
+/** The sentence that says where a figure comes from. */
 import { monthName } from './aps/dates.js'
-
-/**
- * An Archivo de la unidad's refused read (GET fuentes' archivo), with when it was refused.
- *
- * @param archivo
- */
-export function refusalText(archivo) {
-	return `Lectura del ${new Date(archivo.rechazado_el * 1000).toLocaleString('es-CL')} rechazada: ${archivo.rechazo}`
-}
 
 /**
  * Where a month's figures come from, as GET resumen says it (docs/adr/0010):

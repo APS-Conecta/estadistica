@@ -13,7 +13,6 @@ use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
-use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
@@ -31,10 +30,8 @@ use Throwable;
  * folder «REM» and the chosen one (docs/adr/0013), through Planillas::scan:
  * only their new and changed files are read, so a quiet tick there costs one
  * listing per folder and subfolder and two small queries. A failure there is
- * logged and never stops the REM work, and so does a failure of the Archivos
- * de la unidad's catch-up that follows (Archivos::catchUp): only a file whose
- * etag changed is read. Then it does at most ONE unit of REM work, the first
- * of these that applies:
+ * logged and never stops the REM work. Then it does at most ONE unit of REM
+ * work, the first of these that applies:
  *
  * 1. **Forget a year the window no longer keeps**, the oldest first. Its rows,
  *    its state and its kept ETag go together. Narrowing happens here, never in
@@ -65,7 +62,6 @@ class RemJob extends TimedJob {
 		private DeisRepository $deis,
 		private YearWindow $window,
 		private Planillas $planillas,
-		private Archivos $archivos,
 		private LoggerInterface $logger,
 		private FormCheck $forms,
 		private EstablishmentConfig $establishment,
@@ -91,11 +87,6 @@ class RemJob extends TimedJob {
 			$this->planillas->scan();
 		} catch (Throwable $e) {
 			$this->logger->warning('Reading the planilla folders failed', ['exception' => $e]);
-		}
-		try {
-			$this->archivos->catchUp();
-		} catch (Throwable $e) {
-			$this->logger->warning('Reading the Archivos de la unidad again failed', ['exception' => $e]);
 		}
 
 		$outside = $this->oldestOutsideTheWindow();

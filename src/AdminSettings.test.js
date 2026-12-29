@@ -35,9 +35,9 @@ function dictionary(anio, fields) {
 /** No PIV loaded and no establishment configured (PivImporter::status). */
 const NO_PIV = { cortes: [], local: null }
 
-/** The section, mounted over one ingests() answer, once that answer has rendered. ingests() always answers piv and archivos. */
+/** The section, mounted over one ingests() answer, once that answer has rendered. ingests() always answers piv. */
 async function section(data) {
-	axios.get.mockResolvedValueOnce({ data: { piv: NO_PIV, archivos: [], ...data } })
+	axios.get.mockResolvedValueOnce({ data: { piv: NO_PIV, ...data } })
 	const wrapper = mount(AdminSettings)
 	await flushPromises()
 	return wrapper
@@ -148,7 +148,7 @@ describe('AdminSettings — where each year came from, and narrowing the window'
 		const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
 		const wrapper = await narrowing()
 		axios.put.mockResolvedValue({ data: { firstYear: 2024, chosen: 2024, earliest: 2009, currentYear: 2026 } })
-		axios.get.mockResolvedValue({ data: { ingests: [], dictionaries: [], register: null, deis, piv: NO_PIV, archivos: [] } })
+		axios.get.mockResolvedValue({ data: { ingests: [], dictionaries: [], register: null, deis, piv: NO_PIV } })
 
 		wrapper.vm.firstYear = '2024'
 		await wrapper.vm.save()
@@ -274,7 +274,7 @@ describe('AdminSettings — the PIV (a11)', () => {
 		axios.post.mockResolvedValueOnce({
 			data: { piv: { cortes: ['2025-12-31'], establishments: 2091, inscritos: 15788220, unknownAge: 3642 } },
 		})
-		axios.get.mockResolvedValueOnce({ data: { ingests: [], dictionaries: [], register: null, deis, piv: { cortes: [CORTE], local: null }, archivos: [] } })
+		axios.get.mockResolvedValueOnce({ data: { ingests: [], dictionaries: [], register: null, deis, piv: { cortes: [CORTE], local: null } } })
 
 		await wrapper.findAll('button').find((button) => button.text() === 'Elegir un archivo en Archivos…').trigger('click')
 		await flushPromises()
@@ -299,7 +299,7 @@ describe('AdminSettings — a metas file (a9)', () => {
 		const wrapper = await section(noMore)
 		window.OC = { dialogs: { filepicker: (title, pick) => pick('/SerieREM2026.zip') } }
 		axios.post.mockResolvedValueOnce({ data: { anio: 2026, series: ['A', 'BM', 'BS', 'D', 'P'] } })
-		axios.get.mockResolvedValueOnce({ data: { ...noMore, piv: NO_PIV, archivos: [] } })
+		axios.get.mockResolvedValueOnce({ data: { ...noMore, piv: NO_PIV } })
 
 		await wrapper.findAll('button').find((button) => button.text() === 'Elegir un archivo en Archivos…').trigger('click')
 		await flushPromises()
@@ -312,7 +312,7 @@ describe('AdminSettings — a metas file (a9)', () => {
 		const wrapper = await section(noMore)
 		window.OC = { dialogs: { filepicker: (title, pick) => pick('/metas-2027.json') } }
 		axios.post.mockResolvedValueOnce({ data: { metas: { anio: 2027, version: 1, indicadores: 1 } } })
-		axios.get.mockResolvedValueOnce({ data: { ...noMore, piv: NO_PIV, archivos: [] } })
+		axios.get.mockResolvedValueOnce({ data: { ...noMore, piv: NO_PIV } })
 
 		await wrapper.findAll('button').find((button) => button.text() === 'Elegir un archivo en Archivos…').trigger('click')
 		await flushPromises()

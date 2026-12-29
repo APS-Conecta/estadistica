@@ -130,97 +130,6 @@
 		</NcSettingsSection>
 
 		<NcSettingsSection
-			name="Archivos de la unidad"
-			description="Una tabla que una unidad lleva en Archivos (CSV, o una hoja de un XLSX), con nombre propio, se
-				vuelve una fuente que el equipo consulta. La primera fila es el encabezado, con una columna «mes», «periodo» o «fecha»; una
-				columna con solo números o celdas en blanco se suma, y una celda en blanco queda sin informar. Un archivo
-				que no tiene esa forma, o pasa de 50 MB, 1.000.000 filas o 50 columnas, se rechaza entero.">
-			<NcNoteCard v-if="archivoFailed" type="error">
-				{{ archivoFailed }}
-			</NcNoteCard>
-
-			<div v-if="archivos.length > 0" class="estadistica-admin__scroll">
-				<table class="estadistica-admin__table estadistica-admin__archivos">
-					<thead>
-						<tr>
-							<th>Fuente</th>
-							<th>Archivo</th>
-							<th>Guardado</th>
-							<th>Cifras hasta</th>
-							<th>Columnas</th>
-							<th><span class="hidden-visually">Acciones</span></th>
-						</tr>
-					</thead>
-					<tbody>
-						<tr v-for="archivo in archivos" :key="archivo.id">
-							<td class="estadistica-admin__label">
-								{{ archivo.nombre }}
-							</td>
-							<td>{{ archivo.path ?? 'El archivo ya no está.' }}</td>
-							<td>{{ when(archivo.mtime) }}</td>
-							<td>{{ archivo.fecha_corte ? monthName(archivo.fecha_corte) : 'Sin cifras' }}</td>
-							<td :class="{ 'estadistica-admin__error': archivo.rechazo }">
-								{{ archivo.rechazo ? refusalText(archivo) : columnsText(archivo) }}
-							</td>
-							<td>
-								<NcButton
-									:disabled="archivoSaving"
-									:aria-label="`Leer ahora la fuente «${archivo.nombre}»`"
-									@click="readArchivo(archivo)">
-									Leer ahora
-								</NcButton>
-								<NcButton
-									:disabled="archivoSaving"
-									:aria-label="`Quitar la fuente «${archivo.nombre}»`"
-									@click="confirmRemoveArchivo(archivo)">
-									Quitar
-								</NcButton>
-							</td>
-						</tr>
-					</tbody>
-				</table>
-			</div>
-			<NcDialog
-				v-if="archivoRemoving"
-				open
-				name="Quitar la fuente"
-				:message="removeArchivoMessage"
-				:buttons="[{ label: 'Cancelar' }, { label: 'Quitar la fuente', variant: 'error', callback: () => removeArchivo(archivoRemoving.archivo) }]"
-				@update:open="archivoRemoving = null" />
-
-			<NcTextField
-				v-model="archivoNombre"
-				class="estadistica-admin__field"
-				label="Nombre de la fuente"
-				:maxlength="100"
-				:disabled="archivoSaving" />
-			<NcButton
-				:disabled="archivoSaving || archivoNombre.trim() === ''"
-				class="estadistica-admin__field"
-				@click="pickArchivo">
-				Elegir el CSV o XLSX en Archivos…
-			</NcButton>
-			<template v-if="archivoHojas.length > 0">
-				<NcSelect
-					v-model="archivoHoja"
-					class="estadistica-admin__field"
-					inputLabel="Hoja"
-					:options="archivoHojas"
-					:clearable="false"
-					:disabled="archivoSaving" />
-				<NcButton
-					:disabled="archivoSaving || archivoNombre.trim() === ''"
-					class="estadistica-admin__field"
-					@click="registerArchivo(archivoPath)">
-					Registrar la hoja
-				</NcButton>
-			</template>
-			<p class="estadistica-admin__hint">
-				<a :href="sampleHref" download="ejemplo-archivo-de-la-unidad.csv">Descargar un archivo de ejemplo</a>
-			</p>
-		</NcSettingsSection>
-
-		<NcSettingsSection
 			name="Población inscrita validada (FONASA)"
 			description="La población que FONASA valida cada año por establecimiento, edad y sexo: el
 				denominador de varias Metas Sanitarias. FONASA no la publica en un archivo que se pueda
@@ -367,15 +276,11 @@ import axios from '@nextcloud/axios'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
-import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
-import NcSelect from '@nextcloud/vue/components/NcSelect'
 import NcSettingsSection from '@nextcloud/vue/components/NcSettingsSection'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { messageFrom, warnError } from './api.js'
-import { monthName } from './aps/dates.js'
 import { Spinner } from './aps/spinner.js'
-import { refusalText } from './query.js'
 
 /** FONASA's age bands by their first year (PivReader::BANDS). */
 const BANDS = [
@@ -398,15 +303,6 @@ const SEXES = [
 
 const cellKey = (edad, sexo) => `${edad}-${sexo}`
 
-/** An Archivo de la unidad as Excel in es-CL saves it: a month column, a dimension, two columns of números. */
-const SAMPLE = [
-	'mes;sector;controles;inasistencias',
-	'2026-01;Norte;120;8',
-	'2026-01;Sur;95;',
-	'2026-02;Norte;131;5',
-	'2026-02;Sur;102;4',
-].join('\r\n') + '\r\n'
-
 /** Every typed cell of the grid, empty. */
 function emptyCells() {
 	return Object.fromEntries(BANDS.flatMap((band) => SEXES.map((sex) => [cellKey(band.edad, sex.id), ''])))
@@ -415,7 +311,7 @@ function emptyCells() {
 export default {
 	name: 'AdminSettings',
 
-	components: { NcButton, NcDialog, NcNoteCard, NcSelect, NcSettingsSection, NcTextField, Spinner },
+	components: { NcButton, NcNoteCard, NcSettingsSection, NcTextField, Spinner },
 
 	data() {
 		const yearWindow = loadState('estadistica', 'window')
@@ -435,16 +331,6 @@ export default {
 			dropping: false,
 			dropped: null,
 			dropFailed: '',
-			archivos: [],
-			archivoNombre: '',
-			// The XLSX picked and its sheets, until one is registered; empty for a CSV.
-			archivoPath: '',
-			archivoHojas: [],
-			archivoHoja: '',
-			archivoSaving: false,
-			archivoFailed: '',
-			/** The Archivo de la unidad «Quitar» asks about and the preguntas that ask it, or null when its dialog is closed. */
-			archivoRemoving: null,
 			piv: { cortes: [], local: null },
 			pivYear: String(yearWindow.currentYear - 1),
 			pivCells: emptyCells(),
@@ -457,18 +343,6 @@ export default {
 	},
 
 	computed: {
-		removeArchivoMessage() {
-			const { archivo, preguntas } = this.archivoRemoving
-			return preguntas.length === 0
-				? `¿Quitar la fuente «${archivo.nombre}» y sus cifras? Ninguna pregunta la consulta.`
-				: `¿Quitar la fuente «${archivo.nombre}» y sus cifras? Estas preguntas la consultan, y dirán «La fuente ya no existe.»: ${preguntas.map((p) => `«${p.titulo}»`).join(', ')}.`
-		},
-
-		/** A file of the shape ArchivoReader reads, for a unit to copy. */
-		sampleHref() {
-			return `data:text/csv;charset=utf-8,${encodeURIComponent(SAMPLE)}`
-		},
-
 		years() {
 			const first = Number.parseInt(this.firstYear, 10)
 			return Number.isNaN(first) ? 0 : Math.max(0, this.yearWindow.currentYear - first + 1)
@@ -594,7 +468,6 @@ export default {
 				this.register = data.register
 				this.deis = data.deis
 				this.forms = data.forms
-				this.archivos = data.archivos
 				this.piv = data.piv
 				this.fillPivCells()
 			} catch (error) {
@@ -644,113 +517,6 @@ export default {
 			} finally {
 				this.dropping = false
 			}
-		},
-
-		/** The platform's picker, files only: like pickZip, it hands back a path. */
-		pickArchivo() {
-			if (!window.OC?.dialogs?.filepicker) {
-				this.archivoFailed = 'Esta versión de Nextcloud no ofrece el selector de archivos.'
-				return
-			}
-
-			window.OC.dialogs.filepicker(
-				'Elegir el CSV o XLSX de la unidad',
-				(path) => (path.toLowerCase().endsWith('.xlsx') ? this.listHojas(path) : this.registerArchivo(path)),
-				false,
-				[],
-				true,
-			)
-		},
-
-		/**
-		 * The picked XLSX's sheets (Archivos::sheets), its first chosen.
-		 *
-		 * @param path
-		 */
-		async listHojas(path) {
-			this.archivoFailed = ''
-			this.archivoHojas = []
-			try {
-				const { data } = await axios.get(generateUrl('/apps/estadistica/admin/archivos/hojas'), { params: { path } })
-				this.archivoPath = path
-				this.archivoHojas = data
-				this.archivoHoja = data[0] ?? ''
-			} catch (error) {
-				warnError('could not list the sheets', error)
-				this.archivoFailed = await messageFrom(error, 'No se pudieron leer las hojas del archivo. Revisa la conexión e inténtalo de nuevo.')
-			}
-		},
-
-		async registerArchivo(path) {
-			await this.changeArchivos(
-				() => axios.post(generateUrl('/apps/estadistica/admin/archivos'), { path, nombre: this.archivoNombre, hoja: this.archivoHoja }),
-				'could not register the archivo',
-				'No se pudo registrar el archivo. Revisa la conexión e inténtalo de nuevo.',
-			)
-			if (!this.archivoFailed) {
-				this.archivoNombre = ''
-				this.archivoHojas = []
-			}
-		},
-
-		async readArchivo(archivo) {
-			await this.changeArchivos(
-				() => axios.post(generateUrl('/apps/estadistica/admin/archivos/{id}/leer', { id: archivo.id })),
-				'could not read the archivo',
-				'No se pudo leer el archivo. Revisa la conexión e inténtalo de nuevo.',
-			)
-		},
-
-		/**
-		 * The preguntas asking `archivo` read afresh, so the dialog names every one that asks it now.
-		 *
-		 * @param archivo
-		 */
-		async confirmRemoveArchivo(archivo) {
-			this.archivoFailed = ''
-			try {
-				const preguntas = (await axios.get(generateUrl('/apps/estadistica/admin/archivos/{id}/preguntas', { id: archivo.id }))).data
-				this.archivoRemoving = { archivo, preguntas }
-			} catch (error) {
-				warnError('could not read the preguntas of an archivo', error)
-				this.archivoFailed = await messageFrom(error, 'No se pudieron leer las preguntas de la fuente. Revisa la conexión e inténtalo de nuevo.')
-			}
-		},
-
-		async removeArchivo(archivo) {
-			await this.changeArchivos(
-				() => axios.delete(generateUrl('/apps/estadistica/admin/archivos/{id}', { id: archivo.id })),
-				'could not remove the archivo',
-				'No se pudo quitar la fuente. Revisa la conexión e inténtalo de nuevo.',
-			)
-		},
-
-		/**
-		 * One write to the Archivos de la unidad, which answers their list (Archivos::status).
-		 *
-		 * @param request
-		 * @param what
-		 * @param fallback
-		 */
-		async changeArchivos(request, what, fallback) {
-			this.archivoSaving = true
-			this.archivoFailed = ''
-			try {
-				this.archivos = (await request()).data
-			} catch (error) {
-				warnError(what, error)
-				this.archivoFailed = await messageFrom(error, fallback)
-			} finally {
-				this.archivoSaving = false
-			}
-		},
-
-		monthName,
-		refusalText,
-
-		columnsText(archivo) {
-			const sums = archivo.numericas.length === 0 ? 'ninguna columna de números' : `suma ${archivo.numericas.join(', ')}`
-			return archivo.dimensiones.length === 0 ? `${sums}.` : `${sums}; por ${archivo.dimensiones.join(', ')}.`
 		},
 
 		status(ingest) {

@@ -26,12 +26,7 @@ use OCP\IDBConnection;
  * REM series, the establishments, and FONASA's Población Inscrita Validada.
  * The origen is the publisher, whatever carried the file here: a dropped zip
  * holds DEIS's figures all the same. A PIV figure an admin typed is not
- * FONASA's, and no fuente counts it. Their tipo is «sistema», and their
- * archivo null.
- *
- * Each Archivo de la unidad is a fuente too, `archivo-<id>`, of tipo
- * «archivo» (docs/adr/0011): its archivo says the reason its last read was
- * refused and when, and its dimensions and number columns.
+ * FONASA's, and no fuente counts it.
  *
  * A REM fuente has two readings. all() is DEIS's loads alone, which the metas
  * count their DEIS months by (Resumen::origin). served() and one(), what GET
@@ -44,9 +39,8 @@ use OCP\IDBConnection;
  *
  * @psalm-import-type Status from Catalog
  * @psalm-import-type Corte from PivImporter
- * @psalm-import-type Archivo from Archivos
  * @psalm-type Anio = array{anio: int, fecha_corte: ?string, filas: int, estado: string, sin_descripcion: int, etiquetas_de: ?int}
- * @psalm-type Fuente = array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<Anio>, tipo: string, archivo: ?array{rechazo: ?string, rechazado_el: ?int, dimensiones: list<string>, numericas: list<string>}}
+ * @psalm-type Fuente = array{id: string, nombre: string, origen: string, fecha_corte: ?string, filas: int, estado: string, anios: list<Anio>}
  */
 class Sources {
 	public const ORIGIN_DEIS = 'datos públicos DEIS';
@@ -63,14 +57,6 @@ class Sources {
 
 	public const ORIGIN_FONASA = 'FONASA';
 
-	/** An Archivo de la unidad's origen, before the date its read version was saved. */
-	public const ORIGIN_ARCHIVO = 'archivo de la unidad, guardado el ';
-
-	/** A fuente's tipo: one this app reads from a publisher, or an Archivo de la unidad. */
-	public const SYSTEM = 'sistema';
-
-	public const ARCHIVO = 'archivo';
-
 	public const OK = 'ok';
 
 	public const INCOMPLETE = 'incompleto';
@@ -83,7 +69,6 @@ class Sources {
 		private Register $register,
 		private YearWindow $window,
 		private PivImporter $piv,
-		private Archivos $archivos,
 		private EstablishmentConfig $establishment,
 		private IDBConnection $db,
 	) {
@@ -98,7 +83,6 @@ class Sources {
 			...array_map(static fn (string $id): array => self::rem($id, $states, $dictionaries), array_keys(self::REM)),
 			self::register($this->register->status()),
 			self::piv($this->piv->cortes()),
-			...array_map(self::archivo(...), $this->archivos->all()),
 		];
 	}
 
@@ -113,8 +97,7 @@ class Sources {
 	 * One fuente with its catálogo: for REM, one year's hojas, secciones,
 	 * prestaciones and columns (the newest loaded year when none is asked
 	 * for); for the establishments, the values of the attributes a consulta groups by;
-	 * for the PIV, FONASA's cortes; for an Archivo de la unidad, the values
-	 * each of its dimensions holds.
+	 * for the PIV, FONASA's cortes.
 	 *
 	 * @return Fuente&array{catalogo: array<string, mixed>}
 	 * @throws DoesNotExistException no fuente has that id
@@ -132,10 +115,6 @@ class Sources {
 				'establecimientos' => $corte['establishments'],
 				'inscritos' => $corte['inscritos'],
 			], $cortes)]];
-		}
-		$archivo = $this->archivos->one($id);
-		if ($archivo !== null) {
-			return self::archivo($archivo) + ['catalogo' => ['dimensiones' => $this->archivos->values($id, $archivo['dimensiones'])]];
 		}
 		if (!isset(self::REM[$id])) {
 			throw new DoesNotExistException(sprintf('No hay una fuente «%s».', $id));
@@ -213,8 +192,6 @@ class Sources {
 				default => self::OK,
 			},
 			'anios' => $anios,
-			'tipo' => self::SYSTEM,
-			'archivo' => null,
 		];
 	}
 
@@ -303,8 +280,6 @@ class Sources {
 			'filas' => $status['rows'],
 			'estado' => $status['rows'] > 0 ? self::OK : self::EMPTY,
 			'anios' => [],
-			'tipo' => self::SYSTEM,
-			'archivo' => null,
 		];
 	}
 
@@ -324,30 +299,6 @@ class Sources {
 			'filas' => array_sum(array_column($cortes, 'rows')),
 			'estado' => $cortes === [] ? self::EMPTY : self::OK,
 			'anios' => [],
-			'tipo' => self::SYSTEM,
-			'archivo' => null,
-		];
-	}
-
-	/**
-	 * An Archivo de la unidad as a fuente. Its origen carries the day its read
-	 * version was saved, and its fecha de corte is its last month with a
-	 * figure (YYYY-MM).
-	 *
-	 * @param Archivo $archivo as Archivos::all lists it
-	 * @return Fuente
-	 */
-	public static function archivo(array $archivo): array {
-		return [
-			'id' => $archivo['id'],
-			'nombre' => $archivo['nombre'],
-			'origen' => self::ORIGIN_ARCHIVO . gmdate('d-m-Y', $archivo['mtime']),
-			'fecha_corte' => $archivo['fecha_corte'],
-			'filas' => $archivo['filas'],
-			'estado' => $archivo['fecha_corte'] === null ? self::EMPTY : self::OK,
-			'anios' => [],
-			'tipo' => self::ARCHIVO,
-			'archivo' => ['rechazo' => $archivo['rechazo'], 'rechazado_el' => $archivo['rechazado_el'], 'dimensiones' => $archivo['dimensiones'], 'numericas' => $archivo['numericas']],
 		];
 	}
 }

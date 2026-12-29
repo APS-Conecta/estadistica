@@ -8,7 +8,6 @@ namespace OCA\Estadistica\Query;
 
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\RemReader;
-use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
 
@@ -24,9 +23,8 @@ use OCA\Estadistica\Service\YearWindow;
  *       "metrica":  "promedio_establecimiento"
  *     }
  *
- * - fuente is a fuente id from GET fuentes (rem-a, rem-bm, rem-bs, rem-d,
- *   rem-p). It is the
- *   discriminator M2's file fuentes extend (M2 contract notes).
+ * - fuente is a REM serie's id from GET fuentes (rem-a, rem-bm, rem-bs,
+ *   rem-d, rem-p).
  * - periodo is a range of months, which is how Meta I's October-to-September
  *   window crosses a year. It is required, because a consulta over every year
  *   scans the whole table.
@@ -39,23 +37,6 @@ use OCA\Estadistica\Service\YearWindow;
  *   establishments that reported (a7). It defaults to suma.
  * - comparar is accepted and ignored: the answer is our centre's series
  *   alone, so a saved consulta that asks to compare keeps opening.
- *
- * Over an Archivo de la unidad (docs/adr/0011), fuente is `archivo-<id>`:
- *
- *     {
- *       "fuente":   "archivo-41",
- *       "periodo":  {"desde": "2025-01", "hasta": "2025-12"},
- *       "filtros":  {"dimensiones": {"Sector": ["Norte"]}, "columnas": ["Controles"]},
- *       "agrupar":  ["mes", "Programa"]
- *     }
- *
- * - filtros name the number columns summed (at least one), and, for any of
- *   the file's dimensions, the values kept.
- * - agrupar takes anio, mes and the file's dimensions, at most two.
- * - metrica is suma. promedio_establecimiento is refused: the file is one
- *   unit's.
- * - The names are checked against the file's own columns by
- *   QueryCompiler::archivo(), which knows them; here they are only names.
  *
  * from() is the only way in. It refuses in Spanish whatever it does not
  * understand, so nothing after it sees an unknown key, a column outside
@@ -82,9 +63,6 @@ final class QuerySpec {
 	/** A whole hoja is ≈ 200 códigos. */
 	public const MAX_CODES = 1000;
 
-	/** The longest column name ArchivoReader stores. */
-	private const NAME_LENGTH = 255;
-
 	/** RemReader's charset for a código: what can be stored can be asked for. */
 	private const CODE = '/^[0-9A-Za-z._-]{1,16}$/';
 
@@ -94,8 +72,6 @@ final class QuerySpec {
 	 * @param list<string> $codigos
 	 * @param list<int> $columnas 1–50, ascending
 	 * @param list<string> $agrupar
-	 * @param array<string, list<string>> $dimensiones an Archivo de la unidad's dimension → the values kept
-	 * @param list<string> $numericas an Archivo de la unidad's number columns summed; [] over REM
 	 */
 	private function __construct(
 		public readonly string $fuente,
@@ -108,8 +84,6 @@ final class QuerySpec {
 		public readonly array $columnas,
 		public readonly array $agrupar,
 		public readonly string $metrica,
-		public readonly array $dimensiones = [],
-		public readonly array $numericas = [],
 	) {
 	}
 
@@ -121,11 +95,8 @@ final class QuerySpec {
 		self::keys($raw, ['fuente', 'periodo', 'filtros', 'agrupar', 'metrica', 'comparar'], 'La consulta');
 
 		$fuente = $raw['fuente'] ?? null;
-		if (is_string($fuente) && Archivos::fileId($fuente) > 0) {
-			return self::archivo($raw, $fuente, $currentYear);
-		}
 		if (!is_string($fuente) || !isset(Sources::REM[$fuente])) {
-			throw new RefusedException(sprintf('La fuente de una consulta es %s o un Archivo de la unidad (%s<id>).', implode(', ', array_keys(Sources::REM)), Archivos::PREFIX));
+			throw new RefusedException(sprintf('La fuente de una consulta es %s.', self::either(array_keys(Sources::REM))));
 		}
 
 		[$desde, $hasta] = self::period($raw['periodo'] ?? null, $currentYear);
@@ -164,47 +135,6 @@ final class QuerySpec {
 		);
 	}
 
-	/**
-	 * A consulta over the Archivo de la unidad $fuente: one series, summed.
-	 *
-	 * @param array<array-key, mixed> $raw
-	 * @throws RefusedException
-	 */
-	private static function archivo(array $raw, string $fuente, int $currentYear): self {
-		[$desde, $hasta] = self::period($raw['periodo'] ?? null, $currentYear);
-
-		$filtros = $raw['filtros'] ?? [];
-		if (!is_array($filtros)) {
-			throw new RefusedException('filtros es un objeto con dimensiones y columnas.');
-		}
-		self::keys($filtros, ['dimensiones', 'columnas'], 'filtros');
-		$numericas = self::names($filtros['columnas'] ?? [], 'columnas es la lista de las columnas de números que se suman, como ["Controles"].');
-		if ($numericas === []) {
-			throw new RefusedException('Elige al menos una columna de números: cada una cuenta algo distinto.');
-		}
-		$kept = $filtros['dimensiones'] ?? [];
-		if (!is_array($kept) || ($kept !== [] && array_is_list($kept))) {
-			throw new RefusedException('filtros.dimensiones es un objeto: cada dimensión con la lista de sus valores, como {"Sector": ["Norte"]}.');
-		}
-		$dimensiones = [];
-		foreach ($kept as $dimension => $values) {
-			$dimension = (string)$dimension;
-			$refusal = sprintf('filtros.dimensiones.%s es la lista de los valores que se cuentan, como ["Norte"].', self::clip($dimension));
-			$values = self::names($values, $refusal);
-			if (trim($dimension) === '' || mb_strlen($dimension) > self::NAME_LENGTH || $values === []) {
-				throw new RefusedException($refusal);
-			}
-			$dimensiones[$dimension] = $values;
-		}
-
-		$agrupar = self::grouping($raw['agrupar'] ?? []);
-
-		if (($raw['metrica'] ?? 'suma') !== 'suma') {
-			throw new RefusedException('Un Archivo de la unidad se resume solo con suma: el promedio por establecimiento divide por establecimientos, y el archivo es de una unidad.');
-		}
-		return new self($fuente, '', $desde, $hasta, null, null, [], [], $agrupar, 'suma', $dimensiones, $numericas);
-	}
-
 	public function firstYear(): int {
 		return intdiv($this->desde, 100);
 	}
@@ -220,13 +150,7 @@ final class QuerySpec {
 	 */
 	public function shift(int $years): self {
 		return new self($this->fuente, $this->serie, $this->desde + 100 * $years, $this->hasta + 100 * $years, $this->hoja,
-			$this->seccion, $this->codigos, $this->columnas, $this->agrupar, $this->metrica,
-			$this->dimensiones, $this->numericas);
-	}
-
-	/** Whether this consulta asks an Archivo de la unidad: only one names number columns, at least one. */
-	public function isArchivo(): bool {
-		return $this->numericas !== [];
+			$this->seccion, $this->codigos, $this->columnas, $this->agrupar, $this->metrica);
 	}
 
 	/**
@@ -258,25 +182,6 @@ final class QuerySpec {
 		}
 
 		return [$desde, $hasta];
-	}
-
-	/**
-	 * A list of names or values (agrupar's, or an Archivo de la unidad's), each written once.
-	 *
-	 * @return list<string>
-	 * @throws RefusedException
-	 */
-	private static function names(mixed $value, string $refusal): array {
-		if (!is_array($value) || !array_is_list($value)) {
-			throw new RefusedException($refusal);
-		}
-		foreach ($value as $name) {
-			if (!is_string($name) || $name === '' || mb_strlen($name) > self::NAME_LENGTH) {
-				throw new RefusedException($refusal);
-			}
-		}
-
-		return array_values(array_unique($value));
 	}
 
 	/** @throws RefusedException */
@@ -349,32 +254,22 @@ final class QuerySpec {
 	 * @throws RefusedException
 	 */
 	private static function dimensions(mixed $value): array {
-		$agrupar = self::grouping($value);
-		foreach ($agrupar as $dimension) {
+		if (!is_array($value) || !array_is_list($value) || array_filter($value, is_string(...)) !== $value) {
+			throw new RefusedException('agrupar es una lista de dimensiones, como ["mes"].');
+		}
+		foreach ($value as $dimension) {
 			if (!in_array($dimension, self::DIMENSIONS, true)) {
 				throw new RefusedException(sprintf('No se puede agrupar por %s: se agrupa por %s.', self::quote($dimension), self::either(self::DIMENSIONS)));
 			}
 		}
-
-		return $agrupar;
-	}
-
-	/**
-	 * agrupar's shape over any fuente: a list of names, none twice, at most MAX_DIMENSIONS.
-	 *
-	 * @return list<string>
-	 * @throws RefusedException
-	 */
-	private static function grouping(mixed $value): array {
-		$agrupar = self::names($value, 'agrupar es una lista de dimensiones, como ["mes"].');
-		if ($agrupar !== $value) {
+		if (array_unique($value) !== $value) {
 			throw new RefusedException('La consulta agrupa dos veces por lo mismo.');
 		}
-		if (count($agrupar) > self::MAX_DIMENSIONS) {
+		if (count($value) > self::MAX_DIMENSIONS) {
 			throw new RefusedException(sprintf('Se agrupa por %d dimensiones como máximo.', self::MAX_DIMENSIONS));
 		}
 
-		return $agrupar;
+		return $value;
 	}
 
 	/** @param list<string> $options */
@@ -385,7 +280,7 @@ final class QuerySpec {
 	}
 
 	/** Whatever arrived, as a short printable quote: a refusal names it without echoing a page of it back. */
-	public static function quote(mixed $value): string {
+	private static function quote(mixed $value): string {
 		return '«' . self::clip(is_string($value) ? $value : (string)json_encode($value)) . '»';
 	}
 

@@ -21,22 +21,17 @@ statement.
   and `comparar`. The builder, tableros, metas, the OCS route (`POST /api/v1/consultas`) and M3 all send it.
   `QuerySpec::from()` is its only reader. It refuses in Spanish, as a 422, every key, column, dimension or metric it
   does not know, before any SQL exists (a16).
-  - `fuente` is a fuente id (`rem-a`, `rem-p`, or an Archivo de la unidad's `archivo-<id>`).
+  - `fuente` is a REM serie's fuente id (`rem-a`, `rem-p`).
   - `periodo` is a month range (`AAAA-MM`). It is required, and may cross a year, which Meta I's window does.
   - The filtros must name what is summed (a hoja, a sección within it, códigos) and the columns.
   - At most two of `anio`, `mes`, `codigo`, `columna`, and the register traits are grouped by (a7).
   - `metrica` is `suma` or `promedio_establecimiento`, which is the suma ÷ the establishments that reported.
   - `comparar` is accepted and ignored (#194): the answer is the local series alone, so a stored spec that asks to
     compare keeps answering.
-  - Over an Archivo de la unidad (docs/adr/0011), the filtros name its number columns (`columnas`) and, for any of
-    its dimensions, the values kept (`dimensiones`); `agrupar` takes `anio`, `mes` and its dimensions, at most two;
-    `metrica` is `suma`; `promedio_establecimiento` is refused.
 - **Parameter-only SQL.** `QueryCompiler` writes SQL from its own fixed text and from names the spec checked against
   closed sets: the columns, the dimensions, the traits and the two aggregates. Every value is bound. Two consultas
   that differ only in values compile to the same statement, and none of their values appears in it
-  (QueryCompilerTest). Over an Archivo de la unidad, `QueryCompiler::archivo` is a second branch over its cifras: it
-  checks each column and dimension the spec names against that file's own, then binds the file, those names and
-  their values.
+  (QueryCompilerTest).
 - **Only reported cells count.** A row's value is its reported cells among the chosen columns, summed; grouped by
   `columna`, the chosen columns are unpivoted (`LATERAL VALUES`) instead, one value per cell. An empty cell is NULL,
   never 0, so an «informante» is an establishment with at least one reported cell among the chosen columns.
@@ -66,8 +61,6 @@ statement.
   `Catalog::scope`). Per-year pairs measured 2–3× slower, and nothing yet shows DEIS moving a código between hojas.
 - The per-request cost is bounded: a consulta runs one series statement, of 10 s and 5,000 groups at most.
   Measured on 5.76M synthetic rows, a national series takes ≈ 2 s and a local one ≈ 20 ms.
-- M2's file fuentes add a second compiler branch under the same spec and the same executor. A fuente interface is
-  extracted then, not before (epidemiologia ADR-0010/0011).
 
 ## Amendment (2026-09-29, Slice 7): a pregunta keeps its consulta as sent
 

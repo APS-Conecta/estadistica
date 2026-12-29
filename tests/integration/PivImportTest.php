@@ -93,7 +93,6 @@ class PivImportTest extends IntegrationTestCase {
 			Server::get(Configuracion::class),
 			$this->planillasFor(self::UID),
 			Server::get(ResumenStore::class),
-			$this->archivosFor(self::UID),
 			Server::get(FormCheck::class),
 			Server::get(HandLoad::class),
 			Server::get(TeamFolder::class),

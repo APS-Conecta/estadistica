@@ -15,8 +15,7 @@ use ZipArchive;
  * The cell values of an Excel workbook (.xlsx or .xlsm), read with PHP's own
  * ZipArchive and XMLReader. The workbooks this app reads: DEIS's, each year's
  * DICCIONARIO CODIGOS (DictionaryParser) and the Base de Establecimientos
- * (RegisterParser); the establishment's planilla (PlanillaReader); and an
- * Archivo de la unidad's sheet (ArchivoReader::xlsx).
+ * (RegisterParser); and the establishment's planilla (PlanillaReader).
  *
  * A sheet is streamed row by row, never parsed whole. Shared strings are held,
  * because any cell may point at any of them (the 2025 register: 543 KB of
