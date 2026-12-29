@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.vue'
 
 // Each view's module records when it is first evaluated: a static import would
-// record all five the moment App.vue loads.
+// record them all the moment App.vue loads.
 const { loaded, tab, user, served, get } = vi.hoisted(() => {
 	const loaded = []
 	const tab = (view, name) => () => {
@@ -25,9 +25,6 @@ vi.mock('@nextcloud/axios', () => ({ default: { get } }))
 vi.mock('@nextcloud/initial-state', () => ({
 	loadState: (app, key, fallback) => ({ establishment: { configured: true }, administers: served.administers })[key] ?? fallback,
 }))
-vi.mock('./components/QueryBuilder.vue', tab('consultar', 'QueryBuilder'))
-vi.mock('./components/Questions.vue', tab('preguntas', 'SavedQuestions'))
-vi.mock('./components/Dashboard.vue', tab('tableros', 'EstadisticaDashboard'))
 vi.mock('./components/GoalSettings.vue', tab('configuracion', 'GoalSettings'))
 vi.mock('./components/PlanillaSettings.vue', tab('configuracion', 'PlanillaSettings'))
 vi.mock('./components/FormVersions.vue', tab('configuracion', 'FormVersions'))
@@ -42,7 +39,7 @@ async function open(wrapper, label) {
 	await entry(wrapper, label).trigger('click')
 	await flushPromises()
 }
-const menu = (wrapper) => wrapper.findAll('.app-navigation a, .app-navigation-caption').map((node) => node.text())
+const menu = (wrapper) => entries(wrapper).map((a) => a.text())
 const current = (wrapper) => entries(wrapper).filter((a) => a.attributes('aria-current') === 'page').map((a) => a.text())
 const title = (wrapper) => wrapper.find('.estadistica-heading h2').text()
 
@@ -69,36 +66,30 @@ describe('App', () => {
 		expect(wrapper.find('.app-navigation .counter-bubble__counter').text()).toBe('2')
 	})
 
-	it('lists the six views in the navigation, the last three under «Análisis», opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
+	it('lists its three views, opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
 		const wrapper = mount(App)
 		await flushPromises()
-		expect(menu(wrapper)).toEqual(['Resumen', 'Metas Sanitarias', 'Planillas REM', 'Análisis', 'Consultar', 'Preguntas', 'Tableros'])
+		expect(menu(wrapper)).toEqual(['Resumen', 'Metas Sanitarias', 'Planillas REM'])
 		expect(current(wrapper)).toEqual(['Resumen'])
 		expect(title(wrapper)).toBe('Resumen')
 		expect(wrapper.findComponent({ name: 'EstadisticaResumen' }).exists()).toBe(true)
 		expect(loaded).toEqual(['resumen'])
-		expect(wrapper.findComponent({ name: 'QueryBuilder' }).exists()).toBe(false)
 
-		await open(wrapper, 'Consultar')
-		expect(current(wrapper)).toEqual(['Consultar'])
-		expect(title(wrapper)).toBe('Consultar')
-		expect(loaded).toEqual(['resumen', 'consultar'])
-		expect(wrapper.findComponent({ name: 'QueryBuilder' }).exists()).toBe(true)
-
-		await open(wrapper, 'Preguntas')
-		expect(loaded).toEqual(['resumen', 'consultar', 'preguntas'])
-		expect(wrapper.findComponent({ name: 'SavedQuestions' }).exists()).toBe(true)
-		// The builder stays mounted once opened, as before: a consulta half-built survives.
-		expect(wrapper.findComponent({ name: 'QueryBuilder' }).exists()).toBe(true)
-
-		await open(wrapper, 'Tableros')
 		await open(wrapper, 'Metas Sanitarias')
 		expect(current(wrapper)).toEqual(['Metas Sanitarias'])
 		expect(title(wrapper)).toBe('Metas Sanitarias')
-		expect(loaded).toEqual(['resumen', 'consultar', 'preguntas', 'tableros', 'metas'])
+		expect(loaded).toEqual(['resumen', 'metas'])
 		expect(wrapper.findComponent({ name: 'SanitaryGoals' }).exists()).toBe(true)
-		expect(wrapper.findComponent({ name: 'SavedQuestions' }).exists()).toBe(false)
 		expect(wrapper.findComponent({ name: 'EstadisticaResumen' }).exists()).toBe(false)
+	})
+
+	it.each(['#/consultar', '#/preguntas/7/editar', '#/tableros/7', '#/nada'])('opens the Resumen at %s, an address it does not know', async (address) => {
+		window.history.replaceState(null, '', address)
+		const wrapper = mount(App)
+		await flushPromises()
+		expect(title(wrapper)).toBe('Resumen')
+		expect(window.location.hash).toBe('#/resumen')
+		wrapper.unmount()
 	})
 
 	it('opens «Informe del mes» from its address, outside the navigation, with the Resumen marked', async () => {
@@ -144,20 +135,20 @@ describe('App', () => {
 	it('shows an error card in place of a view whose code cannot load', async () => {
 		// A chunk the server no longer serves, in a fresh App: a view keeps its
 		// first load's outcome for the page's life.
-		vi.doMock('./components/Dashboard.vue', () => {
-			throw new Error('no chunk for tableros')
+		vi.doMock('./components/Goals.vue', () => {
+			throw new Error('no chunk for metas')
 		})
 		vi.resetModules()
 		const { default: FreshApp } = await import('./App.vue')
 		const wrapper = mount(FreshApp)
 		await flushPromises()
 
-		await open(wrapper, 'Tableros')
+		await open(wrapper, 'Metas Sanitarias')
 		const card = wrapper.findComponent({ name: 'NcNoteCard' })
 		expect(card.exists()).toBe(true)
 		expect(card.props('type')).toBe('error')
 		expect(card.text()).toContain('No se pudo cargar esta vista.')
-		expect(wrapper.findComponent({ name: 'EstadisticaDashboard' }).exists()).toBe(false)
+		expect(wrapper.findComponent({ name: 'SanitaryGoals' }).exists()).toBe(false)
 	})
 
 	it('asks GET planillas again after each save in «Planillas y permisos», dropping an earlier answer that arrives late', async () => {

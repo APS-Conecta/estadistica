@@ -7,6 +7,10 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Removed
+
+- «Consultar», «Preguntas» and «Tableros» leave the menu and the app. An address of any of them opens «Resumen» (#267).
+
 ## [0.6.1] - 2026-12-26
 
 ### Changed
