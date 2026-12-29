@@ -25,19 +25,11 @@ final class QuerySpecTest extends TestCase {
 		'filtros' => ['codigos' => ['02010420'], 'columnas' => ['col01']],
 	];
 
-	/** The smallest spec that asks an Archivo de la unidad. */
-	private const ARCHIVO = [
-		'fuente' => 'archivo-41',
-		'periodo' => ['desde' => '2026-01', 'hasta' => '2026-03'],
-		'filtros' => ['columnas' => ['Controles']],
-	];
-
 	/**
-	 * @param array<string, mixed> $changes merged into $base, one level deep; null removes the key
-	 * @param array<string, mixed> $base
+	 * @param array<string, mixed> $changes merged into MINIMAL, one level deep; null removes the key
 	 */
-	private static function spec(array $changes = [], array $base = self::MINIMAL): array {
-		$spec = $base;
+	private static function spec(array $changes = []): array {
+		$spec = self::MINIMAL;
 		foreach ($changes as $key => $value) {
 			if ($value === null) {
 				unset($spec[$key]);
@@ -97,7 +89,6 @@ final class QuerySpecTest extends TestCase {
 		] as $comparar) {
 			self::assertEquals($alone, QuerySpec::from(['comparar' => $comparar] + self::MINIMAL, self::YEAR));
 		}
-		self::assertEquals(QuerySpec::from(self::ARCHIVO, self::YEAR), QuerySpec::from(['comparar' => ['nacional' => true]] + self::ARCHIVO, self::YEAR));
 	}
 
 	/** @return array<string, array{array<string, mixed>, string}> */
@@ -127,8 +118,9 @@ final class QuerySpecTest extends TestCase {
 			'agrupar as a string' => [self::spec(['agrupar' => 'mes']), 'agrupar es una lista'],
 			'a dimension as a number' => [self::spec(['agrupar' => [5]]), 'agrupar es una lista de dimensiones'],
 			// the fuente
-			'no fuente' => [self::spec(['fuente' => null]), 'La fuente de una consulta es rem-a, rem-bm, rem-bs, rem-d, rem-p o un Archivo de la unidad (archivo-<id>).'],
-			'the register as a fuente' => [self::spec(['fuente' => 'establecimientos']), 'La fuente de una consulta es rem-a, rem-bm, rem-bs, rem-d, rem-p o un Archivo de la unidad (archivo-<id>).'],
+			'no fuente' => [self::spec(['fuente' => null]), 'La fuente de una consulta es rem-a, rem-bm, rem-bs, rem-d o rem-p.'],
+			'an unknown fuente' => [self::spec(['fuente' => 'archivo-41']), 'La fuente de una consulta es rem-a'],
+			'the register as a fuente' => [self::spec(['fuente' => 'establecimientos']), 'La fuente de una consulta es rem-a, rem-bm, rem-bs, rem-d o rem-p.'],
 			// the periodo
 			'no periodo' => [self::spec(['periodo' => null]), 'La consulta debe decir su periodo'],
 			'a month 13' => [self::spec(['periodo' => ['hasta' => '2026-13']]), 'cada uno como AAAA-MM'],
@@ -144,12 +136,6 @@ final class QuerySpecTest extends TestCase {
 			'a código carrying SQL' => [self::spec(['filtros' => ['codigos' => ["02010420') OR ('1'='1"]]]), 'no es un código de prestación'],
 			'códigos as an object' => [self::spec(['filtros' => ['codigos' => ['a' => '02010420']]]), 'son una lista de códigos'],
 			'too many códigos' => [self::spec(['filtros' => ['codigos' => array_map(static fn (int $i): string => sprintf('%08d', $i), range(1, 1001))]]), 'hasta 1.000 prestaciones'],
-			// an Archivo de la unidad
-			'an archivo with no number column' => [self::spec(['filtros' => ['columnas' => []]], self::ARCHIVO), 'Elige al menos una columna de números'],
-			'an archivo\'s filtros as a string' => [self::spec(['filtros' => 'Controles'], self::ARCHIVO), 'filtros es un objeto con dimensiones y columnas.'],
-			'an archivo\'s dimensiones as a list' => [self::spec(['filtros' => ['dimensiones' => ['Norte']]], self::ARCHIVO), 'filtros.dimensiones es un objeto'],
-			'an archivo\'s dimension with no value' => [self::spec(['filtros' => ['dimensiones' => ['Sector' => []]]], self::ARCHIVO), 'filtros.dimensiones.Sector es la lista de los valores que se cuentan'],
-			'an archivo grouped twice by the same' => [self::spec(['agrupar' => ['mes', 'mes']], self::ARCHIVO), 'agrupa dos veces'],
 		];
 	}
 

@@ -262,7 +262,7 @@ final class GoalSeed {
 
 		$fuente = $raw['fuente'] ?? null;
 		if (!is_string($fuente) || !isset(Sources::REM[$fuente])) {
-			throw new RefusedException(sprintf('%s: la fuente de una meta es %s; un Archivo de la unidad nunca alimenta una meta.', $what, QuerySpec::either(array_keys(Sources::REM))));
+			throw new RefusedException(sprintf('%s: la fuente de una meta es %s.', $what, QuerySpec::either(array_keys(Sources::REM))));
 		}
 
 		$specs = [];

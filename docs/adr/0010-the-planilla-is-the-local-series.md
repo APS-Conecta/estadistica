@@ -14,7 +14,6 @@
   planilla will be filled».
 - Every figure must be official (owner). The planilla is: it is the establishment's own REM, the report it sends to
   its Servicio de Salud.
-- ADR-0006 expected M2's file fuentes (#31) to add a second branch under the same consulta spec.
 
 ## Decision
 

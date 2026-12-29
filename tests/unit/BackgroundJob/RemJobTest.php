@@ -16,7 +16,6 @@ use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\HttpRange;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
-use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
@@ -45,8 +44,6 @@ class RemJobTest extends TestCase {
 
 	private Planillas&MockObject $planillas;
 
-	private Archivos&MockObject $archivos;
-
 	private LoggerInterface&MockObject $logger;
 
 	private FormCheck&MockObject $forms;
@@ -59,7 +56,6 @@ class RemJobTest extends TestCase {
 		$this->importer = $this->createMock(RemImporter::class);
 		$this->deis = $this->createMock(DeisRepository::class);
 		$this->planillas = $this->createMock(Planillas::class);
-		$this->archivos = $this->createMock(Archivos::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->forms = $this->createMock(FormCheck::class);
 	}
@@ -71,7 +67,7 @@ class RemJobTest extends TestCase {
 		$config = $this->createMock(EstablishmentConfig::class);
 		$config->method('get')->willReturnCallback(fn (): Establishment => $this->code === '' ? Establishment::none() : Establishment::of($this->code, '', ''));
 
-		return new RemJob($this->createMock(ITimeFactory::class), $this->states, $this->drops, $this->importer, $this->deis, $window, $this->planillas, $this->archivos, $this->logger, $this->forms, $config);
+		return new RemJob($this->createMock(ITimeFactory::class), $this->states, $this->drops, $this->importer, $this->deis, $window, $this->planillas, $this->logger, $this->forms, $config);
 	}
 
 	private function tick(): void {
@@ -102,13 +98,10 @@ class RemJobTest extends TestCase {
 	}
 
 	/** A saved planilla is read within the hour, whatever REM work the tick has. */
-	public function testEveryTickReadsThePlanillaFolderAndCatchesUpTheArchivosBeforeItsOneUnitOfWork(): void {
+	public function testEveryTickReadsThePlanillaFolderBeforeItsOneUnitOfWork(): void {
 		$calls = [];
 		$this->planillas->expects(self::once())->method('scan')->willReturnCallback(function () use (&$calls): void {
 			$calls[] = 'scan';
-		});
-		$this->archivos->expects(self::once())->method('catchUp')->willReturnCallback(function () use (&$calls): void {
-			$calls[] = 'catchUp';
 		});
 		$this->deis->method('checkDue')->willReturn(true);
 		$this->deis->method('check')->willReturnCallback(function () use (&$calls): void {
@@ -120,19 +113,13 @@ class RemJobTest extends TestCase {
 
 		$this->tick();
 
-		self::assertSame(['scan', 'catchUp', 'check', 'forms'], $calls);
+		self::assertSame(['scan', 'check', 'forms'], $calls);
 	}
 
 	/** The planilla folder failing is logged, and the tick's REM work still runs. */
-	/** @return array<string, array{string, string}> the read a tick does before its unit of work, by its mock and method */
-	public static function readsBeforeTheRemWork(): array {
-		return ['the planilla folder' => ['planillas', 'scan'], 'the Archivos de la unidad' => ['archivos', 'catchUp']];
-	}
-
-	/** @dataProvider readsBeforeTheRemWork */
-	public function testAReadThatFailsNeverStopsTheRemWork(string $mock, string $method): void {
+	public function testAReadThatFailsNeverStopsTheRemWork(): void {
 		$failure = new \RuntimeException('storage unavailable');
-		$this->{$mock}->method($method)->willThrowException($failure);
+		$this->planillas->method('scan')->willThrowException($failure);
 		$this->logger->expects(self::once())->method('warning')
 			->with(self::anything(), self::identicalTo(['exception' => $failure]));
 		$this->deis->method('checkDue')->willReturn(true);

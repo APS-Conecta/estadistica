@@ -54,23 +54,14 @@ waits, and a busy button keeps its label, disabled, with the small spinner as it
 And Administración → Estadística on a phone (#22): every table fits its
 section or scrolls inside it, and the page does not scroll sideways.
 
-And «Archivos de la unidad» (#136), in Chromium and Firefox: the sample file the section offers, registered under a
-name, is listed with its months and columns and GET fuentes lists it; «Quitar» says when no pregunta asks it, and
-names the preguntas that do (#141), then removes it; a file of the wrong shape and one holding a RUT
-(#137) show the server's reason; and a POST or DELETE that never arrives, a GET of its preguntas that never arrives, a
-missing picker, and GET ingests answering a refused archivo whose file is gone each say so. An XLSX (#139) lists its
-sheets with the first chosen, and the sheet picked instead is registered and GET fuentes lists it; sheets that never
-arrive and a sheet the workbook lacks each say so.
-
 It makes everything it needs and removes it all however it ends:
 - for the metas, rows in 2026 under códigos of the 2026 and 2027 seeds, for the fabricated establishment and for another
-  whose figures neither GET indicadores nor «Configuración» may count. The REM job would replace that year's rows on its next tick, so the run sets
-  Nextcloud's background jobs to cron mode, where no page load runs a job, and puts back the mode it found;
+  whose figures neither GET indicadores nor «Configuración» may count. The REM job would replace that year's rows on
+  its next tick, so the run sets Nextcloud's background jobs to cron mode, where no page load runs a job, and puts back
+  the mode it found;
 - the establishment code, set to a fabricated one and put back after;
-- an app password, a throwaway user, and the preguntas a removed fuente is asked by;
-- the admin's dark theme, for each browser's walk through the views;
-- two CSV files and an XLSX in the admin's Files for each browser, and the Archivos de la unidad registered from
-  them.
+- an app password and a throwaway user;
+- the admin's dark theme, for each browser's walk through the views.
 
 Screenshots land in tools/.browser-check/ for a person to look at afterwards.
 
@@ -79,7 +70,6 @@ slice that has a screen; when that stops fitting, it wants a real suite.
 """
 
 import base64
-import io
 import json
 import os
 import re
@@ -91,7 +81,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -272,8 +261,8 @@ IGNORED = []
 
 # The refusals a step asks for on purpose, by URL, which the browser logs as a failed resource:
 # configuracion_page's refused PUT admin/goals (#206), formularios_page's refused, aborted and already-held loads of
-# admin/forms (#209), permisos_page's refused and aborted admin/planillas (#207), and the unit files' own. Let through
-# as IGNORED is, and said at the end with it.
+# admin/forms (#209), and permisos_page's refused and aborted admin/planillas (#207). Let through as IGNORED is, and
+# said at the end with it.
 ASKED_REFUSALS = []
 
 
@@ -413,30 +402,6 @@ def busy(button, where, label):
     return []
 
 
-# An Archivo de la unidad as GET ingests answers it when its file is gone and its last read was refused: no step of
-# the section's own reaches that state, so a page.route adds it to the answer.
-REFUSED_ARCHIVO = {
-    "id": "archivo-999999999",
-    "nombre": f"Refusado {RUN}",
-    "path": None,
-    "mtime": 1790000000,
-    "fecha_corte": "2026-02",
-    "filas": 4,
-    "rechazo": "Fila 3, columna «controles»: «diez» es texto.",
-    "rechazado_el": 1790000000,
-    "dimensiones": ["sector"],
-    "numericas": ["controles"],
-}
-
-
-def archivos_section(page):
-    """The admin page's «Archivos de la unidad» section."""
-    return page.locator(
-        ".settings-section",
-        has=page.get_by_role("heading", name="Archivos de la unidad"),
-    )
-
-
 def pick_in_files(page, *paths):
     """The platform's file picker replaced to hand over `paths`, one per opening, as a person's picks in Files do; the
     last one again on every later opening."""
@@ -446,459 +411,37 @@ def pick_in_files(page, *paths):
     )
 
 
-def unit_files(page, where, token):
-    """«Archivos de la unidad» (#136): the sample the section offers registers under a name, GET fuentes lists it with
-    its columns, and «Quitar» removes it once its dialog names the preguntas that ask it (removal_names_preguntas); a
-    file of the wrong shape, and one the identifier guard refuses (#137), are refused with the server's reason. Each
-    call outside the controls refuses too: POST and DELETE admin/archivos and GET admin/archivos/<id>/preguntas
-    aborted, the platform's picker missing (it is
-    replaced to hand over a path, as a person's pick does), and GET ingests answering a refused archivo whose file is
-    gone."""
-    failures = []
-    bad, sample, nombre = (
-        f"mal-{RUN}-{where}.csv",
-        f"ejemplo-{RUN}-{where}.csv",
-        f"Ejemplo {RUN} {where}",
-    )
-    person = f"persona-{RUN}-{where}.csv"
-    in_files("PUT", bad, token, "mes;controles\n2026-01;4\n2026-02;diez\n2026-03;6\n")
-    in_files("PUT", person, token, "mes;sector;controles\n2026-01;12.345.678-5;4\n")
-    try:
-        page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-        section = archivos_section(page)
-        with page.expect_download() as download:
-            section.get_by_role("link", name="Descargar un archivo de ejemplo").click()
-        sample_text = Path(download.value.path()).read_text()
-        in_files("PUT", sample, token, sample_text)
-        nombre_field = section.get_by_label("Nombre de la fuente")
-        choose = section.get_by_role("button", name="Elegir el CSV o XLSX en Archivos…")
-
-        def register(path, name):
-            pick_in_files(page, path)
-            nombre_field.fill(name)
-            choose.click()
-
-        ASKED_REFUSALS.append("/apps/estadistica/admin/archivos]")
-        register(f"/{bad}", f"Mal {RUN}")
-        failures += says(
-            section,
-            where,
-            "Fila 3, columna «controles»: «diez» es texto en una columna de números, que "
-            "lleva solo números o celdas en blanco. Nada se guardó.",
-            "a file of the wrong shape",
-        )
-        register(f"/{person}", f"Persona {RUN}")
-        failures += says(
-            section,
-            where,
-            "Fila 2, columna «sector»: lleva un RUT. Estadística no guarda datos de "
-            "personas. Nada se guardó.",
-            "a file holding a RUT",
-        )
-
-        register(f"/{sample}", nombre)
-        row = section.locator("tr", has_text=nombre)
-        row.wait_for(timeout=30_000)
-        cells = row.locator("td").all_inner_texts()
-        if [cells[0], cells[1], cells[3], cells[4]] != [
-            nombre,
-            f"/{sample}",
-            "febrero de 2026",
-            "suma controles, inasistencias; por sector.",
-        ]:
-            failures.append(f"{where}: the registered sample shows {cells}")
-        fuente = next(
-            (f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {}
-        )
-        if (fuente.get("tipo"), fuente.get("fecha_corte"), fuente.get("archivo")) != (
-            "archivo",
-            "2026-02",
-            {
-                "rechazo": None,
-                "rechazado_el": None,
-                "dimensiones": ["sector"],
-                "numericas": ["controles", "inasistencias"],
-            },
-        ):
-            failures.append(f"{where}: GET fuentes lists the sample as {fuente}")
-        page.screenshot(path=str(SHOTS / f"archivos-{where}.png"), full_page=True)
-        failures += read_now(page, where, token, sample, sample_text, fuente)
-
-        page.route("**/apps/estadistica/admin/archivos", lambda route: route.abort())
-        register(f"/{sample}", f"Otra {RUN}")
-        failures += says(
-            section,
-            where,
-            "No se pudo registrar el archivo. Revisa la conexión e inténtalo de nuevo.",
-            "a POST that never arrives",
-        )
-        page.unroute("**/apps/estadistica/admin/archivos")
-        removal, asking = (
-            f"**/apps/estadistica/admin/archivos/{fuente.get('id')}",
-            f"**/apps/estadistica/admin/archivos/{fuente.get('id')}/preguntas",
-        )
-        ASKED_REFUSALS.extend(
-            [
-                f"/apps/estadistica/admin/archivos/{fuente.get('id')}]",
-                f"/apps/estadistica/admin/archivos/{fuente.get('id')}/preguntas]",
-            ]
-        )
-        page.route(asking, lambda route: route.abort())
-        section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
-        failures += says(
-            section,
-            where,
-            "No se pudieron leer las preguntas de la fuente. Revisa la conexión e inténtalo de nuevo.",
-            "a GET preguntas that never arrives",
-        )
-        page.unroute(asking)
-        page.route(removal, lambda route: route.abort())
-        section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
-        failures += says(
-            page.get_by_role("dialog", name="Quitar la fuente"),
-            where,
-            f"¿Quitar la fuente «{nombre}» y sus cifras? Ninguna pregunta la consulta.",
-            "«Quitar» on a fuente no pregunta asks",
-        )
-        page.get_by_role("dialog", name="Quitar la fuente").get_by_role(
-            "button", name="Quitar la fuente"
-        ).click()
-        failures += says(
-            section,
-            where,
-            "No se pudo quitar la fuente. Revisa la conexión e inténtalo de nuevo.",
-            "a DELETE that never arrives",
-        )
-        page.unroute(removal)
-        page.evaluate("() => { delete window.OC.dialogs.filepicker }")
-        nombre_field.fill(f"Otra {RUN}")
-        choose.click()
-        failures += says(
-            section,
-            where,
-            "Esta versión de Nextcloud no ofrece el selector de archivos.",
-            "a missing picker",
-        )
-
-        failures += removal_names_preguntas(page, where, token, fuente)
-
-        def with_a_refused_archivo(route):
-            response = route.fetch()
-            route.fulfill(
-                response=response,
-                json={**response.json(), "archivos": [REFUSED_ARCHIVO]},
-            )
-
-        page.route("**/apps/estadistica/admin/ingests", with_a_refused_archivo)
-        page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-        failures += says(
-            section,
-            where,
-            REFUSED_ARCHIVO["rechazo"],
-            "an archivo whose last read was refused",
-            exact=False,
-        )
-        failures += says(
-            section, where, "El archivo ya no está.", "an archivo whose file is gone"
-        )
-        page.unroute("**/apps/estadistica/admin/ingests")
-    finally:
-        for name in (bad, person, sample):
-            try:
-                in_files("DELETE", name, token)
-            except urllib.error.HTTPError:
-                pass
-        psql(
-            f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%');"
-            f"DELETE FROM oc_estadistica_archivo WHERE nombre LIKE '%{RUN}%';"
-        )
-    return failures
-
-
-def removal_names_preguntas(page, where, token, fuente):
-    """«Quitar» on the registered sample's fuente (#141), two preguntas asking it: the dialog names both, the most
-    recently changed first, and once confirmed the row and GET fuentes' entry go and the preguntas stay."""
-    failures = []
-    section, nombre = archivos_section(page), fuente.get("nombre")
-    spec = {
-        "fuente": fuente.get("id"),
-        "periodo": {"desde": "2026-01", "hasta": "2026-02"},
-        "filtros": {"columnas": ["controles"]},
-    }
-    titulos = [f"Quitada {RUN} {where} {n}" for n in (1, 2)]
-    for titulo in titulos:
-        ocs(
-            "POST",
-            "preguntas",
-            token,
-            {"titulo": titulo, "consulta": spec, "tipo": "tabla"},
-        )
-    try:
-        page.reload()
-        section.get_by_role("button", name=f"Quitar la fuente «{nombre}»").click()
-        dialog = page.get_by_role("dialog", name="Quitar la fuente")
-        failures += says(
-            dialog,
-            where,
-            f"¿Quitar la fuente «{nombre}» y sus cifras? Estas preguntas la consultan, y dirán "
-            f"«La fuente ya no existe.»: «{titulos[1]}», «{titulos[0]}».",
-            "«Quitar» on a fuente two preguntas ask",
-        )
-        dialog.get_by_role("button", name="Quitar la fuente").click()
-        try:
-            section.locator("tr", has_text=nombre).wait_for(
-                state="detached", timeout=30_000
-            )
-        except PlaywrightTimeout:
-            failures.append(f"{where}: «Quitar» left the sample listed")
-        if any(f["nombre"] == nombre for f in ocs("GET", "fuentes", token)):
-            failures.append(f"{where}: GET fuentes still lists the removed sample")
-        if {p["titulo"] for p in ocs("GET", "preguntas", token)} & set(titulos) != set(
-            titulos
-        ):
-            failures.append(
-                f"{where}: removing the fuente removed a pregunta that asks it"
-            )
-    finally:
-        psql(
-            f"DELETE FROM oc_estadistica_question WHERE title LIKE 'Quitada {RUN} {where}%';"
-        )
-    return failures
-
-
-def read_now(page, where, token, sample, sample_text, fuente):
-    """«Leer ahora» (#140) on the registered sample's fuente, its page open: a version saved over the sample with text
-    in a number column is read at once and refused, its reason and time shown in the section and in GET fuentes,
-    while the last good read's cifras stay; a good version read then replaces them. A call outside the
-    controls refuses too: POST admin/archivos/<id>/leer aborted."""
-    failures = []
-    section = archivos_section(page)
-    row = section.locator("tr", has_text=fuente.get("nombre"))
-    read = section.get_by_role(
-        "button", name=f"Leer ahora la fuente «{fuente.get('nombre')}»"
-    )
-    reason = (
-        "Fila 3, columna «controles»: «diez» es texto en una columna de números, que lleva solo números o celdas "
-        "en blanco. Nada se guardó."
-    )
-    leer = f"**/apps/estadistica/admin/archivos/{fuente.get('id')}/leer"
-
-    ASKED_REFUSALS.append(f"/apps/estadistica/admin/archivos/{fuente.get('id')}/leer]")
-    page.route(leer, lambda route: route.abort())
-    read.click()
-    failures += says(
-        section,
-        where,
-        "No se pudo leer el archivo. Revisa la conexión e inténtalo de nuevo.",
-        "a POST leer that never arrives",
-    )
-    page.unroute(leer)
-
-    in_files(
-        "PUT",
-        sample,
-        token,
-        "mes;sector;controles;inasistencias\n2026-01;Norte;120;8\n2026-02;Norte;diez;5\n"
-        "2026-03;Sur;102;4\n",
-    )
-    read.click()
-    failures += says(row, where, reason, "a refused version read now", exact=False)
-    if not row.locator("td").nth(4).inner_text().startswith("Lectura del "):
-        failures.append(
-            f"{where}: the refused version shows no time: {row.locator('td').nth(4).inner_text()}"
-        )
-    if row.locator("td").nth(3).inner_text() != "febrero de 2026":
-        failures.append(
-            f"{where}: a refused version left the cifras up to {row.locator('td').nth(3).inner_text()}"
-        )
-    listed = next(
-        (f for f in ocs("GET", "fuentes", token) if f["id"] == fuente.get("id")), {}
-    )
-    archivo = listed.get("archivo") or {}
-    if (
-        listed.get("fecha_corte"),
-        archivo.get("rechazo"),
-        type(archivo.get("rechazado_el")),
-    ) != ("2026-02", reason, int):
-        failures.append(f"{where}: GET fuentes lists the refused version as {listed}")
-    page.screenshot(path=str(SHOTS / f"archivos-rechazo-{where}.png"), full_page=True)
-    in_files("PUT", sample, token, sample_text + "2026-03;Norte;140;6\r\n")
-    read.click()
-    failures += says(row, where, "marzo de 2026", "a good version read now")
-    if (
-        row.locator("td").nth(4).inner_text()
-        != "suma controles, inasistencias; por sector."
-    ):
-        failures.append(
-            f"{where}: the good version read now shows {row.locator('td').nth(4).inner_text()}"
-        )
-    return failures
-
-
-def workbook(sheets):
-    """An XLSX of `sheets` (name → rows of cells, row 1 first): a str is an inline string, a number a number."""
-
-    def cell(value):
-        if isinstance(value, str):
-            return f'<c t="inlineStr"><is><t>{value}</t></is></c>'
-        return f"<c><v>{value}</v></c>"
-
-    main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    relationships = (
-        "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    )
-    body = io.BytesIO()
-    with zipfile.ZipFile(body, "w") as xlsx:
-        entries, targets = "", ""
-        for n, (name, rows) in enumerate(sheets.items(), start=1):
-            data = "".join(
-                f'<row r="{r}">{"".join(cell(v) for v in row)}</row>'
-                for r, row in enumerate(rows, start=1)
-            )
-            xlsx.writestr(
-                f"xl/worksheets/sheet{n}.xml",
-                f'<worksheet xmlns="{main}"><sheetData>{data}</sheetData></worksheet>',
-            )
-            entries += f'<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>'
-            targets += f'<Relationship Id="rId{n}" Type="{relationships}/worksheet" Target="worksheets/sheet{n}.xml"/>'
-        xlsx.writestr(
-            "xl/workbook.xml",
-            f'<workbook xmlns="{main}" xmlns:r="{relationships}"><sheets>{entries}</sheets></workbook>',
-        )
-        xlsx.writestr(
-            "xl/_rels/workbook.xml.rels",
-            f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{targets}</Relationships>',
-        )
-    return body.getvalue()
-
-
-def unit_workbook(page, where, token):
-    """An XLSX Archivo de la unidad (#139): picking it lists the workbook's sheets with the first chosen, and the sheet
-    the admin picks instead is the one registered and GET fuentes lists. Each call outside the controls refuses too:
-    GET admin/archivos/hojas aborted, and answering a sheet the workbook lacks, whose POST the server refuses with its
-    reason."""
-    failures = []
-    libro, nombre = f"libro-{RUN}-{where}.xlsx", f"Libro {RUN} {where}"
-    in_files(
-        "PUT",
-        libro,
-        token,
-        workbook(
-            {
-                "Portada": [["mes", "altas"], ["2026-05", 4]],
-                "Controles": [
-                    ["mes", "sector", "controles"],
-                    ["2026-01", "Norte", 3],
-                    ["2026-02", "Sur", 5.5],
-                ],
-            }
-        ),
-    )
-    hojas = "**/apps/estadistica/admin/archivos/hojas?*"
-    try:
-        page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-        section = archivos_section(page)
-        pick_in_files(page, f"/{libro}")
-        section.get_by_label("Nombre de la fuente").fill(nombre)
-        pick = section.get_by_role("button", name="Elegir el CSV o XLSX en Archivos…")
-        register = section.get_by_role("button", name="Registrar la hoja")
-
-        # GET admin/archivos/hojas and POST admin/archivos, refused below: let through, as unit_files's refusals are.
-        ASKED_REFUSALS.extend(
-            [
-                "/apps/estadistica/admin/archivos/hojas?path=",
-                "/apps/estadistica/admin/archivos]",
-            ]
-        )
-        page.route(hojas, lambda route: route.abort())
-        pick.click()
-        failures += says(
-            section,
-            where,
-            "No se pudieron leer las hojas del archivo. Revisa la conexión e inténtalo de "
-            "nuevo.",
-            "sheets that never arrive",
-        )
-        page.unroute(hojas)
-        page.route(hojas, lambda route: route.fulfill(json=["Borrada"]))
-        pick.click()
-        register.click()
-        failures += says(
-            section,
-            where,
-            "El archivo no tiene una hoja «Borrada». Nada se guardó.",
-            "a sheet the workbook lacks",
-        )
-        page.unroute(hojas)
-
-        pick.click()
-        shown = section.locator(".vs__selected").first
-        shown.wait_for(timeout=30_000)
-        if shown.inner_text().strip() != "Portada":
-            failures.append(
-                f"{where}: the sheet chosen first is «{shown.inner_text().strip()}», not the workbook's first"
-            )
-        choose(page, "Hoja", "Controles")
-        register.click()
-        row = section.locator("tr", has_text=nombre)
-        row.wait_for(timeout=30_000)
-        cells = row.locator("td").all_inner_texts()
-        if [cells[1], cells[3], cells[4]] != [
-            f"/{libro}",
-            "febrero de 2026",
-            "suma controles; por sector.",
-        ]:
-            failures.append(f"{where}: the registered sheet shows {cells}")
-        fuente = next(
-            (f for f in ocs("GET", "fuentes", token) if f["nombre"] == nombre), {}
-        )
-        if fuente.get("archivo") != {
-            "rechazo": None,
-            "rechazado_el": None,
-            "dimensiones": ["sector"],
-            "numericas": ["controles"],
-        }:
-            failures.append(f"{where}: GET fuentes lists the sheet as {fuente}")
-        if register.count() != 0:
-            failures.append(
-                f"{where}: «Registrar la hoja» stays after the sheet registered"
-            )
-        page.screenshot(path=str(SHOTS / f"archivos-xlsx-{where}.png"), full_page=True)
-    finally:
-        in_files("DELETE", libro, token)
-        psql(
-            f"DELETE FROM oc_estadistica_archivo_cifra WHERE file_id IN (SELECT file_id FROM oc_estadistica_archivo WHERE nombre = '{nombre}');"
-            f"DELETE FROM oc_estadistica_archivo WHERE nombre = '{nombre}';"
-        )
-    return failures
+ADMIN_SECTIONS = [
+    "Años de historia",
+    "Cifras REM cargadas",
+    "Población inscrita validada (FONASA)",
+    "Cargar un archivo a mano",
+]
 
 
 def admin_fits_a_phone(page):
-    """Administración → Estadística on a phone (#22): every table fits its section or scrolls inside it, and the
-    page, which Nextcloud scrolls in its .app-content, never scrolls sideways. The archivos table shows only with an
-    archivo, so GET ingests answers one more."""
-
-    def with_a_refused_one(route):
-        response = route.fetch()
-        body = response.json()
-        body["archivos"].append(REFUSED_ARCHIVO)
-        route.fulfill(response=response, json=body)
-
-    page.route("**/apps/estadistica/admin/ingests", with_a_refused_one)
+    """Administración → Estadística on a phone (#22): it has ADMIN_SECTIONS alone, every table fits its section or scrolls inside it, and the
+    page, which Nextcloud scrolls in its .app-content, never scrolls sideways."""
     page.goto(f"{BASE}/index.php/settings/admin/estadistica")
-    for shown in (
-        ".estadistica-admin__archivos",
-        "input[aria-label='Mujeres de 0 a 9 años']",
-    ):
-        page.locator(shown).first.wait_for(timeout=30_000)
+    grid = page.locator("input[aria-label='Mujeres de 0 a 9 años']").first
+    grid.wait_for(timeout=30_000)
     # Nextcloud scrolls the page in its .app-content, which a full-page screenshot does not reach.
-    page.locator(".estadistica-admin__archivos").scroll_into_view_if_needed()
+    grid.scroll_into_view_if_needed()
     page.screenshot(path=str(SHOTS / "ajustes-telefono.png"))
-    return page.evaluate("""() => [...document.querySelectorAll('.settings-section')]
+    names = [
+        name.strip() for name in page.locator(".settings-section h2").all_inner_texts()
+    ]
+    failures = (
+        [] if names == ADMIN_SECTIONS else [f"the admin page's sections: {names}"]
+    )
+    return (
+        failures
+        + page.evaluate("""() => [...document.querySelectorAll('.settings-section')]
         .filter((section) => section.querySelector('table') && section.scrollWidth > section.clientWidth)
         .map((section) => `on a phone a table in «${section.querySelector('h2').textContent.trim()}» is wider than its section (${section.scrollWidth} px against ${section.clientWidth} px)`)
         .concat([document.querySelector('.app-content')].filter((page) => page.scrollWidth > page.clientWidth)
             .map((page) => `on a phone Administración → Estadística scrolls sideways (${page.scrollWidth} px against ${page.clientWidth} px)`))""")
+    )
 
 
 def walk_the_navigation(page, fetched, browser):
@@ -3213,8 +2756,6 @@ def main():
 
             failures += walk_the_navigation(page, fetched, "chromium")
             failures += addresses(page, "chromium")
-            failures += unit_files(page, "chromium", token)
-            failures += unit_workbook(page, "chromium", token)
 
             failures += [f"console error for the administrator: {e}" for e in errors]
 
@@ -3283,8 +2824,6 @@ def main():
             failures += report_page(page, "firefox", token)
             failures += report_in_dark(firefox, "firefox")
             failures += addresses(page, "firefox")
-            failures += unit_files(page, "firefox", token)
-            failures += unit_workbook(page, "firefox", token)
             failures += [f"console error in Firefox: {e}" for e in firefox_errors]
             failures += dark_resumen(firefox, "firefox")
             failures += dark_views(firefox, "firefox")
@@ -3353,9 +2892,6 @@ def main():
     )
     print(
         "ok    every view opens from its address and a reload keeps it, Back and Forward step between views, and an address the app does not know opens #/resumen, in Chromium and Firefox"
-    )
-    print(
-        "ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» names the preguntas that ask it, or none, before removing it; a file of the wrong shape, one holding a RUT, a POST or DELETE or GET of its preguntas that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox"
     )
     print(
         "ok    on a phone every table of Administración → Estadística fits its section or scrolls inside it, and the page does not scroll sideways"

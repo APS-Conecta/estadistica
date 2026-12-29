@@ -1663,7 +1663,6 @@ class GoalsTest extends IntegrationTestCase {
 			$this->configuracion(),
 			$this->planillasFor('admin'),
 			$this->resumen(),
-			$this->archivosFor('admin'),
 			Server::get(FormCheck::class),
 			Server::get(HandLoad::class),
 			Server::get(TeamFolder::class),

@@ -17,7 +17,6 @@ use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
 use OCA\Estadistica\Register\Register;
 use OCA\Estadistica\Rem\DeisRepository;
-use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\TeamFolder;
@@ -58,8 +57,7 @@ final class AdminControllerTest extends TestCase {
 		return new AdminController($this->createMock(IRequest::class), $this->window, $this->drops,
 			$this->createMock(IngestStateMapper::class), $this->deis, $this->createMock(Catalog::class),
 			$this->createMock(Register::class), $this->piv, $this->goals, $this->planillas, $this->createMock(ResumenStore::class),
-			$this->createMock(Archivos::class), $this->createMock(FormCheck::class),
-			$this->createMock(HandLoad::class), $this->createMock(TeamFolder::class));
+			$this->createMock(FormCheck::class), $this->createMock(HandLoad::class), $this->createMock(TeamFolder::class));
 	}
 
 	/** The choice is recorded first; only then is DEIS asked again, and the window answered as stored. */

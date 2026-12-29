@@ -17,7 +17,6 @@ use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Piv\PivImporter;
 use OCA\Estadistica\Register\Register;
-use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
@@ -78,7 +77,6 @@ abstract class IntegrationTestCase extends TestCase {
 			Server::get(Register::class),
 			$window,
 			Server::get(PivImporter::class),
-			Server::get(Archivos::class),
 			Server::get(EstablishmentConfig::class),
 			$this->db(),
 		);
@@ -218,18 +216,6 @@ abstract class IntegrationTestCase extends TestCase {
 			Server::get(TeamFolder::class),
 			Server::get(INotificationManager::class),
 			$apps ?? Server::get(IAppManager::class),
-		);
-	}
-
-	/** The Archivos de la unidad as the app wires them, registered by $uid the way the FilePicker drives it. */
-	final protected function archivosFor(string $uid): Archivos {
-		return new Archivos(
-			Server::get(IDBConnection::class),
-			Server::get(IRootFolder::class),
-			$this->sessionOf($uid),
-			Server::get(ITimeFactory::class),
-			Server::get(ITempManager::class),
-			Server::get(QuestionMapper::class),
 		);
 	}
 

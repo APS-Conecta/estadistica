@@ -18,7 +18,6 @@ use OCA\Estadistica\Goals\ResumenStore;
 use OCA\Estadistica\Piv\PivImporter;
 use OCA\Estadistica\Register\Register;
 use OCA\Estadistica\Rem\DeisRepository;
-use OCA\Estadistica\Service\Archivos;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\TeamFolder;
@@ -59,7 +58,6 @@ class AdminController extends Controller {
 		private Configuracion $configuracion,
 		private Planillas $planillas,
 		private ResumenStore $resumen,
-		private Archivos $archivos,
 		private FormCheck $forms,
 		private HandLoad $handLoad,
 		private TeamFolder $teamFolder,
@@ -108,8 +106,7 @@ class AdminController extends Controller {
 	 * last checked, and what that check could not do. A failure is never
 	 * silent (a4): a check that cannot reach DEIS must not read as a quiet day
 	 * (docs/adr/0005). And the PIV: FONASA's cortes, and this install's
-	 * establishment's figures, FONASA's beside the ones typed here. And the
-	 * Archivos de la unidad.
+	 * establishment's figures, FONASA's beside the ones typed here.
 	 * And the versión de formulario in use per serie, with what failed.
 	 */
 	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
@@ -120,7 +117,6 @@ class AdminController extends Controller {
 			'register' => $this->register->status(),
 			'deis' => $this->deis->status(),
 			'piv' => $this->piv->status(),
-			'archivos' => $this->archivos->status(),
 			'resumen' => $this->resumen->status(),
 			'forms' => $this->forms->status(),
 		]);
@@ -186,48 +182,6 @@ class AdminController extends Controller {
 			$this->planillas->report(array_values(array_map(strval(...), $series)));
 			return $this->planillas->settings();
 		});
-	}
-
-	/**
-	 * A CSV, or sheet $hoja of an XLSX (its first when $hoja is ''), in the
-	 * caller's own Files, picked with the platform's picker, which hands over
-	 * a path, becomes the Archivo de la unidad $nombre. It is read now: a file
-	 * of the wrong shape or over a limit is refused whole, in Spanish, with
-	 * nothing stored (docs/adr/0011).
-	 */
-	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
-	public function archivo(string $path = '', string $nombre = '', string $hoja = ''): JSONResponse {
-		return $this->attempt(fn (): array => $this->archivos->register($path, $nombre, $hoja));
-	}
-
-	/** The sheets of the XLSX at $path in the caller's own Files, in workbook order, for the admin to pick one. */
-	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
-	public function archivoSheets(string $path = ''): JSONResponse {
-		return $this->attempt(fn (): array => $this->archivos->sheets($path));
-	}
-
-	/**
-	 * «Leer ahora»: reads the Archivo de la unidad $id (archivo-<id>) again at
-	 * once. A refused version keeps the last good read, with its reason.
-	 */
-	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
-	public function readArchivo(string $id): JSONResponse {
-		return $this->attempt(function () use ($id): array {
-			$this->archivos->reread($id);
-			return $this->archivos->status();
-		});
-	}
-
-	/** The preguntas whose consulta asks the Archivo de la unidad $id (archivo-<id>), for «Quitar» to name before it removes it. */
-	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
-	public function archivoPreguntas(string $id): JSONResponse {
-		return $this->attempt(fn (): array => $this->archivos->preguntas($id));
-	}
-
-	/** Removes the Archivo de la unidad $id (archivo-<id>) and its cifras; the file stays in Files. */
-	#[AuthorizedAdminSetting(settings: AdminSettings::class)]
-	public function removeArchivo(string $id): JSONResponse {
-		return $this->attempt(fn (): array => $this->archivos->remove($id));
 	}
 
 	/**

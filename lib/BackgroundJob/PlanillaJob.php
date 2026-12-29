@@ -22,7 +22,7 @@ class PlanillaJob extends QueuedJob {
 		private Planillas $planillas,
 	) {
 		parent::__construct($time);
-		// As ArchivoJob: two reads at once would wait on each other's transaction for nothing.
+		// Two reads at once would wait on each other's transaction for nothing.
 		$this->setAllowParallelRuns(false);
 	}
 

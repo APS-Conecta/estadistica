@@ -10,6 +10,7 @@ use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Xlsx\XlsxReader;
 use PHPUnit\Framework\TestCase;
+use ZipArchive;
 
 /** The stdlib workbook reader, over generated workbooks. */
 class XlsxReaderTest extends TestCase {
@@ -130,6 +131,87 @@ class XlsxReaderTest extends TestCase {
 		$this->expectException(RefusedException::class);
 		$this->expectExceptionMessage('no es una planilla Excel');
 
+		XlsxReader::open($path);
+	}
+
+	/** @return array<string, array{string, float}> a part of the workbook, and the share of its size its zip declares */
+	public static function partsPastTheirSize(): array {
+		return [
+			'the sheet' => ['xl/worksheets/sheet2.xml', 0.5],
+			'the shared strings' => ['xl/sharedStrings.xml', 0.5],
+			'the workbook part, declared empty' => ['xl/workbook.xml', 0],
+			'a sheet nobody reads' => ['xl/worksheets/sheet1.xml', 0.5],
+		];
+	}
+
+	/** @dataProvider partsPastTheirSize */
+	public function testAPartThatInflatesPastItsDeclaredSizeIsRefused(string $part, float $share): void {
+		$path = XlsxFixture::declaring(self::twoSheets(), $part, $share);
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('El archivo no es una planilla Excel (.xlsx).');
+		XlsxReader::open($path);
+	}
+
+	public function testASheetUnderAPasswordIsRefused(): void {
+		$path = self::twoSheets();
+		$zip = new ZipArchive();
+		$zip->open($path);
+		self::assertTrue($zip->setEncryptionName('xl/worksheets/sheet2.xml', ZipArchive::EM_AES_256, 'clave'));
+		$zip->close();
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('El archivo no es una planilla Excel (.xlsx).');
+		self::rows($path, 'Controles');
+	}
+
+	private static function twoSheets(): string {
+		return XlsxFixture::workbook(['Portada' => [1 => ['A' => 'Mes']], 'Controles' => [1 => ['A' => 'Mes', 'B' => 'Sector'], 2 => ['A' => 71604, 'B' => 'Norte']]]);
+	}
+
+	/** twoSheets(), its second sheet padded until the parts inflate to $bytes. */
+	private static function inflatingTo(int $bytes): string {
+		$path = self::twoSheets();
+		$sheet = (string)tempnam(sys_get_temp_dir(), 'estadistica-sheet-');
+		$zip = new ZipArchive();
+		$zip->open($path);
+		for ($i = 0; $i < $zip->numFiles; $i++) {
+			$bytes -= $zip->statIndex($i)['size'];
+		}
+		[$head, $rows] = explode('<sheetData>', (string)$zip->getFromName('xl/worksheets/sheet2.xml'));
+		$target = fopen($sheet, 'wb');
+		fwrite($target, $head . '<sheetData>');
+		for (; $bytes > 0; $bytes -= $pad) {
+			$pad = min($bytes, 1024 * 1024);
+			fwrite($target, str_pad('<row/>', $pad));
+		}
+		fwrite($target, $rows);
+		fclose($target);
+		$zip->addFile($sheet, 'xl/worksheets/sheet2.xml');
+		$zip->close();
+		unlink($sheet);
+
+		return $path;
+	}
+
+	public function testAWorkbookThatInflatesTo256MbIsReadInLittleMemory(): void {
+		$path = self::inflatingTo(256 * 1024 * 1024);
+		memory_reset_peak_usage();
+		$before = memory_get_usage();
+		$read = 0;
+		foreach (XlsxReader::open($path)->rows('Controles') as $row) {
+			$read += count($row);
+		}
+
+		self::assertSame(4, $read);
+		self::assertLessThan(16 * 1024 * 1024, memory_get_peak_usage() - $before);
+	}
+
+	public function testAWorkbookThatInflatesPast256MbIsRefused(): void {
+		$path = self::inflatingTo(256 * 1024 * 1024 + 1);
+
+		$this->expectException(RefusedException::class);
+		$this->expectExceptionMessage('La planilla es demasiado grande para leerla (más de 256 MB descomprimida).');
 		XlsxReader::open($path);
 	}
 
