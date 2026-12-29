@@ -6,8 +6,9 @@
 
 ## Context
 
-The same questions reach Estadística from several places: the metas view, another suite app and, later, an AI. If each of them wrote its own SQL, they would disagree about the numbers.
-The API must return the UI's numbers (a15). Every one of them would also be a door for injection.
+The same questions reach Estadística from several places: the metas view, another suite app and, later, an AI. If each
+of them wrote its own SQL, they would disagree about the numbers. The API must return the UI's numbers (a15). Every one
+of them would also be a door for injection.
 
 Unlike the JSONB rows the run plan's baseline assumed, the REM table is typed (docs/adr/0004). Its figures are
 `col01`…`col50` columns, not keys inside a document, so a column cannot be a bound value. Research measured the
@@ -52,10 +53,10 @@ statement.
 
 - The answer is `{series: {local, nacional, pares}, etiquetas: {local, pares, codigos}, fuente}`. That is the M3
   contract, and it is only extended, never reshaped: `series.nacional`, `series.pares` and `etiquetas.pares` are
-  null. Each series is a list of `{grupo, valor, informantes}`, and
-  `grupo` lists the group's values in `agrupar`'s order.
-- A key is only ever added, never renamed. An unknown key
-  stays a 422, so a spec that is refused today can become valid later, and a valid one never changes meaning.
+  null. Each series is a list of `{grupo, valor, informantes}`, and `grupo` lists the group's values in `agrupar`'s
+  order.
+- A key is only ever added, never renamed. An unknown key stays a 422, so a spec that is refused today can become valid
+  later, and a valid one never changes meaning.
 - A hoja filter is the union of its códigos over the periodo's dictionaries, not year by year (`ponytail:` in
   `Catalog::scope`). Per-year pairs measured 2–3× slower, and nothing yet shows DEIS moving a código between hojas.
 - The per-request cost is bounded: a consulta runs one series statement, of 10 s and 5,000 groups at most.

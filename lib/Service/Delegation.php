@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+// SPDX-FileCopyrightText: 2026 APS Conecta
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 namespace OCA\Estadistica\Service;
@@ -11,7 +12,7 @@ use OCP\IGroupManager;
 use OCP\IUserSession;
 use OCP\Settings\IManager;
 
-/** Who administers Estadística, by core's own answer, which is slow: ask once per request (docs/adr/0003). */
+/** Whether the person asking is a Nextcloud admin or a delegate, by core's own answer, which is slow: ask once (docs/adr/0003). */
 class Delegation {
 	public function __construct(
 		private IUserSession $userSession,
@@ -20,7 +21,6 @@ class Delegation {
 	) {
 	}
 
-	/** Whether the person asking is a Nextcloud admin, or in a group the section is delegated to. */
 	public function administers(): bool {
 		$user = $this->userSession->getUser();
 

@@ -60,7 +60,7 @@ It makes everything it needs and removes it all however it ends:
   whose figures neither GET indicadores nor «Configuración» may count. The REM job would replace that year's rows on
   its next tick, so the run sets Nextcloud's background jobs to cron mode, where no page load runs a job, and puts back
   the mode it found;
-- the establishment code, set to a fabricated one and put back after;
+- the establishment code, set to a fabricated one and put back after, and for a moment its name in the DEIS register;
 - an app password, a throwaway user and a group delegated the section;
 - the admin's dark theme, for each browser's walk through the views.
 

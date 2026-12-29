@@ -101,9 +101,9 @@ mint() {
 }
 
 # Everything this run made is removed however it leaves: the credentials, the
-# two throwaway users (and with them the files the drop
-# and planilla checks put in Files), the group and its delegation, the window
-# it moved and the planilla folder it chose.
+# two throwaway users (and with them the files the drop and planilla checks put
+# in Files), the group and its delegation, the window it moved and the planilla
+# folder it chose.
 cleanup() {
 	# A run that died halfway leaves a commitment and the establishment it
 	# needed: the commitments are cleared while the key still names it.
