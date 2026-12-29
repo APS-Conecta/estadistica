@@ -6,6 +6,10 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OCP\BackgroundJob\IJobList;
+use OCP\Files\IRootFolder;
+use OCP\Server;
+
 /**
  * The lookups that read a table that grows have an index behind them
  * (Version000010). What only the migrated database can show: the index
@@ -18,9 +22,6 @@ final class SchemaTest extends IntegrationTestCase {
 		return [
 			'the upsert\'s arbiter (IngestStateMapper::markPending)' => ['estadistica_ingest', 'estad_ingest_key_idx', '(anio, serie)'],
 			'a hoja\'s códigos (Catalog::scope)' => ['estadistica_code', 'estad_code_hoja_idx', '(serie, hoja, anio)'],
-			'the preguntas, newest first' => ['estadistica_question', 'estad_question_upd_idx', '(updated_at, id)'],
-			'the tableros, newest first' => ['estadistica_dashboard', 'estad_dashboard_upd_idx', '(updated_at, id)'],
-			'an Archivo de la unidad\'s cifras by mes (docs/adr/0011)' => ['estadistica_archivo_cifra', 'estad_archivo_cifra_mes_idx', '(file_id, anio, mes)'],
 		];
 	}
 
@@ -35,35 +36,56 @@ final class SchemaTest extends IntegrationTestCase {
 		self::assertStringEndsWith($columns, $definition);
 	}
 
-	/** @return list<string> estadistica_archivo's columns */
-	private function archivoColumns(): array {
-		return $this->db()->executeQuery(
-			'SELECT column_name FROM information_schema.columns WHERE table_name = ?',
-			[$this->prefixedTable('estadistica_archivo')],
-		)->fetchFirstColumn();
+	private const DROPPED = ['estadistica_archivo', 'estadistica_archivo_cifra', 'estadistica_question', 'estadistica_dashboard'];
+
+	/** @return list<string> those of DROPPED the database has */
+	private function undropped(): array {
+		return array_values(array_filter(self::DROPPED, fn (string $table): bool => $this->db()->tableExists($table)));
 	}
 
-	/** @return array<string, array{string, string}> a migration step, and the estadistica_archivo column it adds */
-	public static function archivoSteps(): array {
-		return [
-			'000016 gives an Archivo its sheet' => ['000016Date20261129120000', 'hoja'],
-			'000017 gives an Archivo the etag of its last read version' => ['000017Date20261129180000', 'etag'],
-		];
+	/** @return list<string> the classes of this app's queued jobs */
+	private function queued(): array {
+		return $this->db()->executeQuery("SELECT class FROM *PREFIX*jobs WHERE class LIKE 'OCA_Estadistica_%' ORDER BY id")->fetchFirstColumn();
 	}
 
 	/**
-	 * A fresh install runs every step, as instance-up does; an install upgraded
-	 * past the step before runs $step, which gives estadistica_archivo $column.
-	 *
-	 * @dataProvider archivoSteps
+	 * An install updated with a row in each table, as steps 7 and 15 to 17 left
+	 * them, and a queued read of the registered file: no table and no read
+	 * stays, and the file is still in Files. Saved again, it queues nothing.
 	 */
-	public function testAnArchivoStepAddsItsColumnOnAnInstallThatLacksIt(string $step, string $column): void {
-		self::assertContains($column, $this->archivoColumns());
+	public function testTheStepThatDropsTablesLeavesNeitherRowsNorQueuedReadsAndKeepsTheFile(): void {
+		self::assertSame([], $this->undropped(), 'a fresh install has none');
+		$files = Server::get(IRootFolder::class)->getUserFolder('admin');
+		$name = 'unidad-' . bin2hex(random_bytes(4)) . '.csv';
+		$file = $files->newFile($name, "Mes;Sector;Controles\n2026-01;Norte;7\n");
+		$drop = '000022Date20261229233000';
+		try {
+			foreach (['000007Date20260928000000', '000015Date20261128120000', '000016Date20261129120000', '000017Date20261129180000'] as $step) {
+				$this->runStep($step);
+			}
+			self::assertSame(self::DROPPED, $this->undropped());
+			foreach ([
+				"estadistica_archivo (file_id, owner, nombre, mtime, filas, dimensiones, numericas, checked_at) VALUES (?, 'admin', 'Controles', 1, 1, '[\"Sector\"]', '[\"Controles\"]', 1)" => [$file->getId()],
+				"estadistica_archivo_cifra (file_id, anio, mes, dimensiones, columna, valor) VALUES (?, 2026, 1, '{\"Sector\": \"Norte\"}', 'Controles', 7)" => [$file->getId()],
+				"estadistica_question (title, spec, chart, owner, updated_at) VALUES ('Controles', '{}', 'barra', 'admin', 1)" => [],
+				"estadistica_dashboard (title, layout, owner, updated_at) VALUES ('Metas', '[]', 'admin', 1)" => [],
+			] as $row => $values) {
+				$this->db()->executeStatement("INSERT INTO *PREFIX*$row", $values);
+			}
+			Server::get(IJobList::class)->add('OCA\Estadistica\BackgroundJob\ArchivoJob', $file->getId());
 
-		$this->db()->executeStatement('ALTER TABLE *PREFIX*estadistica_archivo DROP COLUMN ' . $column);
-		$this->runStep($step);
+			$this->runStep($drop);
 
-		self::assertContains($column, $this->archivoColumns());
+			self::assertSame([], $this->undropped());
+			$left = $this->queued();
+			self::assertNotContains('OCA\Estadistica\BackgroundJob\ArchivoJob', $left);
+			self::assertTrue($files->nodeExists($name));
+			$file->putContent("Mes;Sector;Controles\n2026-01;Norte;8\n");
+			self::assertSame($left, $this->queued());
+		} finally {
+			$this->runStep($drop);
+			$file->delete();
+		}
 	}
 
 	/** An install upgraded past the step before gets the columns «Configuración» types into. */
