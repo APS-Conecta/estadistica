@@ -124,6 +124,22 @@ class EnrichmentTest extends IntegrationTestCase {
 		}
 	}
 
+	/** «Informe del mes» carries the name the register gives our code, when it has one. */
+	public function testTheRegisterNamesTheCentreAndNoCodeItLacks(): void {
+		$register = Server::get(Register::class);
+		self::assertNull($register->nameOf('900001'), 'an empty register names nobody');
+
+		$register->replace(self::registerRows([
+			XlsxFixture::establishment(900001, ['nombre' => 'Centro de Salud Familiar Uno']),
+			XlsxFixture::establishment(900002, ['nombre' => null]),
+		]), IngestState::ORIGIN_DEIS, 2098);
+
+		self::assertSame('Centro de Salud Familiar Uno', $register->nameOf('900001'));
+		self::assertNull($register->nameOf('900002'), 'a row with no name');
+		self::assertNull($register->nameOf('900003'));
+		self::assertNull($register->nameOf(''), 'no establishment configured');
+	}
+
 	/** The drop door: a Base de Establecimientos picked in Files replaces the whole register at once. */
 	public function testADroppedBaseReplacesTheWholeRegisterAtOnce(): void {
 		Server::get(Register::class)->replace(self::registerRows([XlsxFixture::establishment(900009)]), IngestState::ORIGIN_DEIS, 2098);

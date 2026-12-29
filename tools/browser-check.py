@@ -1869,6 +1869,26 @@ def printed(page):
     return shown, bottom, over
 
 
+# The longest the register of 2025 holds, for the report to fit its page with any.
+LONGEST_NAME = (
+    "Actividades gestionadas por la Dirección del Servicio para apoyo de la Red "
+    "(S.S Del Libertador Bernardo O'Higgins)"
+)
+
+
+@contextmanager
+def in_the_register(name):
+    """The establishment has `name` in the DEIS register inside the block (#271); outside it, the register lacks it."""
+    quoted = name.replace("'", "''")
+    psql(
+        f"INSERT INTO oc_estadistica_establishment (estab, nombre) VALUES ({LOCAL}, '{quoted}');"
+    )
+    try:
+        yield
+    finally:
+        psql(f"DELETE FROM oc_estadistica_establishment WHERE estab = {LOCAL};")
+
+
 def report_page(page, where, token):
     """«Informe del mes» (#210), from the Resumen and from Metas Sanitarias, over the routed figures: the establecimiento,
     the month, the eight metas by their whole names with Metas Sanitarias' figures, the earlier year, the month's
@@ -1993,10 +2013,12 @@ def report_page(page, where, token):
 
     page.route(resumen, full_resumen)
     page.route(pattern, full_planillas)
-    open_address(page, "#/informe")
-    page.locator(".estadistica-report tbody tr").first.wait_for(timeout=30_000)
+    with in_the_register(LONGEST_NAME):
+        open_address(page, "#/informe")
+        page.locator(".estadistica-report tbody tr").first.wait_for(timeout=30_000)
     said = " ".join(report.inner_text().split())
     for text in (
+        f"{LONGEST_NAME}. Diciembre de 2027.",
         "Planillas de diciembre de 2027 Serie A: Rechazada. Serie BM: En llenado.",
         f"REM Serie A: datos a septiembre de {year} (planilla del establecimiento, guardada el 28 de septiembre de {year + 1}).",
         f"REM Serie P: corte de junio de {year} (planilla del establecimiento, guardada el 28 de septiembre de {year + 1}).",

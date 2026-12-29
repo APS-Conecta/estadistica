@@ -118,12 +118,12 @@ export default {
 			return this.planillas ? monthName(`${this.planillas.anio}-${String(this.planillas.mes).padStart(2, '0')}`) : ''
 		},
 
-		/** «CESFAM 112310. Enero de 2027.» */
+		/** «Centro de Salud Familiar Uno. Enero de 2027.», or the type and the code where the DEIS register has no name. */
 		heading() {
-			const { configured, type, deisCode } = this.establishment
-			const name = configured ? `${type || 'Establecimiento'} ${deisCode}` : ''
+			const { configured, name: registered, type, deisCode } = this.establishment
+			const name = registered ?? (configured ? `${type || 'Establecimiento'} ${deisCode}` : '')
 			const month = this.month && capitalized(this.month)
-			return [name, month].filter(Boolean).map((part) => `${part}.`).join(' ')
+			return [name, month].filter(Boolean).map((part) => part.replace(/\.?$/, '.')).join(' ')
 		},
 
 		/** The state of the month's planilla of each serie that has the month. */

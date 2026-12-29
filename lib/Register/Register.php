@@ -97,6 +97,13 @@ class Register {
 		];
 	}
 
+	/** An establishment's name as the DEIS writes it; null when the register has none for $deisCode. */
+	public function nameOf(string $deisCode): ?string {
+		$name = $this->db->executeQuery('SELECT nombre FROM *PREFIX*estadistica_establishment WHERE estab = ?', [(int)$deisCode])->fetchOne();
+
+		return is_string($name) ? $name : null;
+	}
+
 	/**
 	 * Each attribute's values, with how many establishments carry each: the
 	 * fuente's catálogo.

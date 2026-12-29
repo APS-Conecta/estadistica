@@ -75,7 +75,7 @@ function planillas() {
 	] }
 }
 
-const ESTABLISHMENT = { configured: true, type: 'CESFAM', deisCode: '900001' }
+const ESTABLISHMENT = { configured: true, type: 'CESFAM', deisCode: '900001', name: null }
 
 async function shown(props = {}, answer = Promise.resolve({ data: { ocs: { data: resumen() } } })) {
 	axios.get.mockReturnValueOnce(answer)
@@ -149,6 +149,13 @@ describe('Informe del mes (#210)', () => {
 		await wrapper.find('button').trigger('click')
 
 		expect(window.print).toHaveBeenCalledOnce()
+	})
+
+	it('carries the name the DEIS register gives the centre, its own full stop not doubled', async () => {
+		const name = 'Centro de Salud Familiar Uno'
+		expect(text(await shown({ establishment: { ...ESTABLISHMENT, name } }))).toContain(`${name}. Enero de 2027.`)
+		expect(text(await shown({ establishment: { ...ESTABLISHMENT, name } }))).not.toContain('900001')
+		expect(text(await shown({ establishment: { ...ESTABLISHMENT, name: `${name} S.A.` } }))).toContain(`${name} S.A. Enero de 2027.`)
 	})
 
 	it('says only what it has: no planillas read, no tipo, no establecimiento configured', async () => {
