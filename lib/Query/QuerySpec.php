@@ -184,6 +184,25 @@ final class QuerySpec {
 		return [$desde, $hasta];
 	}
 
+	/**
+	 * A list of names, each written once.
+	 *
+	 * @return list<string>
+	 * @throws RefusedException
+	 */
+	private static function names(mixed $value, string $refusal): array {
+		if (!is_array($value) || !array_is_list($value)) {
+			throw new RefusedException($refusal);
+		}
+		foreach ($value as $name) {
+			if (!is_string($name) || $name === '') {
+				throw new RefusedException($refusal);
+			}
+		}
+
+		return array_values(array_unique($value));
+	}
+
 	/** @throws RefusedException */
 	private static function month(mixed $value, int $currentYear): int {
 		if (!is_string($value) || preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $value, $match) !== 1) {
@@ -254,22 +273,32 @@ final class QuerySpec {
 	 * @throws RefusedException
 	 */
 	private static function dimensions(mixed $value): array {
-		if (!is_array($value) || !array_is_list($value) || array_filter($value, is_string(...)) !== $value) {
-			throw new RefusedException('agrupar es una lista de dimensiones, como ["mes"].');
-		}
-		foreach ($value as $dimension) {
+		$agrupar = self::grouping($value);
+		foreach ($agrupar as $dimension) {
 			if (!in_array($dimension, self::DIMENSIONS, true)) {
 				throw new RefusedException(sprintf('No se puede agrupar por %s: se agrupa por %s.', self::quote($dimension), self::either(self::DIMENSIONS)));
 			}
 		}
-		if (array_unique($value) !== $value) {
+
+		return $agrupar;
+	}
+
+	/**
+	 * agrupar's shape: a list of names, none twice, at most MAX_DIMENSIONS.
+	 *
+	 * @return list<string>
+	 * @throws RefusedException
+	 */
+	private static function grouping(mixed $value): array {
+		$agrupar = self::names($value, 'agrupar es una lista de dimensiones, como ["mes"].');
+		if ($agrupar !== $value) {
 			throw new RefusedException('La consulta agrupa dos veces por lo mismo.');
 		}
-		if (count($value) > self::MAX_DIMENSIONS) {
+		if (count($agrupar) > self::MAX_DIMENSIONS) {
 			throw new RefusedException(sprintf('Se agrupa por %d dimensiones como máximo.', self::MAX_DIMENSIONS));
 		}
 
-		return $value;
+		return $agrupar;
 	}
 
 	/** @param list<string> $options */

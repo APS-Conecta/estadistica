@@ -261,8 +261,8 @@ IGNORED = []
 
 # The refusals a step asks for on purpose, by URL, which the browser logs as a failed resource:
 # configuracion_page's refused PUT admin/goals (#206), formularios_page's refused, aborted and already-held loads of
-# admin/forms (#209), permisos_page's refused and aborted admin/planillas (#207), and the unit files' own. Let through
-# as IGNORED is, and said at the end with it.
+# admin/forms (#209), and permisos_page's refused and aborted admin/planillas (#207). Let through as IGNORED is, and
+# said at the end with it.
 ASKED_REFUSALS = []
 
 
@@ -411,8 +411,16 @@ def pick_in_files(page, *paths):
     )
 
 
+ADMIN_SECTIONS = [
+    "Años de historia",
+    "Cifras REM cargadas",
+    "Población inscrita validada (FONASA)",
+    "Cargar un archivo a mano",
+]
+
+
 def admin_fits_a_phone(page):
-    """Administración → Estadística on a phone (#22): every table fits its section or scrolls inside it, and the
+    """Administración → Estadística on a phone (#22): it has ADMIN_SECTIONS alone, every table fits its section or scrolls inside it, and the
     page, which Nextcloud scrolls in its .app-content, never scrolls sideways."""
     page.goto(f"{BASE}/index.php/settings/admin/estadistica")
     grid = page.locator("input[aria-label='Mujeres de 0 a 9 años']").first
@@ -420,11 +428,20 @@ def admin_fits_a_phone(page):
     # Nextcloud scrolls the page in its .app-content, which a full-page screenshot does not reach.
     grid.scroll_into_view_if_needed()
     page.screenshot(path=str(SHOTS / "ajustes-telefono.png"))
-    return page.evaluate("""() => [...document.querySelectorAll('.settings-section')]
+    names = [
+        name.strip() for name in page.locator(".settings-section h2").all_inner_texts()
+    ]
+    failures = (
+        [] if names == ADMIN_SECTIONS else [f"the admin page's sections: {names}"]
+    )
+    return (
+        failures
+        + page.evaluate("""() => [...document.querySelectorAll('.settings-section')]
         .filter((section) => section.querySelector('table') && section.scrollWidth > section.clientWidth)
         .map((section) => `on a phone a table in «${section.querySelector('h2').textContent.trim()}» is wider than its section (${section.scrollWidth} px against ${section.clientWidth} px)`)
         .concat([document.querySelector('.app-content')].filter((page) => page.scrollWidth > page.clientWidth)
             .map((page) => `on a phone Administración → Estadística scrolls sideways (${page.scrollWidth} px against ${page.clientWidth} px)`))""")
+    )
 
 
 def walk_the_navigation(page, fetched, browser):
