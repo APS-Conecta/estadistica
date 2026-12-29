@@ -253,17 +253,14 @@ export default {
 	font-size: var(--estadistica-title);
 }
 
-/* The panel's name and an empty view's are section titles too; NcEmptyContent's own rule weighs two classes
-   and NcAppSidebar's six. */
+/* The panel's name is a section title too; NcAppSidebar's own rule weighs six classes. */
 .app-estadistica :where(h2, h3, h4),
-.app-estadistica .app-sidebar .app-sidebar-header .app-sidebar-header__desc .app-sidebar-header__name-container .app-sidebar-header__mainname-container .app-sidebar-header__mainname,
-.app-estadistica .app-content .empty-content__name {
+.app-estadistica .app-sidebar .app-sidebar-header .app-sidebar-header__desc .app-sidebar-header__name-container .app-sidebar-header__mainname-container .app-sidebar-header__mainname {
 	font-size: var(--estadistica-section);
 }
 
 .app-estadistica :where(
 	[class*='__hint'],
-	[class*='__about'],
 	caption,
 	small,
 	.estadistica-detail__cuenta,

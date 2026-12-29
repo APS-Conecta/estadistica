@@ -63,8 +63,8 @@ sheets with the first chosen, and the sheet picked instead is registered and GET
 arrive and a sheet the workbook lacks each say so.
 
 It makes everything it needs and removes it all however it ends:
-- for the metas, rows in 2026 under the 2026 seed's Meta VI códigos, for the fabricated establishment and for another
-  whose figures must never reach a screen. The REM job would replace that year's rows on its next tick, so the run sets
+- for the metas, rows in 2026 under códigos of the 2026 and 2027 seeds, for the fabricated establishment and for another
+  whose figures neither GET indicadores nor «Configuración» may count. The REM job would replace that year's rows on its next tick, so the run sets
   Nextcloud's background jobs to cron mode, where no page load runs a job, and puts back the mode it found;
 - the establishment code, set to a fabricated one and put back after;
 - an app password, a throwaway user, and the preguntas a removed fuente is asked by;
@@ -1764,10 +1764,10 @@ def configuracion_page(page, where):
     """«Configuración» → «Metas Sanitarias» (#206): a figure the REM gives is locked, a missing one is a field; a typed
     projection moves the meta mínima, a commitment under it says «Bajo el mínimo» and is kept, a refused write says why;
     wide and at 390 px."""
-    # Meta III's numerador as the REM gives it, in the year the metas are counted over.
+    # Meta III's numerador as the REM gives it, in the year the metas are counted over, ours and the other centre's.
     psql(
         "INSERT INTO oc_estadistica_rem (serie, anio, mes, estab, codigo, col04) VALUES "
-        f"('A', {METAS_YEAR}, 2, {LOCAL}, '09220100', 3)"
+        f"('A', {METAS_YEAR}, 2, {LOCAL}, '09220100', 3), ('A', {METAS_YEAR}, 2, {OTHER}, '09220100', 40)"
     )
     try:
         return configuracion_walk(page, where)
@@ -1777,7 +1777,7 @@ def configuracion_page(page, where):
             ASKED_REFUSALS.remove("/apps/estadistica/admin/goals")
         psql(f"DELETE FROM oc_estadistica_commitment WHERE estab = {LOCAL}")
         psql(
-            f"DELETE FROM oc_estadistica_rem WHERE estab = {LOCAL} AND codigo = '09220100'"
+            f"DELETE FROM oc_estadistica_rem WHERE estab IN ({LOCAL}, {OTHER}) AND codigo = '09220100'"
         )
 
 
@@ -1812,8 +1812,11 @@ def configuracion_walk(page, where):
         return failures + [f"{where}: Configuración did not come back after a reload"]
     if committed.input_value() != "50":
         failures.append(f"{where}: a commitment under the minimum was not kept")
-    if not meta.get_by_text("del REM", exact=True).count():
-        failures.append(f"{where}: no figure of the REM is shown locked")
+    locked = meta.locator("td", has_text="del REM").all_inner_texts()
+    if [" ".join(cell.split()) for cell in locked] != ["3 del REM"]:
+        failures.append(
+            f"{where}: Meta III's figure of the REM is not our 3, locked: {locked}"
+        )
     if not meta.get_by_text(re.compile(r"^por llenar, \d{4}$")).count():
         failures.append(f"{where}: Meta III asks for no missing figure")
     denominator = page.get_by_label("Denominador de la Meta III", exact=True)
@@ -2886,11 +2889,9 @@ ROLES = {
     "17px": (
         ":is(h2, h3, h4):not(.estadistica-heading h2)",
         ".app-sidebar-header__mainname",
-        ".app-content .empty-content__name",
     ),
     "13px": (
         "[class*='__hint']",
-        "[class*='__about']",
         "caption",
         "small",
         ".estadistica-detail__cuenta",
@@ -3121,8 +3122,8 @@ def main():
         psql(
             "INSERT INTO oc_estadistica_rem (serie, anio, mes, estab, codigo, col06) VALUES "
             + ", ".join(
-                f"('A', {METAS_YEAR}, {mes}, {estab}, '{codigo}', {valor})"
-                for estab in (LOCAL, OTHER)
+                f"('A', {METAS_YEAR}, {mes}, {estab}, '{codigo}', {valor + more})"
+                for estab, more in ((LOCAL, 0), (OTHER, 40))
                 for codigo, mes, valor in METAS_ROWS
             )
             + ";"
@@ -3253,6 +3254,9 @@ def main():
             ):
                 failures.append("on a phone the navigation stays open over the Resumen")
             failures += title_clears_the_toggle(phone, "a phone")
+            phone.locator("button.app-navigation-toggle").click()
+            navigation_entry(phone, "Metas Sanitarias").click()
+            phone.locator(".estadistica-goals h2").first.wait_for(timeout=30_000)
             failures += admin_fits_a_phone(phone)
             failures += [f"console error on a phone: {e}" for e in phone_errors]
             failures += dark_resumen(browser, "chromium")
@@ -3348,7 +3352,7 @@ def main():
         f"ok    Chromium and Firefox open every view from the navigation, each with its chunk, light and dark, and «{SETTINGS}» opens the admin section for an admin only"
     )
     print(
-        "ok    every view opens from its address and a reload keeps it, Back and Forward step between views, and an address the app does not know, a deleted view's among them, opens #/resumen, in Chromium and Firefox"
+        "ok    every view opens from its address and a reload keeps it, Back and Forward step between views, and an address the app does not know opens #/resumen, in Chromium and Firefox"
     )
     print(
         "ok    «Archivos de la unidad» registers the sample it offers under a name, which GET fuentes lists with its columns, and «Quitar» names the preguntas that ask it, or none, before removing it; a file of the wrong shape, one holding a RUT, a POST or DELETE or GET of its preguntas that never arrives, a missing picker and a refused archivo whose file is gone each say why, in Chromium and Firefox"

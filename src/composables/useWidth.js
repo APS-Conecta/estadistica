@@ -2,7 +2,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 /**
  * The rendered width of an element, kept current (#86). A chart draws at its
- * real width, so its text keeps its size in a card, the page or the sidebar.
+ * real width, so its text keeps its size in the page or the sidebar.
  * A hidden element (a tab not shown) reads as the narrowest width.
  *
  * @param {import('vue').Ref<?Element>} target the element to measure
