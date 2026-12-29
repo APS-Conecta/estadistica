@@ -35,7 +35,6 @@ use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
-use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Service\YearWindow;
@@ -1380,7 +1379,6 @@ class GoalsTest extends IntegrationTestCase {
 			Server::get(QueryExecutor::class),
 			Server::get(EstablishmentConfig::class),
 			$this->window(),
-			Server::get(SavedContent::class),
 			$this->evaluator(),
 			$this->resumen(),
 			Server::get(Planillas::class),

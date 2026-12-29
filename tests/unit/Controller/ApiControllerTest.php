@@ -16,7 +16,6 @@ use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
-use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -28,9 +27,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * POST consultas at the controller (acceptance a14, a16): which establishment
  * the local series is, and a refusal answered as a Spanish 422 whether the
- * spec, the DEIS code or the executor refuses. And the preguntas and tableros
- * routes (a8): a save answers 201, and SavedContent's three refusals answer
- * 404, 403 and 422, each with its sentence. And GET indicadores (a12, a14):
+ * spec, the DEIS code or the executor refuses. And «Crear»: 403 without write
+ * permission and 422 when refused, each with its sentence. And GET indicadores (a12, a14):
  * the configured establishment reaches the evaluator, and a question it
  * cannot read is a Spanish 400 before any SQL. And GET resumen
  * (docs/adr/0009): the configured establishment or the one a DEIS code names,
@@ -48,20 +46,20 @@ final class ApiControllerTest extends TestCase {
 
 	private QueryExecutor&MockObject $executor;
 
-	private SavedContent&MockObject $saved;
-
 	private GoalEvaluator&MockObject $goals;
 
 	private ResumenStore&MockObject $resumen;
+
+	private Planillas&MockObject $planillas;
 
 	private ApiController $controller;
 
 	protected function setUp(): void {
 		$this->config = $this->createMock(EstablishmentConfig::class);
 		$this->executor = $this->createMock(QueryExecutor::class);
-		$this->saved = $this->createMock(SavedContent::class);
 		$this->goals = $this->createMock(GoalEvaluator::class);
 		$this->resumen = $this->createMock(ResumenStore::class);
+		$this->planillas = $this->createMock(Planillas::class);
 		$window = $this->createStub(YearWindow::class);
 		$window->method('currentYear')->willReturn(2026);
 
@@ -71,10 +69,9 @@ final class ApiControllerTest extends TestCase {
 			$this->executor,
 			$this->config,
 			$window,
-			$this->saved,
 			$this->goals,
 			$this->resumen,
-			$this->createStub(Planillas::class),
+			$this->planillas,
 		);
 	}
 
@@ -134,99 +131,21 @@ final class ApiControllerTest extends TestCase {
 		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Ningún diccionario del periodo tiene la hoja «A99».']], [$response->getStatus(), $response->getData()]);
 	}
 
-	public function testAPreguntaIsSavedWith201(): void {
-		$this->saved->expects(self::once())->method('createQuestion')
-			->with('Controles de salud', self::SPEC, 'linea')
-			->willReturn(['id' => 7]);
-
-		$response = $this->controller->crearPregunta('Controles de salud', self::SPEC, 'linea');
-
-		self::assertSame([Http::STATUS_CREATED, ['id' => 7]], [$response->getStatus(), $response->getData()]);
+	/** @return array<string, array{\RuntimeException, int}> */
+	public static function refusals(): array {
+		return [
+			'no write permission' => [new ForbiddenException('No puedes.'), Http::STATUS_FORBIDDEN],
+			'understood and refused' => [new RefusedException('Aún no.'), Http::STATUS_UNPROCESSABLE_ENTITY],
+		];
 	}
 
-	public function testAPreguntaSavedWithoutAChartTypeIsDrawnAsBars(): void {
-		$this->saved->expects(self::once())->method('createQuestion')->with('Controles', self::SPEC, 'barra')->willReturn([]);
+	/** @dataProvider refusals */
+	public function testCrearAnswersEachRefusalWithItsSentence(\RuntimeException $refusal, int $status): void {
+		$this->planillas->method('create')->willThrowException($refusal);
 
-		$this->controller->crearPregunta('Controles', self::SPEC);
-	}
+		$response = $this->controller->crearPlanilla(2026, 'A', 1);
 
-	public function testAPreguntaRefusedIsA422InSpanish(): void {
-		$this->saved->method('createQuestion')->willThrowException(new RefusedException('Ponle un título: es lo que el resto del personal verá en la lista.'));
-
-		$response = $this->controller->crearPregunta(' ', self::SPEC);
-
-		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Ponle un título: es lo que el resto del personal verá en la lista.']], [$response->getStatus(), $response->getData()]);
-	}
-
-	public function testCreatingAPreguntaUnauthenticatedIsA403InSpanish(): void {
-		$this->saved->method('createQuestion')->willThrowException(new ForbiddenException('Hay que iniciar sesión para guardar preguntas y tableros.'));
-
-		$response = $this->controller->crearPregunta('Controles', self::SPEC);
-
-		self::assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
-		self::assertStringContainsString('Hay que iniciar sesión', $response->getData()['message']);
-	}
-
-	/** a8: someone else's pregunta is read, never changed. */
-	public function testChangingSomeoneElsesPreguntaIsA403InSpanish(): void {
-		$this->saved->method('updateQuestion')->willThrowException(new ForbiddenException('Solo quien creó esta pregunta, o quien administra Estadística, puede cambiarla o eliminarla.'));
-
-		$response = $this->controller->editarPregunta(7, 'Otro título');
-
-		self::assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
-		self::assertStringContainsString('Solo quien creó esta pregunta', $response->getData()['message']);
-	}
-
-	/**
-	 * A value left out of the body reaches SavedContent as null: left as it
-	 * was. isNull(), because with() compares loosely and '' == null.
-	 */
-	public function testAnEditPassesOnlyWhatWasSent(): void {
-		$this->saved->expects(self::once())->method('updateQuestion')->with(7, self::isNull(), self::isNull(), 'tabla')->willReturn(['id' => 7]);
-
-		self::assertSame(Http::STATUS_OK, $this->controller->editarPregunta(7, tipo: 'tabla')->getStatus());
-	}
-
-	public function testDeletingAPreguntaThatIsNotThereIs404(): void {
-		$this->saved->method('deleteQuestion')->willThrowException(new DoesNotExistException(''));
-
-		$response = $this->controller->eliminarPregunta(99);
-
-		self::assertSame([Http::STATUS_NOT_FOUND, []], [$response->getStatus(), $response->getData()]);
-	}
-
-	public function testDeletingYourOwnPreguntaAnswers200(): void {
-		$this->saved->expects(self::once())->method('deleteQuestion')->with(7);
-
-		self::assertSame(Http::STATUS_OK, $this->controller->eliminarPregunta(7)->getStatus());
-	}
-
-	public function testATableroIsSavedWith201AndItsRefusalsAreAnswered(): void {
-		$cards = [['pregunta' => 7, 'ancho' => 2]];
-		$this->saved->expects(self::once())->method('createDashboard')->with('Metas', $cards)->willReturn(['id' => 3]);
-		self::assertSame(Http::STATUS_CREATED, $this->controller->crearTablero('Metas', $cards)->getStatus());
-
-		$this->saved->method('updateDashboard')->willThrowException(new RefusedException('La pregunta 8 no existe: puede que la hayan eliminado.'));
-		$response = $this->controller->editarTablero(3, tarjetas: [['pregunta' => 8]]);
-		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'La pregunta 8 no existe: puede que la hayan eliminado.']], [$response->getStatus(), $response->getData()]);
-
-		$this->saved->method('deleteDashboard')->willThrowException(new ForbiddenException('Solo quien creó este tablero, o quien administra Estadística, puede cambiarlo o eliminarlo.'));
-		self::assertSame(Http::STATUS_FORBIDDEN, $this->controller->eliminarTablero(3)->getStatus());
-	}
-
-	public function testCreatingATableroUnauthenticatedIsA403InSpanish(): void {
-		$this->saved->method('createDashboard')->willThrowException(new ForbiddenException('Hay que iniciar sesión para guardar preguntas y tableros.'));
-
-		$response = $this->controller->crearTablero('Metas', []);
-
-		self::assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
-		self::assertStringContainsString('Hay que iniciar sesión', $response->getData()['message']);
-	}
-
-	public function testAMissingTableroIs404(): void {
-		$this->saved->method('getDashboard')->willThrowException(new DoesNotExistException(''));
-
-		self::assertSame(Http::STATUS_NOT_FOUND, $this->controller->tablero(99)->getStatus());
+		self::assertSame([$status, ['message' => $refusal->getMessage()]], [$response->getStatus(), $response->getData()]);
 	}
 
 	/** a12, #195: the metas are this install's establishment's; pares are accepted and ignored. */

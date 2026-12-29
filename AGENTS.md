@@ -29,8 +29,6 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
   `make smoke`) against the same instance; UI behaviour in the browser check (`tools/browser-check.py`,
   `make test-browser`) in Chromium and Firefox against the instance. A PR names the seam its test lives at; a test
   at any other seam is a review finding.
-- **Names:** the existing `Question*` and `Dashboard*` classes are this repo's established code spelling of
-  *Pregunta* and *Tablero*: keep them.
 - **Code style:** one per language, each language's standard tool as shipped (rule 13 of «Estándares de código»):
   `make style`, the first step of `make test`, checks it, and `make format` writes what the tools fix. aps-common's
   copies stay out. The theme check is the org's shared style check, the `style` job of `.github/workflows/ci.yml`.

@@ -10,8 +10,6 @@ work.*
   `estadistica_establishment`, `estadistica_code`, `estadistica_dictionary`, `estadistica_piv`,
   `estadistica_goal`, `estadistica_commitment`, `estadistica_ingest` (`lib/Migration/`). `estadistica_rem`
   holds the configured establishment's rows alone (ADR-0014).
-- **Staff-saved content:** questions (preguntas) and dashboards (tableros), each owned by its creator
-  (`estadistica_question`, `estadistica_dashboard`; `lib/Service/SavedContent.php`).
 - **The establishment's planillas:** what reading each file in the planilla folders found, and a read
   planilla's aggregate figures, kept apart from DEIS's (`estadistica_planilla`, `estadistica_planilla_rem`;
   `lib/Service/Planillas.php`, ADR-0010). The workbooks stay in Nextcloud Files; the app keeps no copy. `estadistica_planilla_save` holds the account that last saved a file, until that version's verdict, a newer save, or the hourly reading that finds the file gone.
@@ -25,12 +23,11 @@ work.*
 ## What an attacker wants
 
 1. **Patient data elsewhere in the same Nextcloud.** The path is acting in a staff session: XSS
-   through stored question or dashboard titles or published labels, or a forged request.
+   through published labels, or a forged request.
 2. **Tampering with the figures** a CESFAM reports and plans against: REM data, PIV population, goals,
    the establishment's planillas. These are integrity attacks on management decisions.
-3. **Someone else's saved questions or dashboards**: editing or deleting them (IDOR on `{id}`).
-4. **Database access through the query endpoint**: injection via the consulta spec.
-5. **SSRF** through the DEIS download; **XXE and zip bombs** through the XLSX parser; **formula injection**
+3. **Database access through the query endpoint**: injection via the consulta spec.
+4. **SSRF** through the DEIS download; **XXE and zip bombs** through the XLSX parser; **formula injection**
    through the PIV CSV; **macro execution** through a staff-supplied `.xlsm` planilla.
 
 ## Entry points
@@ -42,7 +39,6 @@ work.*
 | OCS `GET /api/v1/planillas` (`ApiController`) | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]`. Every account gets each planilla's state, refusal reason, file name, folder path and version, the chosen folder's included, and those of every read planilla of a repeated month, whether the centre reports each serie, and no figure; a file's link and whether it may edit come from the asker's own Files (`Planillas::year`) |
 | OCS `POST /api/v1/planillas` (`ApiController`), «Crear» | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]`, CSRF token. It takes a year, a serie and a month alone, so the path is the app's own. Refused (403) unless the asker's own Files give them create and update on the team folder «REM», without one on the chosen folder (`Planillas::destination`), and writes as that person, so a subfolder's permissions still apply. Refused (422) for a serie the centre does not report, a month not begun, Serie P outside June and December, or a year with no form held. It copies the held blank form unchanged and never writes over a file there; one «Crear» runs at a time (a PostgreSQL advisory lock) |
 | OCS **`POST /api/v1/consultas`** (`ApiController`) | logged-in users | `#[UserRateLimit]`; the spec is compiled to bound SQL (`lib/Query/QueryCompiler.php`, ADR-0006) |
-| OCS preguntas and tableros: `GET`, `POST`, `PUT {id}`, `DELETE {id}` (`ApiController`) | logged-in users | `#[UserRateLimit]`; only the creator or an admin may change or delete (`SavedContent::owner`, `ForbiddenException`); unauthenticated writes return 403 (estadistica #4) |
 | Admin: `PUT /admin/window`, `POST /admin/drop`, `GET /admin/ingests`, `GET /admin/planillas`, `PUT /admin/planillas`, `PUT /admin/planillas/groups`, `PUT /admin/planillas/series`, `PUT /admin/piv`, `GET /admin/goals`, `PUT /admin/goals`, `GET /admin/forms`, `POST /admin/forms` (`AdminController`) | **admins, and users delegated the Estadística admin setting** | `#[AuthorizedAdminSetting(settings: AdminSettings::class)]` on each action (`lib/Controller/AdminController.php:75,96,112,126,136,146,155,166,179,196,205,217`; ADR-0003) |
 | Background job `RemJob` (`appinfo/info.xml:38`) | the server, on schedule | fetches DEIS at run time (ADR-0005, `lib/Rem/DeisRepository.php`), its REM page `https://deis.minsal.cl/sistemas/` and the forms it links included (ADR-0012, `lib/Form/FormCheck.php`: files are asked of `repositoriodeis.minsal.cl` alone, at most 64 MB each, then XlsxReader's guards); reads the team folder «REM» as no person and the chosen planilla folder as the person who chose it (`Planillas::scan`) |
 | XLSX parser `lib/Xlsx/XlsxReader.php` (ZipArchive, then `XMLReader` and `DOMDocument`) | DEIS downloads (REM zips, the register, blank forms and diccionarios); zips an admin drops; planillas staff save in the folder | `LIBXML_NONET` and no `LIBXML_NOENT` (`XlsxReader.php:358,368`); a 256 MiB inflate cap summed from the sizes the zip declares about itself (`:38`, `:59-67`), and a workbook with a part that inflates past its declared size is refused (`holdToSize`, `:95`) |
@@ -64,7 +60,7 @@ work.*
   section as text, which Vue escapes.
 - **The consulta spec is untrusted user input:** dimensions, filters, grouping and metric come from
   the client. Only whitelisted, bound fields may reach SQL (ADR-0006).
-- **Saved titles are untrusted on output.** `src/` has no `v-html`, and Vue text binding escapes them.
+- **Published labels are untrusted on output.** `src/` has no `v-html`, and Vue text binding escapes them.
 - **The platform (Nextcloud)** owns authentication, sessions and CSRF tokens; PostgreSQL only (ADR-0002).
 
 ## Accepted risks

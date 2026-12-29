@@ -10,9 +10,7 @@ use OC\DB\Connection;
 use OC\DB\MigrationService;
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Catalog\Catalog;
-use OCA\Estadistica\Db\DashboardMapper;
 use OCA\Estadistica\Db\IngestStateMapper;
-use OCA\Estadistica\Db\QuestionMapper;
 use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Piv\PivImporter;
@@ -20,7 +18,6 @@ use OCA\Estadistica\Register\Register;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
-use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Service\YearWindow;
@@ -32,14 +29,12 @@ use OCP\Files\IRootFolder;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IDBConnection;
-use OCP\IGroupManager;
 use OCP\ITempManager;
 use OCP\IUser;
 use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Notification\IManager as INotificationManager;
 use OCP\Server;
-use OCP\Settings\IManager;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use ZipArchive;
@@ -216,25 +211,6 @@ abstract class IntegrationTestCase extends TestCase {
 			Server::get(TeamFolder::class),
 			Server::get(INotificationManager::class),
 			$apps ?? Server::get(IAppManager::class),
-		);
-	}
-
-	/**
-	 * Preguntas and tableros as $uid saves and reads them. The session is the
-	 * one thing stubbed: who administers Estadística is the instance's own
-	 * answer (its admin group and its delegations). A new instance per call, so
-	 * that answer is asked afresh.
-	 */
-	final protected function savedFor(string $uid): SavedContent {
-		return new SavedContent(
-			Server::get(QuestionMapper::class),
-			Server::get(DashboardMapper::class),
-			$this->sessionOf($uid),
-			Server::get(IUserManager::class),
-			Server::get(IGroupManager::class),
-			Server::get(IManager::class),
-			Server::get(ITimeFactory::class),
-			Server::get(YearWindow::class),
 		);
 	}
 
