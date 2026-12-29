@@ -7,6 +7,11 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- «Informe del mes» carries the centre's name as the DEIS register writes it. With a code the register lacks it shows the
+  type and the code (#271).
+
 ### Removed
 
 - «Consultar», «Preguntas» and «Tableros» leave the menu and the app. An address of any of them opens «Resumen» (#267).

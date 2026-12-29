@@ -9,6 +9,7 @@ namespace OCA\Estadistica\Tests\Integration;
 use OCA\Estadistica\Controller\PageController;
 use OCA\Estadistica\Exception\ForbiddenException;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Register\Register;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Settings\AdminSettings;
 use OCP\AppFramework\Db\DoesNotExistException;
@@ -143,7 +144,7 @@ final class SavedContentTest extends IntegrationTestCase {
 			$state->method('provideInitialState')->willReturnCallback(static function (string $key, mixed $value) use (&$told): void {
 				$told[$key] = $value;
 			});
-			(new PageController($this->createMock(IRequest::class), $state, Server::get(EstablishmentConfig::class), $this->savedFor($uid)))->index();
+			(new PageController($this->createMock(IRequest::class), $state, Server::get(EstablishmentConfig::class), Server::get(Register::class), $this->savedFor($uid)))->index();
 			self::assertSame($administers, $told['administers'] ?? null, $uid);
 		}
 	}
