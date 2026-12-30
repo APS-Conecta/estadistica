@@ -36,8 +36,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
  * - **Typed figures.** A numerador, or a REM denominator, typed in
  *   Configuración counts only while the REM gives none that year.
  * - Every REM route is asked through QueryExecutor, in one read-only snapshot,
- *   with the statement a consulta compiles to (docs/adr/0006), so a meta shows
- *   the numbers POST consultas would give for the same códigos (a15).
+ *   with the statement its consulta compiles to (docs/adr/0006).
  *
  * The month rules are pure and public (GoalEvaluatorTest).
  *
@@ -166,7 +165,7 @@ class GoalEvaluator {
 
 	/**
 	 * The answer's shape, in one place, so ApiContractTest reads the served
-	 * keys from it (QueryExecutor::response's way).
+	 * keys from it.
 	 *
 	 * @param list<int> $years
 	 * @param Metas $metas

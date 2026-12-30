@@ -396,25 +396,21 @@ class GoalsTest extends IntegrationTestCase {
 			$this->goals($clock),
 			Server::get(QueryExecutor::class),
 			Server::get(Population::class),
-			$this->sources($clock),
+			Server::get(Sources::class),
 			$clock ?? $this->clock,
 		);
 	}
 
-	private function sources(?ITimeFactory $clock = null): Sources {
-		return $this->sourcesOn($this->window($clock));
-	}
-
 	/** «Configuración», on this test's clock. */
 	private function configuracion(): Configuracion {
-		return new Configuracion($this->goals(), $this->evaluator(), new Resumen($this->goals(), $this->evaluator(), Server::get(Catalog::class), $this->window(), $this->sources()), Server::get(EstablishmentConfig::class), $this->window());
+		return new Configuracion($this->goals(), $this->evaluator(), new Resumen($this->goals(), $this->evaluator(), Server::get(Catalog::class), $this->window(), Server::get(Sources::class)), Server::get(EstablishmentConfig::class), $this->window());
 	}
 
 	/** The stored Resumen, on this test's clock unless $clock says otherwise. */
 	private function resumen(?ITimeFactory $clock = null): ResumenStore {
 		$clock ??= $this->clock;
 
-		return new ResumenStore($this->db(), new Resumen($this->goals($clock), $this->evaluator($clock), Server::get(Catalog::class), $this->window($clock), $this->sources($clock)), Server::get(EstablishmentConfig::class), $clock, Server::get(LoggerInterface::class));
+		return new ResumenStore($this->db(), new Resumen($this->goals($clock), $this->evaluator($clock), Server::get(Catalog::class), $this->window($clock), Server::get(Sources::class)), Server::get(EstablishmentConfig::class), $clock, Server::get(LoggerInterface::class));
 	}
 
 	/** How many rebuilds wait in the background work. */
@@ -524,7 +520,7 @@ class GoalsTest extends IntegrationTestCase {
 				array_column($metas['indicadores'], null, 'codigo'),
 				$metas['fecha_corte_local'],
 				array_map(static fn (array $card): array => self::figures($card), $this->api()->resumen()->getData()['metas']),
-				$this->api()->consultas(['fuente' => 'rem-a', 'periodo' => ['desde' => '2098-01', 'hasta' => '2099-12'], 'filtros' => ['codigos' => ['02010420', '02010321'], 'columnas' => ['col08']], 'agrupar' => ['mes']])->getData()['series'],
+				$this->series('rem-a', '2098-01', '2099-12', ['02010420', '02010321'], ['col08']),
 			];
 		};
 		$others = fn (): int => (int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_rem WHERE estab <> 900001 AND anio BETWEEN 2096 AND 2099')->fetchOne();
@@ -738,8 +734,8 @@ class GoalsTest extends IntegrationTestCase {
 	 * stored Resumen keeps it. Each month carries its origen and the fecha de
 	 * corte of its year's load, the card's own month too. Each year of the
 	 * histórico carries the stored ruta, its periodos moved onto that year and
-	 * each código × columna labelled by that year's diccionario as POST
-	 * consultas labels the same consulta: 2098's in capitals. A denominador of
+	 * each código × columna labelled by that year's diccionario: 2098's in
+	 * capitals. A denominador of
 	 * FONASA's inscritos is the piv; one only a commitment gives has no ruta.
 	 */
 	public function testEachFigureCarriesItsSource(): void {
@@ -755,13 +751,18 @@ class GoalsTest extends IntegrationTestCase {
 		self::assertSame([125.0, 'datos públicos DEIS', '2098-12'], [$february['porcentaje'], $february['origen'], $february['fecha_corte']], 'a 2098 month comes from the 2098 zip');
 
 		$numerador = $i[2099]['ruta']['numerador'];
-		self::assertSame(['rem-a', 'REM Serie A', '2099-01', '2099-12', []], [$numerador['fuente'], $numerador['nombre'], $numerador['desde'], $numerador['hasta'], $numerador['restar']], 'named as GET fuentes names it');
+		self::assertSame(['rem-a', 'REM Serie A', '2099-01', '2099-12', []], [$numerador['fuente'], $numerador['nombre'], $numerador['desde'], $numerador['hasta'], $numerador['restar']], 'named as its fuente');
+		$label = static fn (string $codigo, array $columnas): array => QueryExecutor::label(
+			Server::get(Catalog::class)->labels(2099, 'A', [$codigo])[$codigo],
+			2099,
+			array_map(static fn (string $columna): int => (int)substr($columna, 3), $columnas),
+		);
 		foreach (array_column($this->goals()->get(2099)['indicadores'], 'ruta', 'codigo')['I'] as $part => $stored) {
 			$shown = $i[2099]['ruta'][$part];
 			self::assertSame([$stored['fuente'], $stored['periodo']['desde'], $stored['periodo']['hasta']], [$shown['fuente'], $shown['desde'], $shown['hasta']], "the $part's fuente and periodo are the stored ruta's");
 			foreach (['sumar', 'restar'] as $sign) {
-				$labelled = array_map(fn (array $term): array => $this->api()->consultas(['fuente' => $stored['fuente'], 'periodo' => $stored['periodo'], 'filtros' => $term])->getData()['etiquetas']['codigos'], $stored[$sign] ?? []);
-				self::assertSame($labelled, $shown[$sign], "the $part's $sign is the stored ruta's, labelled as the same consulta");
+				$labelled = array_map(static fn (array $term): array => array_map(static fn (string $codigo): array => $label($codigo, $term['columnas']), $term['codigos']), $stored[$sign] ?? []);
+				self::assertSame($labelled, $shown[$sign], "the $part's $sign is the stored ruta's, labelled by 2099's diccionario");
 			}
 		}
 		$first = $numerador['sumar'][0][0];
@@ -1284,29 +1285,19 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * docs/adr/0010 through POST consultas: the local series reads January's
-	 * planilla, 6 in 02010420 col08 and nothing in 03500366 col10, where DEIS
-	 * has 2 and 1. The nacional is null, and another establishment's
-	 * consulta is refused.
+	 * docs/adr/0010: the local series reads January's planilla, 6 in 02010420
+	 * col08 and nothing in 03500366 col10, where DEIS has 2 and 1.
 	 */
-	public function testAConsultasLocalSeriesReadsThePlanillaAndAnswersItAlone(): void {
+	public function testTheLocalSeriesReadsThePlanillaAlone(): void {
 		$this->planilla('enero.xlsm', 'ENERO', ['02010420' => [8 => 6]], self::SAVED);
 		$this->scan();
-		$ask = fn (string $codigo, string $columna, ?string $establecimiento = null): array => $this->api()->consultas([
-			'fuente' => 'rem-a',
-			'periodo' => ['desde' => '2099-01', 'hasta' => '2099-01'],
-			'filtros' => ['codigos' => [$codigo], 'columnas' => [$columna]],
-			'comparar' => ['nacional' => true],
-		], $establecimiento)->getData();
 
-		$col08 = $ask('02010420', 'col08');
-		self::assertSame([6.0, null], [$col08['series']['local'][0]['valor'], $col08['series']['nacional']], 'the planilla\'s 6, and no country');
-		self::assertSame([], $ask('03500366', 'col10')['series']['local'], 'a blank planilla cell is sin informar while DEIS has 1');
-		self::assertSame(['message' => 'Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.'], $ask('02010420', 'col08', '900002'));
+		self::assertSame(['2099-01' => 6.0], $this->series('rem-a', '2099-01', '2099-01', ['02010420'], ['col08']));
+		self::assertSame([], $this->series('rem-a', '2099-01', '2099-01', ['03500366'], ['col10']), 'a blank planilla cell is sin informar while DEIS has 1');
 	}
 
 	/**
-	 * docs/adr/0010 through POST consultas: a planilla read before migration
+	 * docs/adr/0010: a planilla read before migration
 	 * 13 names no establishment, so it counts nowhere until the next scan
 	 * judges it again. Meanwhile January's local series is DEIS's 2 alone,
 	 * never DEIS's 2 plus the planilla's 6.
@@ -1316,15 +1307,11 @@ class GoalsTest extends IntegrationTestCase {
 		$this->scan();
 		$this->db()->executeStatement('UPDATE *PREFIX*estadistica_planilla SET estab = NULL');
 		(new Version000013Date20261109120000($this->db()))->postSchemaChange($this->createStub(IOutput::class), static fn () => null, []);
-		$local = fn (): array => array_column($this->api()->consultas([
-			'fuente' => 'rem-a',
-			'periodo' => ['desde' => '2099-01', 'hasta' => '2099-01'],
-			'filtros' => ['codigos' => ['02010420'], 'columnas' => ['col08']],
-		])->getData()['series']['local'], 'valor');
+		$local = fn (): array => $this->series('rem-a', '2099-01', '2099-01', ['02010420'], ['col08']);
 
-		self::assertSame([2.0], $local(), 'DEIS\'s alone');
+		self::assertSame(['2099-01' => 2.0], $local(), 'DEIS\'s alone');
 		$this->scan();
-		self::assertSame([6.0], $local(), 'the planilla, judged again');
+		self::assertSame(['2099-01' => 6.0], $local(), 'the planilla, judged again');
 	}
 
 	/**
@@ -1375,8 +1362,6 @@ class GoalsTest extends IntegrationTestCase {
 	private function api(): ApiController {
 		return new ApiController(
 			Server::get(IRequest::class),
-			Server::get(Sources::class),
-			Server::get(QueryExecutor::class),
 			Server::get(EstablishmentConfig::class),
 			$this->window(),
 			$this->evaluator(),

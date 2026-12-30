@@ -15,16 +15,12 @@ use OCA\Estadistica\Exception\ForbiddenException;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Notification\Notifier;
-use OCA\Estadistica\Query\QueryExecutor;
-use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Rem\ZipDirectory;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
-use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\TeamFolder;
-use OCA\Estadistica\Service\YearWindow;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCA\Notifications\Handler;
@@ -522,17 +518,16 @@ final class PlanillasTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * #198: a 2027 planilla is offered and asked while DEIS has published
-	 * nothing of 2027, its catálogo that of its versión de formulario's
-	 * diccionario. Once DEIS publishes a month, the fuente names both origins.
+	 * #198: a 2027 planilla is counted while DEIS has published nothing of
+	 * 2027, labelled by its versión de formulario's diccionario. Once DEIS
+	 * publishes, its months stand beside the planilla's.
 	 */
-	public function testA2027PlanillaIsOfferedAndAskedWhileDeisHasPublishedNothingOf2027(): void {
+	public function testA2027PlanillaIsCountedWhileDeisHasPublishedNothingOf2027(): void {
 		$years = 'anio IN (2026, 2027) AND serie = \'D\'';
 		if ((int)$this->db()->executeQuery("SELECT (SELECT count(*) FROM *PREFIX*estadistica_ingest WHERE $years) + (SELECT count(*) FROM *PREFIX*estadistica_dictionary WHERE $years)")->fetchOne() > 0) {
 			self::markTestSkipped('this instance already holds Serie D of 2026 or 2027; run the integration suite on a throwaway instance');
 		}
-		$sources = $this->sourcesIn(2027);
-		$executor = new QueryExecutor($this->db(), Server::get(Catalog::class), $sources);
+		$series = fn (): array => $this->series('rem-d', '2027-01', '2027-03', ['15080014'], ['col01']);
 		try {
 			// DEIS's diccionario of Serie D as a 2026 zip brings it: nothing of 2027 is published.
 			$range = new LocalRange(ZipFixture::zip(['Diccionarios/DICCIONARIO CODIGOS SD_26_V1.0.xlsm' => (string)file_get_contents(self::official('dictionary', 'SD_27_V1.0'))]));
@@ -541,46 +536,20 @@ final class PlanillasTest extends IntegrationTestCase {
 			$this->put('marzo D.xlsm', $this->filled(self::official('form', 'SD_27_V1.0'), 'MARZO', ['D15' => ['G13' => 2, 'C13' => 2]]), 1790000000);
 			$this->planillas()->scan();
 
-			$fuente = $sources->one('rem-d', 2027);
-
-			self::assertSame([Sources::ORIGIN_PLANILLA, '2027-03', 'ok'], [$fuente['origen'], $fuente['fecha_corte'], $fuente['estado']]);
-			self::assertSame(
-				[['anio' => 2027, 'fecha_corte' => '2027-03', 'filas' => 1, 'estado' => 'ok', 'sin_descripcion' => 0, 'etiquetas_de' => 2027]],
-				$fuente['anios'],
-			);
-			self::assertSame(2027, $fuente['catalogo']['etiquetas_de']);
-			self::assertContains('D15', array_column($fuente['catalogo']['hojas'], 'hoja'));
-			$answer = $executor->answer(QuerySpec::from([
-				'fuente' => 'rem-d',
-				'periodo' => ['desde' => '2027-03', 'hasta' => '2027-03'],
-				'filtros' => ['hoja' => 'D15', 'codigos' => ['15080014'], 'columnas' => ['col01']],
-				'agrupar' => ['mes'],
-			], 2027), Server::get(EstablishmentConfig::class)->get());
-			self::assertSame([['2027-03', 2.0]], array_map(static fn (array $punto): array => [$punto['grupo'][0], $punto['valor']], $answer['series']['local']));
-			self::assertSame(Sources::ORIGIN_PLANILLA, $answer['fuente']['origen']);
-
-			self::assertSame([], $this->sourcesIn(2026)->one('rem-d', 2026)['anios'], 'a year that has not begun is not offered');
+			self::assertSame(['2027-03' => 2.0], $series());
+			$label = Server::get(Catalog::class)->labels(2027, 'D', ['15080014'])['15080014'];
+			self::assertSame(['D15', 2027], [$label['hoja'], $label['de']]);
 
 			Server::get(RemImporter::class)->import(new LocalRange(ZipFixture::zip([
 				'SerieD2027.csv' => ZipFixture::member(2027, ['900001'], ['15080014'], 1),
 			])), 2027, 'D', IngestState::ORIGIN_DEIS);
-			$both = $sources->one('rem-d', 2027);
 
-			self::assertSame([Sources::ORIGIN_DEIS . ' y ' . Sources::ORIGIN_PLANILLA, '2027-03'], [$both['origen'], $both['fecha_corte']]);
-			self::assertSame([2027], array_column($both['anios'], 'anio'));
-
-			$this->provision(EstablishmentConfig::KEY_DEIS, '');
-			self::assertSame(Sources::ORIGIN_DEIS, $sources->one('rem-d', 2027)['origen'], 'with no establishment, no planilla is «ours»');
+			self::assertSame(['2027-01' => 1.0, '2027-03' => 2.0], $series(), 'January is DEIS\'s, March the planilla\'s');
 		} finally {
 			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
 			}
 		}
-	}
-
-	/** The fuentes as they are served in May of $year. */
-	private function sourcesIn(int $year): Sources {
-		return $this->sourcesOn(new YearWindow($this->appConfig(), $this->clockAt(gmmktime(12, 0, 0, 5, 1, $year))));
 	}
 
 	/** DEIS's diccionario at $path, as the yearly zip of $anio brings it, read the way a REM load reads it. */
@@ -591,36 +560,23 @@ final class PlanillasTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * #198: a year with no diccionario from the yearly zip takes its catálogo,
-	 * hoja/sección scope and labels from the newest versión de formulario held
-	 * for it, so a código new that year is listed and counted.
+	 * #198: a year with no diccionario from the yearly zip takes its labels from
+	 * the newest versión de formulario held for it, so a código new that year is
+	 * labelled and counted.
 	 */
 	public function testAYearWithNoZipDiccionarioIsReadWithItsVersionDeFormulariosOne(): void {
 		$years = 'anio IN (2026, 2027) AND serie = \'BS\'';
 		if ((int)$this->db()->executeQuery("SELECT (SELECT count(*) FROM *PREFIX*estadistica_ingest WHERE $years) + (SELECT count(*) FROM *PREFIX*estadistica_dictionary WHERE $years)")->fetchOne() > 0) {
 			self::markTestSkipped('this instance already holds Serie BS of 2026 or 2027; run the integration suite on a throwaway instance');
 		}
-		$hoja = 'B';
-		$seccion = 'INTERVENCIONES QUIRURGICAS Y PROCEDIMIENTOS: CIRUGIA PLASTICA Y REPARADORA';
-		$sources = $this->sourcesIn(2027);
-		$executor = new QueryExecutor($this->db(), Server::get(Catalog::class), $sources);
-		$listed = static function (array $catalogo) use ($hoja, $seccion): bool {
-			$secciones = array_column(array_column($catalogo['hojas'], null, 'hoja')[$hoja]['secciones'], null, 'seccion');
-
-			return in_array('01015253', array_column($secciones[$seccion]['prestaciones'], 'codigo'), true);
-		};
-		$counted = function () use ($sources, $executor, $listed, $hoja, $seccion): void {
-			$fuente = $sources->one('rem-bs', 2027);
-			self::assertSame([2027], array_column($fuente['anios'], 'etiquetas_de'));
-			self::assertSame(2027, $fuente['catalogo']['etiquetas_de']);
-			self::assertTrue($listed($fuente['catalogo']));
-			$answer = $executor->answer(QuerySpec::from([
-				'fuente' => 'rem-bs',
-				'periodo' => ['desde' => '2027-03', 'hasta' => '2027-03'],
-				'filtros' => ['hoja' => $hoja, 'seccion' => $seccion, 'columnas' => ['col02']],
-				'agrupar' => ['mes'],
-			], 2027), Server::get(EstablishmentConfig::class)->get());
-			self::assertSame([['2027-03', 3.0]], array_map(static fn (array $punto): array => [$punto['grupo'][0], $punto['valor']], $answer['series']['local']));
+		$label = static fn (): array => Server::get(Catalog::class)->labels(2027, 'BS', ['01015253'])['01015253'];
+		$dictionary = fn (): string => (string)$this->db()->executeQuery("SELECT name FROM *PREFIX*estadistica_dictionary WHERE $years AND anio = 2027")->fetchOne();
+		$counted = function () use ($label): void {
+			self::assertSame(
+				['B', 'INTERVENCIONES QUIRURGICAS Y PROCEDIMIENTOS: CIRUGIA PLASTICA Y REPARADORA', 2027],
+				[$label()['hoja'], $label()['seccion'], $label()['de']],
+			);
+			self::assertSame(['2027-03' => 3.0], $this->series('rem-bs', '2027-03', '2027-03', ['01015253'], ['col02']));
 		};
 		// 2026's diccionario does not have the código.
 		$without = $this->copy(
@@ -643,7 +599,8 @@ final class PlanillasTest extends IntegrationTestCase {
 			$counted();
 
 			Server::get(FormVersions::class)->add('SBS_27_V1.1', $this->asVersion11(self::official('form', 'SBS_27_V1.0')), $this->asVersion11(self::official('dictionary', 'SBS_27_V1.0')));
-			self::assertSame(FormVersions::dictionaryFile('SBS_27_V1.1'), $sources->one('rem-bs', 2027)['catalogo']['diccionario'], 'the newest version held');
+			$counted();
+			self::assertSame(FormVersions::dictionaryFile('SBS_27_V1.1'), $dictionary(), 'the newest version held');
 
 			// A zip whose diccionario cannot be read: the version's stays in use, and the zip's is not asked for again.
 			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
@@ -658,9 +615,8 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertTrue(Server::get(Catalog::class)->judged(2027, 'BS', DictionaryParser::member(ZipDirectory::read($range), 'BS')));
 
 			$this->loadBsDictionary(2027, $without);
-			$catalogo = $sources->one('rem-bs', 2027)['catalogo'];
-			self::assertSame('DICCIONARIO CODIGOS SBS_27_V1.0.xlsm', $catalogo['diccionario']);
-			self::assertFalse($listed($catalogo), 'the zip\'s diccionario wins');
+			self::assertNull($label()['de'], 'the zip\'s diccionario wins, and it lacks the código');
+			self::assertSame('DICCIONARIO CODIGOS SBS_27_V1.0.xlsm', $dictionary());
 		} finally {
 			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");

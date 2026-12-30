@@ -109,7 +109,7 @@ sudo -u www-data php "$nc/occ" config:app:set estadistica deis_code --value=<có
 
 ## Documentación
 
-- [Referencia para desarrollo](https://aps-conecta.github.io/documentation/desarrollo/estadistica.html): la API OCS, la especificación de consulta, la carga REM, las claves de configuración, los invariantes y la deuda técnica.
+- [Referencia para desarrollo](https://aps-conecta.github.io/documentation/desarrollo/estadistica.html): la API OCS, la carga REM, las claves de configuración, los invariantes y la deuda técnica.
 - [Guía de uso](https://aps-conecta.github.io/documentation/usuario/estadistica.html): cada vista y la administración, con las palabras de la pantalla.
 - [Novedades](https://aps-conecta.github.io/documentation/proyecto/novedades/estadistica.html): los cambios que ve una persona usuaria o administradora.
 

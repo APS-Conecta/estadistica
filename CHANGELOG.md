@@ -18,6 +18,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - «Archivos de la unidad», with the figures it kept and `tipo` and `archivo` in the public API's fuentes. The files
   stay in Files (#268).
 - The saved preguntas and tableros, with their tables and their routes in the public API (#269).
+- The public API's routes `fuentes`, `fuentes/{id}` and `consultas`. It keeps `indicadores`, `resumen` and `planillas`
+  (#270).
 
 ## [0.6.1] - 2026-12-26
 

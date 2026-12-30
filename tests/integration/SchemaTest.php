@@ -14,7 +14,8 @@ use OCP\Server;
  * The lookups that read a table that grows have an index behind them
  * (Version000010). What only the migrated database can show: the index
  * exists, on the columns the lookup leads with; and a column a later step
- * adds is there, and a column it widens is wide, on an install upgraded to it.
+ * adds is there, and a column it widens is wide, on an install upgraded to it,
+ * and what a step drops is gone.
  */
 final class SchemaTest extends IntegrationTestCase {
 	/** @return array<string, array{string, string, string}> table, index, its columns as pg_indexes prints them */
@@ -39,8 +40,16 @@ final class SchemaTest extends IntegrationTestCase {
 	private const DROPPED = ['estadistica_archivo', 'estadistica_archivo_cifra', 'estadistica_question', 'estadistica_dashboard'];
 
 	/** @return list<string> those of DROPPED the database has */
-	private function undropped(): array {
+	private function tablesLeft(): array {
 		return array_values(array_filter(self::DROPPED, fn (string $table): bool => $this->db()->tableExists($table)));
+	}
+
+	/** @return list<string> */
+	private function dictionaryColumns(): array {
+		return $this->db()->executeQuery(
+			'SELECT column_name FROM information_schema.columns WHERE table_name = ?',
+			[$this->prefixedTable('estadistica_dictionary')],
+		)->fetchFirstColumn();
 	}
 
 	/** @return list<string> the classes of this app's queued jobs */
@@ -54,7 +63,8 @@ final class SchemaTest extends IntegrationTestCase {
 	 * stays, and the file is still in Files. Saved again, it queues nothing.
 	 */
 	public function testTheStepThatDropsTablesLeavesNeitherRowsNorQueuedReadsAndKeepsTheFile(): void {
-		self::assertSame([], $this->undropped(), 'a fresh install has none');
+		self::assertSame([], $this->tablesLeft(), 'a fresh install has none');
+		self::assertNotContains('sheets', $this->dictionaryColumns());
 		$files = Server::get(IRootFolder::class)->getUserFolder('admin');
 		$name = 'unidad-' . bin2hex(random_bytes(4)) . '.csv';
 		$file = $files->newFile($name, "Mes;Sector;Controles\n2026-01;Norte;7\n");
@@ -63,7 +73,8 @@ final class SchemaTest extends IntegrationTestCase {
 			foreach (['000007Date20260928000000', '000015Date20261128120000', '000016Date20261129120000', '000017Date20261129180000'] as $step) {
 				$this->runStep($step);
 			}
-			self::assertSame(self::DROPPED, $this->undropped());
+			self::assertSame(self::DROPPED, $this->tablesLeft());
+			$this->db()->executeStatement('ALTER TABLE *PREFIX*estadistica_dictionary ADD COLUMN sheets TEXT');
 			foreach ([
 				"estadistica_archivo (file_id, owner, nombre, mtime, filas, dimensiones, numericas, checked_at) VALUES (?, 'admin', 'Controles', 1, 1, '[\"Sector\"]', '[\"Controles\"]', 1)" => [$file->getId()],
 				"estadistica_archivo_cifra (file_id, anio, mes, dimensiones, columna, valor) VALUES (?, 2026, 1, '{\"Sector\": \"Norte\"}', 'Controles', 7)" => [$file->getId()],
@@ -72,19 +83,20 @@ final class SchemaTest extends IntegrationTestCase {
 			] as $row => $values) {
 				$this->db()->executeStatement("INSERT INTO *PREFIX*$row", $values);
 			}
-			Server::get(IJobList::class)->add('OCA\Estadistica\BackgroundJob\ArchivoJob', $file->getId());
+			Server::get(IJobList::class)->add('OCA\Estadistica\BackgroundJob\ArchivoJob', 'archivo-' . $file->getId());
 
 			$this->runStep($drop);
 
-			self::assertSame([], $this->undropped());
+			self::assertSame([], $this->tablesLeft());
+			self::assertNotContains('sheets', $this->dictionaryColumns());
 			$left = $this->queued();
 			self::assertNotContains('OCA\Estadistica\BackgroundJob\ArchivoJob', $left);
 			self::assertTrue($files->nodeExists($name));
 			$file->putContent("Mes;Sector;Controles\n2026-01;Norte;8\n");
 			self::assertSame($left, $this->queued());
 		} finally {
-			$this->runStep($drop);
 			$file->delete();
+			$this->runStep($drop);
 		}
 	}
 

@@ -61,7 +61,7 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * planilla is read through (PlanillaReader).
  *
  * @psalm-type Entry = array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<int, string>, fila: int, celdas: array<int, int>}
- * @psalm-type Parsed = array{hojas: array<string, string>, entries: list<Entry>, duplicates: int, unreadable: int, skippedSheets: int}
+ * @psalm-type Parsed = array{entries: list<Entry>, duplicates: int, unreadable: int, skippedSheets: int}
  */
 final class DictionaryParser {
 	/**
@@ -133,7 +133,6 @@ final class DictionaryParser {
 	 * @throws RefusedException
 	 */
 	public static function parse(XlsxReader $xlsx): array {
-		$hojas = [];
 		$entries = [];
 		$seen = [];
 		$duplicates = 0;
@@ -152,7 +151,7 @@ final class DictionaryParser {
 			$cells = iterator_to_array($xlsx->rows($hoja));
 			$merges = $xlsx->merges($hoja);
 			$origins = self::origins($merges);
-			$hojas[$hoja] = '';
+			$title = false;
 			$section = '';
 			$header = [];
 			$collecting = true;
@@ -174,10 +173,10 @@ final class DictionaryParser {
 
 				if ($markers === []) {
 					$first = reset($texts) ?: '';
-					if ($section === '' && $hojas[$hoja] === '' && preg_match(self::TITLE, $first) === 1) {
+					if ($section === '' && !$title && preg_match(self::TITLE, $first) === 1) {
 						// What came above the title is the planilla's own form
 						// (SERVICIO DE SALUD, COMUNA, MES…), not a header.
-						$hojas[$hoja] = $first;
+						$title = true;
 						$header = [];
 					} elseif (preg_match(self::SECTION, $first) === 1) {
 						$section = $first;
@@ -302,7 +301,7 @@ final class DictionaryParser {
 			throw new RefusedException('El diccionario no trae ningún código con sus columnas: no tiene la forma de un DICCIONARIO CODIGOS del DEIS.');
 		}
 
-		return ['hojas' => $hojas, 'entries' => $entries, 'duplicates' => $duplicates, 'unreadable' => $unreadable, 'skippedSheets' => $skippedSheets];
+		return ['entries' => $entries, 'duplicates' => $duplicates, 'unreadable' => $unreadable, 'skippedSheets' => $skippedSheets];
 	}
 
 	/**

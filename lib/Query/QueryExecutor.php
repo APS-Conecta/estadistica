@@ -8,29 +8,24 @@ namespace OCA\Estadistica\Query;
 
 use Closure;
 use OCA\Estadistica\Catalog\Catalog;
-use OCA\Estadistica\Domain\Establishment;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\RemReader;
-use OCA\Estadistica\Service\Sources;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 use Throwable;
 
 /**
- * Answers a consulta against the database (acceptance a7, a14, a16). It
- * resolves what the spec names by reference (a hoja's códigos), runs our
- * centre's compiled statement, and returns the series with its labels and its
- * fuente. The nacional and pares keys stay, null.
+ * Asks the database what the metas need (acceptance a12, a16): each consulta's
+ * series of our centre, its last months and its planillas' months.
  *
  * **The guard is PostgreSQL's, not this class's.** Every statement runs in a
  * transaction opened with SET TRANSACTION … READ ONLY, with statement_timeout
  * set locally. set_config(…, true) is the SET LOCAL that a bound value can
  * reach. So a write that got this far fails in PostgreSQL, whoever built it,
  * and a statement past the timeout is cancelled and answered as a Spanish
- * refusal. JIT is set off the same way: compiling a whole hoja's 50 columns
- * took 2.9 s of the limit (#27). REPEATABLE READ gives the whole answer one
- * snapshot: a load or a dictionary that commits mid-request cannot put the
- * labels on another dictionary than the códigos they label.
+ * refusal. JIT is set off the same way: compiling 50 columns took 2.9 s of the
+ * limit (#27). REPEATABLE READ gives everything $work asks one snapshot, so no
+ * meta mixes two loads.
  *
  * Nextcloud issues nothing between BEGIN and the transaction's first statement
  * (lib/private/DB/Connection.php; design, Key Discoveries), so SET TRANSACTION
@@ -39,9 +34,7 @@ use Throwable;
  * @psalm-import-type Punto from QueryCompiler
  * @psalm-import-type Compiled from QueryCompiler
  * @psalm-import-type Label from Catalog
- * @psalm-import-type Fuente from Sources
  * @psalm-type Etiqueta = array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}
- * @psalm-type Respuesta = array{series: array{local: ?list<Punto>, nacional: ?list<Punto>, pares: ?list<Punto>}, etiquetas: array{local: ?string, pares: ?array<string, string>, codigos: list<Etiqueta>}, fuente: Fuente}
  */
 class QueryExecutor {
 	/** A statement's limit. */
@@ -52,53 +45,7 @@ class QueryExecutor {
 
 	public function __construct(
 		private IDBConnection $db,
-		private Catalog $catalog,
-		private Sources $sources,
 	) {
-	}
-
-	/**
-	 * @param Establishment $local our centre, whose series this is
-	 * @return Respuesta
-	 * @throws RefusedException
-	 */
-	public function answer(QuerySpec $spec, Establishment $local): array {
-		if (!$local->isConfigured()) {
-			throw new RefusedException('Falta configurar el establecimiento de esta instalación: sin su código DEIS no hay cifras REM que mostrar.');
-		}
-
-		// Everything the answer reads, in the one snapshot: the códigos, the
-		// series, the labels and the fuente all describe the same dictionary
-		// and the same loads.
-		return $this->readOnly(function () use ($spec, $local): array {
-			$codigos = $this->codes($spec);
-			$series = $this->series($spec, $codigos, (int)$local->deisCode);
-
-			$anio = $spec->lastYear();
-			$labels = array_map(
-				static fn (array $label): array => self::label($label, $anio, $spec->columnas),
-				array_values($this->catalog->labels($anio, $spec->serie, $codigos)),
-			);
-
-			return self::response($series, $local->deisCode, $labels, array_column($this->sources->served(), null, 'id')[$spec->fuente]);
-		});
-	}
-
-	/**
-	 * The answer's shape, in one place, so ApiContractTest reads the served
-	 * keys from it.
-	 *
-	 * @param list<Punto> $local
-	 * @param list<Etiqueta> $codigos
-	 * @param Fuente $fuente
-	 * @return Respuesta
-	 */
-	public static function response(array $local, ?string $establishment, array $codigos, array $fuente): array {
-		return [
-			'series' => ['local' => $local, 'nacional' => null, 'pares' => null],
-			'etiquetas' => ['local' => $establishment, 'pares' => null, 'codigos' => $codigos],
-			'fuente' => $fuente,
-		];
 	}
 
 	/**
@@ -156,7 +103,7 @@ class QueryExecutor {
 			// message names the limit without claiming it was the cause.
 			if ($driver !== null && method_exists($driver, 'getSQLState') && $driver->getSQLState() === self::CANCELLED) {
 				throw new RefusedException(sprintf(
-					'La consulta se canceló antes de terminar: superó el límite de %s s, o el servidor la interrumpió. Acota el periodo o las prestaciones.',
+					'La consulta se canceló antes de terminar: superó el límite de %s s, o el servidor la interrumpió. Vuelve a intentarlo.',
 					str_replace('.', ',', (string)($timeoutMs / 1000)),
 				));
 			}
@@ -168,39 +115,7 @@ class QueryExecutor {
 	}
 
 	/**
-	 * The códigos the filtros name: a hoja's (and sección's), resolved
-	 * through the dictionaries the periodo reads; the códigos named; or those
-	 * named, each checked to be in the hoja named with them.
-	 *
-	 * @return list<string>
-	 * @throws RefusedException
-	 */
-	private function codes(QuerySpec $spec): array {
-		if ($spec->hoja === null) {
-			return $spec->codigos;
-		}
-
-		$where = $spec->seccion === null
-			? sprintf('la hoja «%s»', $spec->hoja)
-			: sprintf('la sección «%s» de la hoja «%s»', $spec->seccion, $spec->hoja);
-		$scope = $this->catalog->scope($spec->serie, $spec->firstYear(), $spec->lastYear(), $spec->hoja, $spec->seccion);
-		if ($scope === []) {
-			throw new RefusedException(sprintf('Ningún diccionario del periodo tiene %s.', $where));
-		}
-		if ($spec->codigos === []) {
-			return $scope;
-		}
-
-		$outside = array_values(array_diff($spec->codigos, $scope));
-		if ($outside !== []) {
-			throw new RefusedException(sprintf('La prestación %s no está en %s según los diccionarios del periodo.', $outside[0], $where));
-		}
-
-		return $spec->codigos;
-	}
-
-	/**
-	 * One series of a consulta, as answer() asks it. Public for the metas
+	 * One series of a consulta. Public for the metas
 	 * (GoalEvaluator), which ask every route of a year inside one readOnly():
 	 * it runs only there.
 	 *
