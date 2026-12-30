@@ -78,7 +78,7 @@ class DictionaryParserTest extends TestCase {
 	public function testEachCodigoReadsItsHojaSeccionPrestacionAndColumns(): void {
 		$parsed = DictionaryParser::parse(XlsxReader::open(XlsxFixture::dictionary()));
 
-		self::assertSame(['A03' => 'REM-A03. HOJA DE PRUEBA'], $parsed['hojas'], 'NOMBRE and Control are not hojas');
+		self::assertSame(['A03'], array_values(array_unique(array_column($parsed['entries'], 'hoja'))), 'NOMBRE and Control are not hojas');
 		self::assertSame(['02010420', '03500366', '06900300', '03500400'], array_column($parsed['entries'], 'codigo'), 'in the planilla\'s order');
 		self::assertSame([
 			'codigo' => '02010420',
@@ -345,7 +345,6 @@ class DictionaryParserTest extends TestCase {
 		])));
 
 		self::assertSame(['A03'], array_values(array_unique(array_column($parsed['entries'], 'hoja'))));
-		self::assertSame(['A03'], array_keys($parsed['hojas']));
 		self::assertSame(1, $parsed['skippedSheets']);
 	}
 

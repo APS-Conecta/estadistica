@@ -12,7 +12,6 @@ use OCA\Estadistica\Goals\GoalEvaluator;
 use OCA\Estadistica\Goals\GoalSeed;
 use OCA\Estadistica\Goals\Resumen;
 use OCA\Estadistica\Goals\ResumenStore;
-use OCA\Estadistica\Query\QueryCompiler;
 use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Service\Sources;
@@ -21,12 +20,10 @@ use ReflectionMethod;
 use ReflectionParameter;
 
 /**
- * The schema↔served-payload drift test (farmacia's L2-10), for the fuentes,
- * the consultas, the indicadores (acceptance
- * a14) and the resumen: openapi.json names exactly the keys the routes serve. The spec is
+ * The schema↔served-payload drift test (farmacia's L2-10), for the indicadores
+ * (acceptance a14) and the resumen: openapi.json names exactly the keys the routes serve. The spec is
  * generated from ApiController's @return docblocks and the served shape is
- * read from the shapers that build it (Sources, QueryCompiler::points,
- * QueryExecutor::label and ::response,
+ * read from the shapers that build it (Sources, QueryExecutor::label,
  * GoalEvaluator::response, ::indicator and ::month, Resumen::response and
  * ::card, and ResumenStore::served), so this test holds the two together
  * without either copying the other.
@@ -35,14 +32,6 @@ final class ApiContractTest extends TestCase {
 	private const FUENTE = ['id', 'nombre', 'origen', 'fecha_corte', 'filas', 'estado', 'anios'];
 
 	private const ANIO = ['anio', 'fecha_corte', 'filas', 'estado', 'sin_descripcion', 'etiquetas_de'];
-
-	private const RESPUESTA = ['series', 'etiquetas', 'fuente'];
-
-	private const SERIES = ['local', 'nacional', 'pares'];
-
-	private const PUNTO = ['grupo', 'valor', 'informantes'];
-
-	private const ETIQUETAS = ['local', 'pares', 'codigos'];
 
 	private const ETIQUETA = ['codigo', 'hoja', 'seccion', 'prestacion', 'columnas', 'nota'];
 
@@ -65,10 +54,6 @@ final class ApiContractTest extends TestCase {
 	private const CIFRA = ['mes', 'numerador', 'denominador', 'porcentaje', 'origen', 'fecha_corte'];
 
 	private const RUTA = ['fuente', 'nombre', 'desde', 'hasta', 'sumar', 'restar'];
-
-	private const PATH = '/ocs/v2.php/apps/estadistica/api/v1/fuentes';
-
-	private const CONSULTAS = '/ocs/v2.php/apps/estadistica/api/v1/consultas';
 
 	private const INDICADORES = '/ocs/v2.php/apps/estadistica/api/v1/indicadores';
 
@@ -107,12 +92,10 @@ final class ApiContractTest extends TestCase {
 		$dictionary = ['anio' => 2099, 'serie' => 'A', 'file' => null, 'codes' => 3, 'unmapped' => 1, 'labelsFrom' => 2099, 'error' => null, 'checkedAt' => 1];
 
 		$rem = Sources::rem('rem-a', [$state], [$dictionary]);
-		$register = Sources::register(['origin' => null, 'year' => null, 'loadedAt' => null, 'rows' => 0]);
 		$piv = Sources::piv([['corte' => '2098-12-31', 'rows' => 3, 'establishments' => 2, 'inscritos' => 9, 'loadedAt' => 1]]);
 
 		self::assertSame(self::FUENTE, array_keys($rem), 'the served key set moved — update the @return docblock and regenerate the spec');
 		self::assertSame(self::ANIO, array_keys($rem['anios'][0]));
-		self::assertSame(self::FUENTE, array_keys($register), 'every fuente has one shape');
 		self::assertSame(self::FUENTE, array_keys($piv), 'every fuente has one shape');
 	}
 
@@ -124,74 +107,8 @@ final class ApiContractTest extends TestCase {
 		]);
 
 		self::assertSame('datos públicos DEIS', Sources::rem('rem-p', [], [])['origen']);
-		self::assertSame('datos públicos DEIS', Sources::register(['origin' => null, 'year' => null, 'loadedAt' => null, 'rows' => 0])['origen']);
 		self::assertSame(['FONASA', '2098-12-31', 7, 'ok'], [$piv['origen'], $piv['fecha_corte'], $piv['filas'], $piv['estado']]);
 		self::assertSame([null, 0, 'sin datos'], array_values(array_intersect_key(Sources::piv([]), array_flip(['fecha_corte', 'filas', 'estado']))));
-	}
-
-	public function testTheSpecNamesExactlyTheServedKeys(): void {
-		$list = self::data(self::PATH);
-		self::assertSame(self::FUENTE, array_keys($list['items']['properties']));
-		self::assertSame(self::ANIO, array_keys($list['items']['properties']['anios']['items']['properties']));
-
-		$one = self::data(self::PATH . '/{id}');
-		self::assertSame([...self::FUENTE, 'catalogo'], array_keys($one['properties']));
-	}
-
-	public function testAConsultaServesTheSameKeys(): void {
-		$spec = QuerySpec::from([
-			'fuente' => 'rem-a',
-			'periodo' => ['desde' => '2099-01', 'hasta' => '2099-02'],
-			'filtros' => ['codigos' => ['02010420'], 'columnas' => ['col01']],
-			'agrupar' => ['mes'],
-		], 2099);
-		$point = QueryCompiler::points($spec, [['g0' => 209901, 'valor' => '1', 'informantes' => 1]])[0];
-		$label = QueryExecutor::label(
-			['codigo' => '02010420', 'hoja' => 'A03', 'seccion' => 'SECCIÓN A', 'prestacion' => 'Evaluación', 'columnas' => [1 => 'Total'], 'de' => 2099],
-			2099,
-			[1],
-		);
-		$fuente = Sources::rem('rem-a', [], []);
-
-		$answer = QueryExecutor::response([$point], '900001', [$label], $fuente);
-
-		self::assertSame(self::RESPUESTA, array_keys($answer), 'the served key set moved — update the @return docblock and regenerate the spec');
-		self::assertSame(self::SERIES, array_keys($answer['series']));
-		self::assertSame(self::PUNTO, array_keys($point));
-		self::assertSame(self::ETIQUETAS, array_keys($answer['etiquetas']));
-		self::assertSame(self::ETIQUETA, array_keys($label));
-		self::assertSame(self::FUENTE, array_keys($answer['fuente']), 'a consulta carries the fuente as GET fuentes serves it');
-	}
-
-	public function testTheSpecNamesExactlyTheKeysAConsultaServes(): void {
-		$data = self::data(self::CONSULTAS, 'post');
-		self::assertSame(self::RESPUESTA, array_keys($data['properties']));
-
-		$series = $data['properties']['series']['properties'];
-		self::assertSame(self::SERIES, array_keys($series));
-		foreach (self::SERIES as $name) {
-			self::assertSame(self::PUNTO, array_keys($series[$name]['items']['properties']), "series.$name");
-			self::assertTrue($series[$name]['nullable'] ?? false, "series.$name is a published field that may be null");
-		}
-
-		$etiquetas = $data['properties']['etiquetas']['properties'];
-		self::assertSame(self::ETIQUETAS, array_keys($etiquetas));
-		self::assertSame(self::ETIQUETA, array_keys($etiquetas['codigos']['items']['properties']));
-		self::assertSame(self::FUENTE, array_keys($data['properties']['fuente']['properties']));
-	}
-
-	/** The body a consumer sends is exactly the controller's parameters, the spec required. */
-	public function testTheConsultaBodyIsTheControllersParameters(): void {
-		$body = self::spec()['paths'][self::CONSULTAS]['post']['requestBody']['content']['application/json']['schema'] ?? null;
-		self::assertIsArray($body, 'the consultas request body is gone from the spec');
-
-		$parameters = array_map(
-			static fn (ReflectionParameter $parameter): string => $parameter->getName(),
-			(new ReflectionMethod(ApiController::class, 'consultas'))->getParameters(),
-		);
-		self::assertSame(['consulta', 'establecimiento'], $parameters);
-		self::assertSame($parameters, array_keys($body['properties']));
-		self::assertSame(['consulta'], $body['required']);
 	}
 
 	public function testTheMetasServeTheSameKeys(): void {
@@ -209,13 +126,15 @@ final class ApiContractTest extends TestCase {
 		self::assertSame(self::MES, array_keys($indicator['meses'][0]));
 		self::assertSame(self::MES, array_keys(GoalEvaluator::month('2026-01', null, null, null, 90.0)));
 		self::assertSame(self::POBLACION, array_keys($indicator['poblacion']));
-		self::assertSame(self::FUENTE, array_keys($answer['fuentes'][0]), 'the metas carry their fuentes as GET fuentes serves them');
+		self::assertSame(self::FUENTE, array_keys($answer['fuentes'][0]), 'the metas carry their fuentes as Sources gives them');
 	}
 
 	public function testTheSpecNamesExactlyTheKeysTheMetasServe(): void {
 		$data = self::data(self::INDICADORES);
 		self::assertSame(self::METAS, array_keys($data['properties']));
-		self::assertSame(self::FUENTE, array_keys($data['properties']['fuentes']['items']['properties']));
+		$fuente = $data['properties']['fuentes']['items']['properties'];
+		self::assertSame(self::FUENTE, array_keys($fuente));
+		self::assertSame(self::ANIO, array_keys($fuente['anios']['items']['properties']));
 
 		$meta = $data['properties']['indicadores']['items']['properties'];
 		self::assertSame(self::META, array_keys($meta));
@@ -254,7 +173,7 @@ final class ApiContractTest extends TestCase {
 		self::assertSame(self::CIFRA, array_keys($answer['metas'][0]['historico'][0]['meses'][0]));
 		self::assertSame(['numerador', 'denominador'], array_keys($answer['metas'][0]['historico'][0]['ruta']));
 		self::assertSame(self::RUTA, array_keys($answer['metas'][0]['historico'][0]['ruta']['denominador']));
-		self::assertSame(self::ETIQUETA, array_keys($answer['metas'][0]['historico'][0]['ruta']['denominador']['restar'][0][0]), 'a ruta labels its códigos as a consulta does');
+		self::assertSame(self::ETIQUETA, array_keys($answer['metas'][0]['historico'][0]['ruta']['denominador']['restar'][0][0]), 'a ruta labels each of its códigos');
 	}
 
 	public function testTheSpecNamesExactlyTheKeysTheResumenServes(): void {

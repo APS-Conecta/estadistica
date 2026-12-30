@@ -14,11 +14,12 @@ use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Form\FormVersions;
 use OCA\Estadistica\Goals\Goals;
 use OCA\Estadistica\Piv\PivImporter;
+use OCA\Estadistica\Query\QueryExecutor;
+use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Register\Register;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
-use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Service\YearWindow;
 use OCP\App\IAppManager;
@@ -64,17 +65,24 @@ abstract class IntegrationTestCase extends TestCase {
 		return $clock;
 	}
 
-	/** The fuentes over $window, which a test clocks. */
-	final protected function sourcesOn(YearWindow $window): Sources {
-		return new Sources(
-			Server::get(IngestStateMapper::class),
-			Server::get(Catalog::class),
-			Server::get(Register::class),
-			$window,
-			Server::get(PivImporter::class),
-			Server::get(EstablishmentConfig::class),
-			$this->db(),
-		);
+	/**
+	 * $estab's series of $codigos × $columnas, asked as the metas ask a term of a ruta.
+	 *
+	 * @param list<string> $codigos
+	 * @param list<string> $columnas
+	 * @return array<string, float> YYYY-MM → valor
+	 */
+	final protected function series(string $fuente, string $desde, string $hasta, array $codigos, array $columnas, int $estab = 900001): array {
+		$spec = QuerySpec::from([
+			'fuente' => $fuente,
+			'periodo' => ['desde' => $desde, 'hasta' => $hasta],
+			'filtros' => ['codigos' => $codigos, 'columnas' => $columnas],
+			'agrupar' => ['mes'],
+		], (int)substr($hasta, 0, 4));
+		$executor = Server::get(QueryExecutor::class);
+		$points = $executor->readOnly(static fn (): array => $executor->series($spec, $codigos, $estab));
+
+		return array_combine(array_map(static fn (array $point): string => (string)$point['grupo'][0], $points), array_column($points, 'valor'));
 	}
 
 	/** Empties app data of every versión de formulario. */

@@ -34,8 +34,8 @@ diccionario, kept as published once they agree (docs/adr/0012). The newest one h
 The daily look takes it from DEIS; whoever administers Estadística also loads one by hand, in «Configuración» →
 «Formularios del DEIS».
 
-**Base de Establecimientos** — DEIS's register of establishments. It gives each code its tipo, dependencia, nivel de
-atención, servicio de salud, región and comuna, which the catalogue of establishments serves.
+**Base de Establecimientos** — DEIS's register of establishments. It gives each code its name, tipo, dependencia,
+nivel de atención, servicio de salud, región and comuna.
 
 **Planilla** — the REM form the establishment fills in for one serie and month, as kept in Nextcloud: in the team folder
 «REM», or in the folder whoever administers Estadística chose (docs/adr/0013). Who fills them is chosen in
@@ -55,14 +55,13 @@ tick reads «Este centro no la informa» in «Planillas REM»: none of its month
 Two or more read planillas of one serie and month warn in that month and are all named; the newest counts. A file whose
 name starts with a month («2027-01 …») and whose NOMBRE sheet says another is refused.
 
-**Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-bm`, `rem-bs`, `rem-d`, `rem-p`,
-`establecimientos` (the Base de Establecimientos) and `piv`. Each names its **origen** (the
-publisher, «datos públicos DEIS» or «FONASA»; «planilla del establecimiento» for the months a planilla covers) and its
-**fecha de corte**, the date its data was cut. A REM year's is the establishment's own last month with a written number:
-DEIS's figures or a planilla's, as GET fuentes and a consulta serve it, which then name both origins; the metas and the
-Resumen keep DEIS's alone. A Serie A meta's local series ends at its last month with a written number in that serie,
-planillas included (`fecha_corte_local` in the API). No consulta asks the register: it is read beside the REM.
-_Avoid_: dataset, and the publisher as a synonym: one publisher has six fuentes here.
+**Fuente** — one body of figures the app keeps and can say the age of: `rem-a`, `rem-bm`, `rem-bs`, `rem-d`, `rem-p`
+and `piv`. Each names its **origen** (the publisher, «datos públicos DEIS» or «FONASA») and its **fecha de corte**, the
+date its data was cut. A REM year's is the last month of DEIS's with a written number of the establishment's. A figure of
+a month a planilla covers has «planilla del establecimiento» as its origen, with the day it was saved. A Serie A meta's
+local series ends at its last month with a written number in that serie, planillas included (`fecha_corte_local` in the
+API). The Base de Establecimientos is no fuente: the app reads the establishment's name from it.
+_Avoid_: dataset, and the publisher as a synonym: one publisher has five fuentes here.
 
 **Incompleto** — a year and serie that loaded, but whose member failed a completeness or plausibility check. It is
 kept and shown with its reason. It never replaces a complete load of the same year and serie.
@@ -85,7 +84,7 @@ meta, with no written number in any of its cells has no figure.
 establecimiento** is the suma ÷ the informantes.
 
 **Consulta** — one question as a spec: a fuente, a periodo, the filters, up to two dimensions to group by and a
-métrica. The metas and the API send one, and it is the only way figures are read.
+métrica. The metas send them, and it is the only way figures are read.
 
 ## Metas
 

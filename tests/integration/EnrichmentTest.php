@@ -20,7 +20,6 @@ use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCA\Estadistica\Xlsx\XlsxReader;
-use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\IAppConfig;
@@ -203,12 +202,6 @@ class EnrichmentTest extends IntegrationTestCase {
 			$catalog->judged(2099, 'A', DictionaryParser::member(ZipDirectory::read(new LocalRange($zip)), 'A')),
 			'the daily check will not read these bytes again',
 		);
-
-		$tree = $catalog->tree(2099, 'A');
-		self::assertSame([2099, 'DICCIONARIO CODIGOS SA_99_V1.0.xlsm'], [$tree['etiquetas_de'], $tree['diccionario']]);
-		self::assertSame(['A03', 'REM-A03. HOJA DE PRUEBA'], [$tree['hojas'][0]['hoja'], $tree['hojas'][0]['titulo']]);
-		self::assertSame(['col' => 'col01', 'etiqueta' => 'TOTAL › Ambos sexos'], $tree['hojas'][0]['secciones'][0]['columnas'][0]);
-		self::assertSame(['codigo' => '02010420', 'etiqueta' => 'Evaluación › Normal'], $tree['hojas'][0]['secciones'][0]['prestaciones'][0]);
 	}
 
 	/** A year whose zip carries no dictionary this app reads borrows the nearest later year's labels, and says so. */
@@ -220,7 +213,6 @@ class EnrichmentTest extends IntegrationTestCase {
 		self::assertSame('etiqueta de 2099', Catalog::describe($catalog->labels(2098, 'A', ['03500366'])['03500366'], 2098, 1)['nota']);
 		$row = self::dictionaryRow(2098);
 		self::assertSame([null, 0, 0, 2099], [$row['file'], $row['codes'], $row['unmapped'], $row['labelsFrom']]);
-		self::assertSame(2099, $catalog->tree(2098, 'A')['etiquetas_de']);
 	}
 
 	/** #26: 2099 plays 2026, whose own dictionary (2026's layout) lacks a código 2098 and 2097 label. */
@@ -284,29 +276,13 @@ class EnrichmentTest extends IntegrationTestCase {
 			'Datos/SerieA2099.csv' => ZipFixture::member(2099, ZipFixture::establishments(3), ['02010420', '09000001']),
 			self::DICTIONARY => self::dictionary(),
 		]);
-		Server::get(Register::class)->replace(self::registerRows([XlsxFixture::establishment(900001), XlsxFixture::establishment(900002)]), IngestState::ORIGIN_DEIS, 2098);
-		$sources = Server::get(Sources::class);
 
-		$fuentes = array_column($sources->all(), null, 'id');
-		self::assertSame(['rem-a', 'rem-bm', 'rem-bs', 'rem-d', 'rem-p', 'establecimientos', 'piv'], array_keys($fuentes));
+		$fuentes = array_column(Server::get(Sources::class)->all(), null, 'id');
+		self::assertSame(['rem-a', 'rem-bm', 'rem-bs', 'rem-d', 'rem-p', 'piv'], array_keys($fuentes));
 		self::assertSame(
 			['anio' => 2099, 'fecha_corte' => '2099-02', 'filas' => 4, 'estado' => 'ok', 'sin_descripcion' => 1, 'etiquetas_de' => 2099],
 			$fuentes['rem-a']['anios'][0],
 		);
 		self::assertSame(['datos públicos DEIS', '2099-02', 'ok'], [$fuentes['rem-a']['origen'], $fuentes['rem-a']['fecha_corte'], $fuentes['rem-a']['estado']]);
-		self::assertSame(['datos públicos DEIS', '2098', 2, 'ok'], [$fuentes['establecimientos']['origen'], $fuentes['establecimientos']['fecha_corte'], $fuentes['establecimientos']['filas'], $fuentes['establecimientos']['estado']]);
-
-		self::assertSame(
-			[['valor' => 'Centro de Salud Familiar (CESFAM)', 'establecimientos' => 2]],
-			$sources->one('establecimientos', null)['catalogo']['tipos'],
-		);
-		try {
-			$sources->one('rem-a', 2008);
-			self::fail('a year before DEIS publishes was answered');
-		} catch (RefusedException $e) {
-			self::assertStringContainsString('El año debe estar entre 2009 y', $e->getMessage());
-		}
-		$this->expectException(DoesNotExistException::class);
-		$sources->one('nada', null);
 	}
 }

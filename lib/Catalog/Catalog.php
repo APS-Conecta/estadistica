@@ -169,70 +169,6 @@ class Catalog {
 	}
 
 	/**
-	 * (año, serie)'s labels as the builder browses them: hojas, their
-	 * secciones, each with its columns and prestaciones, in the planilla's
-	 * order. A year's own dictionary is the yearly zip's, else that of the newest
-	 * versión de formulario held for it. A year with neither shows the nearest
-	 * later year's, which etiquetas_de names. That dictionary may list códigos
-	 * the year did not report yet.
-	 *
-	 * ponytail: a borrowed catálogo is the later year's whole tree. The upgrade
-	 * is to keep only the códigos the year's rows carry (one DISTINCT per read,
-	 * ≈ 1 s over a year of Serie A).
-	 *
-	 * @return array{anio: int, etiquetas_de: ?int, diccionario: ?string, hojas: list<array{hoja: string, titulo: string, secciones: list<array{seccion: string, columnas: list<array{col: string, etiqueta: string}>, prestaciones: list<array{codigo: string, etiqueta: string}>}>}>}
-	 */
-	public function tree(int $anio, string $serie): array {
-		$from = $this->labelYear($anio, $serie);
-		if ($from === null) {
-			return ['anio' => $anio, 'etiquetas_de' => null, 'diccionario' => null, 'hojas' => []];
-		}
-
-		$result = $this->db->executeQuery(
-			'SELECT name, sheets FROM *PREFIX*estadistica_dictionary WHERE anio = ? AND serie = ?',
-			[$from, $serie],
-		);
-		$dictionary = $result->fetch() ?: [];
-		$result->closeCursor();
-		$titles = json_decode((string)($dictionary['sheets'] ?? '{}'), true) ?: [];
-
-		$hojas = [];
-		$result = $this->db->executeQuery(
-			'SELECT codigo, hoja, seccion, prestacion, columnas FROM *PREFIX*estadistica_code WHERE anio = ? AND serie = ? ORDER BY orden',
-			[$from, $serie],
-		);
-		while (($row = $result->fetch()) !== false) {
-			$hoja = &$hojas[$row['hoja']];
-			$hoja ??= ['hoja' => $row['hoja'], 'titulo' => (string)($titles[$row['hoja']] ?? ''), 'secciones' => []];
-			$seccion = &$hoja['secciones'][$row['seccion']];
-			$seccion ??= ['seccion' => $row['seccion'], 'columnas' => [], 'prestaciones' => []];
-			$seccion['columnas'] += self::columns((string)$row['columnas']);
-			$seccion['prestaciones'][] = ['codigo' => $row['codigo'], 'etiqueta' => $row['prestacion']];
-			unset($hoja, $seccion);
-		}
-		$result->closeCursor();
-
-		return [
-			'anio' => $anio,
-			'etiquetas_de' => $from,
-			'diccionario' => $dictionary['name'] ?? null,
-			'hojas' => array_values(array_map(static fn (array $hoja): array => [
-				...$hoja,
-				'secciones' => array_values(array_map(static function (array $seccion): array {
-					ksort($seccion['columnas']);
-					$seccion['columnas'] = array_map(
-						static fn (int $col, string $etiqueta): array => ['col' => sprintf('col%02d', $col), 'etiqueta' => $etiqueta === '' ? self::NO_LABEL : $etiqueta],
-						array_keys($seccion['columnas']),
-						$seccion['columnas'],
-					);
-
-					return $seccion;
-				}, $hoja['secciones'])),
-			], $hojas)),
-		];
-	}
-
-	/**
 	 * (año, serie)'s stored diccionario as a planilla is read through it: its
 	 * file name, which carries its version, and where each código's figures
 	 * sit. Null when the year has no diccionario of its own, or one stored
@@ -262,48 +198,6 @@ class Catalog {
 		$result->closeCursor();
 
 		return $name === null ? null : ['name' => $name, 'entries' => $entries];
-	}
-
-	/**
-	 * The códigos a consulta's hoja filter (and sección, when named) covers
-	 * over a periodo. They are the ones that the dictionaries the periodo
-	 * reads put there: each year's own (the yearly zip's, else the held versión
-	 * de formulario's) or, for a year without one, the nearest later year's
-	 * (tree()'s rule). The list is empty when none does, and the caller refuses
-	 * that.
-	 *
-	 * ponytail: the union over the periodo's dictionaries, not year by year.
-	 * A código that a later dictionary moved to another hoja is counted in
-	 * every year of the periodo. Binding (año, código) pairs instead measured
-	 * 2–3× slower (design, Slice 5); that is the upgrade if DEIS is ever seen
-	 * moving one.
-	 *
-	 * @return list<string>
-	 */
-	public function scope(string $serie, int $desde, int $hasta, string $hoja, ?string $seccion): array {
-		$years = [];
-		for ($anio = $desde; $anio <= $hasta; $anio++) {
-			$from = $this->labelYear($anio, $serie);
-			if ($from !== null) {
-				$years[$from] = $from;
-			}
-		}
-		if ($years === []) {
-			return [];
-		}
-
-		$sql = 'SELECT DISTINCT codigo FROM *PREFIX*estadistica_code WHERE serie = ? AND hoja = ? '
-			. 'AND anio IN (SELECT CAST(jsonb_array_elements_text(CAST(? AS jsonb)) AS smallint))';
-		$params = [$serie, $hoja, json_encode(array_values($years), JSON_THROW_ON_ERROR)];
-		if ($seccion !== null) {
-			$sql .= ' AND seccion = ?';
-			$params[] = $seccion;
-		}
-		$result = $this->db->executeQuery($sql . ' ORDER BY codigo', $params);
-		$codigos = array_map('strval', $result->fetchFirstColumn());
-		$result->closeCursor();
-
-		return $codigos;
 	}
 
 	/**
@@ -477,13 +371,12 @@ class Catalog {
 				[$anio, $serie, json_encode($rows, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
 			);
 			$this->db->executeStatement(
-				'INSERT INTO *PREFIX*estadistica_dictionary (anio, serie, name, member_crc, member_size, sheets, codes, error, checked_at) '
-				. 'VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?) '
-				. 'ON CONFLICT (anio, serie) DO UPDATE SET name = EXCLUDED.name, sheets = EXCLUDED.sheets, codes = EXCLUDED.codes, checked_at = EXCLUDED.checked_at'
+				'INSERT INTO *PREFIX*estadistica_dictionary (anio, serie, name, member_crc, member_size, codes, error, checked_at) '
+				. 'VALUES (?, ?, ?, ?, ?, ?, NULL, ?) '
+				. 'ON CONFLICT (anio, serie) DO UPDATE SET name = EXCLUDED.name, codes = EXCLUDED.codes, checked_at = EXCLUDED.checked_at'
 				. ($member === null ? '' : ', member_crc = EXCLUDED.member_crc, member_size = EXCLUDED.member_size, error = NULL'),
 				[
 					$anio, $serie, $name, $member['crc'] ?? null, $member['size'] ?? null,
-					json_encode($parsed['hojas'], JSON_FORCE_OBJECT | JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
 					$member === null ? 0 : count($rows), $this->time->getTime(),
 				],
 			);
@@ -550,12 +443,10 @@ class Catalog {
 	}
 
 	/**
-	 * The year whose dictionary gives $anio its catálogo tree and hoja/sección
-	 * scope: its own (the yearly zip's, else the held versión de formulario's),
-	 * else the nearest later one's, else none. Each código's label follows
-	 * resolve().
+	 * The year whose dictionary labels $anio: its own (the yearly zip's, else
+	 * the held versión de formulario's), else the nearest later one's.
 	 */
-	public function labelYear(int $anio, string $serie): ?int {
+	private function labelYear(int $anio, string $serie): ?int {
 		$this->readHeldVersion($anio, $serie);
 
 		return $this->hasLabels($anio, $serie) ? $anio : $this->nearestLater($anio, $serie);

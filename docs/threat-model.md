@@ -26,7 +26,7 @@ work.*
    through published labels, or a forged request.
 2. **Tampering with the figures** a CESFAM reports and plans against: REM data, PIV population, goals,
    the establishment's planillas. These are integrity attacks on management decisions.
-3. **Database access through the query endpoint**: injection via the consulta spec.
+3. **Database access through a metas file**: injection via the ruta of a seed an admin or a delegate loads.
 4. **SSRF** through the DEIS download; **XXE and zip bombs** through the XLSX parser; **formula injection**
    through the PIV CSV; **macro execution** through a staff-supplied `.xlsm` planilla.
 
@@ -35,10 +35,9 @@ work.*
 | Entry point | Who can call it | Guard |
 |---|---|---|
 | `GET /` (`PageController`) | logged-in users | `#[NoAdminRequired]`, `#[NoCSRFRequired]` (GET) |
-| OCS `GET /api/v1/fuentes`, `/fuentes/{id}`, `/indicadores` (`ApiController`) | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]` |
+| OCS `GET /api/v1/indicadores`, `/resumen` (`ApiController`) | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]` |
 | OCS `GET /api/v1/planillas` (`ApiController`) | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]`. Every account gets each planilla's state, refusal reason, file name, folder path and version, the chosen folder's included, and those of every read planilla of a repeated month, whether the centre reports each serie, and no figure; a file's link and whether it may edit come from the asker's own Files (`Planillas::year`) |
 | OCS `POST /api/v1/planillas` (`ApiController`), «Crear» | logged-in users | `#[NoAdminRequired]`, `#[UserRateLimit]`, CSRF token. It takes a year, a serie and a month alone, so the path is the app's own. Refused (403) unless the asker's own Files give them create and update on the team folder «REM», without one on the chosen folder (`Planillas::destination`), and writes as that person, so a subfolder's permissions still apply. Refused (422) for a serie the centre does not report, a month not begun, Serie P outside June and December, or a year with no form held. It copies the held blank form unchanged and never writes over a file there; one «Crear» runs at a time (a PostgreSQL advisory lock) |
-| OCS **`POST /api/v1/consultas`** (`ApiController`) | logged-in users | `#[UserRateLimit]`; the spec is compiled to bound SQL (`lib/Query/QueryCompiler.php`, ADR-0006) |
 | Admin: `PUT /admin/window`, `POST /admin/drop`, `GET /admin/ingests`, `GET /admin/planillas`, `PUT /admin/planillas`, `PUT /admin/planillas/groups`, `PUT /admin/planillas/series`, `PUT /admin/piv`, `GET /admin/goals`, `PUT /admin/goals`, `GET /admin/forms`, `POST /admin/forms` (`AdminController`) | **admins, and users delegated the Estadística admin setting** | `#[AuthorizedAdminSetting(settings: AdminSettings::class)]` on each action (`lib/Controller/AdminController.php:75,96,112,126,136,146,155,166,179,196,205,217`; ADR-0003) |
 | Background job `RemJob` (`appinfo/info.xml:38`) | the server, on schedule | fetches DEIS at run time (ADR-0005, `lib/Rem/DeisRepository.php`), its REM page `https://deis.minsal.cl/sistemas/` and the forms it links included (ADR-0012, `lib/Form/FormCheck.php`: files are asked of `repositoriodeis.minsal.cl` alone, at most 64 MB each, then XlsxReader's guards); reads the team folder «REM» as no person and the chosen planilla folder as the person who chose it (`Planillas::scan`) |
 | XLSX parser `lib/Xlsx/XlsxReader.php` (ZipArchive, then `XMLReader` and `DOMDocument`) | DEIS downloads (REM zips, the register, blank forms and diccionarios); zips an admin drops; planillas staff save in the folder | `LIBXML_NONET` and no `LIBXML_NOENT` (`XlsxReader.php:358,368`); a 256 MiB inflate cap summed from the sizes the zip declares about itself (`:38`, `:59-67`), and a workbook with a part that inflates past its declared size is refused (`holdToSize`, `:95`) |
@@ -58,8 +57,8 @@ work.*
   never opened, and a formula counts as the value last saved with it: its text is read only to find which
   cells a total showing 0 adds up, and it is never evaluated. Its file name and refusal reason reach every account and the admin
   section as text, which Vue escapes.
-- **The consulta spec is untrusted user input:** dimensions, filters, grouping and metric come from
-  the client. Only whitelisted, bound fields may reach SQL (ADR-0006).
+- **A metas file is untrusted** until judged: its rutas name the códigos, columns and months the database is asked.
+  Each is checked and reaches SQL as a bound value or a column of `col01`…`col50` (ADR-0006).
 - **Published labels are untrusted on output.** `src/` has no `v-html`, and Vue text binding escapes them.
 - **The platform (Nextcloud)** owns authentication, sessions and CSRF tokens; PostgreSQL only (ADR-0002).
 

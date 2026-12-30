@@ -13,7 +13,7 @@ use OCP\DB\ISchemaWrapper;
 use OCP\Migration\IOutput;
 use OCP\Migration\SimpleMigrationStep;
 
-/** Drops the tables no code reads (#268, #269), and the queued reads of the files one of them listed. */
+/** Drops what no code reads (#268, #269, #270): four tables, the diccionarios' sheet titles, and the queued reads of files one table listed. */
 class Version000022Date20261229233000 extends SimpleMigrationStep {
 	private const TABLES = ['estadistica_archivo_cifra', 'estadistica_archivo', 'estadistica_question', 'estadistica_dashboard'];
 
@@ -29,6 +29,10 @@ class Version000022Date20261229233000 extends SimpleMigrationStep {
 			if ($schema->hasTable($table)) {
 				$schema->dropTable($table);
 			}
+		}
+		$dictionaries = $schema->getTable('estadistica_dictionary');
+		if ($dictionaries->hasColumn('sheets')) {
+			$dictionaries->dropColumn('sheets');
 		}
 
 		return $schema;

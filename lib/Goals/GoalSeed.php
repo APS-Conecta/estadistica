@@ -34,8 +34,8 @@ use OCA\Estadistica\Service\YearWindow;
  * - A numerador is REM: one fuente, a periodo that ends in the metas' year,
  *   and the códigos × columnas to add (sumar) and, where the OOTT takes some
  *   away, to subtract (restar: Meta I's denominator). Each is one consulta,
- *   judged by QuerySpec::from() as POST consultas judges one, so a seed can
- *   name nothing a consulta could not (a16). Seeds stored before 2027's
+ *   judged by QuerySpec::from(), so a seed names no column the REM table
+ *   lacks (a16). Seeds stored before 2027's
  *   version 2 may write "oficial": it is accepted and read by nothing.
  * - A denominador is REM the same way; or FONASA's población inscrita as age
  *   groups, each of one sex or both, with a prevalence in percent where the

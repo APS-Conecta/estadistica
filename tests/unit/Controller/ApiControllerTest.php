@@ -12,11 +12,8 @@ use OCA\Estadistica\Exception\ForbiddenException;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Goals\GoalEvaluator;
 use OCA\Estadistica\Goals\ResumenStore;
-use OCA\Estadistica\Query\QueryExecutor;
-use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
-use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Http;
@@ -25,26 +22,15 @@ use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
- * POST consultas at the controller (acceptance a14, a16): which establishment
- * the local series is, and a refusal answered as a Spanish 422 whether the
- * spec, the DEIS code or the executor refuses. And «Crear»: 403 without write
- * permission and 422 when refused, each with its sentence. And GET indicadores (a12, a14):
+ * The API at the controller. «Crear»: 403 without write
+ * permission and 422 when refused, each with its sentence. GET indicadores (a12, a14):
  * the configured establishment reaches the evaluator, and a question it
  * cannot read is a Spanish 400 before any SQL. And GET resumen
  * (docs/adr/0009): the configured establishment or the one a DEIS code names,
  * and a code that is not one is a Spanish 400.
  */
 final class ApiControllerTest extends TestCase {
-	private const SPEC = [
-		'fuente' => 'rem-a',
-		'periodo' => ['desde' => '2026-01', 'hasta' => '2026-03'],
-		'filtros' => ['codigos' => ['02010420'], 'columnas' => ['col01']],
-		'comparar' => ['nacional' => true],
-	];
-
 	private EstablishmentConfig&MockObject $config;
-
-	private QueryExecutor&MockObject $executor;
 
 	private GoalEvaluator&MockObject $goals;
 
@@ -56,7 +42,6 @@ final class ApiControllerTest extends TestCase {
 
 	protected function setUp(): void {
 		$this->config = $this->createMock(EstablishmentConfig::class);
-		$this->executor = $this->createMock(QueryExecutor::class);
 		$this->goals = $this->createMock(GoalEvaluator::class);
 		$this->resumen = $this->createMock(ResumenStore::class);
 		$this->planillas = $this->createMock(Planillas::class);
@@ -65,70 +50,12 @@ final class ApiControllerTest extends TestCase {
 
 		$this->controller = new ApiController(
 			$this->createStub(IRequest::class),
-			$this->createStub(Sources::class),
-			$this->executor,
 			$this->config,
 			$window,
 			$this->goals,
 			$this->resumen,
 			$this->planillas,
 		);
-	}
-
-	/** a14: a consulta without a DEIS code binds the one app config holds. */
-	public function testAConsultaWithoutADeisCodeBindsTheConfiguredOne(): void {
-		$configured = Establishment::of('900001');
-		$this->config->expects(self::once())->method('get')->willReturn($configured);
-		$this->executor->expects(self::once())->method('answer')
-			->with(self::isInstanceOf(QuerySpec::class), self::identicalTo($configured))
-			->willReturn(['series' => []]);
-
-		$response = $this->controller->consultas(self::SPEC);
-
-		self::assertSame([Http::STATUS_OK, ['series' => []]], [$response->getStatus(), $response->getData()]);
-	}
-
-	public function testTheConfiguredDeisCodeNamedIsAnswered(): void {
-		$this->config->method('get')->willReturn(Establishment::of('900001'));
-		$this->executor->expects(self::once())->method('answer')->willReturn([]);
-
-		self::assertSame(Http::STATUS_OK, $this->controller->consultas(self::SPEC, '900001')->getStatus());
-	}
-
-	/** Our centre's figures alone: another establishment's code, or any with none configured, is refused. */
-	public function testAnotherEstablishmentIsA422InSpanishAndNeverReachesTheExecutor(): void {
-		$this->executor->expects(self::never())->method('answer');
-		$this->config->method('get')->willReturnOnConsecutiveCalls(Establishment::of('900001'), Establishment::of('900001'), Establishment::none());
-
-		foreach (['900002', '9001', '900001'] as $code) {
-			$response = $this->controller->consultas(self::SPEC, $code);
-
-			self::assertSame(
-				[Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.']],
-				[$response->getStatus(), $response->getData()],
-				$code,
-			);
-		}
-	}
-
-	/** a16: a tampered spec is refused before it reaches the database. */
-	public function testATamperedSpecIsA422InSpanishAndNeverReachesTheExecutor(): void {
-		$this->config->method('get')->willReturn(Establishment::none());
-		$this->executor->expects(self::never())->method('answer');
-
-		$response = $this->controller->consultas(['metrica' => 'max'] + self::SPEC);
-
-		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $response->getStatus());
-		self::assertSame(['message' => 'La métrica «max» no existe: es suma o promedio_establecimiento.'], $response->getData());
-	}
-
-	public function testWhatTheExecutorRefusesIsA422Too(): void {
-		$this->config->method('get')->willReturn(Establishment::none());
-		$this->executor->method('answer')->willThrowException(new RefusedException('Ningún diccionario del periodo tiene la hoja «A99».'));
-
-		$response = $this->controller->consultas(self::SPEC);
-
-		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Ningún diccionario del periodo tiene la hoja «A99».']], [$response->getStatus(), $response->getData()]);
 	}
 
 	/** @return array<string, array{\RuntimeException, int}> */
@@ -177,13 +104,14 @@ final class ApiControllerTest extends TestCase {
 		self::assertSame([Http::STATUS_BAD_REQUEST, ['message' => 'El año de las metas debe estar entre 2009 y 2027.']], [$late->getStatus(), $late->getData()]);
 	}
 
-	/** #195, suite ADR-0009: neither route answers another establishment's figures. */
+	/** #195, suite ADR-0009: neither route answers another establishment's figures, nor any code's while none is configured. */
 	public function testTheMetasAndTheResumenRefuseAnotherEstablishment(): void {
-		$this->config->method('get')->willReturn(Establishment::of('900001'));
+		$ours = Establishment::of('900001');
+		$this->config->method('get')->willReturnOnConsecutiveCalls($ours, $ours, $ours, Establishment::none());
 		$this->goals->expects(self::never())->method('evaluate');
 		$this->resumen->expects(self::never())->method('read');
 
-		foreach ([$this->controller->indicadores(2026, 'tipo', '900002'), $this->controller->resumen('900002'), $this->controller->resumen('9001')] as $response) {
+		foreach ([$this->controller->indicadores(2026, 'tipo', '900002'), $this->controller->resumen('900002'), $this->controller->resumen('9001'), $this->controller->resumen('900001')] as $response) {
 			self::assertSame(
 				[Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Solo se muestran las cifras de tu establecimiento: no puedes pedir las de otro.']],
 				[$response->getStatus(), $response->getData()],

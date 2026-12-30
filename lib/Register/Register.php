@@ -13,35 +13,19 @@ use OCP\IDBConnection;
 use Throwable;
 
 /**
- * The establishments, stored once: estadistica_establishment, which every
- * REM row joins by its code for tipo, dependencia, nivel, comuna, servicio and
- * región (acceptance a5). A consulta groups by those attributes.
+ * The establishments, stored once in estadistica_establishment under their
+ * DEIS code (acceptance a5).
  *
  * It is replaced whole, in one transaction, by the newest Base de
  * Establecimientos DEIS publishes (DeisRepository's daily check) or by one an
  * admin drops (DroppedFiles). Readers see the old register until the new one
  * commits.
  *
- * ponytail: an establishment REM reports and the register does not have yet
- * (23 of 3,005 in 2026 Serie A, opened after the 2025 file was cut) resolves
- * nothing: a consulta grouped by an attribute counts it under none.
- * The upgrade is to count them per (año, serie) at load time, as the códigos
- * without a label are (Catalog).
- *
  * @psalm-import-type Row from RegisterParser
  */
 class Register {
 	/** What the stored register is: where it came from, its year, when, and how many. */
 	public const KEY = 'register';
-
-	/** The attributes a consulta groups by, each with the plural the fuente names it by. */
-	private const DIMENSIONS = [
-		'tipos' => 'tipo',
-		'dependencias' => 'dependencia',
-		'niveles' => 'nivel',
-		'servicios' => 'servicio',
-		'regiones' => 'region',
-	];
 
 	public function __construct(
 		private IDBConnection $db,
@@ -102,29 +86,5 @@ class Register {
 		$name = $this->db->executeQuery('SELECT nombre FROM *PREFIX*estadistica_establishment WHERE estab = ?', [(int)$deisCode])->fetchOne();
 
 		return is_string($name) ? $name : null;
-	}
-
-	/**
-	 * Each attribute's values, with how many establishments carry each: the
-	 * fuente's catálogo.
-	 *
-	 * @return array<string, list<array{valor: string, establecimientos: int}>>
-	 */
-	public function dimensions(): array {
-		$dimensions = [];
-		foreach (self::DIMENSIONS as $name => $column) {
-			// $column is one of the fixed names above, never input.
-			$result = $this->db->executeQuery(sprintf(
-				'SELECT %1$s AS valor, count(*) AS n FROM *PREFIX*estadistica_establishment WHERE %1$s IS NOT NULL GROUP BY %1$s ORDER BY %1$s',
-				$column,
-			));
-			$dimensions[$name] = array_map(
-				static fn (array $row): array => ['valor' => (string)$row['valor'], 'establecimientos' => (int)$row['n']],
-				$result->fetchAll(),
-			);
-			$result->closeCursor();
-		}
-
-		return $dimensions;
 	}
 }

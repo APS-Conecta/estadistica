@@ -22,13 +22,8 @@
 #     without a typed denominador saying so (#188), a DEIS code that is not one is
 #     a Spanish 400, and the commitment queues the Resumen's rebuild, which
 #     the background work stores (docs/adr/0009)
-#   - the OCS surface answers every user, attribute routes and all: the
-#     fuentes list with the PIV from FONASA, a Spanish 400 for a year DEIS
-#     never published, a 404 for a fuente that does not exist (a14)
-#   - a consulta posted as JSON is answered in the OCS envelope, and a
-#     tampered spec or DEIS code is a Spanish 422, never a SQL error (a14, a16)
-#   - no route of preguntas or tableros answers (404), and openapi.json names
-#     none
+#   - no route of preguntas, tableros, fuentes or consultas answers (404), and
+#     openapi.json names indicadores, resumen and planillas alone
 #   - the icon serves, the .htaccess holes stay shut, the bundles and the tabs'
 #     chunks build and serve, and openapi.json regenerates without drift once
 #     the OCS surface exists, from a composer.phar that must be the pinned build
@@ -522,115 +517,16 @@ web_as admin "$ADMIN_TOKEN" -H "$OCSH" -H 'Content-Type: application/json' -o /d
 	-X PUT --data '{"year":2026,"commitments":[]}' "$GOALS"
 occ config:app:delete "$APP" deis_code >/dev/null 2>&1
 METAS_ESTABLISHMENT=''
-# The delete reaches the web process the same way, and the checks below expect
-# an install with no establishment.
-sleep 4
-
-# --- the OCS surface: every user reads the fuentes (a14) ----------------------
-# The outsider is in no delegated group: reading is everyone's (D6). The routes
-# exist only if ApiController's attributes registered them, which is the
-# wiring no unit test can see.
-FUENTES="$BASE/ocs/v2.php/apps/$APP/api/v1/fuentes"
-JSONH='Accept: application/json'
-
-fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H "$JSONH" "$FUENTES"
-is "$CODE" '200' \
-	"any user reads the fuentes over OCS (200)" \
-	"the fuentes did NOT answer 200 to a plain user — is ApiController routed?"
-expect "$BODY" '"status":"ok"' \
-	"the fuentes answer in the OCS envelope with status ok" \
-	"the fuentes answer does NOT carry status ok"
-expect "$BODY" '"id":"establecimientos"' \
-	"the fuentes list REM and the establishments" \
-	"the fuentes list does NOT carry the establishments"
-expect "$BODY" '"id":"piv"' \
-	"the fuentes list the PIV" \
-	"the fuentes list does NOT carry the PIV"
-expect "$BODY" '"origen":"FONASA"' \
-	"the PIV names FONASA as its origen" \
-	"the PIV does NOT name FONASA as its origen"
-
-fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H "$JSONH" "$FUENTES/rem-a?anio=1990"
-is "$CODE" '400' \
-	"a year DEIS never published is refused with 400" \
-	"a year DEIS never published was NOT refused with 400"
-expect "$BODY" 'debe estar entre 2009' \
-	"the 400 is the Spanish sentence" \
-	"the 400 does NOT carry the Spanish sentence"
-
-is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H "$JSONH" -o /dev/null -w '%{http_code}' "$FUENTES/nada")" '404' \
-	"a fuente that does not exist is 404" \
-	"a fuente that does not exist was NOT 404"
-
-# --- consultas: one spec, answered or refused in Spanish (a14, a16) ----------
-# Posted as JSON, the way a suite app or M3 sends it. The spec reaches the
-# controller only if the attribute registered the route AND Nextcloud mapped
-# the JSON object onto its array parameter: the wiring no unit test can see.
-# A consulta that asks to compare is answered with our series alone, so it needs
-# the establishment: without one there are no figures, and the refusal says so.
-CONSULTAS="$BASE/ocs/v2.php/apps/$APP/api/v1/consultas"
-CTYPE='Content-Type: application/json'
-SPEC="{\"fuente\":\"rem-a\",\"periodo\":{\"desde\":\"$YEAR-01\",\"hasta\":\"$YEAR-01\"},\"filtros\":{\"codigos\":[\"02010420\"],\"columnas\":[\"col01\"]},\"comparar\":{\"nacional\":true}}"
-
-CONSULTA=(-H "$OCSH" -H "$JSONH" -H "$CTYPE" -X POST)
-
-fetch "$OUTSIDER" "$OUTSIDER_TOKEN" "${CONSULTA[@]}" --data "{\"consulta\":$SPEC}" "$CONSULTAS"
-is "$CODE" '422' \
-	"with no establishment configured a consulta is refused (422)" \
-	"a consulta with no establishment was NOT refused with 422 — is the route registered, and the JSON body mapped?"
-expect "$BODY" 'Falta configurar el establecimiento' \
-	"the refusal says what is missing" \
-	"the refusal does NOT say the establishment is missing"
-
-occ config:app:set "$APP" deis_code --value=900001 >/dev/null
-METAS_ESTABLISHMENT=1
-# A worker may not have seen the setting yet: ask until it answers, for 30 s.
-deadline=$((SECONDS + 30))
-while fetch "$OUTSIDER" "$OUTSIDER_TOKEN" "${CONSULTA[@]}" --data "{\"consulta\":$SPEC}" "$CONSULTAS"
-	[ "$CODE" != '200' ] && [ "$SECONDS" -lt "$deadline" ]; do
-	sleep 1
-done
-is "$CODE" '200' \
-	"any user's consulta is answered (200)" \
-	"a consulta was NOT answered with 200"
-expect "$BODY" '"status":"ok"' \
-	"the consulta answers in the OCS envelope with status ok" \
-	"the consulta answer does NOT carry status ok"
-expect "$BODY" '"nacional":null,"pares":null' \
-	"a consulta that asks to compare is answered with our series alone" \
-	"the consulta answer still carries a compared series"
-fetch "$OUTSIDER" "$OUTSIDER_TOKEN" "${CONSULTA[@]}" --data "{\"consulta\":$SPEC,\"establecimiento\":\"900002\"}" "$CONSULTAS"
-is "$CODE" '422' \
-	"another establishment's consulta is refused (422)" \
-	"another establishment's consulta was NOT refused with 422"
-expect "$BODY" 'Solo se muestran las cifras de tu establecimiento' \
-	"the refusal is the Spanish sentence" \
-	"the refusal does NOT carry the Spanish sentence"
-occ config:app:delete "$APP" deis_code >/dev/null 2>&1
-METAS_ESTABLISHMENT=''
-
-for tampering in '"sql":"DROP TABLE x"|no admite' '"metrica":"max"|no existe'; do
-	key="${tampering%%|*}"
-	sentence="${tampering#*|}"
-	fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H "$OCSH" -H "$JSONH" -H "$CTYPE" -X POST \
-		--data "{\"consulta\":${SPEC%\}},$key}}" "$CONSULTAS"
-	is "$CODE" '422' \
-		"a tampered spec ($key) is refused with 422" \
-		"a tampered spec ($key) was NOT refused with 422"
-	expect "$BODY" "$sentence" \
-		"the refusal is the Spanish sentence, not a SQL error" \
-		"the refusal does NOT carry the Spanish sentence"
-done
 
 # --- what the app does not serve ----------------------------------------------
-for path in preguntas preguntas/1 tableros tableros/1; do
-	is "$(web_as admin "$ADMIN_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_code}' "$BASE/ocs/v2.php/apps/$APP/api/v1/$path")" '404' \
-		"GET $path is 404" \
-		"GET $path is NOT 404"
+for route in 'GET preguntas' 'GET preguntas/1' 'GET tableros' 'GET tableros/1' 'GET fuentes' 'GET fuentes/rem-a' 'POST consultas'; do
+	is "$(web_as admin "$ADMIN_TOKEN" -H "$OCSH" -o /dev/null -w '%{http_code}' -X "${route% *}" "$BASE/ocs/v2.php/apps/$APP/api/v1/${route#* }")" '404' \
+		"$route is 404" \
+		"$route is NOT 404"
 done
-is "$(grep -cE 'preguntas|tableros' openapi.json)" '0' \
-	"openapi.json names no route of preguntas or tableros" \
-	"openapi.json still names preguntas or tableros"
+is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas resumen' \
+	"openapi.json names indicadores, resumen and planillas alone" \
+	"openapi.json names other routes than indicadores, resumen and planillas"
 
 # --- the icon ----------------------------------------------------------------
 icon="$(web_as admin "$ADMIN_TOKEN" -o /dev/null -w '%{http_code} %{content_type} %{size_download}' \

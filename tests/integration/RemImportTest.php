@@ -13,8 +13,6 @@ use OCA\Estadistica\Catalog\DictionaryParser;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
-use OCA\Estadistica\Query\QueryExecutor;
-use OCA\Estadistica\Query\QuerySpec;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RangeReader;
@@ -134,34 +132,23 @@ class RemImportTest extends IntegrationTestCase {
 			$members["Diccionarios/DICCIONARIO CODIGOS S{$serie}_98_V1.0.xlsm"] = (string)file_get_contents(self::official('dictionary', "S{$serie}_27_V1.0"));
 		}
 		$zip = ZipFixture::zip($members);
-		$local = Server::get(EstablishmentConfig::class)->get();
-		$ask = static fn (string $serie, string $codigo): array => Server::get(QueryExecutor::class)->answer(QuerySpec::from([
-			'fuente' => 'rem-' . strtolower($serie),
-			'periodo' => ['desde' => '2098-01', 'hasta' => '2098-02'],
-			'filtros' => ['codigos' => [$codigo], 'columnas' => ['col01']],
-			'agrupar' => ['mes'],
-		], 2098), $local);
+		$ask = fn (string $serie, string $codigo, int $estab = 900001): array => $this->series('rem-' . strtolower($serie), '2098-01', '2098-02', [$codigo], ['col01'], $estab);
 
 		foreach ($series as $serie => [$codigo, $hoja, $prestacion]) {
 			self::assertNull($this->import($zip, 2098, $serie)->getLastError(), $serie);
 
-			$answer = $ask($serie, $codigo);
-
-			self::assertSame([['2098-01', 1.0], ['2098-02', 2.0]], array_map(
-				static fn (array $punto): array => [$punto['grupo'][0], $punto['valor']],
-				$answer['series']['local'],
-			), "$serie by month: ZipFixture's col01 is the month");
-			self::assertSame($hoja, $answer['etiquetas']['codigos'][0]['hoja']);
-			self::assertStringEndsWith($prestacion, $answer['etiquetas']['codigos'][0]['prestacion']);
+			self::assertSame(['2098-01' => 1.0, '2098-02' => 2.0], $ask($serie, $codigo), "$serie by month: ZipFixture's col01 is the month");
+			$label = Server::get(Catalog::class)->labels(2098, $serie, [$codigo])[$codigo];
+			self::assertSame($hoja, $label['hoja']);
+			self::assertStringEndsWith($prestacion, $label['prestacion']);
 		}
 
 		$this->provision(EstablishmentConfig::KEY_DEIS, '900009');
-		$local = Server::get(EstablishmentConfig::class)->get();
 		foreach ($series as $serie => [$codigo]) {
 			$state = $this->import($zip, 2098, $serie);
 			self::assertSame([null, 0], [$state->getLastError(), $state->getRowCount()], $serie);
-			self::assertSame(Sources::EMPTY, array_column(Server::get(Sources::class)->one('rem-' . strtolower($serie), 2026)['anios'], 'estado', 'anio')[2098], $serie);
-			self::assertSame([], $ask($serie, $codigo)['series']['local'], $serie);
+			self::assertSame(Sources::EMPTY, array_column(array_column(Server::get(Sources::class)->all(), null, 'id')['rem-' . strtolower($serie)]['anios'], 'estado', 'anio')[2098], $serie);
+			self::assertSame([], $ask($serie, $codigo, 900009), $serie);
 		}
 	}
 

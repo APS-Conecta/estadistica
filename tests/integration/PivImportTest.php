@@ -273,17 +273,14 @@ class PivImportTest extends IntegrationTestCase {
 		self::assertSame([], $this->stored(self::TYPED . '-12-31'));
 	}
 
-	/** a14: the PIV is a fuente, from FONASA, dated by its newest corte, with its cortes as its catálogo. */
+	/** a14: the PIV is a fuente, from FONASA, dated by its newest corte, whose people it counts. */
 	public function testThePivIsAFuenteFromFonasa(): void {
 		$this->drop(self::fonasa(2098));
 		$this->dropsFor(self::UID)->accept('/' . self::DROPPED);
-		$sources = Server::get(Sources::class);
 
-		$listed = array_values(array_filter($sources->all(), static fn (array $fuente): bool => $fuente['id'] === 'piv'));
-		self::assertSame(['FONASA', '2098-12-31', 'ok'], [$listed[0]['origen'], $listed[0]['fecha_corte'], $listed[0]['estado']]);
-		self::assertSame(
-			['corte' => '2098-12-31', 'establecimientos' => 2, 'inscritos' => 480],
-			$sources->one('piv', null)['catalogo']['cortes'][0],
-		);
+		$piv = array_column(Server::get(Sources::class)->all(), null, 'id')['piv'];
+		self::assertSame(['FONASA', '2098-12-31', 'ok'], [$piv['origen'], $piv['fecha_corte'], $piv['estado']]);
+		$corte = Server::get(PivImporter::class)->cortes()[0];
+		self::assertSame(['2098-12-31', 2, 480], [$corte['corte'], $corte['establishments'], $corte['inscritos']]);
 	}
 }

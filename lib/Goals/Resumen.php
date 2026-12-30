@@ -35,7 +35,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
  * - **One formula path.** The cards are GoalEvaluator's answer for the
  *   establishment alone, so a card's N, D and % are GET indicadores' local
  *   series for the same month: the same compiled consultas, in one read-only
- *   snapshot (docs/adr/0006 amendment).
+ *   snapshot (docs/adr/0006).
  * - **Cumple** against the meta comprometida when one is typed, else the
  *   meta nacional. A manual meta (VIII) is its cumplimiento informado.
  * - **Estado** says why a meta shows no figure: «falta el denominador oficial
@@ -56,7 +56,7 @@ use OCP\AppFramework\Db\DoesNotExistException;
  *   month's origen, the planilla's with the day it was saved or else the
  *   fecha de corte of its year's load (origin()),
  *   each year's ruta with its periodos moved (ruta()), each código labelled
- *   by that year's diccionario as POST consultas labels it
+ *   by that year's diccionario
  *   (QueryExecutor::label), and the metas' referencia.
  * - **Meta mínima** (Res. Exenta 732): the lowest meta comprometida the
  *   meta's seed rule allows: a fixed figure, or one from the projection to
@@ -180,7 +180,7 @@ class Resumen {
 	 * @param int $anio the current year
 	 * @param ?array<string, ?string> $fechaCorteLocal the establishment's own last month (YYYY-MM) by fuente; null without one
 	 * @param list<Historico> $historico
-	 * @param ?Fuente $fuente the numerador's, as GET fuentes serves it
+	 * @param ?Fuente $fuente the numerador's
 	 * @param array<string, string> $planillas the months a planilla covers in the numerador's serie, each with the day it was saved
 	 * @param ?Minima $minima its meta mínima (minimum())
 	 * @param bool $typed whether a figure of the current year was typed in Configuración
@@ -292,11 +292,11 @@ class Resumen {
 
 	/**
 	 * A part of a meta's ruta as the source panel shows it: its fuente, named
-	 * as GET fuentes names it, its periodo (YYYY-MM) and each consulta's
+	 * as Sources names it, its periodo (YYYY-MM) and each consulta's
 	 * códigos, labelled by $labels.
 	 *
 	 * @param ?Parte $part
-	 * @param array<string, Fuente> $fuentes by id, as GET fuentes serves them
+	 * @param array<string, Fuente> $fuentes by id
 	 * @param Closure(QuerySpec): list<Etiqueta> $labels
 	 * @return ?Ruta
 	 */
@@ -316,7 +316,7 @@ class Resumen {
 	/**
 	 * A denominador of FONASA's inscritos: no periodo, no códigos.
 	 *
-	 * @param Fuente $piv as GET fuentes serves it
+	 * @param Fuente $piv
 	 * @return Ruta
 	 */
 	private static function population(array $piv): array {
