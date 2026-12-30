@@ -107,7 +107,7 @@ class ApiController extends OCSController {
 	#[ApiRoute(verb: 'GET', url: '/api/v1/indicadores')]
 	public function indicadores(?int $anio = null, string $pares = 'tipo', ?string $establecimiento = null): DataResponse {
 		$current = $this->window->currentYear();
-		// 400, not 422: the request itself is unintelligible (fuente()'s rule).
+		// 400, not 422: the request itself is unintelligible.
 		if ($anio !== null && ($anio < YearWindow::EARLIEST || $anio > $current + 1)) {
 			return new DataResponse(['message' => sprintf('El año de las metas debe estar entre %d y %d.', YearWindow::EARLIEST, $current + 1)], Http::STATUS_BAD_REQUEST);
 		}

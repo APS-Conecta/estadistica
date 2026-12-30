@@ -29,7 +29,7 @@
   that year's diccionario as in the metas year's. Labels are compared after folding case, accents and plurals. No
   mapping of ours stands in. Any other year shows «sin datos comparables», with nothing estimated.
 - **Computed once per change, then read.** After each load of REM or of a planilla, and only then, the job asks every
-  ruta of every comparable year for the establishment, with the same statements a consulta compiles to (ADR-0006).
+  ruta of every comparable year for the establishment, with the same statements as the metas (ADR-0006).
   It stores the results with their sources. The view and `GET /api/v1/resumen` read only what was stored, so every
   reader sees the same numbers until the next change.
 - **Only the establishment.** The Resumen sets each meta beside the establishment's own past years only, and

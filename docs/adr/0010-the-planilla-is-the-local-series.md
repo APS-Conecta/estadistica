@@ -40,4 +40,4 @@
   by saving the planilla again.
 - A planilla saved mid-month makes that month partial, and the month shows what it holds. The Resumen states the
   month's source and date; it never fills in the rest from DEIS.
-- A consulta answers the local series alone, DEIS overlaid by planillas; its informantes are unchanged.
+- A consulta answers the local series, DEIS overlaid by planillas.

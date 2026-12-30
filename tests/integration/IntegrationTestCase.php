@@ -73,16 +73,10 @@ abstract class IntegrationTestCase extends TestCase {
 	 * @return array<string, float> YYYY-MM → valor
 	 */
 	final protected function series(string $fuente, string $desde, string $hasta, array $codigos, array $columnas, int $estab = 900001): array {
-		$spec = QuerySpec::from([
-			'fuente' => $fuente,
-			'periodo' => ['desde' => $desde, 'hasta' => $hasta],
-			'filtros' => ['codigos' => $codigos, 'columnas' => $columnas],
-			'agrupar' => ['mes'],
-		], (int)substr($hasta, 0, 4));
+		$spec = QuerySpec::from($fuente, ['desde' => $desde, 'hasta' => $hasta], $codigos, $columnas, (int)substr($hasta, 0, 4));
 		$executor = Server::get(QueryExecutor::class);
-		$points = $executor->readOnly(static fn (): array => $executor->series($spec, $codigos, $estab));
 
-		return array_combine(array_map(static fn (array $point): string => (string)$point['grupo'][0], $points), array_column($points, 'valor'));
+		return array_column($executor->readOnly(static fn (): array => $executor->series($spec, $estab)), 'valor', 'mes');
 	}
 
 	/** Empties app data of every versión de formulario. */

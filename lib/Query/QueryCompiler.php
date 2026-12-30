@@ -6,7 +6,6 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Query;
 
-use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\RemReader;
 
 /**
@@ -14,30 +13,21 @@ use OCA\Estadistica\Rem\RemReader;
  *
  * - **Parameter-only.** Every value is bound. The SQL is built only from this
  *   class's own fixed text and from names QuerySpec checked against closed
- *   sets: columns col01…col50, DIMENSIONS, TRAITS, METRICS. Nothing the caller
- *   typed is written into it, so two consultas that differ only in their
+ *   sets, the columns col01…col50, so two consultas that differ only in their
  *   values compile to the same SQL (QueryCompilerTest).
  * - **One series, the establishment's** (docs/adr/0014), and it is DEIS
  *   overlaid by planillas (docs/adr/0010): it reads local(), where the newest
  *   planilla of a serie and month stands in for every DEIS row of its
  *   establishment.
  * - **Only reported cells count.** A row's value is its reported cells among
- *   the chosen columns, summed; grouped by columna, the columns are unpivoted
- *   (LATERAL VALUES) instead, one value per cell. An empty cell is NULL, never
- *   0 (docs/adr/0004), and an establishment «informante» is one with at least
- *   one reported cell among the chosen columns.
- * - **Each establishment is summed first** (#27), then its sums are summed
- *   and counted: without count(DISTINCT), PostgreSQL aggregates in parallel.
+ *   the chosen columns, summed. An empty cell is NULL, never 0 (docs/adr/0004).
  *
  * It is pure (no Nextcloud class).
  *
  * @psalm-type Compiled = array{sql: string, params: list<int|string>}
- * @psalm-type Punto = array{grupo: list<int|string|null>, valor: float, informantes: int}
+ * @psalm-type Punto = array{mes: string, valor: float}
  */
 final class QueryCompiler {
-	/** A series has at most this many groups. One more is fetched, to know it overflowed. */
-	public const MAX_GROUPS = 5000;
-
 	/**
 	 * The planillas that count: the newest leído planilla of each
 	 * establishment, serie and month, by modification time, then file id. One
@@ -48,58 +38,19 @@ final class QueryCompiler {
 	public const PLANILLAS = 'SELECT DISTINCT ON (estab, serie, anio, mes) file_id, estab, serie, anio, mes, mtime'
 		. ' FROM *PREFIX*estadistica_planilla WHERE error IS NULL AND estab IS NOT NULL ORDER BY estab, serie, anio, mes, mtime DESC, file_id DESC';
 
-	private const METRIC = [
-		'suma' => 'sum(s.valor)',
-		'promedio_establecimiento' => 'sum(s.valor) / count(*)',
-	];
-
 	/**
-	 * @param list<string> $codigos what the filtros resolved to (QueryExecutor)
 	 * @param int $estab the establishment whose series this is
 	 * @return Compiled
 	 */
-	public static function compile(QuerySpec $spec, array $codigos, int $estab): array {
-		// A trait is the establishment's, so it joins its sums, not its rows.
-		$inner = [];
-		$outer = [];
-		foreach ($spec->agrupar as $i => $dimension) {
-			if (in_array($dimension, QuerySpec::TRAITS, true)) {
-				$outer[] = self::expression($dimension) . " AS g$i";
-			} else {
-				$inner["g$i"] = self::expression($dimension) . " AS g$i";
-				$outer[] = "s.g$i";
-			}
-		}
-		$byColumna = in_array('columna', $spec->agrupar, true);
+	public static function compile(QuerySpec $spec, int $estab): array {
 		$columns = array_map(static fn (int $col): string => sprintf('r.col%02d', $col), $spec->columnas);
 
-		$sql = 'SELECT ' . implode(', ', [...$inner, 'r.estab', 'sum(' . ($byColumna ? 'c.valor' : self::total($columns)) . ') AS valor'])
-			. ' FROM ' . self::local() . ' r';
-		if ($byColumna) {
-			$cells = implode(', ', array_map(static fn (int $col, string $column): string => "($col, $column)", $spec->columnas, $columns));
-			$sql .= " CROSS JOIN LATERAL (VALUES $cells) AS c(columna, valor)";
-		}
-		$sql .= ' WHERE r.serie = ? AND r.anio BETWEEN ? AND ? AND r.anio * 100 + r.mes BETWEEN ? AND ?'
-			. ' AND r.codigo = ANY(CAST(? AS text[]))'
-			. ($byColumna ? ' AND c.valor IS NOT NULL' : '')
-			. ' AND r.estab = ?';
-		$params = [
-			$spec->serie, $spec->firstYear(), $spec->lastYear(), $spec->desde, $spec->hasta,
-			self::textArray($codigos), $estab,
+		return [
+			'sql' => 'SELECT r.anio, r.mes, sum(' . self::total($columns) . ') AS valor FROM ' . self::local() . ' r'
+				. ' WHERE r.serie = ? AND r.anio BETWEEN ? AND ? AND r.anio * 100 + r.mes BETWEEN ? AND ?'
+				. ' AND r.codigo = ANY(CAST(? AS text[])) AND r.estab = ? GROUP BY r.anio, r.mes ORDER BY r.anio, r.mes',
+			'params' => [$spec->serie, $spec->firstYear(), $spec->lastYear(), $spec->desde, $spec->hasta, self::textArray($spec->codigos), $estab],
 		];
-
-		$outer[] = self::METRIC[$spec->metrica] . ' AS valor';
-		$outer[] = 'count(*) AS informantes';
-		$sql = 'SELECT ' . implode(', ', $outer)
-			. " FROM ($sql GROUP BY " . implode(', ', [...array_keys($inner), 'r.estab']) . ') s'
-			. (array_intersect($spec->agrupar, QuerySpec::TRAITS) === [] ? '' : ' LEFT JOIN *PREFIX*estadistica_establishment e ON e.estab = s.estab')
-			. ' WHERE s.valor IS NOT NULL';
-		if ($spec->agrupar !== []) {
-			$aliases = implode(', ', array_map(static fn (int $i): string => "g$i", array_keys($spec->agrupar)));
-			$sql .= " GROUP BY $aliases ORDER BY $aliases LIMIT " . (self::MAX_GROUPS + 1);
-		}
-
-		return ['sql' => $sql, 'params' => $params];
 	}
 
 	/**
@@ -129,7 +80,7 @@ final class QueryCompiler {
 
 	/**
 	 * A row's reported cells among $columns, summed: NULL when none is
-	 * reported, so the row makes no establishment informante.
+	 * reported.
 	 *
 	 * @param non-empty-list<string> $columns
 	 */
@@ -139,55 +90,15 @@ final class QueryCompiler {
 	}
 
 	/**
-	 * One series' rows as points. grupo lists the group's values in agrupar's
-	 * order: mes as YYYY-MM, columna as colNN, a trait as the register writes
-	 * it (null for an establishment the register lacks).
+	 * A series' rows as points, mes as YYYY-MM. A month whose chosen cells are
+	 * all blank sums to NULL, and is no point.
 	 *
 	 * @param list<array<string, mixed>> $rows
 	 * @return list<Punto>
-	 * @throws RefusedException more groups than MAX_GROUPS
 	 */
-	public static function points(QuerySpec $spec, array $rows): array {
-		if (count($rows) > self::MAX_GROUPS) {
-			throw new RefusedException(sprintf(
-				'La consulta da más de %s grupos: acota el periodo, las prestaciones o lo que se agrupa.',
-				number_format(self::MAX_GROUPS, 0, ',', '.'),
-			));
-		}
+	public static function points(array $rows): array {
+		$reported = array_filter($rows, static fn (array $row): bool => $row['valor'] !== null);
 
-		$points = [];
-		foreach ($rows as $row) {
-			// Without agrupar, nothing reported is still one row: sum NULL, count 0.
-			if ((int)$row['informantes'] === 0) {
-				continue;
-			}
-			$grupo = [];
-			foreach ($spec->agrupar as $i => $dimension) {
-				$grupo[] = self::value($dimension, $row["g$i"]);
-			}
-			$points[] = ['grupo' => $grupo, 'valor' => (float)$row['valor'], 'informantes' => (int)$row['informantes']];
-		}
-
-		return $points;
-	}
-
-	private static function expression(string $dimension): string {
-		return match ($dimension) {
-			'anio' => 'r.anio',
-			'mes' => 'r.anio * 100 + r.mes',
-			'codigo' => 'r.codigo',
-			'columna' => 'c.columna',
-			// QuerySpec let only DIMENSIONS through; what is left is a trait.
-			default => "e.$dimension",
-		};
-	}
-
-	private static function value(string $dimension, mixed $value): int|string|null {
-		return match ($dimension) {
-			'anio' => (int)$value,
-			'mes' => sprintf('%04d-%02d', intdiv((int)$value, 100), (int)$value % 100),
-			'columna' => sprintf('col%02d', (int)$value),
-			default => $value === null ? null : (string)$value,
-		};
+		return array_values(array_map(static fn (array $row): array => ['mes' => sprintf('%04d-%02d', (int)$row['anio'], (int)$row['mes']), 'valor' => (float)$row['valor']], $reported));
 	}
 }

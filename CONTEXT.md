@@ -80,11 +80,8 @@ compares it with no other establishment. «Meta nacional» is the resolución's 
 **Sin informar** — a cell with no written number, or a planilla's total of cells with none. It is never 0: a month, or a
 meta, with no written number in any of its cells has no figure.
 
-**Informante** — an establishment that reported at least one of the chosen cells in the periodo. **Promedio por
-establecimiento** is the suma ÷ the informantes.
-
-**Consulta** — one question as a spec: a fuente, a periodo, the filters, up to two dimensions to group by and a
-métrica. The metas send them, and it is the only way figures are read.
+**Consulta** — one term of a meta's ruta as the database is asked it: a fuente, a periodo, códigos and columns. It
+answers the local series, month by month. No route takes one.
 
 ## Metas
 
