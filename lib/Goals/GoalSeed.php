@@ -274,12 +274,7 @@ final class GoalSeed {
 				}
 				self::keys($term, ['codigos', 'columnas'], sprintf('%s, %s', $what, $sign));
 				try {
-					$specs[$sign][] = QuerySpec::from([
-						'fuente' => $fuente,
-						'periodo' => $raw['periodo'] ?? null,
-						'filtros' => ['codigos' => $term['codigos'] ?? [], 'columnas' => $term['columnas'] ?? []],
-						'agrupar' => ['mes'],
-					], $year);
+					$specs[$sign][] = QuerySpec::from($fuente, $raw['periodo'] ?? null, $term['codigos'] ?? [], $term['columnas'] ?? [], $year);
 				} catch (RefusedException $e) {
 					throw new RefusedException(sprintf('%s: %s', $what, $e->getMessage()), 0, $e);
 				}

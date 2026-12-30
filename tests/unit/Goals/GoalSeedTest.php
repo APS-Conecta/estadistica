@@ -80,7 +80,6 @@ final class GoalSeedTest extends TestCase {
 		self::assertCount(1, $numerador['sumar']);
 		self::assertSame(['02010420', '03500366'], $numerador['sumar'][0]->codigos);
 		self::assertSame([8, 9, 10, 11], $numerador['sumar'][0]->columnas);
-		self::assertSame(['mes'], $numerador['sumar'][0]->agrupar, 'a route is asked month by month');
 		self::assertSame([], $numerador['restar']);
 
 		$denominador = $meta['denominador'];

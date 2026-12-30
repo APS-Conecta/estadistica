@@ -32,7 +32,6 @@ use Throwable;
  * comes first, as PostgreSQL requires.
  *
  * @psalm-import-type Punto from QueryCompiler
- * @psalm-import-type Compiled from QueryCompiler
  * @psalm-import-type Label from Catalog
  * @psalm-type Etiqueta = array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<string, string>, nota: ?string}
  */
@@ -115,29 +114,18 @@ class QueryExecutor {
 	}
 
 	/**
-	 * One series of a consulta. Public for the metas
-	 * (GoalEvaluator), which ask every route of a year inside one readOnly():
-	 * it runs only there.
+	 * A consulta's series for the establishment. It runs only inside
+	 * readOnly(), where GoalEvaluator asks every term of a year.
 	 *
-	 * @param list<string> $codigos
 	 * @return list<Punto>
 	 */
-	public function series(QuerySpec $spec, array $codigos, int $estab): array {
-		return $this->points($spec, QueryCompiler::compile($spec, $codigos, $estab));
-	}
-
-	/**
-	 * A compiled statement's rows, as $spec's points.
-	 *
-	 * @param Compiled $compiled
-	 * @return list<Punto>
-	 */
-	private function points(QuerySpec $spec, array $compiled): array {
+	public function series(QuerySpec $spec, int $estab): array {
+		$compiled = QueryCompiler::compile($spec, $estab);
 		$result = $this->db->executeQuery($compiled['sql'], $compiled['params']);
 		$rows = $result->fetchAll();
 		$result->closeCursor();
 
-		return QueryCompiler::points($spec, $rows);
+		return QueryCompiler::points($rows);
 	}
 
 	/**

@@ -34,9 +34,8 @@
   metas, or holds an older `version`. A file an admin loaded with a version as high or higher stays theirs.
 - **A route is consultas.** A numerador or a REM denominador is one fuente, a periodo ending in the metas' year, and
   the códigos × columnas to add (`sumar`) and to subtract (`restar`). Each term is judged by `QuerySpec::from()`, so a
-  seed names nothing a consulta could not (a16). The terms are asked on the server, with the statements a consulta
-  compiles to, in one read-only snapshot for the whole year (docs/adr/0006 amendment), and
-  `GET /api/v1/indicadores` serves the result.
+  seed names no column the REM table lacks (a16). The terms are asked on the server, in one read-only snapshot for the
+  whole year (docs/adr/0006), and `GET /api/v1/indicadores` serves the result.
 - **A denominador counts REM, people, or a commitment.** People are FONASA's inscritos for the meta year (the corte
   rule and the band rule of docs/adr/0007), as age groups, each of one sex or both, times an optional prevalence.
   `{"comprometido": true}` is a denominator only the establishment's commitment gives.

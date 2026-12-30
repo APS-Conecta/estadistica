@@ -22,7 +22,6 @@ final class SchemaTest extends IntegrationTestCase {
 	public static function indexes(): array {
 		return [
 			'the upsert\'s arbiter (IngestStateMapper::markPending)' => ['estadistica_ingest', 'estad_ingest_key_idx', '(anio, serie)'],
-			'a hoja\'s códigos (Catalog::scope)' => ['estadistica_code', 'estad_code_hoja_idx', '(serie, hoja, anio)'],
 		];
 	}
 
@@ -75,6 +74,7 @@ final class SchemaTest extends IntegrationTestCase {
 			}
 			self::assertSame(self::DROPPED, $this->tablesLeft());
 			$this->db()->executeStatement('ALTER TABLE *PREFIX*estadistica_dictionary ADD COLUMN sheets TEXT');
+			$this->db()->executeStatement('CREATE INDEX estad_code_hoja_idx ON *PREFIX*estadistica_code (serie, hoja, anio)');
 			foreach ([
 				"estadistica_archivo (file_id, owner, nombre, mtime, filas, dimensiones, numericas, checked_at) VALUES (?, 'admin', 'Controles', 1, 1, '[\"Sector\"]', '[\"Controles\"]', 1)" => [$file->getId()],
 				"estadistica_archivo_cifra (file_id, anio, mes, dimensiones, columna, valor) VALUES (?, 2026, 1, '{\"Sector\": \"Norte\"}', 'Controles', 7)" => [$file->getId()],
@@ -89,6 +89,7 @@ final class SchemaTest extends IntegrationTestCase {
 
 			self::assertSame([], $this->tablesLeft());
 			self::assertNotContains('sheets', $this->dictionaryColumns());
+			self::assertFalse($this->db()->executeQuery("SELECT 1 FROM pg_indexes WHERE indexname = 'estad_code_hoja_idx'")->fetchOne());
 			$left = $this->queued();
 			self::assertNotContains('OCA\Estadistica\BackgroundJob\ArchivoJob', $left);
 			self::assertTrue($files->nodeExists($name));

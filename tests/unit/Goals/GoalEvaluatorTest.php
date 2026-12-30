@@ -18,11 +18,11 @@ use PHPUnit\Framework\TestCase;
  * Every expected figure is worked out by hand in the comment beside it.
  */
 final class GoalEvaluatorTest extends TestCase {
-	/** @return list<array{grupo: list<string>, valor: float, informantes: int}> */
+	/** @return list<array{mes: string, valor: float}> */
 	private static function points(array $byMonth): array {
 		$points = [];
 		foreach ($byMonth as $mes => $valor) {
-			$points[] = ['grupo' => [$mes], 'valor' => (float)$valor, 'informantes' => 1];
+			$points[] = ['mes' => $mes, 'valor' => (float)$valor];
 		}
 
 		return $points;

@@ -12,54 +12,18 @@ use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
 
 /**
- * One consulta: the question the metas view, the
- * OCS API and M3's AI all ask in the same words (docs/adr/0006).
- *
- *     {
- *       "fuente":   "rem-a",
- *       "periodo":  {"desde": "2025-10", "hasta": "2026-09"},
- *       "filtros":  {"hoja": "A03", "seccion": "…", "codigos": ["02010420"], "columnas": ["col08", "col09"]},
- *       "agrupar":  ["mes"],
- *       "metrica":  "promedio_establecimiento"
- *     }
- *
- * - fuente is a REM serie's id from GET fuentes (rem-a, rem-bm, rem-bs,
- *   rem-d, rem-p).
- * - periodo is a range of months, which is how Meta I's October-to-September
- *   window crosses a year. It is required, because a consulta over every year
- *   scans the whole table.
- * - filtros must say what is summed: a hoja (optionally one of its
- *   secciones) or códigos, and the columns. Each REM column counts something
- *   different (an age band, a sex, a total), so none is assumed.
- * - agrupar takes at most two DIMENSIONS. mes is the periodo's month
- *   (YYYY-MM), so a cross-year series stays in order.
- * - metrica is suma, or promedio_establecimiento: the suma ÷ the
- *   establishments that reported (a7). It defaults to suma.
- * - comparar is accepted and ignored: the answer is our centre's series
- *   alone, so a saved consulta that asks to compare keeps opening.
+ * One consulta: a term of a meta's ruta, as the database is asked it
+ * (docs/adr/0006): the chosen columns of the named códigos of one REM serie,
+ * month by month over a periodo, which may cross a year (Meta I's does). Each
+ * REM column counts something different, so none is assumed.
  *
  * from() is the only way in. It refuses in Spanish whatever it does not
- * understand, so nothing after it sees an unknown key, a column outside
- * col01…col50 or an aggregate that is not one of two (a16). The keys are
- * Spanish because the spec is the public contract (Naming). No key is
- * renamed or repurposed: later milestones only add.
+ * understand, so nothing after it sees a column outside col01…col50 (a16).
  *
  * It is pure (no Nextcloud class), so the rules are unit-tested in bare PHP.
  */
 final class QuerySpec {
-	public const METRICS = ['suma', 'promedio_establecimiento'];
-
-	/**
-	 * The establishment traits a series is grouped by. They are
-	 * estadistica_establishment's own column names.
-	 */
-	public const TRAITS = ['tipo', 'dependencia', 'nivel', 'servicio', 'region', 'comuna'];
-
-	public const DIMENSIONS = ['anio', 'mes', 'codigo', 'columna', ...self::TRAITS];
-
-	public const MAX_DIMENSIONS = 2;
-
-	/** A whole hoja is ≈ 200 códigos. */
+	/** A term of a ruta names a few. */
 	public const MAX_CODES = 1000;
 
 	/** RemReader's charset for a código: what can be stored can be asked for. */
@@ -70,68 +34,26 @@ final class QuerySpec {
 	 * @param int $hasta the last month, YYYYMM
 	 * @param list<string> $codigos
 	 * @param list<int> $columnas 1–50, ascending
-	 * @param list<string> $agrupar
 	 */
 	private function __construct(
 		public readonly string $fuente,
 		public readonly string $serie,
 		public readonly int $desde,
 		public readonly int $hasta,
-		public readonly ?string $hoja,
-		public readonly ?string $seccion,
 		public readonly array $codigos,
 		public readonly array $columnas,
-		public readonly array $agrupar,
-		public readonly string $metrica,
 	) {
 	}
 
 	/**
-	 * @param array<array-key, mixed> $raw the consulta as it arrived: a decoded JSON object
+	 * @param key-of<Sources::REM> $fuente
+	 * @param mixed $periodo {desde, hasta}, each AAAA-MM
 	 * @throws RefusedException
 	 */
-	public static function from(array $raw, int $currentYear): self {
-		self::keys($raw, ['fuente', 'periodo', 'filtros', 'agrupar', 'metrica', 'comparar'], 'La consulta');
+	public static function from(string $fuente, mixed $periodo, mixed $codigos, mixed $columnas, int $currentYear): self {
+		[$desde, $hasta] = self::period($periodo, $currentYear);
 
-		$fuente = $raw['fuente'] ?? null;
-		if (!is_string($fuente) || !isset(Sources::REM[$fuente])) {
-			throw new RefusedException(sprintf('La fuente de una consulta es %s.', self::either(array_keys(Sources::REM))));
-		}
-
-		[$desde, $hasta] = self::period($raw['periodo'] ?? null, $currentYear);
-
-		$filtros = $raw['filtros'] ?? [];
-		if (!is_array($filtros)) {
-			throw new RefusedException('filtros es un objeto con hoja, seccion, codigos y columnas.');
-		}
-		self::keys($filtros, ['hoja', 'seccion', 'codigos', 'columnas'], 'filtros');
-		$hoja = self::name($filtros['hoja'] ?? null, 16, 'La hoja es su nombre en el REM, como A03.');
-		$seccion = self::name($filtros['seccion'] ?? null, 500, 'La sección es su nombre, tal como lo da el catálogo de la fuente.');
-		if ($seccion !== null && $hoja === null) {
-			throw new RefusedException('Una sección se elige dentro de su hoja: falta la hoja.');
-		}
-		$codigos = self::codes($filtros['codigos'] ?? []);
-		if ($hoja === null && $codigos === []) {
-			throw new RefusedException('Elige una hoja o al menos una prestación: sumar toda la serie mezcla cifras que no se suman.');
-		}
-
-		$metrica = $raw['metrica'] ?? 'suma';
-		if (!in_array($metrica, self::METRICS, true)) {
-			throw new RefusedException(sprintf('La métrica %s no existe: es %s.', self::quote($metrica), self::either(self::METRICS)));
-		}
-
-		return new self(
-			$fuente,
-			Sources::REM[$fuente],
-			$desde,
-			$hasta,
-			$hoja,
-			$seccion,
-			$codigos,
-			self::columns($filtros['columnas'] ?? []),
-			self::dimensions($raw['agrupar'] ?? []),
-			$metrica,
-		);
+		return new self($fuente, Sources::REM[$fuente], $desde, $hasta, self::codes($codigos), self::columns($columnas));
 	}
 
 	public function firstYear(): int {
@@ -148,8 +70,7 @@ final class QuerySpec {
 	 * from(), over an earlier year.
 	 */
 	public function shift(int $years): self {
-		return new self($this->fuente, $this->serie, $this->desde + 100 * $years, $this->hasta + 100 * $years, $this->hoja,
-			$this->seccion, $this->codigos, $this->columnas, $this->agrupar, $this->metrica);
+		return new self($this->fuente, $this->serie, $this->desde + 100 * $years, $this->hasta + 100 * $years, $this->codigos, $this->columnas);
 	}
 
 	/**
@@ -183,25 +104,6 @@ final class QuerySpec {
 		return [$desde, $hasta];
 	}
 
-	/**
-	 * A list of names, each written once.
-	 *
-	 * @return list<string>
-	 * @throws RefusedException
-	 */
-	private static function names(mixed $value, string $refusal): array {
-		if (!is_array($value) || !array_is_list($value)) {
-			throw new RefusedException($refusal);
-		}
-		foreach ($value as $name) {
-			if (!is_string($name) || $name === '') {
-				throw new RefusedException($refusal);
-			}
-		}
-
-		return array_values(array_unique($value));
-	}
-
 	/** @throws RefusedException */
 	private static function month(mixed $value, int $currentYear): int {
 		if (!is_string($value) || preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $value, $match) !== 1) {
@@ -215,18 +117,6 @@ final class QuerySpec {
 		return $anio * 100 + (int)$match[2];
 	}
 
-	/** @throws RefusedException */
-	private static function name(mixed $value, int $max, string $refusal): ?string {
-		if ($value === null) {
-			return null;
-		}
-		if (!is_string($value) || trim($value) === '' || mb_strlen($value) > $max) {
-			throw new RefusedException($refusal);
-		}
-
-		return trim($value);
-	}
-
 	/**
 	 * @return list<string>
 	 * @throws RefusedException
@@ -234,6 +124,9 @@ final class QuerySpec {
 	private static function codes(mixed $value): array {
 		if (!is_array($value) || !array_is_list($value)) {
 			throw new RefusedException('Las prestaciones (codigos) son una lista de códigos, como ["02010420"].');
+		}
+		if ($value === []) {
+			throw new RefusedException('Elige al menos una prestación: sumar toda la serie mezcla cifras que no se suman.');
 		}
 		if (count($value) > self::MAX_CODES) {
 			throw new RefusedException(sprintf('Una consulta nombra hasta %s prestaciones.', number_format(self::MAX_CODES, 0, ',', '.')));
@@ -265,39 +158,6 @@ final class QuerySpec {
 		ksort($columns);
 
 		return array_values($columns);
-	}
-
-	/**
-	 * @return list<string>
-	 * @throws RefusedException
-	 */
-	private static function dimensions(mixed $value): array {
-		$agrupar = self::grouping($value);
-		foreach ($agrupar as $dimension) {
-			if (!in_array($dimension, self::DIMENSIONS, true)) {
-				throw new RefusedException(sprintf('No se puede agrupar por %s: se agrupa por %s.', self::quote($dimension), self::either(self::DIMENSIONS)));
-			}
-		}
-
-		return $agrupar;
-	}
-
-	/**
-	 * agrupar's shape: a list of names, none twice, at most MAX_DIMENSIONS.
-	 *
-	 * @return list<string>
-	 * @throws RefusedException
-	 */
-	private static function grouping(mixed $value): array {
-		$agrupar = self::names($value, 'agrupar es una lista de dimensiones, como ["mes"].');
-		if ($agrupar !== $value) {
-			throw new RefusedException('La consulta agrupa dos veces por lo mismo.');
-		}
-		if (count($agrupar) > self::MAX_DIMENSIONS) {
-			throw new RefusedException(sprintf('Se agrupa por %d dimensiones como máximo.', self::MAX_DIMENSIONS));
-		}
-
-		return $agrupar;
 	}
 
 	/** @param list<string> $options */

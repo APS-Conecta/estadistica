@@ -321,7 +321,7 @@ class GoalEvaluator {
 	public static function monthly(array $points, string $serie, int $desde, int $hasta, int $anio, int $months, ?int $through): array {
 		$byMonth = [];
 		foreach ($points as $point) {
-			$byMonth[(int)str_replace('-', '', (string)$point['grupo'][0])] = $point['valor'];
+			$byMonth[(int)str_replace('-', '', $point['mes'])] = $point['valor'];
 		}
 		ksort($byMonth);
 
@@ -437,7 +437,7 @@ class GoalEvaluator {
 		return $this->executor->readOnly(function () use ($specs, $years, $estab): array {
 			$answers = [];
 			foreach ($specs as $id => $spec) {
-				$answers[$id] = $this->executor->series($spec, $spec->codigos, $estab);
+				$answers[$id] = $this->executor->series($spec, $estab);
 			}
 			$own = [];
 			foreach ($years as $anio) {
@@ -483,7 +483,7 @@ class GoalEvaluator {
 			$part = $meta[$side];
 			foreach ($part === null || $part['serie'] !== 'P' ? [] : [...$part['sumar'], ...$part['restar']] as $spec) {
 				$points = $answers[spl_object_id($spec)] ?? [];
-				$cut = array_map(static fn (array $point): string => (string)$point['grupo'][0], $points);
+				$cut = array_column($points, 'mes');
 				foreach (self::monthly($points, 'P', $part['desde'], $part['hasta'], $anio, $months, null) as $i => $value) {
 					$mes = sprintf('%04d-%02d', $anio, $i + 1);
 					if ($value !== null && !in_array($mes, $cut, true)) {
