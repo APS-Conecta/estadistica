@@ -440,6 +440,8 @@ class RemImportTest extends IntegrationTestCase {
 
 		self::assertTrue($this->state(2099)->getPending(), 'the existing row is queued again');
 		self::assertTrue($this->state(2099, 'P')->getPending(), 'the new row is created queued');
+		self::assertSame(['A', 'P'], $states->series(2099));
+		self::assertSame([], $states->series(2098), 'a year of its own');
 	}
 
 	/**

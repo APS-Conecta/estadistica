@@ -44,6 +44,8 @@ use Psr\Log\LoggerInterface;
  * - **The ETag is kept only once the year is settled**, with nothing of it
  *   queued. A load that fails is looked at again the next day, instead of
  *   hiding behind a 304.
+ * - **A serie the year had and its zip no longer names is said** (#262), each
+ *   day until the zip has it again; its figures stay.
  *
  * Each year is checked on its own (epidemiologia's per-source isolation,
  * L3-03): a year that fails is recorded, and the next is still checked. The
@@ -153,9 +155,8 @@ class DeisRepository {
 					continue;
 				}
 
-				if ($this->queueChanged($year, ZipDirectory::read($zip))) {
-					unset($etags[$year]);
-				} else {
+				unset($etags[$year]);
+				if (!$this->queueChanged($year, ZipDirectory::read($zip))) {
 					$etags[$year] = $zip->etag();
 				}
 			} catch (RefusedException $e) {
@@ -212,7 +213,7 @@ class DeisRepository {
 	 * Queues each serie of $year whose member is not the one last judged.
 	 *
 	 * @return bool whether anything was queued
-	 * @throws RefusedException the zip has no serie under a name DEIS has used
+	 * @throws RefusedException the zip has no serie under a name DEIS has used, or lacks one it had
 	 */
 	private function queueChanged(int $year, ZipDirectory $directory): bool {
 		$series = $directory->series();
@@ -245,6 +246,12 @@ class DeisRepository {
 				$this->states->markPending($year, $serie);
 				$queued = true;
 			}
+		}
+
+		// Refused once the rest is queued, so check() keeps no ETag and says it again tomorrow.
+		$gone = array_diff($this->states->series($year), $series);
+		if ($gone !== []) {
+			throw new RefusedException(sprintf('El archivo del DEIS ya no trae la Serie %s. Puede que el DEIS haya cambiado su nombre.', implode(' ni la Serie ', $gone)));
 		}
 
 		return $queued;

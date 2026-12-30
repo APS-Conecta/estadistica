@@ -28,6 +28,13 @@ class IngestStateMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/** @return list<string> the series of $anio a zip has ever held, A before P */
+	public function series(int $anio): array {
+		$ofYear = array_filter($this->findAll(), static fn (IngestState $state): bool => $state->getAnio() === $anio);
+
+		return array_values(array_map(static fn (IngestState $state): string => $state->getSerie(), $ofYear));
+	}
+
 	/** The (año, serie)'s row, or a new one not yet saved. */
 	public function findOrNew(int $anio, string $serie): IngestState {
 		$qb = $this->db->getQueryBuilder();

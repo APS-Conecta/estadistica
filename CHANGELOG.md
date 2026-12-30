@@ -12,6 +12,12 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 - «Informe del mes» carries the centre's name as the DEIS register writes it. With a code the register lacks it shows the
   type and the code (#271).
 
+### Fixed
+
+- The administration section names, each day, a serie that an earlier zip of a year held and DEIS's zip of that year no
+  longer does. Its loaded figures stay (#262).
+- The help link of the administration page opens «Problemas frecuentes» of the guide (#262).
+
 ### Removed
 
 - «Consultar», «Preguntas» and «Tableros» leave the menu and the app. An address of any of them opens «Resumen» (#267).

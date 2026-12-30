@@ -84,6 +84,9 @@ class DeisRepositoryTest extends TestCase {
 	/** @var list<string> "año-serie" as the check queued them */
 	private array $queued = [];
 
+	/** @var array<int, array<string, string>> the series each year's rows name: a check queued them once */
+	private array $rows = [];
+
 	/** @var list<string> "año-serie" whose dictionary the catalogue has not judged as the one now published */
 	private array $unjudged = [];
 
@@ -189,7 +192,9 @@ class DeisRepositoryTest extends TestCase {
 		});
 		$states->method('markPending')->willReturnCallback(function (int $anio, string $serie): void {
 			$this->queued[] = "$anio-$serie";
+			$this->rows[$anio][$serie] = $serie;
 		});
+		$states->method('series')->willReturnCallback(fn (int $anio): array => array_values($this->rows[$anio] ?? []));
 
 		$catalog = $this->createMock(Catalog::class);
 		$catalog->method('judged')->willReturnCallback(
@@ -490,6 +495,64 @@ class DeisRepositoryTest extends TestCase {
 		$this->now += self::DAY;
 		$deis->check();
 		self::assertArrayNotHasKey('If-None-Match', $this->requests[0]['headers'], 'looked at again, never taken as settled');
+	}
+
+	/** #262: a serie the year had and its new zip lacks is named every day; the other series still load. */
+	public function testASerieTheYearHadAndItsZipLacksIsNamedUntilItIsBack(): void {
+		$this->config[YearWindow::KEY] = 2025;
+		$this->publish(2025, others: ['BM', 'D']);
+		$this->publish(2026);
+		$deis = $this->repository();
+		$deis->check();
+		$this->load();
+		$this->now += self::DAY;
+		$deis->check();
+		self::assertNull($deis->status()['errors'], '2026 never had BM nor D: DEIS publishes a year\'s series one by one');
+
+		$this->publish(2025, '"2:0"', months: 3, others: ['D']);
+		$this->now += self::DAY;
+		$deis->check();
+
+		$said = '2025: El archivo del DEIS ya no trae la Serie BM. Puede que el DEIS haya cambiado su nombre.';
+		self::assertSame($said, $deis->status()['errors']);
+		self::assertSame(['2025-A'], $this->queued, 'what changed in it loads all the same');
+		$this->load();
+		$this->now += self::DAY;
+		$deis->check();
+		self::assertSame($said, $deis->status()['errors'], 'the same zip the next day');
+
+		$this->publish(2025, '"3:0"', months: 3);
+		$this->now += self::DAY;
+		$deis->check();
+		self::assertStringContainsString('ya no trae la Serie BM ni la Serie D.', (string)$deis->status()['errors']);
+
+		$this->publish(2025, '"4:0"', months: 3, others: ['BM', 'D']);
+		$this->now += self::DAY;
+		$deis->check();
+		self::assertNull($deis->status()['errors'], 'both are back');
+		self::assertSame([], $this->queued);
+	}
+
+	/** #262: DEIS puts back the zip it had, with the ETag it had: what the other one changed is read again. */
+	public function testAZipPutBackAfterOneThatLackedASerieIsReadAgain(): void {
+		$this->config[YearWindow::KEY] = 2026;
+		$this->publish(2026, others: ['BM']);
+		$deis = $this->repository();
+		$deis->check();
+		$this->load();
+		$this->now += self::DAY;
+		$deis->check();
+
+		$this->publish(2026, '"2:0"', months: 3);
+		$this->now += self::DAY;
+		$deis->check();
+		$this->load();
+
+		$this->publish(2026, others: ['BM']);
+		$this->now += self::DAY;
+		$deis->check();
+		self::assertNull($deis->status()['errors']);
+		self::assertSame(['2026-A'], $this->queued);
 	}
 
 	public function testAHostThatDoesNotAnswerIsSaidAndAskedAgainOnlyTomorrow(): void {
