@@ -274,7 +274,7 @@ final class PlanillasTest extends IntegrationTestCase {
 		$this->teamFolder();
 		$uid = 'estadistica-rem-llenador';
 		$groups = Server::get(IGroupManager::class);
-		$made = array_map($groups->createGroup(...), [TeamFolder::STAFF, TeamFolder::SOME, 'estadistica-equipo', 'estadistica-a-mano', 'estadistica-lectura']);
+		$made = array_map($groups->createGroup(...), [TeamFolder::STAFF, 'role-jefe-some', 'estadistica-equipo', 'estadistica-a-mano', 'estadistica-lectura']);
 		$person = Server::get(IUserManager::class)->get($uid) ?? self::newUser($uid);
 		try {
 			$groups->get(TeamFolder::STAFF)?->addUser($person);
@@ -282,16 +282,18 @@ final class PlanillasTest extends IntegrationTestCase {
 			$groups->get('estadistica-lectura')?->addUser($person);
 			$this->occ('groupfolders:group', $this->teamFolder, 'estadistica-lectura', 'read', 'share');
 			$this->occ('groupfolders:group', $this->teamFolder, 'estadistica-a-mano', 'read', 'write', 'share');
+			$this->occ('groupfolders:group', $this->teamFolder, 'role-jefe-some', 'read', 'write', 'delete');
 			$team = Server::get(TeamFolder::class);
 			$fills = static fn (): array => array_column($team->choices() ?? [], 'fills', 'id');
 			self::assertTrue($fills()['estadistica-a-mano'], 'a group added by hand is in the list');
 			self::assertFalse($fills()['estadistica-equipo']);
 			self::assertArrayNotHasKey(TeamFolder::STAFF, $fills());
-			self::assertArrayNotHasKey(TeamFolder::SOME, $fills());
+			self::assertTrue($fills()['role-jefe-some'], 'Jefe/a de SOME is a group like the others');
 
-			$team->choose(['estadistica-equipo', 'estadistica-a-mano']);
+			$team->choose(['estadistica-equipo', 'estadistica-a-mano', 'role-jefe-some']);
 
 			self::assertTrue($fills()['estadistica-equipo']);
+			self::assertSame(15, $this->grants()['role-jefe-some']);
 			$folder = $this->nextRequest($uid);
 			$file = $folder->newFile('llenada.xlsm', 'x');
 			self::assertTrue($folder->isCreatable() && $file->isUpdateable() && $file->isDeletable());
@@ -307,14 +309,47 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertFalse($folder->isCreatable() || $file->isUpdateable() || $file->isDeletable());
 			$grants = $this->grants();
 			self::assertSame(1, $grants[TeamFolder::STAFF]);
-			self::assertSame(15, $grants[TeamFolder::SOME]);
+			self::assertSame(1, $grants['role-jefe-some'], 'unticked, it reads');
 			self::assertSame(15, $grants['estadistica-a-mano']);
 			self::assertSame(1, $grants['estadistica-equipo'], 'taken out, it keeps reading');
-			self::assertSame(1, $grants['admin'], 'a group added by hand that was not chosen reads, and stays');
 		} finally {
 			$person->delete();
 			foreach ($made as $group) {
 				$group?->delete();
+			}
+		}
+	}
+
+	public function testTheJefaturasTheRemPersonAndTheAdministratorsAlwaysFill(): void {
+		$this->teamFolder();
+		$groups = Server::get(IGroupManager::class);
+		$made = array_map($groups->createGroup(...), array_diff([TeamFolder::STAFF, ...TeamFolder::ALWAYS], ['admin']));
+		$people = [];
+		try {
+			foreach ([TeamFolder::STAFF, ...TeamFolder::ALWAYS] as $group) {
+				$people[$group] = self::newUser('estadistica-' . $group);
+				$groups->get(TeamFolder::STAFF)?->addUser($people[$group]);
+				$groups->get($group)?->addUser($people[$group]);
+			}
+			$team = Server::get(TeamFolder::class);
+
+			$team->choose([]);
+
+			self::assertSame([], array_intersect(TeamFolder::ALWAYS, array_column($team->choices() ?? [], 'id')), 'they are not listed to choose');
+			foreach (TeamFolder::ALWAYS as $group) {
+				$folder = $this->nextRequest($people[$group]->getUID());
+				$file = $folder->newFile($group . '.xlsm', 'x');
+				$file->putContent('y');
+				self::assertFalse($folder->isShareable() || $file->isShareable(), $group);
+				$file->delete();
+				self::assertFalse($folder->nodeExists($group . '.xlsm'), $group);
+			}
+			$folder = $this->nextRequest($people[TeamFolder::STAFF]->getUID());
+			self::assertTrue($folder->isReadable());
+			self::assertFalse($folder->isCreatable() || $folder->isUpdateable() || $folder->isDeletable(), 'everyone else reads');
+		} finally {
+			foreach ([...array_values($people), ...$made] as $one) {
+				$one?->delete();
 			}
 		}
 	}
@@ -331,7 +366,7 @@ final class PlanillasTest extends IntegrationTestCase {
 		$this->teamFolder();
 		$this->assertRefused(static fn () => $team->choose(['estadistica-no-existe']), 'No existe el grupo «estadistica-no-existe»');
 		$team->choose([]);
-		self::assertSame(['admin' => 1], $this->grants(), 'this instance has neither all-staff nor role-jefe-some');
+		self::assertSame(['admin' => 15], $this->grants(), 'this instance has none of the suite\'s groups');
 		self::assertSame('/f/' . $team->find()?->getId(), $this->planillas()->settings()['link']);
 
 		$this->occ('groupfolders:group', $this->teamFolder, 'admin', '--delete');

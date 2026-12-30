@@ -30,9 +30,10 @@ use Psr\Container\ContainerInterface;
 class TeamFolder {
 	public const MOUNT_POINT = 'REM';
 	private const PATH = '/__estadistica/' . self::MOUNT_POINT;
-	/** Every staff account, which reads the folder, and «Jefe/a de SOME», who coordinates the REM (the suite's groups). */
+	/** Every staff account, which reads the folder (the suite's group). */
 	public const STAFF = 'all-staff';
-	public const SOME = 'role-jefe-some';
+	/** Who always fills: the jefaturas and «Encargado/a de Estadística (REM)», the suite's groups, and the administrators. */
+	public const ALWAYS = ['cat-jefaturas', 'role-estadistica-rem', 'admin'];
 	/** Read, create, change and delete, without sharing. */
 	private const FILLS = Constants::PERMISSION_ALL & ~Constants::PERMISSION_SHARE;
 	private const WRITES = Constants::PERMISSION_CREATE | Constants::PERMISSION_UPDATE | Constants::PERMISSION_DELETE;
@@ -67,7 +68,7 @@ class TeamFolder {
 
 	/**
 	 * Every Nextcloud group that can be chosen to fill the planillas, by name, with whether it writes in the folder
-	 * now; STAFF and SOME are not chosen. Null without the folder.
+	 * now; STAFF and ALWAYS are not chosen. Null without the folder.
 	 *
 	 * @return ?list<array{id: string, name: string, fills: bool}>
 	 */
@@ -79,7 +80,7 @@ class TeamFolder {
 		$choices = [];
 		foreach ($this->groups->search('') as $group) {
 			$id = $group->getGID();
-			if ($id !== self::STAFF && $id !== self::SOME) {
+			if (!in_array($id, [self::STAFF, ...self::ALWAYS], true)) {
 				$choices[] = [
 					'id' => $id,
 					'name' => $group->getDisplayName(),
@@ -93,7 +94,7 @@ class TeamFolder {
 	}
 
 	/**
-	 * The groups $chosen and SOME fill the planillas and STAFF reads them. A group taken out, and one added by hand
+	 * The groups $chosen and ALWAYS fill the planillas and STAFF reads them. A group taken out, and one added by hand
 	 * that writes or shares and is not chosen, is left reading; no grant is removed.
 	 *
 	 * @param list<string> $chosen
@@ -114,9 +115,8 @@ class TeamFolder {
 				$wanted[$id] = Constants::PERMISSION_READ;
 			}
 		}
-		$wanted = array_replace($wanted, array_fill_keys($chosen, self::FILLS));
+		$wanted = array_replace($wanted, array_fill_keys([...$chosen, ...self::ALWAYS], self::FILLS));
 		$wanted[self::STAFF] = Constants::PERMISSION_READ;
-		$wanted[self::SOME] = self::FILLS;
 
 		$manager = $this->manager();
 		foreach ($wanted as $group => $permissions) {

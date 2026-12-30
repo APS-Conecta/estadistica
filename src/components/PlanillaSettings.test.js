@@ -36,11 +36,13 @@ const switches = (wrapper) => wrapper.findAllComponents(NcCheckboxRadioSwitch)
 describe('PlanillaSettings', () => {
 	beforeEach(() => vi.resetAllMocks())
 
-	it('lists the groups with «Jefe/a de SOME» always on, and saves the whole choice at each change', async () => {
+	it('lists the groups after the three that are always on, and saves the whole choice at each change', async () => {
 		const wrapper = await opened({ groups: choices(false), link: '/f/7' })
 
 		expect(switches(wrapper).map((box) => [box.text(), box.props('modelValue'), box.props('disabled')])).toEqual([
-			['Jefe/a de SOME', true, true],
+			['Jefaturas', true, true],
+			['Encargado/a de Estadística (REM)', true, true],
+			['Administradores', true, true],
 			['Equipo REM', false, false],
 			['Otras jefaturas', true, false],
 		])
@@ -49,11 +51,11 @@ describe('PlanillaSettings', () => {
 		expect(wrapper.text()).not.toContain('También se lee')
 		axios.put.mockResolvedValueOnce(page({ groups: choices(true) }))
 
-		switches(wrapper)[1].vm.$emit('update:modelValue', true)
+		switches(wrapper)[3].vm.$emit('update:modelValue', true)
 		await flushPromises()
 
 		expect(axios.put).toHaveBeenCalledWith(`${URL}/groups`, { groups: ['equipo', 'jefas'] })
-		expect(switches(wrapper)[1].props('modelValue')).toBe(true)
+		expect(switches(wrapper)[3].props('modelValue')).toBe(true)
 		expect(wrapper.text()).toContain('Guardado.')
 	})
 
@@ -61,11 +63,11 @@ describe('PlanillaSettings', () => {
 		const wrapper = await opened({ groups: choices(false) })
 		axios.put.mockRejectedValueOnce({ response: { data: { message: 'No existe el grupo «jefas».' } } })
 
-		switches(wrapper)[1].vm.$emit('update:modelValue', true)
+		switches(wrapper)[3].vm.$emit('update:modelValue', true)
 		await flushPromises()
 
 		expect(wrapper.text()).toContain('No existe el grupo «jefas».')
-		expect(switches(wrapper)[1].props('modelValue')).toBe(false)
+		expect(switches(wrapper)[3].props('modelValue')).toBe(false)
 	})
 
 	it('names the folder chosen before beside the team folder, and links neither when the person reaches none', async () => {

@@ -31,8 +31,12 @@
 				Todo el personal puede verlas. Solo estos grupos pueden cambiarlas.
 			</p>
 			<div class="estadistica-permisos__groups" role="group" aria-label="Quién llena las planillas">
-				<NcCheckboxRadioSwitch :modelValue="true" disabled>
-					Jefe/a de SOME
+				<NcCheckboxRadioSwitch
+					v-for="name in ALWAYS"
+					:key="name"
+					:modelValue="true"
+					disabled>
+					{{ name }}
 				</NcCheckboxRadioSwitch>
 				<NcCheckboxRadioSwitch
 					v-for="group in page.groups"
@@ -111,6 +115,9 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { messageFrom, warnError } from '../api.js'
 import { Spinner } from '../aps/spinner.js'
 
+/** The groups that always fill them (TeamFolder::ALWAYS). */
+const ALWAYS = ['Jefaturas', 'Encargado/a de Estadística (REM)', 'Administradores']
+
 const api = (path = '') => generateUrl(`/apps/estadistica/admin/planillas${path}`)
 
 export default {
@@ -122,6 +129,7 @@ export default {
 
 	data() {
 		return {
+			ALWAYS,
 			page: null,
 			failed: '',
 			saved: '',

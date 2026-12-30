@@ -9,6 +9,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The jefaturas, «Encargado/a de Estadística (REM)» and the administrators always fill the planillas. «Jefe/a de SOME»
+  becomes one of the groups to choose in «Planillas y permisos» (#272).
 - «Informe del mes» carries the centre's name as the DEIS register writes it. With a code the register lacks it shows the
   type and the code (#271).
 

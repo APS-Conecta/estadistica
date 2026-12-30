@@ -11,10 +11,11 @@
 ## Decision
 
 - **The REM folder is the team folder «REM»**, at the root of the team folders. The suite's Provisionador creates it
-  and grants it: all staff read it; `role-jefe-some` reads, creates, changes and deletes, and does not share. The app
+  and grants it: all staff read it; the jefaturas (`cat-jefaturas`), «Encargado/a de Estadística (REM)»
+  (`role-estadistica-rem`) and the administrators (`admin`) read, create, change and delete, and do not share. The app
   creates no team folder.
 - **The app keeps the folder's groups from then on** (`TeamFolder::choose`, saved in «Configuración» → «Planillas y
-  permisos»): each group chosen to fill the planillas, and `role-jefe-some`, gets that same grant; `all-staff` gets
+  permisos»): those three and each group chosen to fill the planillas get that same grant; `all-staff` gets
   read. A group taken out, and one added by hand that writes or shares and is not chosen, is left reading. No grant is
   removed.
 - **The folder's groups are the only record of who fills**; the app stores no copy of the choice.
