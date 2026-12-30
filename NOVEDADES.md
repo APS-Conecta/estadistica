@@ -2,6 +2,13 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Novedades de Estadística
 
+## 0.7.0 - 2026-12-30
+
+- Antes de actualizar: la aplicación deja de tener «Consultar», «Preguntas», «Tableros» y los Archivos de la unidad. Al actualizar se borran las preguntas y los tableros guardados, y las cifras leídas de esos archivos. No se pueden recuperar. Los archivos siguen en Archivos. Si necesitas alguna de esas cifras, guárdala antes.
+- Todas las jefaturas, quienes administran la suite y el cargo Encargado/a de Estadística (REM) pueden llenar las planillas.
+- «Informe del mes» lleva el nombre de tu centro.
+- Si el archivo del DEIS de un año deja de traer una serie, la sección de administración lo dice y nombra la serie.
+
 ## 0.6.1 - 2026-12-26
 
 - La aplicación y su sección de administración empiezan con el indicador de carga de Nextcloud. Si «Estadística» no ha empezado en 20 segundos, una línea dice que no se pudo cargar y qué hacer.
