@@ -1449,13 +1449,19 @@ def formularios_page(page, where, token):
             occ("config:system:delete", "has_internet_connection")
 
 
+# The group the walk of «Planillas y permisos» chooses.
+REM_GROUP = "equipo-navegador"
+
+
 def permisos_page(page, where, token):
     """«Planillas y permisos» (#207): without a team folder «REM», the folder is chosen with the picker; with one, a
-    group ticked is read back from the folder after a reload, «Jefe/a de SOME» is always on and the folder is linked.
-    A refused or aborted save, a missing picker and an aborted read are said. The team folder is removed after."""
+    group ticked is read back from the folder after a reload, the three that always fill are on and the folder is
+    linked. A refused or aborted save, a missing picker and an aborted read are said. The team folder and the group
+    are removed after."""
     ASKED_REFUSALS.append("/apps/estadistica/admin/planillas")
     in_files("MKCOL", "planillas-navegador", token)
     made = []
+    occ("group:add", REM_GROUP)
     try:
         return permisos_walk(page, where, made)
     finally:
@@ -1466,6 +1472,7 @@ def permisos_page(page, where, token):
         in_files("DELETE", "planillas-navegador", token)
         occ("config:app:delete", "estadistica", "planilla_owner")
         occ("config:app:delete", "estadistica", "planilla_folder")
+        occ("group:delete", REM_GROUP)
 
 
 def permisos_walk(page, where, made):
@@ -1498,10 +1505,17 @@ def permisos_walk(page, where, made):
 
     made.append(occ("groupfolders:create", "REM").stdout.strip())
     page.reload()
-    some = section.get_by_role("checkbox", name="Jefe/a de SOME")
-    admins = section.get_by_role("checkbox", name="admin", exact=True)
+    always = [
+        section.get_by_role("checkbox", name=name, exact=True)
+        for name in (
+            "Jefaturas",
+            "Encargado/a de Estadística (REM)",
+            "Administradores",
+        )
+    ]
+    team = section.get_by_role("checkbox", name=REM_GROUP, exact=True)
     try:
-        admins.wait_for(state="attached", timeout=30_000)
+        team.wait_for(state="attached", timeout=30_000)
     except PlaywrightTimeout:
         return failures + [f"{where}: «Planillas y permisos» lists no group"]
     failures += says(
@@ -1511,13 +1525,18 @@ def permisos_walk(page, where, made):
         "the folder chosen before, beside the team folder",
         exact=False,
     )
-    if not (some.is_checked() and some.is_disabled()) or admins.is_checked():
-        failures.append(f"{where}: the groups do not start with SOME alone, always on")
-    section.get_by_text("admin", exact=True).click()
+    if (
+        not all(box.is_checked() and box.is_disabled() for box in always)
+        or team.is_checked()
+    ):
+        failures.append(f"{where}: the groups do not start with the three always on")
+    if section.get_by_role("checkbox", name="admin", exact=True).count() != 0:
+        failures.append(f"{where}: the administrators are listed twice")
+    section.get_by_text(REM_GROUP, exact=True).click()
     failures += says(section, where, "Guardado. Rige desde ahora.", "a group ticked")
     page.reload()
     failures += says(section, where, "REM", "the team folder, linked")
-    if not admins.is_checked():
+    if not team.is_checked():
         failures.append(f"{where}: the group ticked is not read back from the folder")
     if section.get_by_role("link", name="REM").count() != 1:
         failures.append(f"{where}: a member of the folder gets no link to it")
@@ -1526,7 +1545,7 @@ def permisos_walk(page, where, made):
     failures += series_walk(page, where, section)
 
     pattern = "**/apps/estadistica/admin/planillas**"
-    refusal = "No existe el grupo «admin»: recarga la página y elige de nuevo."
+    refusal = f"No existe el grupo «{REM_GROUP}»: recarga la página y elige de nuevo."
     for said, answer, what in (
         (
             refusal,
@@ -1540,9 +1559,9 @@ def permisos_walk(page, where, made):
         ),
     ):
         page.route(pattern, answer)
-        section.get_by_text("admin", exact=True).click()
+        section.get_by_text(REM_GROUP, exact=True).click()
         failures += says(section, where, said, what)
-        if not admins.is_checked():
+        if not team.is_checked():
             failures.append(f"{where}: {what} unticks the group")
         page.unroute(pattern)
     page.route(pattern, lambda route: route.abort())
