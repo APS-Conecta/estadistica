@@ -49,7 +49,7 @@
 			</p>
 
 			<NcNoteCard v-if="deis && deis.errors" type="warning">
-				<p>La última revisión del DEIS no pudo revisar todos los años. Lo ya cargado se sigue mostrando.</p>
+				<p>La última revisión del DEIS encontró problemas. Lo ya cargado se sigue mostrando.</p>
 				<p class="estadistica-admin__detail">
 					{{ deis.errors }}
 				</p>

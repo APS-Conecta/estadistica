@@ -12,7 +12,7 @@ No contiene información de pacientes: guarda solo conteos agregados publicados 
     <namespace>Estadistica</namespace>
     <documentation>
         <user>https://aps-conecta.github.io/documentation/usuario/estadistica.html</user>
-        <admin>https://aps-conecta.github.io/documentation/usuario/estadistica.html#administrar-estadistica</admin>
+        <admin>https://aps-conecta.github.io/documentation/usuario/estadistica.html#estadistica-problemas</admin>
         <developer>https://aps-conecta.github.io/documentation/desarrollo/estadistica.html</developer>
     </documentation>
     <category>tools</category>

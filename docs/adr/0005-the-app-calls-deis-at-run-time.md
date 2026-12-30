@@ -32,6 +32,9 @@
   conditional HEAD per year in the window. For each year that changed, it reads the central directory (≈ 2 × 66 KB)
   and queues each member of the series A, BM, BS, D and P whose CRC-32 or size differs from the one last judged. A
   year's ETag is kept only once nothing of the year is queued.
+- **A serie the year had and its zip lacks is said.** The check compares the zip with the series the year has a row
+  for, those of a zip loaded by hand included. It queues the rest, keeps no ETag and names the missing ones every day
+  until they are back. The loaded figures stay.
 - **Each year is checked on its own.** A year that fails is recorded, and the next is still checked. A 404 is quiet
   only for the current year, which DEIS may not have published yet. For a past year it means the address moved
   (epidemiologia ADR-0014).
@@ -42,7 +45,8 @@
 
 ## Consequences
 
-- The default window fills in ≈ 8 hourly ticks after the first check. When idle, the cost is one HEAD per year per day.
+- The default window fills in ≈ 8 hourly ticks after the first check. When idle, the cost is one HEAD per year per day,
+  and the central directory of a year that lacks a serie it had.
 - A failure is never quiet. A load's failure stays on its (año, serie) row, and a check's failure appears in the admin
   section under «Cifras REM cargadas», each with its Spanish sentence.
 - A member that fails on its content is fetched again every day until DEIS fixes it. That is the price of never hiding
