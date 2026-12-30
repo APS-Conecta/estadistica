@@ -85,12 +85,7 @@ meta, with no written number in any of its cells has no figure.
 establecimiento** is the suma ÷ the informantes.
 
 **Consulta** — one question as a spec: a fuente, a periodo, the filters, up to two dimensions to group by and a
-métrica. The builder, the tableros, the metas and the API all send one, and it is the only way
-figures are read.
-
-**Pregunta** — a consulta saved with a title and a chart type, readable by all staff. **Tablero** — preguntas laid
-out as cards; each card asks its own. Changing either is its author's, or belongs to whoever administers Estadística.
-_Avoid_: reporte, dashboard: the UI says tablero.
+métrica. The metas and the API send one, and it is the only way figures are read.
 
 ## Metas
 
@@ -102,7 +97,7 @@ nacionales and the rule each meta comprometida follows (2027: Res. Exenta 732). 
 **Resumen** — the view that opens first: the metas of the newest resolución de metas for the establishment, in the
 current year and in each comparable year before it. Its current year is the latest with a figure of the
 establishment, from a planilla or from DEIS, and never past the metas' own: next year's metas are counted over this
-year's until their own year has some. _Avoid_: tablero; nobody lays it out.
+year's until their own year has some.
 
 **Histórico** — a meta's ruta asked over an earlier year's figures. A year is **comparable** when every código ×
 columna of the ruta carries the same label in that year's diccionario, and its periodos lie whole in the ventana;

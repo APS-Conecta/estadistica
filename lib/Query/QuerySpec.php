@@ -12,7 +12,7 @@ use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
 
 /**
- * One consulta: the question the builder, the tableros, the metas view, the
+ * One consulta: the question the metas view, the
  * OCS API and M3's AI all ask in the same words (docs/adr/0006).
  *
  *     {
@@ -41,9 +41,8 @@ use OCA\Estadistica\Service\YearWindow;
  * from() is the only way in. It refuses in Spanish whatever it does not
  * understand, so nothing after it sees an unknown key, a column outside
  * col01…col50 or an aggregate that is not one of two (a16). The keys are
- * Spanish because the spec is the public contract (Naming). Once preguntas
- * store specs (Slice 7), no key is renamed or repurposed: later milestones
- * only add.
+ * Spanish because the spec is the public contract (Naming). No key is
+ * renamed or repurposed: later milestones only add.
  *
  * It is pure (no Nextcloud class), so the rules are unit-tested in bare PHP.
  */

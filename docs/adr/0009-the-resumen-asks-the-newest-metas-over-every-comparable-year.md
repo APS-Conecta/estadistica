@@ -5,8 +5,7 @@
 
 ## Context
 
-- Staff open Estadística on a four-step builder. Nothing shows their own metas this year beside past years, and a
-  saved pregunta keeps absolute months, so it never moves to the next year (ADR-0006 amendment).
+- Nothing shows staff their own metas this year beside past years.
 - The reference the owner gave is SSMO's «Metas Sanitarias 2026» Power BI report. Each meta has a percentage with
   «N de D», red or green against the meta, and a monthly chart. It has no past years, and it shows a month not loaded
   as 0,00 %.

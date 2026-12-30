@@ -20,7 +20,6 @@ use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Service\Planillas;
-use OCA\Estadistica\Service\SavedContent;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
@@ -336,7 +335,6 @@ class QueryExecutorTest extends IntegrationTestCase {
 			$this->executor,
 			Server::get(EstablishmentConfig::class),
 			new YearWindow(Server::get(IAppConfig::class), $time),
-			Server::get(SavedContent::class),
 			Server::get(GoalEvaluator::class),
 			Server::get(ResumenStore::class),
 			Server::get(Planillas::class),

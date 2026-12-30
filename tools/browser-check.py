@@ -32,7 +32,8 @@ serves: every view opens from the navigation, marked as the open one,
 with its title beside the toggle and its own chunk fetched; «Ajustes de
 Estadística» takes an admin to the admin section; a second user, who is no
 admin and in no delegated group, sees the same figures and is offered neither
-it nor «Configuración»; and on a phone the navigation folds away. No page logs a
+it nor «Configuración», which they are once a group of theirs is delegated the
+section; and on a phone the navigation folds away. No page logs a
 console error or a CSP violation. Every view opens so again in the dark
 theme (#92), set as the admin's theming user setting through occ.
 
@@ -59,8 +60,8 @@ It makes everything it needs and removes it all however it ends:
   whose figures neither GET indicadores nor «Configuración» may count. The REM job would replace that year's rows on
   its next tick, so the run sets Nextcloud's background jobs to cron mode, where no page load runs a job, and puts back
   the mode it found;
-- the establishment code, set to a fabricated one and put back after;
-- an app password and a throwaway user;
+- the establishment code, set to a fabricated one and put back after, and for a moment its name in the DEIS register;
+- an app password, a throwaway user and a group delegated the section;
 - the admin's dark theme, for each browser's walk through the views.
 
 Screenshots land in tools/.browser-check/ for a person to look at afterwards.
@@ -96,6 +97,8 @@ SHOTS = Path(__file__).parent / ".browser-check"
 
 RUN = uuid.uuid4().hex[:6]
 READER = f"lector-{RUN}"
+DELEGATED = f"estadistica-{RUN}"
+ADMIN_SETTINGS = "OCA\\Estadistica\\Settings\\AdminSettings"
 READER_PASSWORD = secrets.token_urlsafe(18) + "Aa1!"
 
 # The local establishment and another, both fabricated (acceptance a2).
@@ -2796,6 +2799,17 @@ def main():
             if navigation_entry(reader, "Configuración").count() != 0:
                 failures.append("the second user, no admin, is offered «Configuración»")
             reader.screenshot(path=str(SHOTS / "resumen-lector.png"), full_page=True)
+            occ("group:add", DELEGATED)
+            made["delegated"] = True
+            occ("group:adduser", DELEGATED, READER)
+            occ("admin-delegation:add", ADMIN_SETTINGS, DELEGATED)
+            reader.reload()
+            try:
+                navigation_entry(reader, "Configuración").wait_for(timeout=30_000)
+            except PlaywrightTimeout:
+                failures.append(
+                    "a delegate of the section is not offered «Configuración»"
+                )
             failures += [
                 f"console error for the second user: {e}" for e in reader_errors
             ]
@@ -2867,6 +2881,9 @@ def main():
                         line.split("|")[1].strip(),
                         check=False,
                     )
+        if made.get("delegated"):
+            occ("admin-delegation:remove", ADMIN_SETTINGS, DELEGATED, check=False)
+            occ("group:delete", DELEGATED, check=False)
         if made.get("reader"):
             occ("user:delete", READER, check=False)
         if made.get("metas"):

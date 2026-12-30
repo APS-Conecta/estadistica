@@ -8,8 +8,8 @@ namespace OCA\Estadistica\Controller;
 
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Register\Register;
+use OCA\Estadistica\Service\Delegation;
 use OCA\Estadistica\Service\EstablishmentConfig;
-use OCA\Estadistica\Service\SavedContent;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -24,7 +24,7 @@ class PageController extends Controller {
 		private IInitialState $initialState,
 		private EstablishmentConfig $establishment,
 		private Register $register,
-		private SavedContent $saved,
+		private Delegation $delegation,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -36,7 +36,7 @@ class PageController extends Controller {
 	public function index(): TemplateResponse {
 		$establishment = $this->establishment->get();
 		$this->initialState->provideInitialState('establishment', $establishment->jsonSerialize() + ['name' => $this->register->nameOf($establishment->deisCode)]);
-		$this->initialState->provideInitialState('administers', $this->saved->moderates());
+		$this->initialState->provideInitialState('administers', $this->delegation->administers());
 
 		Util::addScript(Application::APP_ID, Application::APP_ID . '-main');
 		return new TemplateResponse(Application::APP_ID, 'index');

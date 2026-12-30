@@ -10,9 +10,7 @@ use RuntimeException;
 
 /**
  * Understood, and not this person's to change: the 403 beside
- * RefusedException's 422. A pregunta or a tablero is changed by its creator
- * or by whoever administers Estadística (SavedContent); everyone else reads
- * it. The message is the Spanish sentence a person reads.
+ * RefusedException's 422, as «Crear» without write permission (Planillas).
  */
 final class ForbiddenException extends RuntimeException {
 }

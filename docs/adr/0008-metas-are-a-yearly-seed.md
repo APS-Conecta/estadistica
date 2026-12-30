@@ -27,8 +27,7 @@
 - **A seed file per year, loaded as data** (a9). `seeds/metas-2026.json` ships with the app. A later year arrives as
   another file, through the admin section's door, with no release:
   - the door tells a metas file by its opening brace (DroppedFiles), beside a zip and FONASA's CSV;
-  - `estadistica_goal` keeps each year's file as it was loaded, and `GoalSeed` judges it again on every read (the
-    consulta rule, docs/adr/0006 amendment);
+  - `estadistica_goal` keeps each year's file as it was loaded, and `GoalSeed` judges it again on every read;
   - a year may be loaded from the year before (October), and no later;
   - a file replaces its year whole. The commitments stay: they name their meta by codigo.
 - **The shipped seed loads in a repair step** (`EnsureSeedData`, install and post-migration): when its year has no
