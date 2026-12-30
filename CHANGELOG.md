@@ -7,6 +7,8 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
 ### Changed
 
 - The jefaturas, «Encargado/a de Estadística (REM)» and the administrators always fill the planillas. «Jefe/a de SOME»
