@@ -4,6 +4,10 @@
          bootstrap="tests/unit/bootstrap.php"
          colors="true"
          cacheDirectory=".phpunit.cache">
+    <php>
+        <!-- What Nextcloud's own image gives the app; the bare container's PHP stops at 128M. -->
+        <ini name="memory_limit" value="512M"/>
+    </php>
     <testsuites>
         <testsuite name="unit">
             <directory>tests/unit</directory>
