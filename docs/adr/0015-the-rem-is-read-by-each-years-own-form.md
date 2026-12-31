@@ -1,6 +1,7 @@
 # ADR-0015 — The REM is read by each year's own form
 
-- **Status:** accepted (2026-12-31, APS-Conecta/estadistica#285); amends ADR-0004
+- **Status:** accepted (2026-12-31, APS-Conecta/estadistica#285); amends ADR-0004; what a faulty diccionario
+  leaves blank added the same day (APS-Conecta/estadistica#286)
 - **Affects:** `lib/Catalog/`, `lib/Xlsx/XlsxReader.php`, `lib/Migration/Version000023Date20261231180000.php`
 
 ## Context
@@ -33,8 +34,9 @@
     title leaves out: «B. ATENCIÓN DE ESPECIALIDADES SECCION B.1: …», in P6 of 2017 to 2024. With no colon after the
     letter it is a mention, and starts none. The metas' labels know the first way alone.
   - `times` is 1 for a figure added and -1 for one subtracted. A código can come more than once in a total.
-  - A fila with no código, not closed, with no celdas and no totales is a heading, or a «Total» the form writes with no
-    formula. A código listed twice belongs to its first row; the second has none.
+  - A fila with no código, not closed, with no celdas and no totales is a heading, a «Total» the form writes with no
+    formula, or the «Total» of a table with códigos in which no column is left (every row shifted, or a hoja with no
+    mark): its formulas are not kept. A código listed twice belongs to its first row; the second has none.
   - A código DEIS lists with no «COLnn» mark keeps its row, with no celdas, and names no row below.
   - Below a sección's last código, total or closed row, a text with a «*» is a note and is left out («Nota: (*)
     Información referencial…»). Any other heads what comes next, and is a row: P1 «NIVEL SECUNDARIO», P6 «B. ATENCION DE
@@ -51,8 +53,24 @@
   - It keeps no terms, and is shown blank, when the formula is anything but cells added and subtracted, or when it
     reaches a figure the diccionario gives no código or column (D15 E «Saldo mes siguiente»). Part of a total is never
     given as the total.
-- **The metas' labels do not change.** They are read as before, closed rows included: in P3 of 2027, «Glaucoma» is still
-  stored as «Asperger › Glaucoma» for the metas, and is «Glaucoma» in the structure.
+- **Where a diccionario contradicts itself, the row stays and the column is left out.** Nothing is corrected by guess, and
+  no other year's columns are lent. The rules hold for the metas' labels and for the structure (`HojaReader`):
+  - «Col1», «Col 12» and «COL01» are the same mark (BS of 2018).
+  - A number a row writes twice names neither of its two columns there (A25 of 2026, rows 12 to 17; A09 and A27 of 2023;
+    BM18 and BM18A of 2017). A table with no código is not read this way: its marks name no figure (D15 E).
+  - A row is shifted, and names no column, when its marks start under the table's headings and more than half of them run
+    past the last one: 1,388 rows of B of 2021, 30 marks of 36. Fewer are columns with no heading, which keep their place
+    with an empty one: one of 36 in the other 1,285 rows of that hoja, two of six in A08 of 2018. A table with no heading
+    over its figures shifts nothing.
+  - A hoja with no mark at all keeps its rows and has no columns: B of 2017 and 2019, B17 of 2018. Its rows that report
+    are the ones with a código and a text.
+  - What a formula or an error writes in a header is no heading.
+  - A total that reaches a mark left out has no terms.
+- **A row with a código is a prestación, whatever its text starts with.** «Sección de nervio…» in B of 2017 and 2019 has
+  one, and none of the 4,762 rows that title a sección in the 55 diccionarios of 2017 to 2027 does.
+- **The metas' labels do not change.** They are read as before, closed rows included, but for the columns left out
+  above: in P3 of 2027, «Glaucoma» is still stored as «Asperger › Glaucoma» for the metas, and is «Glaucoma» in the
+  structure.
 - **ADR-0004's rule that a código takes its label from the nearest later year holds for the metas' labels only.**
 - **The upgrade queues every stored diccionario to be read again,** as migration 19 did. A held versión de formulario is
   read again the first time it is asked for.

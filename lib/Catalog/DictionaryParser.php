@@ -19,16 +19,19 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * figure goes. Measured on the 2017, 2020, 2023, 2025 and 2026 dictionaries
  * (design, 2026-09-28), and so these rules:
  *
- * - **A section** starts at a row whose first text reads «SECCIÓN …»
- *   (or «SECCION …»). Hoja B writes none: there, the row that names the rows
- *   after the header or after a «Total» row is the section.
+ * - **A section** starts at a row with no código whose first text reads
+ *   «SECCIÓN …» (or «SECCION …»): a row with one is a prestación («Sección de
+ *   nervio…», B of 2017 and 2019). Hoja B writes none: there, the row that
+ *   names the rows after the header or after a «Total» row is the section.
  * - **Its header** is the rows between that title and its first data row. The
  *   upper levels are merged blocks («RANGO ETARIO Y SEXO» over the age
  *   columns). It holds for the whole section, unless text appears again above
  *   the markers' own columns: that is a new header for the rows below it
  *   (2020 SP, P6 «B. …»).
  * - **A data row** carries a código in column A and at least one «COLnn»
- *   marker. The prestación's label is the text to the left of the first
+ *   marker. In a hoja with no marker at all (B of 2017), one with a código and
+ *   a text is a data row too, with no columns and no label for the metas.
+ *   The prestación's label is the text to the left of the first
  *   marker, numbers included (A09's index «0», «1», «2»; B's FONASA code)
  *   except under a «TOTAL» heading, and
  *   a label merged down over several rows belongs to each («Reevaluación»
@@ -49,6 +52,9 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * - **A código listed twice** keeps its first row (2026 SA repeats two in A08).
  *   A row with a código and no marker is one DEIS lists as eliminated, and a
  *   row with markers and no código reports nothing: neither is a label.
+ * - **A marker that contradicts the form** names no column, and its row keeps
+ *   its label: a number the row writes twice, or a row typed beside its table
+ *   (docs/adr/0015 lists them; HojaReader).
  *
  * Measured with these rules: no two códigos of a year share a label (2 in 2023
  * SA), at most 10 of ≈ 87,000 column labels are empty because the planilla
@@ -148,7 +154,7 @@ final class DictionaryParser {
 				foreach ($seccion['tablas'] as $tabla) {
 					foreach ($tabla['filas'] as $fila) {
 						$codigo = $fila['codigo'];
-						if ($fila['markers'] === []) {
+						if (!$fila['marked']) {
 							continue;
 						}
 						if ($codigo === null) {
@@ -184,7 +190,7 @@ final class DictionaryParser {
 
 		return [
 			'entries' => array_values($entries),
-			'hojas' => FormStructure::read($xlsx, $readers, $entries),
+			'hojas' => FormStructure::read($readers, $entries),
 			'duplicates' => $duplicates,
 			'unreadable' => $unreadable,
 			'skippedSheets' => $skippedSheets,

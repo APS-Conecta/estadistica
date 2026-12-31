@@ -1,0 +1,2 @@
+# DEIS's own workbooks, checked by their SHA256SUMS: git changes none of their bytes and shows no diff of them.
+tests/fixtures/**/*.xlsm binary

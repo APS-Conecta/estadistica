@@ -9,6 +9,7 @@ namespace OCA\Estadistica\Tests\Unit\Goals;
 use OCA\Estadistica\Catalog\DictionaryParser;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Goals\GoalSeed;
+use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCA\Estadistica\Xlsx\XlsxReader;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -177,33 +178,42 @@ final class GoalSeedTest extends TestCase {
 		self::assertSame([1], $byCode['II']['numerador']['sumar'][0]->columnas, '«Mujeres» already includes the trans masculine');
 	}
 
-	/** #188: every código × columna of the 2027 seed is in DEIS's own 2027 diccionarios, whose bytes are DEIS's. */
-	public function testEveryCodigoAndColumnaOfThe2027SeedIsInDeis2027Diccionarios(): void {
-		$dicc = __DIR__ . '/../../fixtures/dicc27';
-		foreach ([__DIR__ . '/../../fixtures/deis-2027', $dicc] as $dir) {
+	/** @return array<string, array{int, int}> year → every código × columna of every term of its seed */
+	public static function seeds(): array {
+		return ['2026' => [2026, 122], '2027' => [2027, 165]];
+	}
+
+	/**
+	 * #188, #286: every código × columna of a year's seed is in DEIS's own diccionarios of that year, whose bytes are
+	 * DEIS's: no figure of a meta is among the columns a diccionario contradicts.
+	 */
+	#[DataProvider('seeds')]
+	public function testEveryCodigoAndColumnaOfASeedIsInDeisDiccionariosOfItsYear(int $anio, int $expected): void {
+		$fixtures = __DIR__ . '/../../fixtures';
+		foreach (["$fixtures/deis-2027", "$fixtures/dicc27", "$fixtures/diccionarios"] as $dir) {
 			foreach (file("$dir/SHA256SUMS", FILE_IGNORE_NEW_LINES) ?: [] as $line) {
 				[$sum, $name] = explode('  ', $line, 2);
 				self::assertSame($sum, hash_file('sha256', "$dir/$name"), "$name is DEIS's file, unchanged");
 			}
 		}
 		$cells = [];
-		foreach (['rem-a' => 'SA', 'rem-p' => 'SP'] as $fuente => $serie) {
-			foreach (DictionaryParser::parse(XlsxReader::open("$dicc/DICCIONARIO CODIGOS {$serie}_27_V1.0.xlsm"))['entries'] as $entry) {
+		foreach (['rem-a' => 'A', 'rem-p' => 'P'] as $fuente => $serie) {
+			foreach (DictionaryParser::parse(XlsxReader::open(XlsxFixture::official($serie, $anio)))['entries'] as $entry) {
 				$cells[$fuente][$entry['codigo']] = $entry['celdas'];
 			}
 		}
 
 		$cited = 0;
-		foreach (GoalSeed::parse(self::shipped(2027), 2026)['indicadores'] as $meta) {
+		foreach (GoalSeed::parse(self::shipped($anio), 2026)['indicadores'] as $meta) {
 			foreach (GoalSeed::terms($meta) as $term) {
 				foreach ($term->codigos as $codigo) {
-					self::assertArrayHasKey($codigo, $cells[$term->fuente], "Meta {$meta['codigo']}: $codigo is in the 2027 diccionario");
+					self::assertArrayHasKey($codigo, $cells[$term->fuente], "Meta {$meta['codigo']}: $codigo is in the diccionario");
 					self::assertSame([], array_diff($term->columnas, array_keys($cells[$term->fuente][$codigo])), "Meta {$meta['codigo']}: $codigo has every columna");
 					$cited += count($term->columnas);
 				}
 			}
 		}
-		self::assertSame(165, $cited, 'every código × columna of every term');
+		self::assertSame($expected, $cited, 'every código × columna of every term');
 	}
 
 	/** a9: a later year is another file. It may arrive in the year before, when the metas are fixed. */

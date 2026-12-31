@@ -248,6 +248,22 @@ final class FormVersionsTest extends IntegrationTestCase {
 		self::assertSame([], $this->formStatus()['failures']);
 	}
 
+	/** #286: row 13 of D15 writes «COL01» in every column, so it has none to tell its text from its figures: the version is taken. */
+	public function testARowWhoseEveryColumnIsLeftOutRefusesNoVersion(): void {
+		$dictionary = $this->copy($this->asVersion11(self::official('dictionary', 'SD_27_V1.0')), static fn (string $part, string $xml): string => $part !== 'xl/worksheets/sheet2.xml' ? $xml : (string)preg_replace_callback(
+			'#<row r="13".*?</row>#s',
+			// Its «COL01» to «COL13» are the shared strings 176 to 188.
+			static fn (array $row): string => (string)preg_replace('#<v>1(7[6-9]|8[0-8])</v>#', '<v>176</v>', $row[0]),
+			$xml,
+		));
+		$this->publish('SD_27_V1.1', $this->asVersion11(self::official('form', 'SD_27_V1.0')), $dictionary);
+
+		$this->check();
+
+		self::assertSame([], $this->formStatus()['failures']);
+		self::assertSame('SD_27_V1.1', $this->inUse()['D']);
+	}
+
 	public function testARefusalIsLoggedOnceWhileItsReasonStaysTheSame(): void {
 		$this->publish('SD_27_V1.2', self::official('form', 'SD_27_V1.0'), null);
 		$logger = new class extends AbstractLogger {
