@@ -505,6 +505,7 @@ describe('Consult', () => {
 			? { ...INDEX, series: INDEX.series.map((one) => ({ ...one, fechas: [] })) }
 			: { ...SECCION, fecha: null, fechas: [] }))
 		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(asked('seccion'), 'the newest year').toEqual([{ anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1' }])
 		expect(slider(wrapper).exists()).toBe(false)
 		expect(lines(wrapper)[0]).toEqual(['Personas en control', '–', '–', '–'])
 	})
