@@ -233,7 +233,7 @@ export default {
 }
 
 .estadistica-seccion__heading th.estadistica-seccion__name,
-.estadistica-seccion__total > * {
+.estadistica-seccion .estadistica-seccion__total > * {
 	font-weight: bold;
 }
 

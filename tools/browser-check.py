@@ -1007,19 +1007,20 @@ def refuse(route):
 
 
 # Serie P of two years: DEIS's name for the diccionario, and (mes, código, its first figures). P6 A.1's main row has COL01
-# to COL03 and its COL04 blank; P1060020 is «Mujeres con Retiro de Implante Anticipado…», a row the form of 2026 does not have.
+# to COL03 and its COL04 blank; P1010100 has its COL01 and an age, as the «Total» of P1 A adds the ages; P1060020 is «Mujeres
+# con Retiro de Implante Anticipado…», a row the form of 2026 does not have.
 SERIE_P = {
     2017: (
         "DICCIONARIO CODIGOS SP_17_V1.0.xlsm",
         [
             (6, "P1060020", ["12"]),
-            (6, "P1010100", ["150"]),
-            (12, "P1010100", ["160"]),
+            (6, "P1010100", ["150", "150"]),
+            (12, "P1010100", ["160", "160"]),
         ],
     ),
     METAS_YEAR: (
         "DICCIONARIO CODIGOS SP_26_V1.2.xlsm",
-        [(6, "P6221000", ["1004", "301", "703"]), (6, "P1010100", ["200"])],
+        [(6, "P6221000", ["1004", "301", "703"]), (6, "P1010100", ["200", "200"])],
     ),
 }
 
