@@ -136,7 +136,7 @@ export default {
 
 .estadistica-seccion th,
 .estadistica-seccion td {
-	padding: 3px 12px;
+	padding: 3px 8px;
 	border-bottom: 1px solid var(--color-border);
 	text-align: end;
 	white-space: nowrap;
@@ -171,7 +171,7 @@ export default {
 	z-index: 1;
 	min-width: 212px;
 	max-width: 320px;
-	padding-inline-start: calc(12px + var(--nivel, 0) * 14px);
+	padding-inline-start: calc(8px + var(--nivel, 0) * 14px);
 	background-color: var(--color-main-background);
 	text-align: start;
 	white-space: normal;
