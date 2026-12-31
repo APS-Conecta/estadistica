@@ -12,7 +12,7 @@ const { loaded, tab, user, served, get } = vi.hoisted(() => {
 		// __esModule: Vue's async loader takes `default` only from a module namespace.
 		return { __esModule: true, default: { name, render: () => null } }
 	}
-	const served = { administers: false, rechazadas: 0 }
+	const served = { administers: false, rechazadas: 0, configured: true }
 	const get = vi.fn(async (url) => ({ data: { ocs: { data: url.endsWith('/resumen')
 		? { anio: 2026, nombre: 'Metas Sanitarias 2026', referencia: '', establecimiento: '900001', metas: [], nota: null }
 		: { anio: 2026, mes: 6, rechazadas: served.rechazadas, series: [{ serie: 'A', meses: [{ mes: 6, estado: 'leida' }] }] } } } }))
@@ -23,13 +23,14 @@ vi.mock('@nextcloud/auth', () => ({ getCurrentUser: () => user }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => `/index.php${url}`, generateOcsUrl: (url) => `/ocs/v2.php${url}` }))
 vi.mock('@nextcloud/axios', () => ({ default: { get } }))
 vi.mock('@nextcloud/initial-state', () => ({
-	loadState: (app, key, fallback) => ({ establishment: { configured: true }, administers: served.administers })[key] ?? fallback,
+	loadState: (app, key, fallback) => ({ establishment: { configured: served.configured }, administers: served.administers })[key] ?? fallback,
 }))
 vi.mock('./components/GoalSettings.vue', tab('configuracion', 'GoalSettings'))
 vi.mock('./components/PlanillaSettings.vue', tab('configuracion', 'PlanillaSettings'))
 vi.mock('./components/FormVersions.vue', tab('configuracion', 'FormVersions'))
 vi.mock('./components/Goals.vue', tab('metas', 'SanitaryGoals'))
 vi.mock('./components/Resumen.vue', tab('resumen', 'EstadisticaResumen'))
+vi.mock('./components/consult/Consult.vue', tab('rem', 'RemConsult'))
 vi.mock('./components/Forms.vue', tab('planillas', 'RemForms'))
 vi.mock('./components/Report.vue', tab('informe', 'MonthReport'))
 
@@ -47,6 +48,7 @@ describe('App', () => {
 	beforeEach(() => {
 		user.isAdmin = false
 		served.administers = false
+		served.configured = true
 		served.rechazadas = 0
 		// The address carries the view (#127): each test opens the page at none.
 		window.history.replaceState(null, '', '/')
@@ -66,10 +68,10 @@ describe('App', () => {
 		expect(wrapper.find('.app-navigation .counter-bubble__counter').text()).toBe('2')
 	})
 
-	it('lists its three views, opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
+	it('lists its four views, opens on the Resumen, and loads a view\'s code the first time it opens', async () => {
 		const wrapper = mount(App)
 		await flushPromises()
-		expect(menu(wrapper)).toEqual(['Resumen', 'Metas Sanitarias', 'Planillas REM'])
+		expect(menu(wrapper)).toEqual(['Resumen', 'Metas Sanitarias', 'Consultar el REM', 'Planillas REM'])
 		expect(current(wrapper)).toEqual(['Resumen'])
 		expect(title(wrapper)).toBe('Resumen')
 		expect(wrapper.findComponent({ name: 'EstadisticaResumen' }).exists()).toBe(true)
@@ -83,12 +85,42 @@ describe('App', () => {
 		expect(wrapper.findComponent({ name: 'EstadisticaResumen' }).exists()).toBe(false)
 	})
 
-	it.each(['#/consultar', '#/preguntas/7/editar', '#/tableros/7', '#/nada'])('opens the Resumen at %s, an address it does not know', async (address) => {
+	it.each(['#/consultar', '#/remo', '#/metas/P', '#/preguntas/7/editar', '#/tableros/7', '#/nada'])('opens the Resumen at %s, an address it does not know', async (address) => {
 		window.history.replaceState(null, '', address)
 		const wrapper = mount(App)
 		await flushPromises()
 		expect(title(wrapper)).toBe('Resumen')
 		expect(window.location.hash).toBe('#/resumen')
+		wrapper.unmount()
+	})
+
+	it('opens «Consultar el REM» at the sección its address names, and each one opened there is an address of its own', async () => {
+		window.history.replaceState(null, '', '/#/rem/P/P6/A.1')
+		const wrapper = mount(App)
+		await flushPromises()
+		const consult = wrapper.findComponent({ name: 'RemConsult' })
+		expect(current(wrapper)).toEqual(['Consultar el REM'])
+		expect(consult.vm.$attrs.place).toEqual(['P', 'P6', 'A.1'])
+
+		consult.vm.$emit('open', ['A', 'A01', 'B'])
+		await flushPromises()
+		expect(window.location.hash).toBe('#/rem/A/A01/B')
+		expect(consult.vm.$attrs.place).toEqual(['A', 'A01', 'B'])
+
+		await open(wrapper, 'Consultar el REM')
+		expect(window.location.hash).toBe('#/rem')
+		expect(consult.vm.$attrs.place).toEqual([])
+		wrapper.unmount()
+	})
+
+	it('without an establishment «Consultar el REM» says what is missing and asks for nothing', async () => {
+		served.configured = false
+		window.history.replaceState(null, '', '/#/rem')
+		const wrapper = mount(App)
+		await flushPromises()
+		expect(title(wrapper)).toBe('Consultar el REM')
+		expect(wrapper.text()).toContain('Esta instalación todavía no tiene su establecimiento configurado')
+		expect(wrapper.findComponent({ name: 'RemConsult' }).exists()).toBe(false)
 		wrapper.unmount()
 	})
 

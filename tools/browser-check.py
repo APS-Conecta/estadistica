@@ -40,6 +40,11 @@ theme (#92), set as the admin's theming user setting through occ.
 And every view's address (#127), in Chromium and Firefox: each opens its view, and a reload keeps it; Back
 and Forward step between the views opened; and an address the app does not know opens the Resumen as #/resumen.
 
+And «Consultar el REM» (#287), in Chromium and Firefox, over DEIS's own 2026 form of Serie P: a hoja and a sección opened
+from the list show the seeded figures under the form's headings, on its first heading group, another group or every
+column on request; the list and the table scroll on their own with the headings and the row names in view; a closed row
+is blank; the address keeps the sección over a reload, Back and Forward; and what the form does not have is said.
+
 And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
 Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
 
@@ -60,6 +65,7 @@ It makes everything it needs and removes it all however it ends:
   whose figures neither GET indicadores nor «Configuración» may count. The REM job would replace that year's rows on
   its next tick, so the run sets Nextcloud's background jobs to cron mode, where no page load runs a job, and puts back
   the mode it found;
+- for «Consultar el REM», Serie P of 2026 loaded as the job loads it, from a zip of DEIS's diccionario and rows made here;
 - the establishment code, set to a fabricated one and put back after, and for a moment its name in the DEIS register;
 - an app password, a throwaway user and a group delegated the section;
 - the admin's dark theme, for each browser's walk through the views.
@@ -82,6 +88,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -119,6 +126,7 @@ METAS_ROWS = [
 VIEWS = [
     ("Resumen", "resumen", ".estadistica-resumen__meta"),
     ("Metas Sanitarias", "metas", ".estadistica-goals h2"),
+    ("Consultar el REM", "rem", ".estadistica-consult__hojas li"),
     ("Planillas REM", "planillas", ".estadistica-forms__grid"),
     ("Configuración", "configuracion", ".estadistica-settings__table"),
 ]
@@ -264,7 +272,7 @@ IGNORED = []
 
 # The refusals a step asks for on purpose, by URL, which the browser logs as a failed resource:
 # configuracion_page's refused PUT admin/goals (#206), formularios_page's refused, aborted and already-held loads of
-# admin/forms (#209), and permisos_page's refused and aborted admin/planillas (#207). Let through as IGNORED is, and
+# admin/forms (#209), rem_page's hoja the form does not have (#287), and permisos_page's refused and aborted admin/planillas (#207). Let through as IGNORED is, and
 # said at the end with it.
 ASKED_REFUSALS = []
 
@@ -991,6 +999,186 @@ def refuse(route):
             }
         },
     )
+
+
+def load_serie_p():
+    """Serie P of 2026, loaded as the job loads it, from a zip of DEIS's own diccionario and the rows of June: P6 A.1's
+    main row (COL01 to COL03), and its COL04 blank."""
+    dictionary = "DICCIONARIO CODIGOS SP_26_V1.2.xlsm"
+    fixture = (
+        Path(__file__).parent.parent / "tests" / "fixtures" / "dicc26" / dictionary
+    )
+    columns = [f"Col{n:02d}" for n in range(1, 51)]
+    head = "Mes;IdServicio;Ano;IdEstablecimiento;CodigoPrestacion;IdRegion;IdComuna"
+    figures = ["1004", "301", "703", *[""] * 47]
+    lines = [
+        ";".join([head, *columns]),
+        ";".join([f"6;91;{METAS_YEAR};{LOCAL};P6221000;99;99001", *figures]),
+    ]
+    zipped = SHOTS / "serie-p.zip"
+    with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr(f"Datos/SerieP{METAS_YEAR}.csv", "\r\n".join([*lines, ""]))
+        out.write(fixture, f"Diccionarios/{dictionary}")
+    code = (
+        'require "/var/www/html/lib/base.php"; OC_App::loadApp("estadistica");'
+        "OCP\\Server::get(OCA\\Estadistica\\Rem\\RemImporter::class)->import("
+        f'new OCA\\Estadistica\\Rem\\LocalRange("/tmp/serie-p.zip"), {METAS_YEAR}, "P", "archivo");'
+    )
+    run = ["docker", "exec", "-i", "-u", "www-data", CONTAINER]
+    subprocess.run(
+        [*run, "sh", "-c", "cat > /tmp/serie-p.zip"],
+        input=zipped.read_bytes(),
+        check=True,
+        timeout=60,
+    )
+    subprocess.run([*run, "php", "-r", code], check=True, timeout=120)
+    subprocess.run([*run, "rm", "/tmp/serie-p.zip"], check=True, timeout=60)
+
+
+def forget_serie_p():
+    """What load_serie_p left, removed."""
+    for table in ("rem", "ingest", "code", "hoja", "dictionary"):
+        psql(
+            f"DELETE FROM oc_estadistica_{table} WHERE anio = {METAS_YEAR} AND serie = 'P';"
+        )
+
+
+def rem_page(page, where):
+    """«Consultar el REM» (#287) over load_serie_p's figures: from the menu to P6 A.1 by the list, its columns, its two
+    scrolls, its address, and an address the form does not have; at 1280 and 390 px."""
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 800})
+    title = page.get_by_role(
+        "heading", name="Sección A.1: Población en control en APS al corte"
+    )
+    region = page.locator(".estadistica-consult__scroll")
+    main = region.get_by_role(
+        "row", name="Número de personas en control en el programa"
+    )
+
+    def cells():
+        return [cell.strip() for cell in main.get_by_role("cell").all_text_contents()]
+
+    def expect_that(is_so, what):
+        if not is_so:
+            failures.append(f"{where}: {what}")
+
+    open_address(page, "#/resumen")
+    navigation_entry(page, "Consultar el REM").click()
+    page.get_by_role("button", name="Serie P", exact=True).click()
+    page.get_by_role(
+        "button", name=re.compile("^P6 ?Población en control programa")
+    ).click()
+    empty = page.get_by_role("button", name=re.compile("^A.2.*, sin informar$"))
+    expect_that(empty.count() == 1, "the sección A.2, with no figure, does not say so")
+    page.get_by_role(
+        "button", name=re.compile("^A.1 ?Población en control en APS")
+    ).click()
+    title.wait_for(timeout=30_000)
+    at = page.evaluate("() => location.hash")
+    expect_that(at == "#/rem/P/P6/A.1", f"P6 A.1 is at {at}")
+    expect_that(
+        cells() == ["1.004", "301", "703"], f"P6 A.1's main row shows {cells()}"
+    )
+    failures += says(
+        page,
+        where,
+        "Junio de 2026. Datos públicos DEIS, con cifras hasta junio de 2026.",
+        "P6 A.1's date",
+    )
+    failures += says(
+        page,
+        where,
+        "El guion (–) significa «sin informar».",
+        "the note under the table",
+        exact=False,
+    )
+    closed = (
+        region.locator("tr").filter(has_text="Abuso sexual").first.get_by_role("cell")
+    )
+    expect_that(
+        closed.count() == 3 and not "".join(closed.all_text_contents()).strip(),
+        f"the closed row «Abuso sexual» shows {closed.all_text_contents()}",
+    )
+    expect_that(
+        region.evaluate("(n) => n.scrollWidth <= n.clientWidth"),
+        "at 1280 px the first group scrolls sideways",
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-seccion.png"))
+    failures += letters(page, f"{where} P6 A.1 at 1280 px")
+
+    chooser = page.get_by_label("Columnas")
+    chooser.select_option("Todas las columnas (48)")
+    expect_that(
+        len(cells()) == 48 and cells()[:4] == ["1.004", "301", "703", "–"],
+        f"every column of the main row shows {cells()}",
+    )
+    moved = page.evaluate(
+        """() => {
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect()
+        const list = document.querySelector('.estadistica-consult__hojas')
+        const table = document.querySelector('.estadistica-consult__scroll')
+        table.scrollTo(table.scrollWidth, table.scrollHeight)
+        const lists = list.scrollTop
+        const area = table.getBoundingClientRect()
+        const row = [...table.querySelectorAll('tbody tr')].at(-1).querySelector('th').getBoundingClientRect()
+        const kept = table.scrollTop
+        list.scrollTo(0, list.scrollHeight)
+        const content = document.querySelector('.app-content')
+        return {
+            down: table.scrollTop, right: table.scrollLeft, head: Math.abs(box('.estadistica-seccion thead').top - area.top),
+            name: Math.abs(row.left - area.left), alone: lists === 0 && list.scrollTop > 0 && table.scrollTop === kept,
+            page: content.scrollHeight - content.clientHeight,
+        }
+    }"""
+    )
+    expect_that(
+        moved["down"] > 0
+        and moved["right"] > 0
+        and moved["head"] < 2
+        and moved["name"] < 2,
+        f"scrolled to its end, the table loses its headings or its row names: {moved}",
+    )
+    expect_that(
+        moved["alone"], f"the list and the table do not scroll each on its own: {moved}"
+    )
+    expect_that(moved["page"] <= 0, f"the page itself scrolls {moved['page']} px")
+
+    page.go_back()
+    failures += says(
+        page,
+        where,
+        "Elige una hoja y una sección para ver las cifras del centro.",
+        "Back from P6 A.1",
+    )
+    page.go_forward()
+    title.wait_for(timeout=30_000)
+    page.reload()
+    title.wait_for(timeout=30_000)
+    marked = page.locator(".estadistica-consult__seccion[aria-current=true]")
+    expect_that(
+        marked.count() == 1
+        and marked.is_visible()
+        and cells() == ["1.004", "301", "703"],
+        "a reload does not keep P6 A.1 open in the list and beside it",
+    )
+
+    page.set_viewport_size({"width": 390, "height": 800})
+    failures += letters(page, f"{where} P6 A.1 at 390 px")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-telefono.png"))
+    page.set_viewport_size(size)
+
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/seccion")
+    open_address(page, "#/rem/P/P66/A.1")
+    failures += says(
+        page,
+        where,
+        "La Serie P de 2026 no tiene esa hoja.",
+        "an address the form does not have",
+    )
+    ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/seccion")
+    return failures
 
 
 def planillas_page(page, where):
@@ -2587,6 +2775,7 @@ STARTUP_FAILURE_S = 20
 WAITS = [
     ("#/resumen", ["Cargando el resumen…"]),
     ("#/metas", ["Cargando las Metas Sanitarias…"]),
+    ("#/rem", ["Cargando el REM…"]),
     ("#/planillas", ["Cargando las planillas…"]),
     (
         "#/configuracion",
@@ -2716,6 +2905,8 @@ def main():
             + ";"
         )
         made["metas"] = True
+        made["serie P"] = True
+        load_serie_p()
 
         # App config values reach the web workers within seconds, not at once:
         # ask until the local series is the one just configured. A worker that
@@ -2794,6 +2985,7 @@ def main():
             failures += configuracion_page(page, "chromium")
             failures += formularios_page(page, "chromium", token)
             failures += permisos_page(page, "chromium", token)
+            failures += rem_page(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -2873,6 +3065,7 @@ def main():
             fetched = chunks_fetched(page)
             log_in(page, ADMIN, ADMIN_PASSWORD)
             failures += walk_the_navigation(page, fetched, "firefox")
+            failures += rem_page(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
@@ -2909,6 +3102,8 @@ def main():
             psql(
                 f"DELETE FROM oc_estadistica_rem WHERE estab IN ({LOCAL}, {OTHER}) AND anio = {METAS_YEAR} AND codigo IN ('A0200002', 'A0200001');"
             )
+        if made.get("serie P"):
+            forget_serie_p()
         if previous_code.returncode == 0:
             occ(
                 "config:app:set",
@@ -2956,6 +3151,9 @@ def main():
     )
     print(
         "ok    the title sits beside the navigation toggle, which folds the navigation away on a phone; no page logged a CSP violation or console error"
+    )
+    print(
+        "ok    «Consultar el REM» opens P6 A.1 from its list and from its address with the seeded figures under the form's headings, by heading group or whole, the list and the table scrolling on their own, and says what the form does not have, in Chromium and Firefox"
     )
     print(
         "ok    «Formularios del DEIS» takes a pair from Files on an install without internet, refuses a mismatched one with the reason, replaces nothing, says why a request or the picker fails and fits a phone, in Chromium and Firefox"

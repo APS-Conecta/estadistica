@@ -23,7 +23,9 @@
 #     a Spanish 400, and the commitment queues the Resumen's rebuild, which
 #     the background work stores (docs/adr/0009)
 #   - no route of preguntas, tableros, fuentes or consultas answers (404), and
-#     openapi.json names indicadores, resumen and planillas alone
+#     openapi.json names indicadores, resumen, planillas, rem/hojas and rem/seccion alone
+#   - «Consultar el REM»: its two routes are open to any user and refuse in
+#     Spanish an install with no establishment and a serie the REM does not have
 #   - the icon serves, the .htaccess holes stay shut, the bundles and the tabs'
 #     chunks build and serve, and openapi.json regenerates without drift once
 #     the OCS surface exists, from a composer.phar that must be the pinned build
@@ -422,6 +424,18 @@ expect "$BODY" '"serie":"BS"' \
 	"the planillas list each serie" \
 	"the planillas do NOT list Serie BS"
 
+# «Consultar el REM»: open to every account, and with no establishment it says what is missing.
+REM="$BASE/ocs/v2.php/apps/$APP/api/v1/rem"
+for route in 'hojas' 'seccion?anio=2026&serie=P&hoja=P6&seccion=A.1'; do
+	fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$REM/$route"
+	is "$CODE" '422' \
+		"rem/${route%%\?*} refuses an install with no establishment (422)" \
+		"rem/${route%%\?*} did NOT refuse an install with no establishment with 422 — is the route registered?"
+	expect "$BODY" 'no tiene su establecimiento configurado' \
+		"the 422 is the Spanish sentence" \
+		"the 422 does NOT carry the Spanish sentence"
+done
+
 # «Crear» (#203): the write behind the button, refused to whoever cannot write in the planilla folder.
 CREAR="$BASE/ocs/v2.php/apps/$APP/api/v1/planillas"
 is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -o /dev/null -w '%{http_code}' \
@@ -513,6 +527,15 @@ expect "$(printf '%s' "$BODY" | grep -o '"resumen":{[^}]*}')" '"error":null}' \
 	"the stored Resumen's rebuild reports no failure" \
 	"the stored Resumen's rebuild failed"
 
+# «Consultar el REM» over the web, with an establishment and a serie the REM does not have.
+fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$REM/seccion?anio=2026&serie=Z&hoja=Z1&seccion=A"
+is "$CODE" '422' \
+	"a serie the REM does not have is refused (422)" \
+	"a serie the REM does not have did NOT answer 422"
+expect "$BODY" 'Esa serie no existe' \
+	"the 422 is the Spanish sentence" \
+	"the 422 does NOT carry the Spanish sentence"
+
 web_as admin "$ADMIN_TOKEN" -H "$OCSH" -H 'Content-Type: application/json' -o /dev/null \
 	-X PUT --data '{"year":2026,"commitments":[]}' "$GOALS"
 occ config:app:delete "$APP" deis_code >/dev/null 2>&1
@@ -524,9 +547,9 @@ for route in 'GET preguntas' 'GET preguntas/1' 'GET tableros' 'GET tableros/1' '
 		"$route is 404" \
 		"$route is NOT 404"
 done
-is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas resumen' \
-	"openapi.json names indicadores, resumen and planillas alone" \
-	"openapi.json names other routes than indicadores, resumen and planillas"
+is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas rem/hojas rem/seccion resumen' \
+	"openapi.json names indicadores, resumen, planillas and the two of «Consultar el REM» alone" \
+	"openapi.json names other routes than indicadores, resumen, planillas, rem/hojas and rem/seccion"
 
 # --- the icon ----------------------------------------------------------------
 icon="$(web_as admin "$ADMIN_TOKEN" -o /dev/null -w '%{http_code} %{content_type} %{size_download}' \
@@ -583,7 +606,7 @@ elif scripts/openapi.sh >/dev/null 2>&1; then
 	if [ -z "$drift" ]; then
 		pass "openapi.json regenerates without drift"
 	else
-		fail "openapi.json drifted from ApiController — run scripts/openapi.sh and commit the result"
+		fail "openapi.json drifted from ApiController or RemController — run scripts/openapi.sh and commit the result"
 		printf '%s\n' "$drift" | sed 's/^/        /'
 	fi
 	# A composer.phar already in tools/ that is not the pinned build stops the

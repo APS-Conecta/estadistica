@@ -321,10 +321,10 @@ final class XlsxFixture {
 		return self::workbook([...($headerOnlyFirst ? ['Resumen' => [1 => $rows[1]]] : []), 'Base de Establecimientos' => $rows]);
 	}
 
-	/** DEIS's 2027 diccionario of Serie $serie, unchanged (tests/fixtures/dicc27, checked by its SHA256SUMS). */
-	public static function official(string $serie): string {
-		$directory = __DIR__ . '/../../fixtures/dicc27';
-		$name = "DICCIONARIO CODIGOS S{$serie}_27_V1.0.xlsm";
+	/** DEIS's diccionario of Serie $serie, 2027's or the named one's, unchanged (tests/fixtures/dicc27 and dicc26, checked by their SHA256SUMS). */
+	public static function official(string $serie, string $version = '27_V1.0'): string {
+		$directory = __DIR__ . '/../../fixtures/dicc' . substr($version, 0, 2);
+		$name = "DICCIONARIO CODIGOS S{$serie}_$version.xlsm";
 		$sums = (string)file_get_contents("$directory/SHA256SUMS");
 		Assert::assertStringContainsString(hash_file('sha256', "$directory/$name") . "  $name\n", $sums, "$name is DEIS's file");
 
