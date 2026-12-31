@@ -8,7 +8,7 @@
 	server says which cells can have a figure (GET rem/seccion); a cell nobody
 	filled is «–», a row with a figure DEIS's file gives no column has a «†», and
 	a total the app cannot read whole, a «‡». Below, what each total adds that
-	does not add every row.
+	does not add every row in every column.
 -->
 <template>
 	<table class="estadistica-seccion">
@@ -97,10 +97,10 @@ export default {
 	props: {
 		/** What a screen reader calls the table. */
 		name: { type: String, required: true },
-		/** The columns to show, of one tabla of GET rem/seccion. */
+		/** The columns to show, of tabla. */
 		columns: { type: Array, required: true },
-		/** The tabla's filas. */
-		filas: { type: Array, required: true },
+		/** One tabla of GET rem/seccion, with all its columns. */
+		tabla: { type: Object, required: true },
 		/** The hoja and the sección the tabla is in, as GET rem/seccion names them. */
 		hoja: { type: String, required: true },
 		seccion: { type: String, required: true },
@@ -138,7 +138,7 @@ export default {
 		rows() {
 			const rows = []
 			let above = []
-			for (const fila of this.filas) {
+			for (const fila of this.tabla.filas) {
 				const path = fila.niveles.map(normalText)
 				const heads = fila.encabezado ? path : path.slice(0, -1)
 				heads.forEach((text, depth) => {
@@ -158,7 +158,7 @@ export default {
 						depth: heads.length,
 						isUnnamed: fila.sin_columna,
 						isUnread: isUnread(fila),
-						sum: sumInWords(fila, this.filas, this.hoja, this.seccion),
+						sum: sumInWords(fila, this.tabla, this.hoja, this.seccion),
 						figures,
 						isFilled: this.columns.some(({ columna }) => typeof figures.get(columna) === 'number'),
 					})

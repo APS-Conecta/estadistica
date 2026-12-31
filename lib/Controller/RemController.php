@@ -97,17 +97,19 @@ class RemController extends OCSController {
 	 * publishes no figure of it. Its cifras are the form's own formula over the
 	 * establishment's figures of that fecha; null when every cell it adds is
 	 * blank. ilegibles are the columnas that stay without a figure because the
-	 * formula needs a cell the app cannot read; a total with neither celdas nor
-	 * ilegibles is one for which DEIS's file writes no formula. suma are the
-	 * filas it adds in some columna, or takes away (resta), with the hoja and
-	 * the sección they are in; empty when it adds every fila of its tabla.
+	 * formula needs a cell the app cannot read, or would leave out a sin_columna
+	 * fila it adds elsewhere; a total with neither celdas nor ilegibles is one
+	 * for which DEIS's file writes no formula. suma are the filas it adds, or
+	 * takes away (resta), with the hoja and the sección they are in and the
+	 * columnas where it does; empty when in every columna it adds each fila of
+	 * its tabla with a celda there, and no other.
 	 *
 	 * @param int $anio the year
 	 * @param string $serie A, BM, BS, D or P
 	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
 	 * @param string $seccion the sección's name, as GET rem/hojas gives it
 	 * @param ?int $de the year whose form gives seccion that name; when omitted, anio
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool}>, celdas: list<int>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool, columnas: list<int>}>, celdas: list<int>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The sección and its figures
 	 * 422: Understood and refused, as a hoja the year's form does not have — {message: the Spanish sentence}

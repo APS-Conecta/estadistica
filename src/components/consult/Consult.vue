@@ -135,7 +135,7 @@
 						:key="i"
 						:name="title"
 						:columns="group?.columns ?? tabla.columnas"
-						:filas="tabla.filas"
+						:tabla="tabla"
 						:hoja="seccion.hoja"
 						:seccion="seccion.seccion"
 						:at="at"

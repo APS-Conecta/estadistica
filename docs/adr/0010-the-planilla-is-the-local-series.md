@@ -27,8 +27,12 @@
   the local series of that serie and date.
   - Its cells all blank, it is sin informar; one reported 0 among blanks is a figure. With a formula that needs a cell
     the app cannot read, or with none in DEIS's file, it is blank and says so.
+  - It is blank too in a column where a row it adds in others has no cell, when DEIS's file skips a number of that row's
+    «COLnn»: the figure may be the one with no name, and part of a total is never given as the total (A21 J «TOTAL» of
+    2026, column «TOTAL (Ambos sexos)»).
   - It says which rows it adds, and which it takes away, when that is not every row of its table: A09 A «TOTAL» of 2027
-    adds the three results of the oral mucosa exam alone.
+    adds the three results of the oral mucosa exam alone. It says in which columns it adds fewer: P5 A.1 «TOTAL (EFAM)»
+    of 2026 adds its three rows, and in the ages 60 to 64 the first alone.
   - The app makes no total the form does not have.
 - **Refused whole, with a Spanish reason,** when its establishment code is not the configured one (suite ADR-0009), or
   the install holds no diccionario of its version, which the reason names.

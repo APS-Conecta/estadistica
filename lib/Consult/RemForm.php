@@ -25,7 +25,7 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-type SeccionDeHoja = array{seccion: string, letra: string, titulo: string, con_cifras: bool}
  * @psalm-type Indice = array{anio: int, series: list<array{serie: string, fechas: list<string>, hojas: list<array{hoja: string, titulo: string, secciones: list<SeccionDeHoja>}>}>}
  * @psalm-import-type Term from FormStructure
- * @psalm-type FilaSumada = array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool}
+ * @psalm-type FilaSumada = array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool, columnas: list<int>}
  * @psalm-type FilaConCifras = array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<FilaSumada>, celdas: list<int>, cifras: list<list<?float>>}
  * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
  */
@@ -120,13 +120,14 @@ class RemForm {
 		$tablas = [];
 		foreach ($found['tablas'] as $tabla) {
 			$filas = [];
-			foreach ($tabla['filas'] as $fila) {
-				$totales = array_filter($fila['totales']);
+			foreach (self::totales($tabla) as $i => $all) {
+				$fila = $tabla['filas'][$i];
+				$totales = array_filter($all);
 				// With no código of its own, a row's figures are its total's or none.
 				$celdas = $fila['codigo'] === null ? array_keys($totales) : $fila['celdas'];
 				$cifras = [];
 				// DEIS's file numbers a row's columns from 1: a number it leaves out has no column to be shown in.
-				$isUnnamed = $fila['codigo'] !== null && ($celdas === [] || max(array_keys($celdas)) > count($celdas));
+				$isUnnamed = $fila['codigo'] !== null && self::skipsANumber($celdas);
 				foreach ($meses as $mes) {
 					$row = array_filter($figures[(string)$fila['codigo']][$mes] ?? [], 'is_float');
 					$cifras[] = $fila['codigo'] === null
@@ -146,7 +147,7 @@ class RemForm {
 					'cerrada' => $fila['cerrada'],
 					'total' => $isTotal,
 					'sin_columna' => $isUnnamed,
-					'ilegibles' => array_keys(array_diff_key($fila['totales'], $totales)),
+					'ilegibles' => array_keys(array_diff_key($all, $totales)),
 					'suma' => self::added($totales, $tabla['filas'], $places),
 					'celdas' => array_values($celdas),
 					'cifras' => $cifras,
@@ -266,13 +267,53 @@ class RemForm {
 	}
 
 	/**
+	 * @param list<array> $filas
+	 * @return array<array-key, array<int, int>> código → its celdas
+	 */
+	private static function celdas(array $filas): array {
+		return array_column(array_filter($filas, static fn (array $fila): bool => $fila['codigo'] !== null), 'celdas', 'codigo');
+	}
+
+	/**
+	 * Whether DEIS's file leaves a row's código without some column of its own.
+	 *
+	 * @param array<int, int> $celdas number of «COLnn» → sheet column
+	 */
+	private static function skipsANumber(array $celdas): bool {
+		return $celdas === [] || max(array_keys($celdas)) > count($celdas);
+	}
+
+	/**
+	 * Each fila's totales, by its place in the tabla: with no terms in a column
+	 * where a row the total adds elsewhere has no cell and may have the figure
+	 * DEIS's file does not name.
+	 *
+	 * @param array{filas: list<array>, ...} $tabla
+	 * @return list<array<int, list<Term>>>
+	 */
+	private static function totales(array $tabla): array {
+		$unnamed = array_filter(self::celdas($tabla['filas']), self::skipsANumber(...));
+
+		return array_map(static function (array $fila) use ($unnamed): array {
+			$added = array_intersect_key($unnamed, array_column(array_merge(...$fila['totales']), 0, 0));
+			$totales = [];
+			foreach ($fila['totales'] as $columna => $terms) {
+				$isLeftOut = array_filter($added, static fn (array $celdas): bool => !in_array($columna, $celdas, true)) !== [];
+				$totales[$columna] = $isLeftOut ? [] : $terms;
+			}
+
+			return $totales;
+		}, $tabla['filas']);
+	}
+
+	/**
 	 * What every total of the sección adds and subtracts.
 	 *
 	 * @param array{tablas: list<array>, ...} $seccion
 	 * @return list<Term>
 	 */
 	private static function terms(array $seccion): array {
-		return array_merge(...array_merge(...array_column(array_merge(...array_column($seccion['tablas'], 'filas')), 'totales')));
+		return array_merge(...array_merge(...array_merge(...array_map(self::totales(...), $seccion['tablas']))));
 	}
 
 	/**
@@ -295,28 +336,34 @@ class RemForm {
 	}
 
 	/**
-	 * The rows a total adds in some column, and with resta the ones it takes
-	 * away, in the form's order; none when it adds every row of its table.
+	 * The rows a total adds, and with resta the ones it takes away, in the
+	 * form's order, each with the columns where it does; none when in every
+	 * column it adds each row of its table with a cell there, and no other.
 	 *
 	 * @param array<int, list<Term>> $totales
-	 * @param list<array{codigo: ?string, ...}> $filas its table's
+	 * @param list<array{codigo: ?string, celdas: array<int, int>, ...}> $filas its table's
 	 * @param array<array-key, array{hoja: string, seccion: string, fila: int, niveles: list<string>}> $places
 	 * @return list<FilaSumada>
 	 */
 	private static function added(array $totales, array $filas, array $places): array {
-		$signs = [];
-		foreach (array_merge(...$totales) as [$codigo, , $times]) {
-			$signs[$codigo][$times < 0] = true;
+		$table = self::celdas($filas);
+		$columnas = [];
+		$isWhole = true;
+		foreach ($totales as $columna => $terms) {
+			foreach ($terms as [$codigo, , $times]) {
+				$columnas[$codigo][$times < 0][$columna] = $columna;
+				$isWhole = $isWhole && $times > 0 && isset($table[$codigo]);
+			}
+			$here = array_filter($table, static fn (array $celdas): bool => in_array($columna, $celdas, true));
+			$isWhole = $isWhole && array_diff_key($here, array_column($terms, 0, 0)) === [];
 		}
-		$table = array_fill_keys(array_filter(array_column($filas, 'codigo')), [false => true]);
-		// The same códigos, all of them added: the order they come in says nothing.
-		if ($signs == $table) {
+		if ($isWhole) {
 			return [];
 		}
 		$rows = [];
-		foreach (array_intersect_key($places, $signs) as $codigo => $place) {
-			foreach (array_keys($signs[$codigo]) as $isTaken) {
-				$rows[] = $place + ['resta' => (bool)$isTaken];
+		foreach (array_intersect_key($places, $columnas) as $codigo => $place) {
+			foreach ($columnas[$codigo] as $isTaken => $in) {
+				$rows[] = $place + ['resta' => (bool)$isTaken, 'columnas' => array_values($in)];
 			}
 		}
 
