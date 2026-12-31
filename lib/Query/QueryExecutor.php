@@ -116,12 +116,13 @@ class QueryExecutor {
 
 	/**
 	 * A consulta's series for the establishment. It runs only inside
-	 * readOnly(), where GoalEvaluator asks every term of a year.
+	 * readOnly(), where GoalEvaluator asks every term of a year. DEIS's years
+	 * before $desde do not count (QueryCompiler::DESDE).
 	 *
 	 * @return list<Punto>
 	 */
-	public function series(QuerySpec $spec, int $estab): array {
-		$compiled = QueryCompiler::compile($spec, $estab);
+	public function series(QuerySpec $spec, int $estab, int $desde = YearWindow::EARLIEST): array {
+		$compiled = QueryCompiler::compile($spec, $estab, $desde);
 		$result = $this->db->executeQuery($compiled['sql'], $compiled['params']);
 		$rows = $result->fetchAll();
 		$result->closeCursor();
@@ -134,12 +135,13 @@ class QueryExecutor {
 	 * $serie, as YYYY-MM, or null when it wrote none: its own fecha de corte,
 	 * which another establishment's later month never moves (#25). It reads
 	 * the local series' rows, so a planilla's month counts (docs/adr/0010).
-	 * Like series(), it runs only inside readOnly().
+	 * DEIS's years before $desde do not. Like series(), it runs only inside
+	 * readOnly().
 	 */
-	public function lastReported(string $serie, int $anio, int $estab): ?string {
+	public function lastReported(string $serie, int $anio, int $estab, int $desde = YearWindow::EARLIEST): ?string {
 		$result = $this->db->executeQuery(
-			'SELECT max(mes) FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio = ? AND serie = ? AND ' . self::written(),
-			[$estab, $anio, $serie],
+			'SELECT max(mes) FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio = ? AND serie = ? AND ' . self::written() . QueryCompiler::DESDE,
+			[$estab, $anio, $serie, $desde],
 		);
 		$mes = $result->fetchOne();
 		$result->closeCursor();
@@ -155,8 +157,7 @@ class QueryExecutor {
 	 */
 	public function lastYear(int $estab, int $hasta, int $desde = YearWindow::EARLIEST): ?int {
 		$result = $this->db->executeQuery(
-			'SELECT max(anio) FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio <= ? AND ' . self::written()
-			. ' AND (anio >= ? OR (estab, serie, anio, mes) IN (SELECT estab, serie, anio, mes FROM (' . QueryCompiler::PLANILLAS . ') n))',
+			'SELECT max(anio) FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio <= ? AND ' . self::written() . QueryCompiler::DESDE,
 			[$estab, $hasta, $desde],
 		);
 		$anio = $result->fetchOne();

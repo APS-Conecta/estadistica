@@ -79,13 +79,15 @@ class YearWindow {
 		$this->appConfig->setValueInt(Application::APP_ID, self::KEY, $firstYear);
 	}
 
-	/** @return array{firstYear: int, chosen: ?int, earliest: int, currentYear: int} */
+	/** @return array{firstYear: int, chosen: ?int, earliest: int, currentYear: int, defaultFirstYear: int, metasSpan: int} */
 	public function toArray(): array {
 		return [
 			'firstYear' => $this->firstYear(),
 			'chosen' => $this->chosen(),
 			'earliest' => self::EARLIEST,
 			'currentYear' => $this->currentYear(),
+			'defaultFirstYear' => self::DEFAULT_FIRST_YEAR,
+			'metasSpan' => self::METAS_SPAN,
 		];
 	}
 }

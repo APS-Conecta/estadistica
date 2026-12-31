@@ -8,6 +8,7 @@ namespace OCA\Estadistica\Tests\Unit\Query;
 
 use OCA\Estadistica\Query\QueryCompiler;
 use OCA\Estadistica\Query\QuerySpec;
+use OCA\Estadistica\Service\YearWindow;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -31,8 +32,8 @@ final class QueryCompilerTest extends TestCase {
 			[
 				'sql' => 'SELECT r.anio, r.mes, sum(CASE WHEN COALESCE(r.col08, r.col09) IS NOT NULL THEN COALESCE(r.col08, 0) + COALESCE(r.col09, 0) END) AS valor'
 					. ' FROM ' . QueryCompiler::local() . ' r WHERE r.serie = ? AND r.anio BETWEEN ? AND ? AND r.anio * 100 + r.mes BETWEEN ? AND ?'
-					. ' AND r.codigo = ANY(CAST(? AS text[])) AND r.estab = ? GROUP BY r.anio, r.mes ORDER BY r.anio, r.mes',
-				'params' => ['A', 2025, 2026, 202510, 202609, '{"02010420","03500366"}', self::ESTAB],
+					. ' AND r.codigo = ANY(CAST(? AS text[])) AND r.estab = ?' . QueryCompiler::DESDE . ' GROUP BY r.anio, r.mes ORDER BY r.anio, r.mes',
+				'params' => ['A', 2025, 2026, 202510, 202609, '{"02010420","03500366"}', self::ESTAB, YearWindow::EARLIEST],
 			],
 			QueryCompiler::compile(self::spec(), self::ESTAB),
 		);
@@ -44,7 +45,7 @@ final class QueryCompilerTest extends TestCase {
 		$other = QueryCompiler::compile(self::spec('rem-p', '2012-02', '2013-07', ['P1206010', 'A0200002', 'x.y-z']), 900002);
 
 		self::assertSame($one['sql'], $other['sql']);
-		self::assertSame(['P', 2012, 2013, 201202, 201307, '{"P1206010","A0200002","x.y-z"}', 900002], $other['params']);
+		self::assertSame(['P', 2012, 2013, 201202, 201307, '{"P1206010","A0200002","x.y-z"}', 900002, YearWindow::EARLIEST], $other['params']);
 		self::assertStringNotContainsString("'", $one['sql'], 'no string literal at all');
 		foreach (['2025', '2026', '202510', '02010420', '03500366', (string)self::ESTAB] as $value) {
 			self::assertStringNotContainsString($value, $one['sql']);

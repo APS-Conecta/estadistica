@@ -98,7 +98,7 @@ class YearWindowTest extends TestCase {
 
 	public function testToArrayIsWhatTheSectionRenders(): void {
 		self::assertSame(
-			['firstYear' => 2017, 'chosen' => null, 'earliest' => 2009, 'currentYear' => 2026],
+			['firstYear' => 2017, 'chosen' => null, 'earliest' => 2009, 'currentYear' => 2026, 'defaultFirstYear' => 2017, 'metasSpan' => 3],
 			$this->window()->toArray(),
 		);
 	}
