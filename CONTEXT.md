@@ -26,7 +26,9 @@ prestaciones × columnas.
 **Estructura de una hoja** — the hoja as its year's form draws it: its official title, its secciones with letter and
 title, every fila in order with its text by levels, and each column's heading by levels (docs/adr/0015). A **fila
 cerrada** is one DEIS shaded and gave no código: it keeps its place and names nothing. A **total del formulario** is a
-fila DEIS computes: the códigos and columnas its formula adds and subtracts. One that cannot be resolved is blank.
+fila DEIS computes and gives no código: the códigos and columnas its formula adds and subtracts. Those are the only
+totals of filas the app shows without a figure published for them, and each says which filas it adds when they are not
+all of its table's (docs/adr/0010). One that cannot be resolved is blank, and says so.
 _Avoid_: etiqueta, when the structure is meant. A label names one código for the metas, and a year may borrow it; a
 structure is never borrowed.
 
@@ -93,9 +95,9 @@ meta, with no written number in any of its cells has no figure.
 answers the local series, month by month. No route takes one.
 
 **Consultar el REM** — the page where any figure the centre reported is read in its place in the form, counted by a meta
-or not: a sección of a hoja, with the local series cell by cell. A blank cell is **sin informar** («–»), never 0; a fila
-cerrada has no figure (docs/adr/0006). A date of another year is read in that year's own form, in the sección with most
-of the same códigos (docs/adr/0015).
+or not: a sección of a hoja, with the local series cell by cell and the totales del formulario over it. A blank
+cell is **sin informar** («–»), never 0; a fila cerrada has no figure (docs/adr/0006). A date of another year is read in
+that year's own form, in the sección with most of the same códigos (docs/adr/0015).
 
 ## Metas
 

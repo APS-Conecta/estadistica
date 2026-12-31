@@ -88,8 +88,11 @@
 						<p v-else>
 							El centro no informó esta sección en {{ seccion.fecha ? dateName(seccion.serie, shown) : seccion.anio }}.
 						</p>
-						<p v-if="hasRow('sin_columna')">
+						<p v-if="hasRow((fila) => fila.sin_columna)">
 							En las filas con †, el archivo del DEIS de {{ seccion.anio }} no dice en qué columna va una cifra, y esa cifra queda en blanco.
+						</p>
+						<p v-if="hasRow(isUnread)">
+							En los totales con ‡, el archivo del DEIS de {{ seccion.anio }} no dice qué cifras se suman, y esa casilla queda en blanco.
 						</p>
 					</template>
 				</header>
@@ -133,6 +136,8 @@
 						:name="title"
 						:columns="group?.columns ?? tabla.columnas"
 						:filas="tabla.filas"
+						:hoja="seccion.hoja"
+						:seccion="seccion.seccion"
 						:at="at"
 						:onlyFilled="onlyFilled" />
 					<p v-if="!seccion.tablas.length">
@@ -140,7 +145,7 @@
 					</p>
 					<p v-else class="estadistica-consult__hint">
 						El guion (–) significa «sin informar».
-						<template v-if="hasRow('cerrada')">
+						<template v-if="hasRow((fila) => fila.cerrada)">
 							En gris, las filas que el formulario tiene cerradas.
 						</template>
 					</p>
@@ -162,6 +167,7 @@ import { Spinner } from '../../aps/spinner.js'
 import { hojaTitle, normalText } from '../../form-text.js'
 import { dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
+import { isUnread } from './totals.js'
 
 /** With more columns than these, a sección opens on its first group: as many fit beside the row names at 1280 px. */
 const COLUMNS_THAT_FIT = 5
@@ -338,6 +344,7 @@ export default {
 		capitalized,
 		dateName,
 		hojaTitle,
+		isUnread,
 		normalText,
 		originText,
 
@@ -346,12 +353,12 @@ export default {
 		},
 
 		/**
-		 * Whether some row of the sección is marked so.
+		 * Whether some row of the sección is so.
 		 *
-		 * @param {string} mark a yes or no of its filas
+		 * @param {Function} isSo of a fila
 		 */
-		hasRow(mark) {
-			return this.seccion.tablas.some(({ filas }) => filas.some((fila) => fila[mark]))
+		hasRow(isSo) {
+			return this.seccion.tablas.some(({ filas }) => filas.some(isSo))
 		},
 
 		/**
