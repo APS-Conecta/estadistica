@@ -95,4 +95,14 @@ class CatalogTest extends TestCase {
 		self::assertSame('TOTAL › Hombres', Catalog::describe($label, 2099, 2)['columna']);
 		self::assertSame(Catalog::NO_LABEL, Catalog::describe($label, 2099, 3)['columna'], 'this row has no third figure');
 	}
+
+	/** #286: a column its own diccionario contradicts has no name; another year's is not lent to it. */
+	public function testAColumnLeftOutOfItsYearsDiccionarioIsNotBorrowed(): void {
+		$candidates = self::candidates([2098, 2099]);
+		unset($candidates['02010420'][0]['columnas'][5]);
+
+		$label = Catalog::resolve(2098, ['02010420'], $candidates)['02010420'];
+
+		self::assertSame(['Evaluación › Normal', Catalog::NO_LABEL, null], array_values(array_intersect_key(Catalog::describe($label, 2098, 5), array_flip(['prestacion', 'columna', 'nota']))));
+	}
 }
