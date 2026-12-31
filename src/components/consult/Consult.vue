@@ -36,25 +36,29 @@
 			</p>
 			<ul ref="hojas" class="estadistica-consult__hojas">
 				<li v-for="one in hojas" :key="one.hoja">
-					<button
-						type="button"
+					<NcButton
 						class="estadistica-consult__hoja"
+						alignment="start"
+						variant="tertiary"
+						wide
 						:aria-expanded="opened === one.hoja ? 'true' : 'false'"
 						@click="opened = opened === one.hoja ? '' : one.hoja">
 						<strong>{{ one.hoja }}</strong>
 						<span>{{ hojaTitle(one.titulo) }}</span>
-					</button>
+					</NcButton>
 					<ul v-if="opened === one.hoja">
 						<li v-for="part in one.secciones" :key="part.seccion">
-							<button
-								type="button"
+							<NcButton
 								class="estadistica-consult__seccion"
+								alignment="start"
+								variant="tertiary"
+								wide
 								:class="{ 'estadistica-consult__seccion--vacia': !part.con_cifras }"
 								:aria-current="isOpen(one.hoja, part.seccion) ? 'true' : undefined"
 								@click="$emit('open', [serie, one.hoja, part.seccion])">
 								<strong v-if="part.letra">{{ part.letra }}</strong>
 								<span>{{ normalText(part.titulo) }}<span v-if="!part.con_cifras" class="hidden-visually">, sin informar</span></span>
-							</button>
+							</NcButton>
 						</li>
 					</ul>
 				</li>
@@ -316,52 +320,46 @@ export default {
 	overflow-y: auto;
 }
 
-.estadistica-consult__hoja,
-.estadistica-consult__seccion {
+/* A title takes the lines it needs: NcButton keeps its text in one and cuts it. */
+.estadistica-consult__list .estadistica-consult__hoja,
+.estadistica-consult__list .estadistica-consult__seccion {
+	--font-weight-element: normal;
+	padding-inline: 4px;
+}
+
+.estadistica-consult__list .estadistica-consult__seccion {
+	padding-inline-start: 18px;
+}
+
+.estadistica-consult__hojas :deep(.button-vue__text) {
 	display: flex;
+	flex: 1;
 	gap: 8px;
 	align-items: baseline;
-	width: 100%;
-	min-height: 36px;
-	margin: 0;
-	padding: 6px 8px;
-	border: 0;
-	background-color: transparent;
-	color: var(--color-main-text);
-	font-weight: normal;
 	text-align: start;
 	white-space: normal;
 }
 
-.estadistica-consult__seccion {
-	padding-inline-start: 22px;
-}
-
-.estadistica-consult__hoja > strong {
+.estadistica-consult__hoja strong {
 	flex: 0 0 44px;
 }
 
-.estadistica-consult__seccion > strong {
+.estadistica-consult__seccion strong {
 	flex: 0 0 26px;
 }
 
-.estadistica-consult__seccion--vacia {
+.estadistica-consult__list .estadistica-consult__seccion--vacia {
 	color: var(--color-text-maxcontrast);
 }
 
-.estadistica-consult__seccion--vacia > strong {
+.estadistica-consult__seccion--vacia strong {
 	font-weight: normal;
 }
 
-.estadistica-consult__hoja:hover,
-.estadistica-consult__seccion:hover {
-	background-color: var(--color-background-hover);
-}
-
-.estadistica-consult__seccion[aria-current] {
+.estadistica-consult__list .estadistica-consult__seccion[aria-current] {
+	--font-weight-element: bold;
 	background-color: var(--color-primary-element-light);
 	color: var(--color-primary-element-light-text);
-	font-weight: bold;
 }
 
 .estadistica-consult__content {
