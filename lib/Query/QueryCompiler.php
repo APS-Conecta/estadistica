@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Query;
 
 use OCA\Estadistica\Rem\RemReader;
+use OCA\Estadistica\Service\YearWindow;
 
 /**
  * A QuerySpec, as the SQL PostgreSQL runs (docs/adr/0006).
@@ -39,17 +40,24 @@ final class QueryCompiler {
 		. ' FROM *PREFIX*estadistica_planilla WHERE error IS NULL AND estab IS NOT NULL ORDER BY estab, serie, anio, mes, mtime DESC, file_id DESC';
 
 	/**
+	 * What a statement over local() adds to leave out DEIS's years before the
+	 * one bound to it. A planilla's months count whatever their year.
+	 */
+	public const DESDE = ' AND (anio >= ? OR (estab, serie, anio, mes) IN (SELECT estab, serie, anio, mes FROM (' . self::PLANILLAS . ') n))';
+
+	/**
 	 * @param int $estab the establishment whose series this is
+	 * @param int $desde the first of DEIS's years that count (DESDE)
 	 * @return Compiled
 	 */
-	public static function compile(QuerySpec $spec, int $estab): array {
+	public static function compile(QuerySpec $spec, int $estab, int $desde = YearWindow::EARLIEST): array {
 		$columns = array_map(static fn (int $col): string => sprintf('r.col%02d', $col), $spec->columnas);
 
 		return [
 			'sql' => 'SELECT r.anio, r.mes, sum(' . self::total($columns) . ') AS valor FROM ' . self::local() . ' r'
 				. ' WHERE r.serie = ? AND r.anio BETWEEN ? AND ? AND r.anio * 100 + r.mes BETWEEN ? AND ?'
-				. ' AND r.codigo = ANY(CAST(? AS text[])) AND r.estab = ? GROUP BY r.anio, r.mes ORDER BY r.anio, r.mes',
-			'params' => [$spec->serie, $spec->firstYear(), $spec->lastYear(), $spec->desde, $spec->hasta, self::textArray($spec->codigos), $estab],
+				. ' AND r.codigo = ANY(CAST(? AS text[])) AND r.estab = ?' . self::DESDE . ' GROUP BY r.anio, r.mes ORDER BY r.anio, r.mes',
+			'params' => [$spec->serie, $spec->firstYear(), $spec->lastYear(), $spec->desde, $spec->hasta, self::textArray($spec->codigos), $estab, $desde],
 		];
 	}
 

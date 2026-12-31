@@ -11,6 +11,7 @@ use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Piv\Population;
 use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Service\Sources;
+use OCA\Estadistica\Service\YearWindow;
 use OCP\AppFramework\Db\DoesNotExistException;
 use OCP\AppFramework\Utility\ITimeFactory;
 
@@ -83,7 +84,7 @@ class GoalEvaluator {
 		$estab = $local->isConfigured() ? (int)$local->deisCode : null;
 		$fuentes = array_column($this->sources->all(), null, 'id');
 		$commitments = $estab === null ? [] : $this->goals->commitments($anio, $estab);
-		$counted = $this->count([$anio => [$metas, $commitments]], $estab)[$anio];
+		$counted = $this->count([$anio => [$metas, $commitments]], $estab, YearWindow::EARLIEST)[$anio];
 
 		return self::response($years, $metas, $estab === null ? null : $local->deisCode,
 			[$fuentes['rem-a'], $fuentes['rem-p'], $fuentes['piv']], $counted['fecha_corte_local'], $counted['indicadores']);
@@ -96,7 +97,10 @@ class GoalEvaluator {
 	 * (GoalSeed::shift). The current year is the latest with a figure of
 	 * the establishment, from a planilla or from DEIS, and never past the
 	 * metas' own, which it is with no figure at all: October's metas of next
-	 * year are counted over this year's figures. Every year is asked in one read-only snapshot.
+	 * year are counted over this year's figures. DEIS's months before
+	 * $firstYear count nowhere in the answer; a planilla's do, whatever their
+	 * year (QueryCompiler::DESDE).
+	 * Every year is asked in one read-only snapshot.
 	 * Each year reads the figures typed for it (Goals::figures), the official
 	 * ones of that year; the meta comprometida and the cumplimiento informado
 	 * stay the metas year's. Beside each meta, the months its local Serie P
@@ -110,7 +114,7 @@ class GoalEvaluator {
 	 */
 	public function history(array $metas, int $firstYear, Establishment $local): array {
 		$estab = $local->isConfigured() ? (int)$local->deisCode : null;
-		$current = ($estab === null ? null : $this->executor->readOnly(fn (): ?int => $this->executor->lastYear($estab, $metas['anio']))) ?? $metas['anio'];
+		$current = ($estab === null ? null : $this->executor->readOnly(fn (): ?int => $this->executor->lastYear($estab, $metas['anio'], $firstYear))) ?? $metas['anio'];
 		$newest = $estab === null ? [] : $this->goals->commitments($metas['anio'], $estab);
 		$years = [];
 		foreach (range(min($firstYear, $current), $current) as $year) {
@@ -124,7 +128,7 @@ class GoalEvaluator {
 			$years[$year] = [GoalSeed::shift($metas, $year - $metas['anio']), $commitments];
 		}
 
-		return $this->count($years, $estab);
+		return $this->count($years, $estab, $firstYear);
 	}
 
 	/**
@@ -132,12 +136,13 @@ class GoalEvaluator {
 	 * two loads, then counted month by month.
 	 *
 	 * @param non-empty-array<int, array{0: Metas, 1: array<string, Commitment>}> $years each year's metas and commitments, by year
+	 * @param int $desde the first of DEIS's years that count (QueryCompiler::DESDE)
 	 * @return array<int, array{indicadores: list<Meta>, carried: list<Carried>, typed: list<array{numerador: bool, denominador: bool}>, fecha_corte_local: ?array<string, ?string>, planillas: array<string, array<string, string>>}>
 	 * @throws RefusedException
 	 */
-	private function count(array $years, ?int $estab): array {
+	private function count(array $years, ?int $estab, int $desde): array {
 		$now = $this->time->getTime();
-		[$answers, $own, $planillas] = $this->ask(array_column($years, 0), $estab);
+		[$answers, $own, $planillas] = $this->ask(array_column($years, 0), $estab, $desde);
 
 		$counted = [];
 		foreach ($years as $anio => [$metas, $commitments]) {
@@ -418,9 +423,10 @@ class GoalEvaluator {
 	 * cover, in one read-only snapshot, so no meta mixes two loads.
 	 *
 	 * @param list<Metas> $list
+	 * @param int $desde the first of DEIS's years that count (QueryCompiler::DESDE)
 	 * @return array{0: array<int, list<Punto>>, 1: array<int, array<string, ?string>>, 2: array<string, array<string, string>>} the answers by spl_object_id of the route's QuerySpec; the last months by year and fuente; the planilla months (QueryExecutor::planillas); all empty without an establishment
 	 */
-	private function ask(array $list, ?int $estab): array {
+	private function ask(array $list, ?int $estab, int $desde): array {
 		if ($estab === null) {
 			return [[], [], []];
 		}
@@ -434,16 +440,16 @@ class GoalEvaluator {
 		}
 		$years = array_column($list, 'anio');
 
-		return $this->executor->readOnly(function () use ($specs, $years, $estab): array {
+		return $this->executor->readOnly(function () use ($specs, $years, $estab, $desde): array {
 			$answers = [];
 			foreach ($specs as $id => $spec) {
-				$answers[$id] = $this->executor->series($spec, $estab);
+				$answers[$id] = $this->executor->series($spec, $estab, $desde);
 			}
 			$own = [];
 			foreach ($years as $anio) {
 				$own[$anio] = [
-					'rem-a' => $this->executor->lastReported('A', $anio, $estab),
-					'rem-p' => $this->executor->lastReported('P', $anio, $estab),
+					'rem-a' => $this->executor->lastReported('A', $anio, $estab, $desde),
+					'rem-p' => $this->executor->lastReported('P', $anio, $estab, $desde),
 				];
 			}
 

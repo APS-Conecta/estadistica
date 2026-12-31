@@ -1,6 +1,7 @@
 # ADR-0009 — The Resumen asks the newest metas over every comparable year, once per change
 
-- **Status:** accepted (2026-11-05, owner grill), amended (2026-12-22, APS-Conecta/estadistica#187)
+- **Status:** accepted (2026-11-05, owner grill), amended (2026-12-22, APS-Conecta/estadistica#187; 2026-12-31,
+  APS-Conecta/estadistica#288)
 - **Affects:** the Resumen view, the 2027 metas seed, `lib/Goals/`, a new OCS `resumen` route, `lib/BackgroundJob/`
 
 ## Context
@@ -28,6 +29,10 @@
 - **Only comparable years.** A year counts only when every código × columna of the ruta carries the same label in
   that year's diccionario as in the metas year's. Labels are compared after folding case, accents and plurals. No
   mapping of ours stands in. Any other year shows «sin datos comparables», with nothing estimated.
+- **The metas have their own years** (amended 2026-12-31). Every comparable year is one from the chosen first year or,
+  without one, from three years before the current (`YearWindow::metasFirstYear`), however far back the REM is kept
+  (ADR-0004). A ruta whose moved periodo starts before them does not compare, and DEIS's figures before them never
+  make the current year. The Resumen, the metas and Configuración all count over these years.
 - **Computed once per change, then read.** After each load of REM or of a planilla, and only then, the job asks every
   ruta of every comparable year for the establishment, with the same statements as the metas (ADR-0006).
   It stores the results with their sources. The view and `GET /api/v1/resumen` read only what was stored, so every

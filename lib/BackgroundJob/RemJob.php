@@ -35,8 +35,7 @@ use Throwable;
  *
  * 1. **Forget a year the window no longer keeps**, the oldest first. Its rows,
  *    its state and its kept ETag go together. Narrowing happens here, never in
- *    the request (the Window decision), and a window that slides with the
- *    calendar lets its oldest year go the same way.
+ *    the request (the Window decision).
  * 2. **Load one queued (año, serie)**, the newest year first. Before it, what
  *    is stored is made the configured establishment's alone
  *    (RemImporter::keepOnly); without one nothing is loaded and the queue

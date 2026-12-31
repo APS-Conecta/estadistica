@@ -44,7 +44,7 @@ use Throwable;
  * day this was measured.
  */
 class DeisRepositoryTest extends TestCase {
-	/** 2026-09-28 12:00 UTC: the default window is 2023–2026. */
+	/** 2026-09-28 12:00 UTC: the default window is 2017–2026. */
 	private const NOW = 1790596800;
 
 	private const DAY = DeisRepository::CHECK_EVERY;
@@ -295,7 +295,7 @@ class DeisRepositoryTest extends TestCase {
 	}
 
 	public function testTheFirstCheckQueuesEverySerieOfEveryYearInTheWindowNewestFirst(): void {
-		foreach ([2023, 2024, 2025] as $year) {
+		foreach (range(2016, 2025) as $year) {
 			$this->publish($year);
 		}
 		$this->publish(2026, withP: false);
@@ -304,9 +304,28 @@ class DeisRepositoryTest extends TestCase {
 
 		$deis->check();
 
-		self::assertSame(['2026-A', '2025-A', '2025-P', '2024-A', '2024-P', '2023-A', '2023-P'], $this->queued);
+		self::assertSame([
+			'2026-A', '2025-A', '2025-P', '2024-A', '2024-P', '2023-A', '2023-P', '2022-A', '2022-P',
+			'2021-A', '2021-P', '2020-A', '2020-P', '2019-A', '2019-P', '2018-A', '2018-P', '2017-A', '2017-P',
+		], $this->queued);
 		self::assertFalse($deis->checkDue(), 'once a day');
 		self::assertSame(['online' => true, 'checkedAt' => self::NOW, 'errors' => null], $deis->status());
+	}
+
+	/** #288: an install whose four years are settled queues the ones before them, and nothing it has. */
+	public function testAnUpgradeQueuesOnlyTheYearsItLacks(): void {
+		$this->config[YearWindow::KEY] = 2023;
+		foreach (range(2017, 2026) as $year) {
+			$this->publish($year);
+		}
+		$this->repository()->check();
+		$this->load();
+		unset($this->config[YearWindow::KEY]);
+		$this->now += self::DAY;
+
+		$this->repository()->check();
+
+		self::assertSame(['2022-A', '2022-P', '2021-A', '2021-P', '2020-A', '2020-P', '2019-A', '2019-P', '2018-A', '2018-P', '2017-A', '2017-P'], $this->queued);
 	}
 
 	/** a3: to decide, the check reads the HEAD and the central directory, and no member. */

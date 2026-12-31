@@ -35,15 +35,30 @@ class YearWindowTest extends TestCase {
 		return new YearWindow($config, $time);
 	}
 
-	public function testNeverChosenItIsTheCurrentYearAndTheThreeBefore(): void {
+	public function testNeverChosenItIs2017ToTheCurrentYear(): void {
 		$window = $this->window();
 
 		self::assertNull($window->chosen());
-		self::assertSame([2023, 2024, 2025, 2026], $window->years());
+		self::assertSame([2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], $window->years());
+		self::assertSame(2017, $this->window('2031-01-02 00:00:00')->firstYear(), 'it does not slide with the calendar');
 	}
 
-	public function testTheDefaultSlidesWithTheCalendar(): void {
-		self::assertSame(2024, $this->window('2027-01-02 00:00:00')->firstYear());
+	/** #288: with no year chosen, the metas count over the current year and the three before it. */
+	public function testNeverChosenTheMetasCountTheCurrentYearAndTheThreeBefore(): void {
+		self::assertSame(2023, $this->window()->metasFirstYear());
+		self::assertSame(2024, $this->window('2027-01-02 00:00:00')->metasFirstYear());
+	}
+
+	/** @dataProvider chosenYears */
+	public function testTheMetasCountFromAChosenYear(int $year): void {
+		$this->window()->choose($year);
+
+		self::assertSame([$year, $year], [$this->window()->firstYear(), $this->window()->metasFirstYear()]);
+	}
+
+	/** @return array<string, array{int}> */
+	public static function chosenYears(): array {
+		return ['before the default' => [2009], 'between both defaults' => [2020], 'after both' => [2024]];
 	}
 
 	public function testAChosenYearStaysWhereItWasPut(): void {
@@ -57,10 +72,11 @@ class YearWindowTest extends TestCase {
 
 	public function testAStoredYearOutsideTheRangeIsClampedNotTrusted(): void {
 		$this->stored[YearWindow::KEY] = 1999;
-		self::assertSame(2009, $this->window()->firstYear());
+		self::assertSame([2009, 2009], [$this->window()->firstYear(), $this->window()->metasFirstYear()]);
 
 		$this->stored[YearWindow::KEY] = 2031;
 		self::assertSame([2026], $this->window()->years());
+		self::assertSame(2026, $this->window()->metasFirstYear());
 	}
 
 	/** @return array<string, array{int}> */
@@ -82,7 +98,7 @@ class YearWindowTest extends TestCase {
 
 	public function testToArrayIsWhatTheSectionRenders(): void {
 		self::assertSame(
-			['firstYear' => 2023, 'chosen' => null, 'earliest' => 2009, 'currentYear' => 2026],
+			['firstYear' => 2017, 'chosen' => null, 'earliest' => 2009, 'currentYear' => 2026, 'defaultFirstYear' => 2017, 'metasSpan' => 3],
 			$this->window()->toArray(),
 		);
 	}

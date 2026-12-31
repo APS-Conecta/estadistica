@@ -7,7 +7,7 @@ import AdminSettings from './AdminSettings.vue'
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => url }))
 vi.mock('@nextcloud/initial-state', () => ({
-	loadState: () => ({ firstYear: 2023, chosen: null, earliest: 2009, currentYear: 2026 }),
+	loadState: () => ({ firstYear: 2017, chosen: null, earliest: 2009, currentYear: 2026, defaultFirstYear: 2017, metasSpan: 3 }),
 }))
 
 /** One (año, serie) as AdminController::ingests() serves it (IngestState::toClient). */
@@ -99,6 +99,16 @@ describe('AdminSettings — what the ingest state says (a6)', () => {
 	})
 })
 
+describe('AdminSettings — the first year', () => {
+	it('says beside it the default, and the years the metas count without a chosen one', async () => {
+		const wrapper = await section({ ingests: [], dictionaries: [], register: null, deis })
+
+		expect(wrapper.text()).toContain('10 años de cifras. Mientras no guardes un año, son desde 2017, '
+			+ 'y el Resumen y las metas muestran el año actual y los 3 anteriores. El año que guardes será también el primero para ellos.')
+		wrapper.unmount()
+	})
+})
+
 describe('AdminSettings — where each year came from, and narrowing the window', () => {
 	afterEach(() => {
 		vi.resetAllMocks()
@@ -147,7 +157,7 @@ describe('AdminSettings — where each year came from, and narrowing the window'
 	it('saves once the person confirms, and asks nothing when the window only widens', async () => {
 		const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
 		const wrapper = await narrowing()
-		axios.put.mockResolvedValue({ data: { firstYear: 2024, chosen: 2024, earliest: 2009, currentYear: 2026 } })
+		axios.put.mockResolvedValue({ data: { firstYear: 2024, chosen: 2024, earliest: 2009, currentYear: 2026, defaultFirstYear: 2017, metasSpan: 3 } })
 		axios.get.mockResolvedValue({ data: { ingests: [], dictionaries: [], register: null, deis, piv: NO_PIV } })
 
 		wrapper.vm.firstYear = '2024'

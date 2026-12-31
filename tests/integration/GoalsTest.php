@@ -162,6 +162,9 @@ class GoalsTest extends IntegrationTestCase {
 
 	private ITimeFactory $clock;
 
+	/** @var list<int> years whose rows, metas and commitments this test removes */
+	private array $years = self::YEARS;
+
 	protected function setUp(): void {
 		parent::setUp();
 		if ((int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_establishment')->fetchOne() > 0) {
@@ -188,7 +191,7 @@ class GoalsTest extends IntegrationTestCase {
 
 	protected function tearDown(): void {
 		$this->appConfig()->deleteKey(Application::APP_ID, RemImporter::KEY_ESTAB);
-		foreach (self::YEARS as $year) {
+		foreach ($this->years as $year) {
 			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary', 'estadistica_goal', 'estadistica_commitment'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [$year]);
 			}
@@ -709,8 +712,8 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * docs/adr/0009: the histórico asks the newest metas over each earlier
-	 * year of the ventana, every periodo moved by whole years. Meta I 2098
+	 * docs/adr/0009: the histórico asks the newest metas over each of the
+	 * años de las metas, every periodo moved by whole years. Meta I 2098
 	 * counts its numerador over 2098 and its denominador from October 2097 to
 	 * September 2098: 4 + 6 = 10, so 2098-10's +10 (2099's window) never
 	 * counts. January 2098 has no numerador yet, sin informar; February
@@ -726,7 +729,7 @@ class GoalsTest extends IntegrationTestCase {
 		$cards = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo');
 
 		$i = self::historico($cards['I']);
-		self::assertSame([2096, 2097, 2098, 2099], array_keys($i), 'the ventana, oldest first, the current year last');
+		self::assertSame([2096, 2097, 2098, 2099], array_keys($i), 'the años de las metas, oldest first, the current year last');
 		$i2098 = array_column($i[2098]['meses'], null, 'mes');
 		self::assertCount(12, $i2098);
 		self::assertSame([[null, 4.0, null], [5.0, 4.0, 125.0], [5.0, 10.0, 50.0], [5.0, 10.0, 50.0]], array_map(
@@ -800,8 +803,8 @@ class GoalsTest extends IntegrationTestCase {
 	 * every código × columna of the ruta the current year's label, once case,
 	 * accents and plurals are folded. 2098's capitals and plurals compare;
 	 * 2097 borrows 2098's labels, so it never does; and Meta I's 2096 would
-	 * need October 2095, outside the ventana. Relabelling one of Meta I's
-	 * códigos in 2098 drops Meta I's 2098, and leaves Meta C's.
+	 * need October 2095, outside the años de las metas. Relabelling one of
+	 * Meta I's códigos in 2098 drops Meta I's 2098, and leaves Meta C's.
 	 */
 	public function testAYearIsComparableOnlyWithItsOwnDiccionarioAndTheSameLabels(): void {
 		$estados = fn (): array => array_map(
@@ -921,6 +924,132 @@ class GoalsTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * #288: an install that never chose its first year keeps the REM from 2017,
+	 * and its metas count over the current year and the three before it. On 15
+	 * December 2026 nothing of the Resumen, Configuración or the metas moves
+	 * when 2017 to 2022 load: not even Meta I 2023, whose window opens in
+	 * October 2022 and so has no figures. Each year's Meta I is
+	 * its last digit of 10, over its own diccionario.
+	 */
+	public function testTheYearsBeforeTheMetasOwnChangeNoAnswerOnceTheyLoad(): void {
+		$this->on2026();
+		foreach (range(2023, 2026) as $year) {
+			$this->fonasa(sprintf('31-12-%d', $year - 1));
+			$this->loadYear($year);
+		}
+		$before = $this->answers();
+		$i = self::historico(array_column($before['resumen']['metas'], null, 'codigo')['I']);
+		self::assertSame([2023 => 'sin datos comparables', 2024 => null, 2025 => null, 2026 => null], array_map(static fn (array $year): ?string => $year['estado'], $i));
+		self::assertSame([2023 => null, 2024 => 40.0, 2025 => 50.0, 2026 => null], array_map(static fn (array $year): ?float => $year['cierre'], $i));
+		self::assertSame(2026, $before['configuracion']['anio_cifras']);
+		self::assertSame(Http::STATUS_OK, $before['guardar'], 'no figure of 2022 is the REM\'s to Configuración');
+
+		foreach (range(2017, 2022) as $year) {
+			$this->loadYear($year);
+		}
+
+		self::assertSame($before, $this->answers());
+		self::assertSame(range(2026, 2017), array_values(array_intersect(array_column(Server::get(Sources::class)->all()[0]['anios'], 'anio'), range(2017, 2026))), 'every year is loaded');
+	}
+
+	/**
+	 * #288: the same with 2023 the latest year with a figure, whose Meta I
+	 * opens before the metas' years: October 2022's 10, once it loads, is no
+	 * denominador of it. The one typed for 2023 stays, and so does its field.
+	 */
+	public function testTheMonthsBeforeTheMetasYearsStayOutOfTheirFirstYear(): void {
+		$this->on2026();
+		$this->goals()->store(self::seed(2023));
+		$this->loadYear(2023);
+		$this->rebuild();
+		$i = self::historico($this->card('I'));
+		self::assertSame([2023], array_keys($i), '2023 is the current year');
+		$december = array_column($i[2023]['meses'], null, 'mes')['2023-12'];
+		self::assertSame([3.0, null, null], [$december['numerador'], $december['denominador'], $december['porcentaje']]);
+
+		$before = $this->answers(2023, 'denominador');
+		self::assertSame(Http::STATUS_OK, $before['guardar'], 'the REM gives no denominador of 2023');
+
+		foreach (range(2017, 2022) as $year) {
+			$this->loadYear($year);
+		}
+
+		self::assertSame($before, $this->answers(2023, 'denominador'));
+	}
+
+	/**
+	 * #288: a centre with no figure in the metas' years is counted over the
+	 * metas' own year, without one, though DEIS has figures of 2017 to 2022.
+	 * A planilla counts whatever its year, as it always did, and alone: DEIS's
+	 * months of that year stay out.
+	 */
+	public function testTheCurrentYearIsNeverOneOfDeisBeforeTheMetasYears(): void {
+		$this->on2026();
+		$before = $this->answers();
+		self::assertSame([2023, 2024, 2025, 2026], array_keys(self::historico($before['resumen']['metas'][0])));
+		foreach (range(2017, 2022) as $year) {
+			$this->loadYear($year);
+		}
+
+		self::assertSame($before, $this->answers());
+
+		$this->clock = $this->clockAt(gmmktime(12, 0, 0, 1, 15, 2104));
+		$this->goals()->store(self::seed(2100));
+		$current = function (): int {
+			$this->rebuild();
+
+			return array_key_last(self::historico($this->api()->resumen()->getData()['metas'][0]));
+		};
+		self::assertSame(2100, $current(), 'DEIS\'s 2099 is before 2101, the first of the metas\' years');
+		$this->planilla('2099-01.xlsm', 'ENERO', ['02010420' => [8 => 2]], self::SAVED);
+		$this->scan();
+		self::assertSame(2099, $current());
+		$i = $this->card('I');
+		self::assertSame('2099-01', $i['datos_al'], 'DEIS\'s October is before 2101');
+		$numeradores = array_column(self::historico($i)[2099]['meses'], 'numerador', 'mes');
+		self::assertSame(2.0, $numeradores['2099-01']);
+		self::assertSame([null], array_values(array_unique(array_slice($numeradores, 1), SORT_REGULAR)), 'DEIS\'s March is before 2101');
+	}
+
+	/** 15 December 2026, with 2026's metas the newest and 2022's held; the shipped ones come back in tearDown. */
+	private function on2026(): void {
+		$this->clock = $this->clockAt(gmmktime(12, 0, 0, 12, 15, 2026));
+		$this->years = [...self::YEARS, ...range(2017, 2027)];
+		$this->droppedYear = 2026;
+		$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_goal');
+		$this->goals()->store(self::seed(2022));
+		$this->goals()->store(self::seed(2026));
+	}
+
+	/** $year's REM: Meta I's numerador, its last digit, in December; the next year's denominador, 10, in October; and Meta T's cortes. */
+	private function loadYear(int $year): void {
+		$this->load($year, 'A', ZipFixture::row($year, 10, '900001', '02010321', [8 => '10'])
+			. ZipFixture::row($year, 12, '900001', '02010420', [8 => (string)($year % 10)]), self::LABELS_A);
+		$this->load($year, 'P', ZipFixture::row($year, 6, '900001', 'P1206010', [1 => (string)$year])
+			. ZipFixture::row($year, 12, '900001', 'P1206010', [1 => (string)($year + 1)]), self::LABELS_P);
+	}
+
+	/**
+	 * What the app answers over the metas: the Resumen, Configuración and
+	 * 2026's metas, whole, and whether Configuración takes a figure of Meta I
+	 * for $anio. It is typed before the rebuild, so two answers differ in the
+	 * loads between them alone.
+	 *
+	 * @return array{resumen: array<string, mixed>, configuracion: array<string, mixed>, metas: list<array<string, mixed>>, guardar: int}
+	 */
+	private function answers(int $anio = 2022, string $side = 'numerador'): array {
+		$guardar = $this->admin()->goals($anio, [['codigo' => 'I', $side => 5]])->getStatus();
+		$this->rebuild();
+
+		return [
+			'guardar' => $guardar,
+			'resumen' => $this->api()->resumen()->getData(),
+			'configuracion' => $this->configuracion()->view(),
+			'metas' => $this->api()->indicadores(2026, '')->getData()['indicadores'],
+		];
+	}
+
+	/**
 	 * #188: the shipped 2027 metas, counted by Res. Exenta 732's formulas over
 	 * temporary copies of DEIS's own blank 2027 forms that this test fills,
 	 * read through DEIS's own 2027 diccionarios. Every expected number is
@@ -939,9 +1068,11 @@ class GoalsTest extends IntegrationTestCase {
 	 * Serie P, June 2027: II P12 B12=10 B19=5 (C12, column 2, is not counted):
 	 * 15. V (C31=6 + C32=2) / C17=20. VI (C29=9 + C30=3) / C16=30. VII (H65=4
 	 * + AM65=1 + C69=3) / (H15=6 + AM17=2 + C18=1 + C19=1). II, III and IV
-	 * have no denominador until the centre types 50, 20 and 12.
+	 * have no denominador until the centre types 50, 20 and 12. It is 15
+	 * December 2027, so October 2026 is in the años de las metas.
 	 */
 	public function testTheShipped2027MetasAreRes732sOverDeisOwnForms(): void {
+		$this->clock = $this->clockAt(gmmktime(12, 0, 0, 12, 15, 2027));
 		$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_goal WHERE anio = 2099');
 		$this->goals()->store(self::shipped(2027));
 		$this->goals()->commit(2027, [['codigo' => 'VIII', 'cumplimiento' => 100]]);

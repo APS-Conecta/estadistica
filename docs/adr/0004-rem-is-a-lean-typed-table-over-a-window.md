@@ -37,8 +37,7 @@ member is cut by its publisher: 615 establishments missing, the last row cut, th
 
 ## Consequences
 
-- The default window (current − 3) is ≈ 4.3 GB and rides the whole-database backup. Widening shows its projected
-  size first (Slice 1).
+- The default window (2017 to the current year, amendment of 2026-12-31) rides the whole-database backup.
 - A load takes minutes at ≈ 32k rows/s, inside one cron run. Readers keep seeing the old rows until it commits
   (MVCC), and the replaced member's dead tuples are left to autovacuum.
 - A failure never replaces the last good copy and never goes quiet: every attempt writes its outcome to the
@@ -64,3 +63,11 @@ member is cut by its publisher: 615 establishments missing, the last row cut, th
 
 ADR-0014 replaces what this decision stored: a member is still read whole, and its completeness judged whole, but
 only the configured establishment's rows go into `estadistica_rem`. The sizes above are those of the whole country.
+
+## Amendment (2026-12-31, APS-Conecta/estadistica#288): the default first year is 2017
+
+- With no first year chosen, the window is 2017 to the current year (`YearWindow::firstYear`), so that «Consultar el
+  REM» reads back to 2017, the first year whose diccionarios the app reads. A chosen first year stays where it is.
+- The years an install lacks load as any does: the daily check queues them newest first, and the job loads one serie
+  per hourly tick, about two days for them all.
+- The metas count over years of their own (`YearWindow::metasFirstYear`, ADR-0009).

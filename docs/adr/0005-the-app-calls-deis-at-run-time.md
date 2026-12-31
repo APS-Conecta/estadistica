@@ -45,8 +45,8 @@
 
 ## Consequences
 
-- The default window fills in ≈ 8 hourly ticks after the first check. When idle, the cost is one HEAD per year per day,
-  and the central directory of a year that lacks a serie it had.
+- The default window fills in about two days of hourly ticks after the first check (ADR-0004). When idle, the cost is
+  one HEAD per year per day, and the central directory of a year that lacks a serie it had.
 - A failure is never quiet. A load's failure stays on its (año, serie) row, and a check's failure appears in the admin
   section under «Cifras REM cargadas», each with its Spanish sentence.
 - A member that fails on its content is fetched again every day until DEIS fixes it. That is the price of never hiding

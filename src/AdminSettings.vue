@@ -21,7 +21,8 @@
 				:disabled="saving" />
 
 			<p class="estadistica-admin__hint">
-				{{ span }} de cifras.
+				{{ span }} de cifras. Mientras no guardes un año, son desde {{ yearWindow.defaultFirstYear }}, y el Resumen y las metas
+				muestran el año actual y los {{ yearWindow.metasSpan }} anteriores. El año que guardes será también el primero para ellos.
 			</p>
 
 			<NcButton
