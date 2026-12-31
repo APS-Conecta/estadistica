@@ -23,9 +23,10 @@ use ZipArchive;
  *
  * ponytail: a number is its stored text ('200658', '-20.21915098'), a date is
  * Excel's day count, formulas are read as text by formulas() and never
- * evaluated, and styles and number formats are not read. Merged ranges are,
- * because the dictionaries' headers are merged blocks. The upgrade, when a
- * workbook needs styles or number formats, is OpenSpout.
+ * evaluated, and of the styles only a grey fill is read (shaded()), because
+ * that is how DEIS closes a row. Merged ranges are, because the dictionaries'
+ * headers are merged blocks. The upgrade, when a workbook needs more styles or
+ * number formats, is OpenSpout.
  */
 final class XlsxReader {
 	private const NOT_A_WORKBOOK = 'El archivo no es una planilla Excel (.xlsx).';
@@ -36,6 +37,16 @@ final class XlsxReader {
 	 * workbook.
 	 */
 	private const MAX_BYTES = 256 * 1024 * 1024;
+
+	/**
+	 * A formula's cell or range, with its sheet when it names another, quoted or
+	 * not, also before the range's last cell: «F11», «F11:N11», «B!C60»,
+	 * «B!AN1459:'B'!AN1460». A range is read on the sheet its first cell names.
+	 */
+	public const REFERENCE = '/(?:\'?\b([A-Z]\w*)\'?!)?(\$?)\b([A-Z]{1,3})(\$?)(\d+)(?::(?:\'?[A-Z]\w*\'?!)?(\$?)([A-Z]{1,3})(\$?)(\d+))?/';
+
+	/** @var ?array<int, true> greyStyles(), once read */
+	private ?array $greyStyles = null;
 
 	/**
 	 * @param array<string, string> $sheets sheet name → its part inside the zip, in workbook order
@@ -251,6 +262,97 @@ final class XlsxReader {
 		}
 
 		return $merges;
+	}
+
+	/**
+	 * The sheet's cells filled with grey, row by row: row → column → true.
+	 *
+	 * @return array<int, array<int, true>>
+	 * @throws RefusedException
+	 */
+	public function shaded(string $sheet): array {
+		$grey = $this->greyStyles();
+		$reader = $this->part($sheet);
+		$shaded = [];
+		try {
+			$row = 0;
+			$column = 0;
+			while ($reader->read()) {
+				if ($reader->nodeType !== XMLReader::ELEMENT) {
+					continue;
+				}
+				if ($reader->localName === 'row') {
+					$row = (int)($reader->getAttribute('r') ?? $row + 1);
+					$column = 0;
+				} elseif ($reader->localName === 'c') {
+					$reference = $reader->getAttribute('r');
+					$column = $reference === null ? $column + 1 : self::column($reference);
+					if (isset($grey[(int)$reader->getAttribute('s')])) {
+						$shaded[$row][$column] = true;
+					}
+				}
+			}
+		} finally {
+			$reader->close();
+		}
+
+		return $shaded;
+	}
+
+	/**
+	 * The cell styles whose solid fill is grey: a colour with its three parts
+	 * equal, but white, or one of the theme's two background colours (0 and 2)
+	 * made darker, which is how Excel's palette writes its greys.
+	 *
+	 * shortcut: a grey of the old indexed palette is not one, until a DEIS form
+	 * closes a row with it (2017 heads a block with it, docs/adr/0015).
+	 *
+	 * @return array<int, true> by the style's number, a cell's «s»
+	 * @throws RefusedException
+	 */
+	private function greyStyles(): array {
+		if ($this->greyStyles !== null) {
+			return $this->greyStyles;
+		}
+		$zip = new ZipArchive();
+		$styles = $zip->open($this->path, ZipArchive::RDONLY) === true ? $zip->getFromName('xl/styles.xml') : false;
+		if ($styles === false) {
+			return $this->greyStyles = [];
+		}
+
+		$xpath = new \DOMXPath(self::document($styles));
+		$grey = [];
+		foreach ($xpath->query('/*/*[local-name()="fills"]/*') as $fill => $element) {
+			$color = $xpath->query('*[@patternType="solid"]/*[local-name()="fgColor"]', $element)->item(0);
+			$grey[$fill] = $color instanceof \DOMElement && (
+				(in_array($color->getAttribute('theme'), ['0', '2'], true) && (float)$color->getAttribute('tint') < 0)
+				|| preg_match('/^FF(?!FFFFFF)([0-9A-F]{2})\1\1$/i', $color->getAttribute('rgb')) === 1
+			);
+		}
+		$this->greyStyles = [];
+		foreach ($xpath->query('/*/*[local-name()="cellXfs"]/*') as $style => $element) {
+			if ($element instanceof \DOMElement && ($grey[(int)$element->getAttribute('fillId')] ?? false)) {
+				$this->greyStyles[$style] = true;
+			}
+		}
+
+		return $this->greyStyles;
+	}
+
+	/**
+	 * The box of cells one match of REFERENCE names, in a formula written $down
+	 * rows and $right columns from the cell that holds it (formulas()).
+	 *
+	 * @param array<int, string> $reference
+	 * @return array{int, int, int, int} [first row, first column, last row, last column]
+	 */
+	public static function box(array $reference, int $down, int $right): array {
+		$first = [(int)$reference[5] + ($reference[4] === '' ? $down : 0), self::column($reference[3]) + ($reference[2] === '' ? $right : 0)];
+		$last = isset($reference[9])
+			? [(int)$reference[9] + ($reference[8] === '' ? $down : 0), self::column($reference[7]) + ($reference[6] === '' ? $right : 0)]
+			: $first;
+
+		return [...$first, ...$last];
 	}
 
 	/** 'AB12' → 28. */
