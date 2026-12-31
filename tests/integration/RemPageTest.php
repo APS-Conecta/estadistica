@@ -8,9 +8,6 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Tests\Integration;
 
 use OCA\Estadistica\Controller\RemController;
-use OCA\Estadistica\Db\IngestState;
-use OCA\Estadistica\Rem\LocalRange;
-use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
@@ -19,62 +16,15 @@ use OCP\Server;
 
 /**
  * «Consultar el REM» at its two routes, against the instance's real
- * PostgreSQL: the index of a year and a sección with the year's figures. The
- * form is DEIS's own 2026 diccionario of Serie P and the rows are written here
- * as DEIS publishes them, loaded the way the job loads them.
- *
- * 2017, 2025 and 2026 are these tests' own years: they skip themselves on an
- * instance that holds one of them.
+ * PostgreSQL: the index of a year and a sección with the year's figures.
  */
-final class RemPageTest extends IntegrationTestCase {
-	private const TABLES = ['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary', 'estadistica_planilla', 'estadistica_planilla_rem'];
-
+final class RemPageTest extends RemTestCase {
 	/** P6 A.1's main row: «Número de personas en control en el programa». */
 	private const MAIN = 'P6221000';
-
-	private bool $isOurs = false;
-
-	protected function setUp(): void {
-		parent::setUp();
-		foreach (self::TABLES as $table) {
-			if ((int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*$table WHERE anio IN (2017, 2025, 2026)")->fetchOne() > 0) {
-				self::markTestSkipped("this instance holds 2017, 2025 or 2026 in $table");
-			}
-		}
-		$this->isOurs = true;
-		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
-	}
-
-	protected function tearDown(): void {
-		foreach ($this->isOurs ? self::TABLES : [] as $table) {
-			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio IN (2017, 2025, 2026)");
-		}
-		ZipFixture::cleanup();
-		XlsxFixture::cleanup();
-		parent::tearDown();
-	}
-
-	/** Serie P of 2026 as DEIS's zip brings it: its diccionario and $rows. */
-	private static function loadP(string ...$rows): void {
-		self::load(2026, 'P', (string)file_get_contents(XlsxFixture::official('P', 2026)), ...$rows);
-	}
-
-	private static function load(int $anio, string $serie, string $dictionary, string ...$rows): void {
-		$zip = ZipFixture::zip([
-			"Datos/Serie$serie$anio.csv" => ZipFixture::header() . implode($rows),
-			'Diccionarios/DICCIONARIO CODIGOS S' . $serie . '_' . ($anio % 100) . '_V1.0.xlsm' => $dictionary,
-		]);
-		Server::get(RemImporter::class)->import(new LocalRange($zip), $anio, $serie, IngestState::ORIGIN_FILE);
-	}
 
 	/** Serie P of 2017 the same way: its form is another one. */
 	private static function loadP2017(string ...$rows): void {
 		self::load(2017, 'P', (string)file_get_contents(XlsxFixture::official('P', 2017)), ...$rows);
-	}
-
-	/** The row DEIS publishes for a month of 2026: $cols, COLnn → figure. */
-	private static function deis(int $mes, string $codigo, array $cols): string {
-		return ZipFixture::row(2026, $mes, '900001', $codigo, $cols);
 	}
 
 	/** A row of another centre, as an install that stored the whole country held it: a load leaves none. */
@@ -98,23 +48,6 @@ final class RemPageTest extends IntegrationTestCase {
 				[$id, $mes, $codigo, ...array_values($cols)],
 			);
 		}
-	}
-
-	private static function seccion(string $seccion, string $hoja = 'P6', string $serie = 'P', int $anio = 2026, ?int $de = null): array {
-		$response = Server::get(RemController::class)->seccion($anio, $serie, $hoja, $seccion, $de);
-		self::assertSame(Http::STATUS_OK, $response->getStatus(), json_encode($response->getData()) ?: '');
-
-		return $response->getData();
-	}
-
-	/** @return array<string, mixed> the sección's row in row $fila of the form */
-	private static function fila(array $seccion, int $fila): array {
-		return array_column(array_merge(...array_column($seccion['tablas'], 'filas')), null, 'fila')[$fila];
-	}
-
-	/** @return list<?float> the first $n figures of row $fila at the date $mes */
-	private static function figures(array $seccion, int $fila, string $mes, int $n = 3): array {
-		return array_slice(self::fila($seccion, $fila)['cifras'][array_search($mes, array_column($seccion['fechas'], 'mes'), true)], 0, $n);
 	}
 
 	public function testASeccionShowsTheFormAndOurFiguresAsDeisPublishesThem(): void {
@@ -152,7 +85,7 @@ final class RemPageTest extends IntegrationTestCase {
 		self::assertSame([null, null, null], self::figures($seccion, 15, '2026-12'), 'a row the planilla leaves blank');
 	}
 
-	/** openapi.json, generated from RemController, names exactly the keys the routes serve. */
+	/** openapi.json, generated from RemController, names exactly the keys the routes serve: P1 D ends in a total of part of its table. */
 	public function testTheSpecNamesExactlyTheKeysTheRoutesServe(): void {
 		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
 		$spec = json_decode((string)file_get_contents(__DIR__ . '/../../openapi.json'), true, flags: JSON_THROW_ON_ERROR);
@@ -167,7 +100,7 @@ final class RemPageTest extends IntegrationTestCase {
 			return is_array($value) && !array_is_list($value) ? array_map($served, $value) : [];
 		};
 
-		foreach (['hojas' => Server::get(RemController::class)->hojas(2026)->getData(), 'seccion' => self::seccion('A.1')] as $route => $answer) {
+		foreach (['hojas' => Server::get(RemController::class)->hojas(2026)->getData(), 'seccion' => self::seccion('D', 'P1')] as $route => $answer) {
 			$data = $spec['paths']["/ocs/v2.php/apps/estadistica/api/v1/rem/$route"]['get']['responses']['200']['content']['application/json']['schema']['properties']['ocs']['properties']['data'];
 			self::assertSame($keys($data), $served($answer), $route);
 		}
@@ -188,8 +121,8 @@ final class RemPageTest extends IntegrationTestCase {
 		$seccion = self::seccion('A.1');
 
 		$row = static fn (int $fila): array => array_diff_key(self::fila($seccion, $fila), ['fila' => 0]);
-		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL'], 'codigo' => null, 'encabezado' => true, 'cerrada' => false, 'sin_columna' => false, 'celdas' => [], 'cifras' => [[]]], $row(14));
-		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL', 'Abuso sexual'], 'codigo' => null, 'encabezado' => false, 'cerrada' => true, 'sin_columna' => false, 'celdas' => [], 'cifras' => [[]]], $row(21));
+		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL'], 'codigo' => null, 'encabezado' => true, 'cerrada' => false, 'total' => false, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'cifras' => [[]]], $row(14));
+		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL', 'Abuso sexual'], 'codigo' => null, 'encabezado' => false, 'cerrada' => true, 'total' => false, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'cifras' => [[]]], $row(21));
 		self::assertCount(48, self::fila($seccion, 13)['celdas']);
 	}
 
@@ -200,7 +133,7 @@ final class RemPageTest extends IntegrationTestCase {
 		$row = self::fila(self::seccion('J', 'P2'), 206);
 
 		self::assertSame('Total', end($row['niveles']));
-		self::assertSame(['codigo' => null, 'encabezado' => false, 'cerrada' => false, 'sin_columna' => false, 'celdas' => [], 'cifras' => [[]]], array_diff_key($row, ['fila' => 0, 'niveles' => 0]));
+		self::assertSame(['codigo' => null, 'encabezado' => false, 'cerrada' => false, 'total' => true, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'cifras' => [[]]], array_diff_key($row, ['fila' => 0, 'niveles' => 0]));
 	}
 
 	public function testTheIndexListsEveryHojaAndSeccionAndSaysWhichHaveAFigure(): void {
