@@ -1,7 +1,8 @@
 # ADR-0015 — The REM is read by each year's own form
 
 - **Status:** accepted (2026-12-31, APS-Conecta/estadistica#285); amends ADR-0004; what a faulty diccionario
-  leaves blank added the same day (APS-Conecta/estadistica#286)
+  leaves blank added the same day (APS-Conecta/estadistica#286), and so was the sección of another year
+  (APS-Conecta/estadistica#289)
 - **Affects:** `lib/Catalog/`, `lib/Xlsx/XlsxReader.php`, `lib/Migration/Version000023Date20261231180000.php`
 
 ## Context
@@ -68,6 +69,12 @@
   - A total that reaches a mark left out has no terms.
 - **A row with a código is a prestación, whatever its text starts with.** «Sección de nervio…» in B of 2017 and 2019 has
   one, and none of the 4,762 rows that title a sección in the 55 diccionarios of 2017 to 2027 does.
+- **A sección of another year is the one of the same hoja with most of the same códigos** (`RemForm::counterpart()`): with
+  a tie, the one with the same letter, then the first of the form. The letter alone does not say it: P9 B of 2026 is P9 A
+  of 2017 to 2024. When none shares a código, that year's form did not have it, and the page says so.
+- **A figure with no column is said, not dropped in silence.** DEIS's file numbers a código's columns from 1. A row whose
+  numbers skip one, or that has none, and a row with a figure past its last one, are marked (`sin_columna` in
+  `GET rem/seccion`): the figure is in no cell, and its sección does not read as «sin informar».
 - **The metas' labels do not change.** They are read as before, closed rows included, but for the columns left out
   above: in P3 of 2027, «Glaucoma» is still stored as «Asperger › Glaucoma» for the metas, and is «Glaucoma» in the
   structure.

@@ -6,8 +6,13 @@
 	«Consultar el REM»: any hoja and sección of DEIS's form with our centre's
 	figures in it. On the left, a tab per serie and its hojas; an open hoja shows
 	its secciones, in grey the ones with no figure. On the right, the sección at
-	its newest date with a figure. The address says which one is open
-	(#/rem/<serie>/<hoja>/<sección>), so each is a history entry of its own.
+	its newest date with a figure, and a slider through every date. Each date is
+	read in the form of its year: the list and the table change with it.
+
+	The address says what is open: #/rem/<serie>/<hoja>/<sección>, then the date
+	once the person chose one, or a year alone, and last the year of the form
+	that gives the sección its name when it is not the date's own. A sección
+	and a movement of the slider are a history entry each.
 -->
 <template>
 	<NcNoteCard v-if="failed" type="error">
@@ -55,7 +60,7 @@
 								wide
 								:class="{ 'estadistica-consult__seccion--vacia': !part.con_cifras }"
 								:aria-current="isOpen(one.hoja, part.seccion) ? 'true' : undefined"
-								@click="$emit('open', [serie, one.hoja, part.seccion])">
+								@click="$emit('open', [serie, one.hoja, part.seccion, ...when])">
 								<strong v-if="part.letra">{{ part.letra }}</strong>
 								<span>{{ normalText(part.titulo) }}<span v-if="!part.con_cifras" class="hidden-visually">, sin informar</span></span>
 							</NcButton>
@@ -66,55 +71,76 @@
 		</div>
 
 		<div class="estadistica-consult__content">
-			<NcNoteCard v-if="refused" type="error">
-				{{ refused }}
-			</NcNoteCard>
-			<p v-else-if="!place.length" class="estadistica-consult__start">
+			<p v-if="!place.length" class="estadistica-consult__start">
 				Elige una hoja y una sección para ver las cifras del centro.
 			</p>
-			<div v-else-if="!seccion" class="estadistica-consult__wait">
+			<div v-else-if="!seccion && !refused" class="estadistica-consult__wait">
 				<Spinner label="Cargando la sección…" />
 			</div>
 			<template v-else>
-				<header class="estadistica-consult__header">
-					<div>
-						<p>{{ seccion.hoja }} · {{ hojaTitle(seccion.hoja_titulo) }}</p>
-						<h3>{{ title }}</h3>
-						<p v-if="date">
-							{{ capitalized(monthName(date.mes)) }}. {{ capitalized(originText(date.origen, date.fecha_corte)) }}.
+				<header v-if="seccion" class="estadistica-consult__header">
+					<p>{{ seccion.hoja }} · {{ hojaTitle(seccion.hoja_titulo) }}</p>
+					<h3>{{ title }}</h3>
+					<template v-if="!refused">
+						<p v-if="seccion.fecha && at >= 0">
+							{{ capitalized(dateName(seccion.serie, shown)) }}. {{ capitalized(originText(seccion.fechas[at].origen, seccion.fechas[at].fecha_corte)) }}.
 						</p>
 						<p v-else>
-							El centro no informó esta sección en {{ seccion.anio }}.
+							El centro no informó esta sección en {{ seccion.fecha ? dateName(seccion.serie, shown) : seccion.anio }}.
 						</p>
-					</div>
+						<p v-if="hasRow('sin_columna')">
+							En las filas con †, el archivo del DEIS de {{ seccion.anio }} no dice en qué columna va una cifra, y esa cifra queda en blanco.
+						</p>
+					</template>
+				</header>
+				<div class="estadistica-consult__controls">
+					<DateSlider
+						v-if="dates.length"
+						class="estadistica-consult__fecha"
+						:dates="dates"
+						:date="mes"
+						:serie="named.serie"
+						@move="move"
+						@settle="settle" />
 					<NcSelect
 						v-if="groups.length"
 						class="estadistica-consult__columnas"
 						inputLabel="Columnas"
 						:options="groups"
 						:clearable="false"
-						:modelValue="groups[group]"
-						@update:modelValue="group = $event.id" />
-				</header>
-				<!-- Focusable: a person without a mouse scrolls it with the arrows. -->
+						:modelValue="group"
+						@update:modelValue="chosen = $event.id" />
+					<NcCheckboxRadioSwitch v-if="seccion" v-model="onlyFilled">
+						Solo filas con datos
+					</NcCheckboxRadioSwitch>
+				</div>
+				<NcNoteCard v-if="refused" :type="refused.type">
+					{{ refused.text }}
+				</NcNoteCard>
+				<!-- Focusable: a person without a mouse scrolls it with the arrows. Unseen while a date has no table, it keeps
+				     where it was scrolled to. -->
 				<div
+					v-if="seccion"
 					class="estadistica-consult__scroll"
+					:class="{ 'estadistica-consult__scroll--waiting': isWaiting, 'estadistica-consult__scroll--unseen': refused }"
 					role="region"
 					:aria-label="title"
+					:aria-busy="isWaiting ? 'true' : 'false'"
 					tabindex="0">
 					<SeccionTable
 						v-for="(tabla, i) in seccion.tablas"
 						:key="i"
 						:name="title"
-						:columns="groups[group]?.columns ?? tabla.columnas"
+						:columns="group?.columns ?? tabla.columnas"
 						:filas="tabla.filas"
-						:at="seccion.fechas.indexOf(date)" />
+						:at="at"
+						:onlyFilled="onlyFilled" />
 					<p v-if="!seccion.tablas.length">
 						El formulario no tiene filas con código en esta sección.
 					</p>
 					<p v-else class="estadistica-consult__hint">
 						El guion (–) significa «sin informar».
-						<template v-if="hasClosed">
+						<template v-if="hasRow('cerrada')">
 							En gris, las filas que el formulario tiene cerradas.
 						</template>
 					</p>
@@ -126,46 +152,77 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
+import DateSlider from './DateSlider.vue'
 import SeccionTable from './SeccionTable.vue'
 import { ocsGet, ocsMessageFrom, warnError } from '../../api.js'
-import { monthName } from '../../aps/dates.js'
 import { Spinner } from '../../aps/spinner.js'
 import { hojaTitle, normalText } from '../../form-text.js'
-import { originText } from '../../query.js'
+import { dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
 
 /** With more columns than these, a sección opens on its first group: as many fit beside the row names at 1280 px. */
 const COLUMNS_THAT_FIT = 5
 
+/** What an address has in the place of its date when it names none: nothing, or a year alone. */
+const NO_DATE = /^(\d{4})?$/
+
+/** The id of the choice that shows every column. */
+const ALL = 'todas'
+
+/**
+ * What `ask` answers, asked once for each key: a refusal is kept too, a failed connection is not.
+ *
+ * @param {Map} answers
+ * @param {number} key
+ * @param {Function} ask
+ */
+function once(answers, key, ask) {
+	if (!answers.has(key)) {
+		const asked = ask()
+		asked.catch((error) => error.response?.status === 422 || answers.delete(key))
+		answers.set(key, asked)
+	}
+	return answers.get(key)
+}
+
 export default {
 	name: 'RemConsult',
 
-	components: { NcButton, NcNoteCard, NcSelect, SeccionTable, Spinner },
+	components: { DateSlider, NcButton, NcCheckboxRadioSwitch, NcNoteCard, NcSelect, SeccionTable, Spinner },
 
 	props: {
-		/** The sección the address names, as [serie, hoja, sección]; empty when it names none. */
+		/** What the address names, in its order; empty when it names no sección. */
 		place: { type: Array, required: true },
 	},
 
-	emits: ['open'],
+	/** Both carry a place: open leaves the one before a Back away, and move takes its place. */
+	emits: ['open', 'move'],
 
 	data() {
 		return {
-			/** GET rem/hojas: the newest year with a figure of ours. */
+			/** GET rem/hojas, of the year shown. */
 			index: null,
+			/** The newest year with a figure of ours: where a sección with no date in its address opens. */
+			newest: 0,
 			failed: '',
 			/** The serie and the hoja open in the list. */
 			serie: '',
 			opened: '',
-			/** GET rem/seccion, of the place the address names. */
+			/** GET rem/seccion, of the place the address names, and the date of it the table shows. */
 			seccion: null,
-			refused: '',
+			shown: '',
+			/** Why there is no table to show: {text, type}. */
+			refused: null,
+			/** Whether the year of the date asked for is still on its way: the table shows the date before. */
+			isWaiting: false,
 			/** How many times a sección was asked for: an answer of an earlier asking is dropped. */
 			asked: 0,
-			/** The id of the one of groups shown. */
-			group: 0,
+			/** The id of the one of groups the person chose, in every year that has it. */
+			chosen: '',
+			onlyFilled: false,
 		}
 	},
 
@@ -179,14 +236,44 @@ export default {
 			return this.seccion.letra ? `Sección ${this.seccion.letra}: ${text}` : text
 		},
 
-		/** The date shown, one of the sección's fechas; undefined without a figure. */
-		date() {
-			return this.seccion.fechas.find(({ mes }) => mes === this.seccion.fecha)
+		/** The place in words: the sección as the form of the year `de` names it, read in the form of `anio`. */
+		named() {
+			const [serie, hoja = '', seccion = '', fecha = '', de] = this.place
+			const anio = Number(fecha.slice(0, 4)) || this.newest
+			return { serie, hoja, seccion, fecha, anio, de: Number(de) || anio }
+		},
+
+		/** The dates the slider stops at. */
+		dates() {
+			return this.datesOf(this.named.serie)
+		},
+
+		/** The date the slider is at: the address's or, when it has none, the sección's newest of the year with a figure. */
+		mes() {
+			const { fecha, anio } = this.named
+			if (!NO_DATE.test(fecha)) {
+				return fecha
+			}
+			return (this.seccion?.anio === anio && this.seccion.fecha)
+				|| (this.dates.findLast((date) => date.startsWith(anio)) ?? `${anio}-12`)
+		},
+
+		/** The place in the sección's fechas of the date the table shows; -1 when the serie has none there. */
+		at() {
+			return this.seccion.fechas.findIndex(({ mes }) => mes === this.shown)
+		},
+
+		/** What the address of a sección of the list adds: the date chosen, or its year when that serie has no such date. */
+		when() {
+			const { fecha } = this.named
+			const year = String(this.index.anio)
+			const isKept = fecha.startsWith(year) && this.datesOf(this.serie).includes(fecha)
+			return fecha === '' ? [] : [isKept ? fecha : year]
 		},
 
 		/** The choices of columns: those under each heading of the form's first level, then all; none when every column fits. */
 		groups() {
-			const [tabla, second] = this.seccion.tablas
+			const [tabla, second] = this.seccion?.tablas ?? []
 			if (!tabla || second || tabla.columnas.length <= COLUMNS_THAT_FIT) {
 				return []
 			}
@@ -194,23 +281,35 @@ export default {
 			for (const column of tabla.columnas) {
 				const label = normalText(column.niveles[0] ?? '')
 				if (groups.at(-1)?.label !== label) {
-					groups.push({ id: groups.length, label, columns: [] })
+					// A form may write a heading twice (A30 of 2018, «MODALIDAD»).
+					const nth = groups.filter((one) => one.label === label).length
+					groups.push({ id: `${label} ${nth}`, label, columns: [] })
 				}
 				groups.at(-1).columns.push(column)
 			}
 			if (groups.length === 1) {
 				return []
 			}
-			return [...groups, { id: groups.length, label: `Todas las columnas (${tabla.columnas.length})`, columns: tabla.columnas }]
+			return [...groups, { id: ALL, label: `Todas las columnas (${tabla.columnas.length})`, columns: tabla.columnas }]
 		},
 
-		hasClosed() {
-			return this.seccion.tablas.some(({ filas }) => filas.some(({ cerrada }) => cerrada))
+		group() {
+			return this.groups.find(({ id }) => id === this.chosen) ?? this.groups[0]
 		},
 	},
 
 	watch: {
 		place: 'follow',
+	},
+
+	created() {
+		/** The year's answers, by year: GET rem/hojas, and GET rem/seccion of the sección open. Each is asked for once. */
+		this.indexes = new Map()
+		this.secciones = new Map()
+		/** The sección open, as its place names it, and the place a movement of the slider leaves and reaches. */
+		this.opening = ''
+		this.leaving = null
+		this.reached = null
 	},
 
 	async mounted() {
@@ -221,45 +320,136 @@ export default {
 			this.failed = await ocsMessageFrom(error, 'No se pudo leer el REM. Revisa la conexión e inténtalo de nuevo.')
 			return
 		}
+		this.newest = this.index.anio
+		this.indexes.set(this.newest, Promise.resolve(this.index))
 		this.serie = this.index.series.find(({ hojas }) => hojas.length).serie
 		await this.follow()
 	},
 
 	methods: {
 		capitalized,
+		dateName,
 		hojaTitle,
-		monthName,
 		normalText,
 		originText,
 
-		isOpen(hoja, seccion) {
-			return [this.serie, hoja, seccion].join('/') === this.place.join('/')
+		datesOf(serie) {
+			return this.index.series.find((one) => one.serie === serie)?.fechas ?? []
 		},
 
-		/** Shows what the address names, in the list and beside it. */
+		/**
+		 * Whether some row of the sección is marked so.
+		 *
+		 * @param {string} mark a yes or no of its filas
+		 */
+		hasRow(mark) {
+			return this.seccion.tablas.some(({ filas }) => filas.some((fila) => fila[mark]))
+		},
+
+		/**
+		 * Whether a sección of the list is the one beside it. In a year other than the one that names it, the answer says which it is.
+		 *
+		 * @param {string} hoja
+		 * @param {string} seccion
+		 */
+		isOpen(hoja, seccion) {
+			const { index: { anio }, named } = this
+			const answered = !this.refused && this.seccion?.anio === anio ? this.seccion.seccion : ''
+			return this.serie === named.serie && hoja === named.hoja && seccion === (named.de === anio ? named.seccion : answered)
+		},
+
+		askIndex(anio) {
+			return once(this.indexes, anio, () => ocsGet('rem/hojas', { anio }))
+		},
+
+		askSeccion(anio) {
+			const { serie, hoja, seccion, de } = this.named
+			return once(this.secciones, anio, () => ocsGet('rem/seccion', { anio, serie, hoja, seccion, ...(de !== anio && { de }) }))
+		},
+
+		/** Shows what the address names, in the list and beside it. A date of the sección already open leaves in place all it can. */
 		async follow() {
-			const asking = ++this.asked
-			Object.assign(this, { seccion: null, refused: '', group: 0 })
-			if (!this.index || !this.place.length) {
+			if (!this.index) {
 				return
 			}
-			const [serie, hoja = '', seccion = ''] = this.place
-			if (this.index.series.some((one) => one.serie === serie)) {
-				Object.assign(this, { serie, opened: hoja })
+			const asking = ++this.asked
+			const { serie, hoja, seccion, fecha, anio, de } = this.named
+			const opening = [serie, hoja, seccion, de].join('/')
+			const isMove = opening === this.opening
+			this.opening = opening
+			if (!isMove) {
+				this.secciones = new Map()
+				Object.assign(this, { seccion: null, chosen: '' })
 			}
-			await this.$nextTick()
-			this.$refs.hojas.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest' })
+			Object.assign(this, { refused: null, isWaiting: true })
 			try {
-				const answer = await ocsGet('rem/seccion', { anio: this.index.anio, serie, hoja, seccion })
-				if (asking === this.asked) {
-					this.seccion = answer
+				const asked = this.place.length > 0 && this.askSeccion(anio)
+				const index = await this.askIndex(anio)
+				if (asking !== this.asked) {
+					return
 				}
+				this.index = index
+				if (!isMove && index.series.some((one) => one.serie === serie)) {
+					Object.assign(this, { serie, opened: hoja })
+					await this.$nextTick()
+					this.$refs.hojas.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest' })
+				}
+				const answer = await asked
+				if (asking !== this.asked || !answer) {
+					return
+				}
+				this.seccion = answer
+				if (!NO_DATE.test(fecha) && !this.dates.includes(fecha)) {
+					this.refused = { text: 'El centro no tiene cifras en esa fecha.', type: 'info' }
+				}
+				this.shown = this.mes
 			} catch (error) {
 				warnError('could not read the sección', error)
-				const refused = await ocsMessageFrom(error, 'No se pudo leer la sección. Revisa la conexión e inténtalo de nuevo.')
+				const text = await ocsMessageFrom(error, 'No se pudo leer la sección. Revisa la conexión e inténtalo de nuevo.')
 				if (asking === this.asked) {
-					this.refused = refused
+					this.refused = { text, type: error.response?.status === 422 ? 'info' : 'error' }
 				}
+			} finally {
+				if (asking === this.asked) {
+					this.isWaiting = false
+					this.askAhead()
+				}
+			}
+		},
+
+		/** Asks for the years beside the one shown, where the slider goes next. */
+		askAhead() {
+			if (!this.seccion) {
+				return
+			}
+			const { anio } = this.named
+			const years = this.dates.map((date) => Number(date.slice(0, 4)))
+			for (const year of [years.findLast((one) => one < anio), years.find((one) => one > anio)]) {
+				if (year) {
+					this.askIndex(year)
+					this.askSeccion(year)
+				}
+			}
+		},
+
+		/**
+		 * The address follows the slider, in the place of the one before.
+		 *
+		 * @param {string} mes one of dates
+		 */
+		move(mes) {
+			const { serie, hoja, seccion, de } = this.named
+			this.leaving ??= this.place
+			this.reached = [serie, hoja, seccion, mes, ...(mes.startsWith(de) ? [] : [String(de)])]
+			this.$emit('move', this.reached)
+		},
+
+		/** The movement ends: one entry of the history, a Back away from where it began. */
+		settle() {
+			if (this.leaving) {
+				this.$emit('move', this.leaving)
+				this.$emit('open', this.reached)
+				this.leaving = null
 			}
 		},
 	},
@@ -376,16 +566,15 @@ export default {
 	min-height: 0;
 }
 
-.estadistica-consult__header {
+.estadistica-consult__controls {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px 20px;
 	align-items: end;
-	justify-content: space-between;
 }
 
-.estadistica-consult__header > div {
-	flex: 1 1 320px;
+.estadistica-consult__fecha {
+	flex: 1 1 480px;
 	min-width: 0;
 }
 
@@ -393,14 +582,29 @@ export default {
 	color: var(--color-text-maxcontrast);
 }
 
-.estadistica-consult__header > .estadistica-consult__columnas {
+.estadistica-consult__controls > .estadistica-consult__columnas {
 	flex: 0 1 300px;
+	margin: 0;
 }
 
 .estadistica-consult__scroll {
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
+}
+
+.estadistica-consult__scroll--waiting {
+	opacity: 0.5;
+}
+
+.estadistica-consult__scroll--unseen {
+	visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.estadistica-consult__scroll {
+		transition: opacity 0.2s;
+	}
 }
 
 @media (max-width: 1020px) {
@@ -413,6 +617,15 @@ export default {
 		padding-inline-end: 0;
 		border-inline-end: 0;
 		border-bottom: 1px solid var(--color-border);
+	}
+
+	/* The controls leave a phone too little height for the table: what is beside the list scrolls, and the table inside it. */
+	.estadistica-consult__content {
+		overflow-y: auto;
+	}
+
+	.estadistica-consult__scroll {
+		flex: 1 0 280px;
 	}
 }
 </style>

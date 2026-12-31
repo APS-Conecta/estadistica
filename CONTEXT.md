@@ -92,7 +92,8 @@ answers the local series, month by month. No route takes one.
 
 **Consultar el REM** — the page where any figure the centre reported is read in its place in the form, counted by a meta
 or not: a sección of a hoja, with the local series cell by cell. A blank cell is **sin informar** («–»), never 0; a fila
-cerrada has no figure (docs/adr/0006).
+cerrada has no figure (docs/adr/0006). A date of another year is read in that year's own form, in the sección with most
+of the same códigos (docs/adr/0015).
 
 ## Metas
 

@@ -163,6 +163,27 @@ class QueryExecutor {
 	}
 
 	/**
+	 * The months with a written number of the establishment in the local series,
+	 * by serie, as YYYY-MM and oldest first. Like series(), it runs only inside
+	 * readOnly().
+	 *
+	 * @return array<string, list<string>>
+	 */
+	public function dates(int $estab): array {
+		$result = $this->db->executeQuery(
+			'SELECT DISTINCT serie, anio, mes FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND ' . self::written() . ' ORDER BY anio, mes',
+			[$estab],
+		);
+		$dates = [];
+		while (($row = $result->fetch()) !== false) {
+			$dates[(string)$row['serie']][] = sprintf('%04d-%02d', (int)$row['anio'], (int)$row['mes']);
+		}
+		$result->closeCursor();
+
+		return $dates;
+	}
+
+	/**
 	 * The months of $anio with a row of the establishment in Serie $serie's
 	 * local series, as YYYY-MM. Like series(), it runs only inside readOnly(),
 	 * as do figures() and filled().
