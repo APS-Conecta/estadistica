@@ -1,0 +1,19 @@
+[
+	"AA", "AB", "ABO", "AC", "ACV", "ADN", "ALK", "ALT", "ANA", "ANCA", "APS", "AR", "ARA", "ARN", "ARO", "ART", "ASCA",
+	"AST", "ATM", "AVI", "AVIA", "AVNI", "AVNIA", "BAC", "BAI", "BD", "BIRADS", "BNP", "BS", "CAE", "CAPE", "CD", "CDD",
+	"CDL", "CDT", "CEOD", "CERO", "CHAT", "CIF", "CIP", "CIRA", "COPD", "COSAM", "COSOC", "COVID", "CP", "CPIA",
+	"CRC", "CRS", "CS", "CT", "DDHH", "DIU", "DM", "DNA", "DOF", "DSM", "ECG", "ECICEP", "ECMO", "ECV", "EDI", "EEDP",
+	"EEG", "EFAM", "EFM", "EGB", "EICHT", "ELEAM", "EMP", "EMPAM", "ENA", "EOA", "EP", "EPB", "EPOC", "ERA", "ERC",
+	"ESI", "FAA", "FE", "FEH", "FF", "FI", "FISH", "FL", "FOFAR", "FONASA", "FP", "FSH", "GADA", "GDS", "GES", "GGT",
+	"GOT", "GPT", "HBA", "HD", "HDL", "HELLP", "HIT", "HLA", "HPV", "HTA", "HTLV", "HV", "IA", "IAA", "IAM", "ICA",
+	"IECA", "IFI", "IGA", "IGG", "II", "III", "IMC", "INTEGRA", "IRA", "IRAS", "ISP", "ITS", "IV", "IVADEC", "IVE",
+	"IVUS", "IX", "JO", "JUNJI", "LCR", "LDL", "LIF", "LM", "LME", "MAC", "MADI", "MADIS", "MAI", "MHA", "MIF",
+	"MINEDUC", "MINSAL", "MINVU", "MLE", "MNS", "MPO", "MRS", "MS", "NANEAS", "NED", "NIE", "NNA", "NSP", "NT", "OH",
+	"OPI", "PA", "PACAM", "PADDS", "PAIG", "PAP", "PASMET", "PASMI", "PCI", "PCR", "PDE", "PDL", "PE", "PEATC", "PET",
+	"PHQ", "PK", "PKU", "PNAC", "PP", "PR", "PRAIS", "PRAPS", "PRODEMU", "PSC", "PSCV", "PTI", "PTV", "PV", "QT", "QX",
+	"RAC", "RBC", "RCIU", "RCV", "REM", "RI", "RN", "RND", "RNP", "RPR", "RR", "RRHH", "RT", "RVV", "SAMU", "SAPU",
+	"SAR", "SARS", "SBOR", "SCL", "SENAME", "SERNAMEG", "SHE", "SIDA", "SM", "SPE", "SPECT", "SS", "SSR", "SUR", "TAC",
+	"TAR", "TARV", "TBC", "TEA", "TEC", "THGA", "THM", "TMO", "TP", "TRALI", "TSH", "TTM", "UAPO", "UAPORRINO", "UCI",
+	"UEH", "UGCC", "UPC", "UTT", "VDI", "VDRL", "VEMP", "VFG", "VHB", "VHC", "VI", "VIH", "VII", "VIII", "VLDL", "VMNI",
+	"VPH", "XI", "XII", "XIII"
+]

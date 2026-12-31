@@ -49,12 +49,12 @@ class ApiController extends OCSController {
 	 * Reads: a ceiling against a runaway consumer, not a quota (farmacia's
 	 * and epi's words).
 	 */
-	private const READ_LIMIT = 120;
+	public const READ_LIMIT = 120;
 
 	/** Writes: a person makes one planilla at a time (farmacia's 20). */
 	private const WRITE_LIMIT = 20;
 
-	private const PERIOD = 60;
+	public const PERIOD = 60;
 
 	public function __construct(
 		IRequest $request,

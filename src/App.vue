@@ -34,7 +34,7 @@
 				<h2>{{ current.nombre }}</h2>
 			</header>
 
-			<div class="estadistica-app">
+			<div class="estadistica-app" :class="{ 'estadistica-app--window': view === 'rem' }">
 				<!-- The mount-failure card (farmacia L2-22): data() that cannot read
 				     its initial state renders THIS, not an endless spinner. -->
 				<NcNoteCard v-if="stateFailed" type="error">
@@ -51,6 +51,8 @@
 					<EstadisticaResumen v-if="view === 'resumen'" :planillas="planillas" />
 					<SanitaryGoals v-if="view === 'metas'" />
 					<MonthReport v-if="view === 'informe'" :establishment="establishment" :planillas="planillas" />
+					<!-- Without an establishment there are no figures to look for: the card above says what is missing. -->
+					<RemConsult v-if="view === 'rem' && establishment.configured" :place="place" @open="show(['rem', ...$event].join('/'))" />
 					<RemForms v-if="view === 'planillas'" @refused="refused = $event" />
 					<template v-if="view === 'configuracion'">
 						<GoalSettings />
@@ -77,7 +79,7 @@ import NcCounterBubble from '@nextcloud/vue/components/NcCounterBubble'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsGet, safeError, warnError } from './api.js'
-import { mdiBullseyeArrow, mdiChartBox, mdiCogOutline, mdiFileTableOutline } from './icons.js'
+import { mdiBullseyeArrow, mdiChartBox, mdiCogOutline, mdiFileTableOutline, mdiTableSearch } from './icons.js'
 
 // A tab whose chunk cannot be fetched shows this in its place, not an empty page.
 // inheritAttrs: false — the loader's error and the tab's props stay off the card.
@@ -94,6 +96,7 @@ const lazyTab = (loader) => defineAsyncComponent({ loader, errorComponent: TabLo
 const EstadisticaResumen = lazyTab(() => import(/* webpackChunkName: "resumen" */ './components/Resumen.vue'))
 const SanitaryGoals = lazyTab(() => import(/* webpackChunkName: "metas" */ './components/Goals.vue'))
 const MonthReport = lazyTab(() => import(/* webpackChunkName: "informe" */ './components/Report.vue'))
+const RemConsult = lazyTab(() => import(/* webpackChunkName: "rem" */ './components/consult/Consult.vue'))
 const RemForms = lazyTab(() => import(/* webpackChunkName: "planillas" */ './components/Forms.vue'))
 const GoalSettings = lazyTab(() => import(/* webpackChunkName: "configuracion" */ './components/GoalSettings.vue'))
 const PlanillaSettings = lazyTab(() => import(/* webpackChunkName: "configuracion" */ './components/PlanillaSettings.vue'))
@@ -103,6 +106,7 @@ const FormVersions = lazyTab(() => import(/* webpackChunkName: "configuracion" *
 const VIEWS = [
 	{ id: 'resumen', nombre: 'Resumen', icon: mdiChartBox },
 	{ id: 'metas', nombre: 'Metas Sanitarias', icon: mdiBullseyeArrow },
+	{ id: 'rem', nombre: 'Consultar el REM', icon: mdiTableSearch },
 	{ id: 'planillas', nombre: 'Planillas REM', icon: mdiFileTableOutline },
 	// «Informe del mes» is reached from the Resumen and Metas Sanitarias, not from the navigation.
 	{ id: 'informe', nombre: 'Informe del mes', unlisted: true },
@@ -125,6 +129,7 @@ export default {
 		EstadisticaResumen,
 		FormVersions,
 		MonthReport,
+		RemConsult,
 		RemForms,
 		GoalSettings,
 		PlanillaSettings,
@@ -144,6 +149,8 @@ export default {
 			VIEWS: loadState('estadistica', 'administers', false) ? [...VIEWS, SETTINGS] : VIEWS,
 			mdiCogOutline,
 			view: VIEWS[0].id,
+			/** What the address names inside «Consultar el REM»: [serie, hoja, sección], or nothing. */
+			place: [],
 			/** The current year's planillas, which the Resumen counts; null until read. */
 			planillas: null,
 			/** How many times they were asked for: an answer of an earlier asking is dropped. */
@@ -194,15 +201,17 @@ export default {
 
 		/** Opens the view the address names; an address the app doesn't know opens the Resumen as #/resumen. */
 		route() {
-			const named = this.VIEWS.find((item) => addressOf(item.id) === window.location.hash)
+			const { hash } = window.location
+			const named = this.VIEWS.find((item) => addressOf(item.id) === hash || (item.id === 'rem' && hash.startsWith(addressOf('rem/'))))
 			if (!named) {
 				window.history.replaceState(null, '', addressOf(VIEWS[0].id))
 			}
 			this.view = (named ?? VIEWS[0]).id
+			this.place = this.view === 'rem' ? hash.split('/').slice(2) : []
 		},
 
 		/**
-		 * Opens a view as a new history entry, so Back returns to the one before.
+		 * Opens a view, or a sección inside «Consultar el REM», as a new history entry, so Back returns to the one before.
 		 *
 		 * @param id
 		 */
@@ -274,6 +283,11 @@ export default {
 .app-estadistica .estadistica-app {
 	box-sizing: border-box;
 	min-height: calc(100% - var(--default-clickable-area) - var(--app-navigation-padding));
+}
+
+/* «Consultar el REM» is never longer than the window: its parts scroll inside it. */
+.app-estadistica .estadistica-app--window {
+	height: calc(100% - var(--default-clickable-area) - var(--app-navigation-padding));
 }
 
 .app-estadistica .estadistica-app > :has(> .loading-icon:only-child) {

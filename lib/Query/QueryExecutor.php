@@ -162,6 +162,72 @@ class QueryExecutor {
 		return $anio === null || $anio === false ? null : (int)$anio;
 	}
 
+	/**
+	 * The months of $anio with a row of the establishment in Serie $serie's
+	 * local series, as YYYY-MM. Like series(), it runs only inside readOnly(),
+	 * as do figures() and filled().
+	 *
+	 * @return list<string>
+	 */
+	public function months(string $serie, int $anio, int $estab): array {
+		$result = $this->db->executeQuery(
+			'SELECT DISTINCT mes FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio = ? AND serie = ? ORDER BY mes',
+			[$estab, $anio, $serie],
+		);
+		$months = array_map(static fn (array $row): string => sprintf('%04d-%02d', $anio, (int)$row['mes']), $result->fetchAll());
+		$result->closeCursor();
+
+		return $months;
+	}
+
+	/**
+	 * The establishment's figures of $anio in the local series, cell by cell:
+	 * código → YYYY-MM → number of «COLnn» → figure, null when it is blank.
+	 *
+	 * @param list<string> $codigos
+	 * @return array<array-key, array<string, array<int, ?float>>>
+	 */
+	public function figures(string $serie, int $anio, int $estab, array $codigos): array {
+		$result = $this->db->executeQuery(
+			'SELECT * FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio = ? AND serie = ? AND codigo = ANY(CAST(? AS text[]))',
+			[$estab, $anio, $serie, QueryCompiler::textArray($codigos)],
+		);
+		$figures = [];
+		while (($row = $result->fetch()) !== false) {
+			foreach (range(1, RemReader::COLUMNS) as $n) {
+				$value = $row[sprintf('col%02d', $n)];
+				$figures[(string)$row['codigo']][sprintf('%04d-%02d', $anio, (int)$row['mes'])][$n] = $value === null ? null : (float)$value;
+			}
+		}
+		$result->closeCursor();
+
+		return $figures;
+	}
+
+	/**
+	 * The cells of $anio with a figure of the establishment at some month, in
+	 * the local series: serie → código → numbers of «COLnn».
+	 *
+	 * @return array<string, array<array-key, list<int>>>
+	 */
+	public function filled(int $anio, int $estab): array {
+		$counts = implode(', ', array_map(static fn (int $n): string => sprintf('count(col%1$02d) AS col%1$02d', $n), range(1, RemReader::COLUMNS)));
+		$result = $this->db->executeQuery(
+			"SELECT serie, codigo, $counts FROM " . QueryCompiler::local() . ' r WHERE estab = ? AND anio = ? GROUP BY serie, codigo',
+			[$estab, $anio],
+		);
+		$filled = [];
+		while (($row = $result->fetch()) !== false) {
+			$filled[(string)$row['serie']][(string)$row['codigo']] = array_values(array_filter(
+				range(1, RemReader::COLUMNS),
+				static fn (int $n): bool => (int)$row[sprintf('col%02d', $n)] > 0,
+			));
+		}
+		$result->closeCursor();
+
+		return $filled;
+	}
+
 	/** The SQL test that a row has a written number in some column. */
 	public static function written(): string {
 		$cells = implode(', ', array_map(static fn (int $i): string => sprintf('col%02d', $i), range(1, RemReader::COLUMNS)));

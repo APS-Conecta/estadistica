@@ -10,6 +10,7 @@ use DOMDocument;
 use OCA\Estadistica\Controller\AdminController;
 use OCA\Estadistica\Controller\ApiController;
 use OCA\Estadistica\Controller\PageController;
+use OCA\Estadistica\Controller\RemController;
 use OCA\Estadistica\Settings\AdminSettings;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\AuthorizedAdminSetting;
@@ -183,11 +184,11 @@ class MetadataTest extends TestCase {
 	 * is gone, admin-only or unbounded, silently (farmacia's gate).
 	 */
 	public function testEveryOcsRouteIsRoutedOpenAndRateLimited(): void {
-		$actions = $this->actions(ApiController::class);
-		self::assertNotEmpty($actions, 'ApiController must have routes by now');
+		$actions = [...$this->actions(ApiController::class), ...$this->actions(RemController::class)];
+		self::assertCount(6, $actions, 'the OCS routes of ApiController and RemController');
 
 		foreach ($actions as $method) {
-			$name = ApiController::class . '::' . $method->getName();
+			$name = $method->class . '::' . $method->getName();
 			self::assertCount(1, $method->getAttributes(ApiRoute::class), "$name must carry #[ApiRoute]");
 			self::assertCount(1, $method->getAttributes(NoAdminRequired::class), "$name must be #[NoAdminRequired]: every staff member reads (D6)");
 			self::assertCount(1, $method->getAttributes(UserRateLimit::class), "$name must carry #[UserRateLimit]");

@@ -42,7 +42,7 @@ These shared rules are written once in APS-Conecta/.github. The rules of this re
   `make instance-up && make smoke && make test-browser` (Playwright for Python at the version `ci.yml` pins, with Chromium and Firefox), then `make instance-clean`.
 - **`src/` changed → `npm run build`**: `js/` is build output, ignored — nothing to commit.
   Never commit `*.js.map` or `node_modules/`.
-- **Never edit** `openapi.json` (generated from `ApiController` by `scripts/openapi.sh`;
+- **Never edit** `openapi.json` (generated from `ApiController` and `RemController` by `scripts/openapi.sh`;
   `make smoke` fails on drift) or the aps-common copies `src/aps/`, `vendor/aps/common/src/`, `tests/stubs/OC/Hooks/Emitter.php`.
 - **Strings:** what a person reads — templates, `RefusedException` messages — is written as literals the way the
   surrounding code does; this app uses no `t()` / `$l->t()`, so do not introduce them.

@@ -130,7 +130,7 @@ jobs:
           playwright install --only-shell chromium firefox
       - name: The throwaway instance (Nextcloud 34 + PostgreSQL 18, compose.dev.yaml)
         run: make instance-up
-      - name: Browser check (Resumen, Metas Sanitarias, Planillas REM, Informe del mes, Configuración, navigation)
+      - name: Browser check (Resumen, Metas Sanitarias, Consultar el REM, Planillas REM, Informe del mes, Configuración, navigation)
         run: make test-browser
       - name: Screenshots
         if: always()

@@ -96,7 +96,7 @@ instance-down:
 instance-clean:
 	$(COMPOSE) down -v
 
-# Regenerate openapi.json from ApiController's attributes and docblocks (from Slice 4).
+# Regenerate openapi.json from ApiController's and RemController's attributes and docblocks.
 openapi:
 	scripts/openapi.sh
 
@@ -128,7 +128,7 @@ aps-drift: aps-sync
 # tab's chunk (#43) — pack-app itself refuses only an empty js/.
 # CI's js job, the release's build and the smoke run this one list.
 BUNDLES := main.js main.js.LICENSE.txt admin.js admin.js.LICENSE.txt \
-	resumen.js metas.js planillas.js informe.js configuracion.js
+	resumen.js metas.js rem.js planillas.js informe.js configuracion.js
 # Every page loads the main bundle: over this many bytes, `make bundles` fails (#23).
 MAIN_BUDGET := 720000
 # A bundle that holds `sourcesContent` embeds a css-loader source map: a whole .vue file (#23).

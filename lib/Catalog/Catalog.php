@@ -224,6 +224,15 @@ class Catalog {
 		return $hojas;
 	}
 
+	/** The latest year up to $hasta with a stored form; null with none. */
+	public function lastForm(int $hasta): ?int {
+		$result = $this->db->executeQuery('SELECT max(anio) FROM *PREFIX*estadistica_hoja WHERE anio <= ?', [$hasta]);
+		$anio = $result->fetchOne();
+		$result->closeCursor();
+
+		return $anio === null || $anio === false ? null : (int)$anio;
+	}
+
 	/**
 	 * Every (año, serie) a dictionary was looked for, newest first: the admin
 	 * section lists it beside the load, and the fuentes carry its counts.

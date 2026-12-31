@@ -1,7 +1,7 @@
 # ADR-0006 — one consulta spec, compiled to bound SQL, run read-only
 
 - **Status:** accepted (2026-09-28, Slice 5).
-- **Affects:** `lib/Query/`, `GoalSeed`, `GoalEvaluator` and the Resumen.
+- **Affects:** `lib/Query/`, `lib/Consult/`, `GoalSeed`, `GoalEvaluator` and the Resumen.
 
 ## Context
 
@@ -40,4 +40,7 @@ fails, and `statement_timeout` cancels a slow statement.
 
 - The per-request cost is bounded: each term is one statement of 10 s at most. On 5.76M synthetic rows a local series
   takes ≈ 20 ms.
-- A figure no meta counts is asked nowhere: it needs a seed that names it.
+- A figure no meta counts can be read: «Consultar el REM» (`lib/Consult/RemForm.php`) shows every cell of the form, as
+  reported and never summed. It is no consulta: a request names a year, a serie, a hoja and a sección, each looked up in
+  the stored form (docs/adr/0015), and the códigos asked are the form's own. The figures are the same local series
+  (`QueryCompiler::local()`), with every value bound, inside the same `QueryExecutor::readOnly()`.
