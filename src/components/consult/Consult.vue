@@ -205,7 +205,7 @@ export default {
 		return {
 			/** GET rem/hojas, of the year shown. */
 			index: null,
-			/** The newest year with a figure of ours: where a sección with no date in its address opens. */
+			/** The newest year with a figure of ours: the list opens in it, and it names the sección of an address with no year. */
 			newest: 0,
 			failed: '',
 			/** The serie and the hoja open in the list. */
@@ -236,11 +236,16 @@ export default {
 			return this.seccion.letra ? `Sección ${this.seccion.letra}: ${text}` : text
 		},
 
-		/** The place in words: the sección as the form of the year `de` names it, read in the form of `anio`. */
+		/**
+		 * The place in words: the sección as the form of the year `de` names it, read in the form of `anio`. With no date in the
+		 * address, that is the serie's last year with a date up to the one asked, or its first.
+		 */
 		named() {
 			const [serie, hoja = '', seccion = '', fecha = '', de] = this.place
-			const anio = Number(fecha.slice(0, 4)) || this.newest
-			return { serie, hoja, seccion, fecha, anio, de: Number(de) || anio }
+			const year = Number(fecha.slice(0, 4)) || this.newest
+			const years = NO_DATE.test(fecha) ? this.datesOf(serie).map((date) => Number(date.slice(0, 4))) : []
+			const anio = years.findLast((one) => one <= year) ?? years[0] ?? year
+			return { serie, hoja, seccion, fecha, anio, de: Number(de) || year }
 		},
 
 		/** The dates the slider stops at. */
@@ -248,7 +253,7 @@ export default {
 			return this.datesOf(this.named.serie)
 		},
 
-		/** The date the slider is at: the address's or, when it has none, the sección's newest of the year with a figure. */
+		/** The date the slider is at: the address's or, when it has none, the sección's newest with a figure in the year `named` opens. */
 		mes() {
 			const { fecha, anio } = this.named
 			if (!NO_DATE.test(fecha)) {
@@ -263,12 +268,15 @@ export default {
 			return this.seccion.fechas.findIndex(({ mes }) => mes === this.shown)
 		},
 
-		/** What the address of a sección of the list adds: the date chosen, or its year when that serie has no such date. */
+		/**
+		 * What the address of a sección of the list adds: the date chosen, or the list's year when that serie has no such date.
+		 * With none chosen, nothing in the newest year's list and its year in another's.
+		 */
 		when() {
 			const { fecha } = this.named
 			const year = String(this.index.anio)
 			const isKept = fecha.startsWith(year) && this.datesOf(this.serie).includes(fecha)
-			return fecha === '' ? [] : [isKept ? fecha : year]
+			return fecha === '' && this.index.anio === this.newest ? [] : [isKept ? fecha : year]
 		},
 
 		/** The choices of columns: those under each heading of the form's first level, then all; none when every column fits. */

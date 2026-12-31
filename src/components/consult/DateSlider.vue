@@ -14,8 +14,8 @@
 		<NcButton
 			aria-label="Fecha anterior"
 			variant="tertiary"
-			:disabled="at === 0"
-			@click="step(-1)">
+			:disabled="!previous"
+			@click="step(previous)">
 			<template #icon>
 				<NcIconSvgWrapper :path="mdiChevronLeft" />
 			</template>
@@ -45,8 +45,8 @@
 		<NcButton
 			aria-label="Fecha siguiente"
 			variant="tertiary"
-			:disabled="at === dates.length - 1"
-			@click="step(1)">
+			:disabled="!next"
+			@click="step(next)">
 			<template #icon>
 				<NcIconSvgWrapper :path="mdiChevronRight" />
 			</template>
@@ -92,6 +92,15 @@ export default {
 			return Math.max(0, this.dates.findLastIndex((date) => date <= this.date))
 		},
 
+		/** The dates the two arrows go to; undefined where there is none. */
+		previous() {
+			return this.dates.findLast((date) => date < this.date)
+		},
+
+		next() {
+			return this.dates.find((date) => date > this.date)
+		},
+
 		words() {
 			return this.dates.includes(this.date) ? dateName(this.serie, this.date) : 'elige una fecha'
 		},
@@ -115,8 +124,8 @@ export default {
 			return i / Math.max(1, this.dates.length - 1)
 		},
 
-		step(by) {
-			this.$emit('move', this.dates[this.at + by])
+		step(date) {
+			this.$emit('move', date)
 			this.$emit('settle')
 		},
 
