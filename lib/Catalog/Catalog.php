@@ -43,6 +43,7 @@ use Throwable;
  *
  * @psalm-import-type Member from ZipDirectory
  * @psalm-import-type Parsed from DictionaryParser
+ * @psalm-import-type Hoja from FormStructure
  * @psalm-type Label = array{codigo: string, hoja: ?string, seccion: ?string, prestacion: string, columnas: array<int, string>, de: ?int}
  * @psalm-type Status = array{anio: int, serie: string, file: ?string, codes: int, unmapped: int, labelsFrom: ?int, error: ?string, checkedAt: int}
  */
@@ -201,6 +202,29 @@ class Catalog {
 	}
 
 	/**
+	 * (año, serie)'s hojas as that year's own form draws them, in its order
+	 * (docs/adr/0015). None when the year has no diccionario of its own, or its
+	 * stored one waits to be read again: another year's form is never lent.
+	 *
+	 * @return array<string, Hoja>
+	 */
+	public function hojas(int $anio, string $serie): array {
+		$this->readHeldVersion($anio, $serie);
+
+		$result = $this->db->executeQuery(
+			'SELECT hoja, documento FROM *PREFIX*estadistica_hoja WHERE anio = ? AND serie = ? ORDER BY orden',
+			[$anio, $serie],
+		);
+		$hojas = [];
+		while (($row = $result->fetch()) !== false) {
+			$hojas[(string)$row['hoja']] = json_decode((string)$row['documento'], true, flags: JSON_THROW_ON_ERROR);
+		}
+		$result->closeCursor();
+
+		return $hojas;
+	}
+
+	/**
 	 * Every (año, serie) a dictionary was looked for, newest first: the admin
 	 * section lists it beside the load, and the fuentes carry its counts.
 	 *
@@ -264,9 +288,10 @@ class Catalog {
 			&& (int)$row['member_size'] === $member['size'];
 	}
 
-	/** $anio's labels and dictionary rows, every serie: a year the window let go (RemImporter::forget, inside its transaction). */
+	/** $anio's labels, hojas and dictionary rows, every serie: a year the window let go (RemImporter::forget, inside its transaction). */
 	public function forget(int $anio): void {
 		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_code WHERE anio = ?', [$anio]);
+		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_hoja WHERE anio = ?', [$anio]);
 		$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_dictionary WHERE anio = ?', [$anio]);
 	}
 
@@ -332,7 +357,7 @@ class Catalog {
 	}
 
 	/**
-	 * The labels and their dictionary's row, together. With no $member they are
+	 * The labels, the hojas and their dictionary's row, together. With no $member they are
 	 * a held versión de formulario's: what was judged of the zip (identity and
 	 * error) stays, and codes stays 0, which is how readHeldVersion() tells them
 	 * from the zip's.
@@ -370,6 +395,13 @@ class Catalog {
 				. 'FROM jsonb_to_recordset(CAST(? AS jsonb)) AS t(codigo text, orden integer, hoja text, seccion text, prestacion text, columnas text, fila integer, celdas text)',
 				[$anio, $serie, json_encode($rows, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
 			);
+			$this->db->executeStatement('DELETE FROM *PREFIX*estadistica_hoja WHERE anio = ? AND serie = ?', [$anio, $serie]);
+			foreach (array_keys($parsed['hojas']) as $orden => $hoja) {
+				$this->db->executeStatement(
+					'INSERT INTO *PREFIX*estadistica_hoja (anio, serie, hoja, orden, documento) VALUES (?, ?, ?, ?, ?)',
+					[$anio, $serie, $hoja, $orden, json_encode($parsed['hojas'][$hoja], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)],
+				);
+			}
 			$this->db->executeStatement(
 				'INSERT INTO *PREFIX*estadistica_dictionary (anio, serie, name, member_crc, member_size, codes, error, checked_at) '
 				. 'VALUES (?, ?, ?, ?, ?, ?, NULL, ?) '
@@ -449,14 +481,14 @@ class Catalog {
 	private function labelYear(int $anio, string $serie): ?int {
 		$this->readHeldVersion($anio, $serie);
 
-		return $this->hasLabels($anio, $serie) ? $anio : $this->nearestLater($anio, $serie);
+		return $this->has('estadistica_code', $anio, $serie) ? $anio : $this->nearestLater($anio, $serie);
 	}
 
 	/**
 	 * Stores, as (año, serie)'s labels, those of the diccionario of the newest
 	 * versión de formulario held for it, while the yearly zip has given none
 	 * (codes is 0). The workbook is parsed only when that version is not the one
-	 * stored.
+	 * stored, or was stored without its hojas.
 	 */
 	private function readHeldVersion(int $anio, string $serie): void {
 		$result = $this->db->executeQuery(
@@ -475,14 +507,15 @@ class Catalog {
 		}
 		$name = FormVersions::dictionaryFile($version);
 		// The name alone is not enough: a zip's unreadable diccionario may bear it.
-		if (($row['name'] ?? null) !== $name || !$this->hasLabels($anio, $serie)) {
+		if (($row['name'] ?? null) !== $name || !$this->has('estadistica_code', $anio, $serie) || !$this->has('estadistica_hoja', $anio, $serie)) {
 			$this->replace($anio, $serie, null, $name, $this->versions->dictionary($version));
 		}
 	}
 
-	private function hasLabels(int $anio, string $serie): bool {
+	/** @param 'estadistica_code'|'estadistica_hoja' $table */
+	private function has(string $table, int $anio, string $serie): bool {
 		$result = $this->db->executeQuery(
-			'SELECT 1 FROM *PREFIX*estadistica_code WHERE anio = ? AND serie = ? LIMIT 1',
+			"SELECT 1 FROM *PREFIX*$table WHERE anio = ? AND serie = ? LIMIT 1",
 			[$anio, $serie],
 		);
 		$has = $result->fetchOne() !== false;

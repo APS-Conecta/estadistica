@@ -46,13 +46,6 @@ final class PlanillaReader {
 
 	private const NOT_A_FORM = 'El archivo no es un formulario REM del DEIS: su hoja NOMBRE no dice la serie (A, BM, BS, D o P), el año y la versión del formulario.';
 
-	/**
-	 * A formula's cell or range, with its sheet when it names another, quoted or
-	 * not, also before the range's last cell: «F11», «F11:N11», «B!C60»,
-	 * «B!AN1459:'B'!AN1460». A range is read on the sheet its first cell names.
-	 */
-	private const REFERENCE = '/(?:\'?\b([A-Z]\w*)\'?!)?(\$?)\b([A-Z]{1,3})(\$?)(\d+)(?::(?:\'?[A-Z]\w*\'?!)?(\$?)([A-Z]{1,3})(\$?)(\d+))?/';
-
 	/** The rows and cells one planilla's formulas may make the reader look at. DEIS's largest 2027 form (SBS) needs 2.2 million. */
 	private const MAX_LOOKS = 10_000_000;
 
@@ -242,23 +235,19 @@ final class PlanillaReader {
 		}
 
 		[$text, $down, $right] = $formula;
-		preg_match_all(self::REFERENCE, $text, $references, PREG_SET_ORDER);
+		preg_match_all(XlsxReader::REFERENCE, $text, $references, PREG_SET_ORDER);
 		foreach ($references as $reference) {
-			[, $other, $fixedColumn, $firstColumn, $fixedRow, $firstRow] = $reference;
-			$from = [(int)$firstRow + ($fixedRow === '' ? $down : 0), XlsxReader::column($firstColumn) + ($fixedColumn === '' ? $right : 0)];
-			$to = isset($reference[9])
-				? [(int)$reference[9] + ($reference[8] === '' ? $down : 0), XlsxReader::column($reference[7]) + ($reference[6] === '' ? $right : 0)]
-				: $from;
-			$target = $other === '' ? $hoja : $other;
+			[$firstRow, $firstColumn, $lastRow, $lastColumn] = XlsxReader::box($reference, $down, $right);
+			$target = $reference[1] === '' ? $hoja : $reference[1];
 			[$targetCells] = $sheet($target);
 			$targetFormulas = $formulas($target);
 			// A range stops at the sheet's last row, however far the formula says it runs.
-			$last = min($to[0], max(array_key_last($targetCells) ?? 0, array_key_last($targetFormulas) ?? 0));
-			for ($r = $from[0]; $r <= $last; $r++) {
+			$last = min($lastRow, max(array_key_last($targetCells) ?? 0, array_key_last($targetFormulas) ?? 0));
+			for ($r = $firstRow; $r <= $last; $r++) {
 				self::look($looked);
 				foreach (array_keys(($targetCells[$r] ?? []) + ($targetFormulas[$r] ?? [])) as $c) {
 					self::look($looked);
-					if ($c >= $from[1] && $c <= $to[1] && !self::blank($sheet, $formulas, $known, $asked, $looked, $target, $r, $c)) {
+					if ($c >= $firstColumn && $c <= $lastColumn && !self::blank($sheet, $formulas, $known, $asked, $looked, $target, $r, $c)) {
 						return $known[$key] = false;
 					}
 				}

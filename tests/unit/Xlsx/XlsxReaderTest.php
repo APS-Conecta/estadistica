@@ -94,6 +94,35 @@ class XlsxReaderTest extends TestCase {
 		self::assertSame([[9, 2, 10, 3], [9, 5, 9, 17], [3, 27, 4, 28]], $xlsx->merges('Hoja'));
 	}
 
+	/** @return array<string, array{string, bool}> a fill as Excel writes it, and whether it is grey */
+	public static function fills(): array {
+		return [
+			'white made darker' => ['<patternFill patternType="solid"><fgColor theme="0" tint="-0.249977111117893"/><bgColor indexed="64"/></patternFill>', true],
+			'the other background made darker' => ['<patternFill patternType="solid"><fgColor theme="2" tint="-9.9978637043366805E-2"/></patternFill>', true],
+			'a grey written whole' => ['<patternFill patternType="solid"><fgColor rgb="FFBFBFBF"/></patternFill>', true],
+			'white' => ['<patternFill patternType="solid"><fgColor theme="0"/></patternFill>', false],
+			'white written whole' => ['<patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/></patternFill>', false],
+			'yellow' => ['<patternFill patternType="solid"><fgColor rgb="FFFFFFCC"/></patternFill>', false],
+			'an accent made darker' => ['<patternFill patternType="solid"><fgColor theme="4" tint="-0.249977111117893"/></patternFill>', false],
+			'a colour of the old palette' => ['<patternFill patternType="solid"><fgColor indexed="22"/></patternFill>', false],
+			'no fill' => ['<patternFill patternType="none"/>', false],
+		];
+	}
+
+	/** @dataProvider fills */
+	public function testACellFilledWithGreyIsShaded(string $fill, bool $isGrey): void {
+		$path = self::raw(
+			'<row r="3"><c r="B3" s="1" t="inlineStr"><is><t>Asperger</t></is></c><c s="1"/><c s="0"/><c/></row>',
+			extra: ['xl/styles.xml' => '<styleSheet xmlns="' . self::MAIN . '"><fills count="2"><fill><patternFill patternType="none"/></fill><fill>' . $fill . '</fill></fills><cellXfs count="2"><xf fillId="0"/><xf fillId="1"/></cellXfs></styleSheet>'],
+		);
+
+		self::assertSame($isGrey ? [3 => [2 => true, 3 => true]] : [], XlsxReader::open($path)->shaded('Hoja'));
+	}
+
+	public function testAWorkbookWithNoStylesShadesNothing(): void {
+		self::assertSame([], XlsxReader::open(self::raw('<row r="1"><c r="A1" s="1"><v>5</v></c></row>'))->shaded('Hoja'));
+	}
+
 	public function testAnAbsoluteTargetIsFound(): void {
 		self::assertSame([1 => [1 => '5']], self::rows(self::raw('<row r="1"><c r="A1"><v>5</v></c></row>', target: '/xl/worksheets/sheet1.xml')));
 	}

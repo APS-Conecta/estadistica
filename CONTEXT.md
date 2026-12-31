@@ -23,6 +23,13 @@ by its código (six to sixteen characters; REM's have at least eight, `02010420`
 figure is the sum of the chosen
 prestaciones × columnas.
 
+**Estructura de una hoja** — the hoja as its year's form draws it: its official title, its secciones with letter and
+title, every fila in order with its text by levels, and each column's heading by levels (docs/adr/0015). A **fila
+cerrada** is one DEIS shaded and gave no código: it keeps its place and names nothing. A **total del formulario** is a
+fila DEIS computes: the códigos and columnas its formula adds and subtracts. One that cannot be resolved is blank.
+_Avoid_: etiqueta, when the structure is meant. A label names one código for the metas, and a year may borrow it; a
+structure is never borrowed.
+
 **Diccionario** — DEIS's DICCIONARIO CODIGOS for one year and serie: the yearly zip's and, while that has given none,
 the one of the newest versión de formulario held for that year and serie. It labels each (año, código, columna) with its
 hoja, sección, fila and column header. A código the year's own dictionary lacks (every código, for a year with no

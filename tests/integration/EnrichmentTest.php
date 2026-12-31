@@ -57,7 +57,7 @@ class EnrichmentTest extends IntegrationTestCase {
 
 	protected function tearDown(): void {
 		foreach (self::YEARS as $year) {
-			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [$year]);
 			}
 		}

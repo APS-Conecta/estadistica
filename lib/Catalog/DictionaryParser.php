@@ -60,8 +60,14 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * column, the sheet column of its marker (celdas). That is the layout a
  * planilla is read through (PlanillaReader).
  *
+ * What the labels lose of a hoja (its titles, its order, its closed rows, its
+ * totals) is read beside them: FormStructure. The labels are read as if a
+ * closed row were a group row, as they always were, so the ones the metas use
+ * do not change (P3 of 2027: «Asperger › Glaucoma»).
+ *
  * @psalm-type Entry = array{codigo: string, hoja: string, seccion: string, prestacion: string, columnas: array<int, string>, fila: int, celdas: array<int, int>}
- * @psalm-type Parsed = array{entries: list<Entry>, duplicates: int, unreadable: int, skippedSheets: int}
+ * @psalm-import-type Hoja from FormStructure
+ * @psalm-type Parsed = array{entries: list<Entry>, hojas: array<string, Hoja>, duplicates: int, unreadable: int, skippedSheets: int}
  */
 final class DictionaryParser {
 	/**
@@ -80,17 +86,6 @@ final class DictionaryParser {
 
 	/** estadistica_code.hoja's length: a longer sheet name cannot be stored, so it is skipped and counted. */
 	public const HOJA_MAX = 16;
-
-	private const MARKER = '/^COL(\d{2})$/';
-
-	private const SECTION = '/^SECCI[OÓ]N\b/iu';
-
-	/** The sheet's own title, above its first section: «REM-A03. APLICACIÓN Y RESULTADOS…». */
-	private const TITLE = '/^REM[\s.-]/i';
-
-	private const CODIGO = '/^[0-9A-Z]{6,16}$/i';
-
-	private const TOTAL = '/^(sub)?total\b/i';
 
 	/** Where one level of a label ends and the next begins. */
 	public const SEPARATOR = ' › ';
@@ -134,7 +129,7 @@ final class DictionaryParser {
 	 */
 	public static function parse(XlsxReader $xlsx): array {
 		$entries = [];
-		$seen = [];
+		$readers = [];
 		$duplicates = 0;
 		$unreadable = 0;
 		$skippedSheets = 0;
@@ -148,287 +143,63 @@ final class DictionaryParser {
 				continue;
 			}
 
-			$cells = iterator_to_array($xlsx->rows($hoja));
-			$merges = $xlsx->merges($hoja);
-			$origins = self::origins($merges);
-			$title = false;
-			$section = '';
-			$header = [];
-			$collecting = true;
-			$group = '';
-			$groupRow = 0;
-			$groupEnd = PHP_INT_MAX;
-			// A hoja with no «SECCIÓN …» row (B) titles its sections like groups.
-			$titled = array_filter($cells, static function (array $values): bool {
-				[$markers, $texts] = self::split($values);
-
-				return $markers === [] && preg_match(self::SECTION, (string)reset($texts)) === 1;
-			}) !== [];
-			$closed = true;
-			/** @var array<int, true> $markerColumns the columns this section's markers sit in */
-			$markerColumns = [];
-
-			foreach ($cells as $row => $values) {
-				[$markers, $texts] = self::split($values);
-
-				if ($markers === []) {
-					$first = reset($texts) ?: '';
-					if ($section === '' && !$title && preg_match(self::TITLE, $first) === 1) {
-						// What came above the title is the planilla's own form
-						// (SERVICIO DE SALUD, COMUNA, MES…), not a header.
-						$title = true;
-						$header = [];
-					} elseif (preg_match(self::SECTION, $first) === 1) {
-						$section = $first;
-						$header = [];
-						$collecting = true;
-						$group = '';
-						$markerColumns = [];
-					} elseif ($texts === []) {
-						continue;
-					} elseif ($collecting) {
-						$header[] = $row;
-					} elseif (array_intersect_key($texts, $markerColumns) !== []) {
-						// Text above the markers' own columns: a new header,
-						// for the rows that follow (SP P6 §A.3 «B. …»).
-						$header = [$row];
-						$collecting = true;
-						$group = '';
-					} elseif (self::isPrestacion($values, min(array_keys($markerColumns)))) {
-						// A prestación DEIS gives no column to report: not a group.
-						continue;
-					} else {
-						// Text only to the left of the markers names the rows
-						// that follow («Sábado, Domingo o festivo»); a «Total»
-						// row closes the group. Text to the right is a note.
-						$left = array_filter(
-							$texts,
-							static fn (int $column): bool => $column < min(array_keys($markerColumns)),
-							ARRAY_FILTER_USE_KEY,
-						);
-						$group = self::group($left);
-						$groupRow = $row;
-						$groupEnd = self::mergedUntil($merges, $row, (int)array_key_first($left));
-						if (self::isTotal($left)) {
-							$closed = true;
-						} elseif (!$titled && $closed && $group !== '') {
-							[$section, $group, $closed] = [$group, '', false];
+			$reader = new HojaReader($xlsx, $hoja);
+			foreach ($reader->secciones(closing: false) as $seccion) {
+				foreach ($seccion['tablas'] as $tabla) {
+					foreach ($tabla['filas'] as $fila) {
+						$codigo = $fila['codigo'];
+						if ($fila['markers'] === []) {
+							continue;
 						}
-					}
-					continue;
-				}
-
-				if ($collecting) {
-					// The header's last rows, when their text sits only to the
-					// left of the markers, name the first rows' group rather
-					// than any column («Horario continuado»).
-					$firstMarker = min(array_keys($markers));
-					while ($header !== []) {
-						$above = self::split($cells[$header[array_key_last($header)]])[1];
-						if ($above === [] || max(array_keys($above)) >= $firstMarker) {
-							break;
+						if ($codigo === null) {
+							// No código at all is DEIS's «reports nothing» row; text that
+							// is not one is counted, so the catalogue can say so.
+							$unreadable += $reader->unreadable($fila['fila']) ? 1 : 0;
+							continue;
 						}
-						$group = $group === '' ? self::group($above) : $group;
-						array_pop($header);
-					}
-					$collecting = false;
-					if (!$titled && $group !== '') {
-						[$section, $group, $closed] = [$group, '', false];
-					}
-				}
-				$markerColumns += array_fill_keys(array_keys($markers), true);
+						if (isset($entries[$codigo])) {
+							$duplicates++;
+							continue;
+						}
 
-				if ($row > $groupEnd) {
-					$group = '';
-					$groupEnd = PHP_INT_MAX;
-				}
-
-				$codigo = self::codigo($values[1] ?? '');
-				if ($codigo === null) {
-					// A «Total» row with markers and no código closes its block too.
-					if (self::isTotal($texts)) {
-						[$group, $closed] = ['', true];
+						$celdas = self::celdas($fila['markers']);
+						$entries[$codigo] = [
+							'codigo' => $codigo,
+							'hoja' => $hoja,
+							'seccion' => $seccion['titulo'],
+							'prestacion' => implode(self::SEPARATOR, $fila['niveles']),
+							'columnas' => array_map(static fn (int $column): string => implode(self::SEPARATOR, $reader->heading($tabla['header'], $column)), $celdas),
+							'fila' => $fila['fila'],
+							'celdas' => $celdas,
+						];
 					}
-					// No código at all is DEIS's «reports nothing» row; text that
-					// is not one is counted, so the catalogue can say so.
-					if (trim($values[1] ?? '') !== '') {
-						$unreadable++;
-					}
-					continue;
 				}
-				if (isset($seen[$codigo])) {
-					$duplicates++;
-					continue;
-				}
-				$seen[$codigo] = true;
-				$closed = false;
-
-				$columnas = [];
-				$celdas = [];
-				foreach ($markers as $column => $number) {
-					$columnas[$number] = self::label(array_map(
-						static fn (int $headerRow): string => self::at($cells, $origins, $headerRow, $column),
-						$header,
-					));
-					$celdas[$number] = $column;
-				}
-				ksort($columnas);
-				ksort($celdas);
-
-				$entries[] = [
-					'codigo' => $codigo,
-					'hoja' => $hoja,
-					'seccion' => $section,
-					'prestacion' => self::label([$group, ...array_map(
-						// A cell merged down from the group's row is already said by $group.
-						static fn (int $column): string => $group !== '' && ($origins["$row:$column"][0] ?? $row) === $groupRow
-							? ''
-							// A number under a «TOTAL» heading is a figure (2026 SA A21), not a label.
-							: self::at($cells, $origins, $row, $column, numbers: preg_grep(self::TOTAL, array_map(
-								static fn (int $headerRow): string => self::at($cells, $origins, $headerRow, $column),
-								$header,
-							)) === []),
-						range(2, max(2, min(array_keys($markers)) - 1)),
-					)]),
-					'columnas' => $columnas,
-					'fila' => $row,
-					'celdas' => $celdas,
-				];
 			}
+			$readers[$hoja] = $reader;
 		}
 
 		if ($entries === []) {
 			throw new RefusedException('El diccionario no trae ningún código con sus columnas: no tiene la forma de un DICCIONARIO CODIGOS del DEIS.');
 		}
 
-		return ['entries' => $entries, 'duplicates' => $duplicates, 'unreadable' => $unreadable, 'skippedSheets' => $skippedSheets];
+		return [
+			'entries' => array_values($entries),
+			'hojas' => FormStructure::read($xlsx, $readers, $entries),
+			'duplicates' => $duplicates,
+			'unreadable' => $unreadable,
+			'skippedSheets' => $skippedSheets,
+		];
 	}
 
 	/**
-	 * A row's «COLnn» markers (column → figure number) and its text (column →
-	 * text, column A left out: that is the código's).
-	 *
-	 * @param array<int, string> $values
-	 * @return array{array<int, int>, array<int, string>}
+	 * @param array<int, int> $markers column → figure number
+	 * @return array<int, int> figure number → column
 	 */
-	private static function split(array $values): array {
-		$markers = [];
-		$texts = [];
-		foreach ($values as $column => $value) {
-			$value = self::clean($value);
-			if (preg_match(self::MARKER, $value, $match) === 1) {
-				$markers[$column] = (int)$match[1];
-			} elseif ($column > 1 && self::isText($value)) {
-				$texts[$column] = $value;
-			}
-		}
-		ksort($texts);
+	public static function celdas(array $markers): array {
+		$celdas = array_flip($markers);
+		ksort($celdas);
 
-		return [$markers, $texts];
-	}
-
-	/**
-	 * A number left of the markers, which split() keeps out of the texts, is a
-	 * prestación's own. A «Total» row's formula zeros are not.
-	 *
-	 * @param array<int, string> $values
-	 */
-	private static function isPrestacion(array $values, int $firstMarker): bool {
-		return !self::isTotal(self::split($values)[1]) && array_filter(
-			$values,
-			static fn (string $value, int $column): bool => $column > 1 && $column < $firstMarker && is_numeric(self::clean($value)),
-			ARRAY_FILTER_USE_BOTH,
-		) !== [];
-	}
-
-	/** @param array<int, string> $texts */
-	private static function isTotal(array $texts): bool {
-		return preg_match(self::TOTAL, (string)reset($texts)) === 1;
-	}
-
-	/**
-	 * The last row of the merged range starting at (row, column), or no end
-	 * when that cell is not merged down.
-	 *
-	 * @param list<array{int, int, int, int}> $merges
-	 */
-	private static function mergedUntil(array $merges, int $row, int $column): int {
-		foreach ($merges as [$firstRow, $firstColumn, $lastRow]) {
-			if ($firstRow === $row && $firstColumn === $column && $lastRow > $row) {
-				return $lastRow;
-			}
-		}
-
-		return PHP_INT_MAX;
-	}
-
-	/**
-	 * A group's name, or none for a «Total» row: that closes a group.
-	 *
-	 * @param array<int, string> $texts
-	 */
-	private static function group(array $texts): string {
-		return self::isTotal($texts) ? '' : self::label(array_values($texts));
-	}
-
-	/**
-	 * Every cell a merged range covers, pointing at the range's first cell,
-	 * which is the only one that holds the value.
-	 *
-	 * @param list<array{int, int, int, int}> $merges
-	 * @return array<string, array{int, int}> "row:column" → [row, column]
-	 */
-	private static function origins(array $merges): array {
-		$origins = [];
-		foreach ($merges as [$firstRow, $firstColumn, $lastRow, $lastColumn]) {
-			for ($row = $firstRow; $row <= $lastRow; $row++) {
-				for ($column = $firstColumn; $column <= $lastColumn; $column++) {
-					$origins["$row:$column"] = [$firstRow, $firstColumn];
-				}
-			}
-		}
-
-		return $origins;
-	}
-
-	/**
-	 * The text a person sees at (row, column): a merged block shows its first
-	 * cell's value everywhere it spans. A number is one only where $numbers
-	 * says it labels a row.
-	 *
-	 * @param array<int, array<int, string>> $cells
-	 * @param array<string, array{int, int}> $origins
-	 */
-	private static function at(array $cells, array $origins, int $row, int $column, bool $numbers = false): string {
-		[$row, $column] = $origins["$row:$column"] ?? [$row, $column];
-		$value = self::clean($cells[$row][$column] ?? '');
-
-		return ($numbers || self::isText($value)) && preg_match(self::MARKER, $value) !== 1 ? $value : '';
-	}
-
-	/**
-	 * Levels joined, top first, a level repeated by a merged block said once.
-	 *
-	 * @param list<string> $levels
-	 */
-	private static function label(array $levels): string {
-		$label = [];
-		foreach ($levels as $level) {
-			if ($level !== '' && end($label) !== $level) {
-				$label[] = $level;
-			}
-		}
-
-		return implode(self::SEPARATOR, $label);
-	}
-
-	private static function codigo(string $value): ?string {
-		$value = trim($value);
-		if (ctype_digit($value) && strlen($value) < 8) {
-			$value = str_pad($value, 8, '0', STR_PAD_LEFT);
-		}
-
-		return preg_match(self::CODIGO, $value) === 1 ? strtoupper($value) : null;
+		return $celdas;
 	}
 
 	/** A label, not a figure: the dictionaries' «Total» rows carry formula zeros. */

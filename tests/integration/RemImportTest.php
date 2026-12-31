@@ -61,7 +61,7 @@ class RemImportTest extends IntegrationTestCase {
 	protected function tearDown(): void {
 		$this->appConfig()->deleteKey(Application::APP_ID, RemImporter::KEY_ESTAB);
 		foreach ($this->years as $year) {
-			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [$year]);
 			}
 			Server::get(DroppedFiles::class)->remove($year);
@@ -208,13 +208,7 @@ class RemImportTest extends IntegrationTestCase {
 		$this->import($zip, 2099);
 		self::assertSame([900001], $this->stored(2099));
 
-		$appData = Server::get(IAppDataFactory::class)->get('estadistica');
-		try {
-			$drops = $appData->getFolder('drops');
-		} catch (NotFoundException) {
-			$drops = $appData->newFolder('drops');
-		}
-		$drops->newFile('2099.zip', (string)file_get_contents($zip));
+		$this->keepDrop(2099, $zip);
 		$this->provision(EstablishmentConfig::KEY_DEIS, '900002');
 		$run->invoke(Server::get(RemJob::class), null);
 		$this->appConfig()->clearCache(true);
@@ -492,13 +486,7 @@ class RemImportTest extends IntegrationTestCase {
 		]);
 		$this->import($zip, 2097);
 		$this->db()->executeStatement("UPDATE *PREFIX*estadistica_code SET prestacion = regexp_replace(prestacion, ' › [0-9]+$', '') WHERE anio = 2097");
-		$appData = Server::get(IAppDataFactory::class)->get('estadistica');
-		try {
-			$drops = $appData->getFolder('drops');
-		} catch (NotFoundException) {
-			$drops = $appData->newFolder('drops');
-		}
-		$drops->newFile('2097.zip', (string)file_get_contents($zip));
+		$this->keepDrop(2097, $zip);
 		$this->provision(DeisRepository::KEY_ETAGS, '{"2097":"\"kept\""}');
 		// The second run finds nothing queued, and no daily check is due: no network.
 		$this->provision(DeisRepository::KEY_CHECKED_AT, (string)time());
