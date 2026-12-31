@@ -1110,8 +1110,8 @@ def rem_page(page, where):
     page.screenshot(path=str(SHOTS / f"{where}-rem-seccion.png"))
     failures += letters(page, f"{where} P6 A.1 at 1280 px")
 
-    chooser = page.get_by_label("Columnas")
-    chooser.select_option("Todas las columnas (48)")
+    columns = "Columnas"
+    choose(page, columns, "Todas las columnas (48)")
     expect_that(
         len(cells()) == 48 and cells()[:4] == ["1.004", "301", "703", "–"],
         f"every column of the main row shows {cells()}",
@@ -1171,7 +1171,7 @@ def rem_page(page, where):
     page.get_by_role("heading", name=re.compile("^Sección B:")).wait_for(timeout=30_000)
     wide = region.evaluate("(n) => n.scrollWidth - n.clientWidth")
     expect_that(
-        wide <= 0 and chooser.count() == 0,
+        wide <= 0 and page.get_by_label(columns, exact=True).count() == 0,
         f"at 1280 px P2 B's five columns scroll {wide} px sideways, or are offered by group",
     )
     page.screenshot(path=str(SHOTS / f"{where}-rem-cinco.png"))

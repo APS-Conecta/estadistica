@@ -30,11 +30,6 @@ use OCP\IRequest;
 class RemController extends OCSController {
 	use RefusesOcs;
 
-	/** ApiController's own ceiling for a read. */
-	private const READ_LIMIT = 120;
-
-	private const PERIOD = 60;
-
 	public function __construct(
 		IRequest $request,
 		private RemForm $form,
@@ -56,7 +51,7 @@ class RemController extends OCSController {
 	 * 422: Understood and refused, as a year with no form or an install with no establishment — {message: the Spanish sentence}
 	 */
 	#[NoAdminRequired]
-	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/hojas')]
 	public function hojas(?int $anio = null): DataResponse {
 		try {
@@ -96,7 +91,7 @@ class RemController extends OCSController {
 	 * 422: Understood and refused, as a hoja the year's form does not have — {message: the Spanish sentence}
 	 */
 	#[NoAdminRequired]
-	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/seccion')]
 	public function seccion(int $anio, string $serie, string $hoja, string $seccion): DataResponse {
 		try {

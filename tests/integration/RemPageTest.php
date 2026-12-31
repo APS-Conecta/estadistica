@@ -188,6 +188,16 @@ final class RemPageTest extends IntegrationTestCase {
 		self::assertCount(48, self::fila($seccion, 13)['celdas']);
 	}
 
+	/** DEIS lists P2 I's código again in J's «Total»: the código is its first row's, and this one has no figure to give. */
+	public function testARowWhoseCodigoBelongsToAnEarlierRowIsNoHeadingAndHasNoCells(): void {
+		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
+
+		$row = self::fila(self::seccion('J', 'P2'), 206);
+
+		self::assertSame('Total', end($row['niveles']));
+		self::assertSame(['codigo' => null, 'encabezado' => false, 'cerrada' => false, 'celdas' => [], 'cifras' => [[]]], array_diff_key($row, ['fila' => 0, 'niveles' => 0]));
+	}
+
 	public function testTheIndexListsEveryHojaAndSeccionAndSaysWhichHaveAFigure(): void {
 		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
 		$this->otherCentre('P1206010');

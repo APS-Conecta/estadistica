@@ -106,10 +106,12 @@ class RemForm {
 		foreach ($found['tablas'] as $tabla) {
 			$filas = [];
 			foreach ($tabla['filas'] as $fila) {
+				// With no código of its own, no figure is this row's.
+				$celdas = $fila['codigo'] === null ? [] : $fila['celdas'];
 				$cifras = [];
 				foreach ($meses as $mes) {
 					$row = $figures[(string)$fila['codigo']][$mes] ?? [];
-					$cifras[] = array_map(static fn (int $n): ?float => $row[$n] ?? null, array_keys($fila['celdas']));
+					$cifras[] = array_map(static fn (int $n): ?float => $row[$n] ?? null, array_keys($celdas));
 					if (array_filter(end($cifras), 'is_float') !== []) {
 						$fecha = max($fecha ?? '', $mes);
 					}
@@ -118,9 +120,9 @@ class RemForm {
 					'fila' => $fila['fila'],
 					'niveles' => $fila['niveles'],
 					'codigo' => $fila['codigo'],
-					'encabezado' => $fila['codigo'] === null && !$fila['cerrada'] && $fila['totales'] === [],
+					'encabezado' => $fila['codigo'] === null && !$fila['cerrada'] && $fila['celdas'] === [] && $fila['totales'] === [],
 					'cerrada' => $fila['cerrada'],
-					'celdas' => array_values($fila['celdas']),
+					'celdas' => array_values($celdas),
 					'cifras' => $cifras,
 				];
 			}

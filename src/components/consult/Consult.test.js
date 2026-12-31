@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
-import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+// SPDX-FileCopyrightText: 2026 APS Conecta
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import Consult from './Consult.vue'
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
@@ -72,8 +76,25 @@ async function open(place) {
 }
 const heads = (wrapper) => wrapper.findAll('thead tr').map((tr) => tr.findAll('th').map((th) => th.text()))
 const lines = (wrapper) => wrapper.findAll('tbody tr').map((tr) => tr.findAll('th, td').map((cell) => cell.text()))
+/** Opens the «Columnas» control, or closes it. NcSelect lists its options at the end of the page. */
+async function toggle(wrapper) {
+	await wrapper.find('.vs__selected-options').trigger('mousedown')
+	await flushPromises()
+	return [...document.querySelectorAll('[role="option"]')]
+}
+async function choices(wrapper) {
+	const texts = (await toggle(wrapper)).map((one) => one.textContent)
+	await toggle(wrapper)
+	return texts
+}
+async function choose(wrapper, option) {
+	(await toggle(wrapper)).find((one) => one.textContent === option).click()
+	await flushPromises()
+	expect(wrapper.find('.vs__selected').text(), 'the choice stays in view').toBe(option)
+}
 
 describe('Consult', () => {
+	enableAutoUnmount(afterEach)
 	beforeEach(() => {
 		get.mockReset()
 		serve(SECCION)
@@ -122,15 +143,18 @@ describe('Consult', () => {
 
 	it('shows another group or every column when the person chooses it; a blank is «–» and a zero 0', async () => {
 		const wrapper = await open(['P', 'P6', 'A.1'])
-		const select = wrapper.find('select')
-		expect(select.findAll('option').map((one) => one.text())).toEqual(['Total', 'Rango etario', 'Todas las columnas (7)'])
+		expect(wrapper.find('header label').text()).toBe('Columnas')
+		expect(wrapper.find('header label').attributes('for')).toBe(wrapper.find('header input').attributes('id'))
+		expect(wrapper.find('.vs__selected').text()).toBe('Total')
+		expect(wrapper.find('.vs__clear').isVisible(), 'a choice cannot be cleared').toBe(false)
+		expect(await choices(wrapper)).toEqual(['Total', 'Rango etario', 'Todas las columnas (7)'])
 
-		await select.findAll('option')[1].setSelected()
+		await choose(wrapper, 'Rango etario')
 		expect(heads(wrapper)).toEqual([['Fila', 'Rango etario'], ['0 a 4 años', '5 a 9 años'], ['Hombres', 'Mujeres', 'Hombres', 'Mujeres']])
 		expect(lines(wrapper)[0]).toEqual(['Personas en control', '–', '0', '1', '2'])
 		expect(lines(wrapper)[3], 'cells DEIS\'s file has no column for').toEqual(['Víctima', '', '', '', ''])
 
-		await select.findAll('option')[2].setSelected()
+		await choose(wrapper, 'Todas las columnas (7)')
 		expect(lines(wrapper)[0]).toEqual(['Personas en control', '1.004', '301', '703', '–', '0', '1', '2'])
 		const total = wrapper.findAll('thead tr')[1].findAll('th').slice(0, 3)
 		expect(total.map((th) => th.attributes('rowspan')), 'a heading with no levels below reaches the figures').toEqual(['2', '2', '2'])
@@ -142,21 +166,21 @@ describe('Consult', () => {
 	])('offers no choice of columns when %s', async (why, tabla) => {
 		serve({ ...SECCION, tablas: [{ ...SECCION.tablas[0], ...tabla }] })
 		const wrapper = await open(['P', 'P6', 'A.1'])
-		expect(wrapper.find('select').exists()).toBe(false)
+		expect(wrapper.findComponent(NcSelect).exists()).toBe(false)
 		expect(lines(wrapper)[0]).toHaveLength(tabla.columnas.length + 1)
 	})
 
 	it('opens on the first group from the sixth column on', async () => {
 		serve({ ...SECCION, tablas: [{ ...SECCION.tablas[0], columnas: COLUMNS.slice(0, 6) }] })
 		const wrapper = await open(['P', 'P6', 'A.1'])
-		expect(wrapper.find('select').findAll('option').map((one) => one.text())).toEqual(['Total', 'Rango etario', 'Todas las columnas (6)'])
+		expect(await choices(wrapper)).toEqual(['Total', 'Rango etario', 'Todas las columnas (6)'])
 		expect(lines(wrapper)[0]).toEqual(['Personas en control', '1.004', '301', '703'])
 	})
 
 	it('shows both tables of a sección that has two, whole', async () => {
 		serve({ ...SECCION, tablas: [SECCION.tablas[0], { columnas: COLUMNS.slice(0, 1), filas: [fila(30, ['Otra'], [9])] }] })
 		const wrapper = await open(['P', 'P6', 'A.1'])
-		expect(wrapper.find('select').exists()).toBe(false)
+		expect(wrapper.findComponent(NcSelect).exists()).toBe(false)
 		expect(lines(wrapper)[0]).toHaveLength(8)
 		expect(lines(wrapper).at(-1)).toEqual(['Otra', '9'])
 	})

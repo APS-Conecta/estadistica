@@ -87,13 +87,14 @@
 							El centro no informó esta sección en {{ seccion.anio }}.
 						</p>
 					</div>
-					<label v-if="groups.length">
-						Columnas
-						<select v-model="group">
-							<option v-for="(one, i) in groups" :key="i" :value="i">{{ one.text }}</option>
-							<option :value="null">Todas las columnas ({{ seccion.tablas[0].columnas.length }})</option>
-						</select>
-					</label>
+					<NcSelect
+						v-if="groups.length"
+						class="estadistica-consult__columnas"
+						inputLabel="Columnas"
+						:options="groups"
+						:clearable="false"
+						:modelValue="groups[group]"
+						@update:modelValue="group = $event.id" />
 				</header>
 				<!-- Focusable: a person without a mouse scrolls it with the arrows. -->
 				<div
@@ -126,6 +127,7 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
+import NcSelect from '@nextcloud/vue/components/NcSelect'
 import SeccionTable from './SeccionTable.vue'
 import { ocsGet, ocsMessageFrom, warnError } from '../../api.js'
 import { monthName } from '../../aps/dates.js'
@@ -140,7 +142,7 @@ const COLUMNS_THAT_FIT = 5
 export default {
 	name: 'RemConsult',
 
-	components: { NcButton, NcNoteCard, SeccionTable, Spinner },
+	components: { NcButton, NcNoteCard, NcSelect, SeccionTable, Spinner },
 
 	props: {
 		/** The sección the address names, as [serie, hoja, sección]; empty when it names none. */
@@ -162,7 +164,7 @@ export default {
 			refused: '',
 			/** How many times a sección was asked for: an answer of an earlier asking is dropped. */
 			asked: 0,
-			/** The heading group shown; null is every column. */
+			/** The id of the one of groups shown. */
 			group: 0,
 		}
 	},
@@ -182,7 +184,7 @@ export default {
 			return this.seccion.fechas.find(({ mes }) => mes === this.seccion.fecha)
 		},
 
-		/** The columns under each heading of the form's first level, to choose one; none when every column fits. */
+		/** The choices of columns: those under each heading of the form's first level, then all; none when every column fits. */
 		groups() {
 			const [tabla, second] = this.seccion.tablas
 			if (!tabla || second || tabla.columnas.length <= COLUMNS_THAT_FIT) {
@@ -190,13 +192,16 @@ export default {
 			}
 			const groups = []
 			for (const column of tabla.columnas) {
-				const text = normalText(column.niveles[0] ?? '')
-				if (groups.at(-1)?.text !== text) {
-					groups.push({ text, columns: [] })
+				const label = normalText(column.niveles[0] ?? '')
+				if (groups.at(-1)?.label !== label) {
+					groups.push({ id: groups.length, label, columns: [] })
 				}
 				groups.at(-1).columns.push(column)
 			}
-			return groups.length > 1 ? groups : []
+			if (groups.length === 1) {
+				return []
+			}
+			return [...groups, { id: groups.length, label: `Todas las columnas (${tabla.columnas.length})`, columns: tabla.columnas }]
 		},
 
 		hasClosed() {
@@ -388,18 +393,8 @@ export default {
 	color: var(--color-text-maxcontrast);
 }
 
-.estadistica-consult__header label {
-	display: flex;
-	gap: 8px;
-	align-items: center;
-	min-width: 0;
-}
-
-.estadistica-consult__header select {
-	min-width: 0;
-	max-width: 300px;
-	margin: 0;
-	text-overflow: ellipsis;
+.estadistica-consult__header > .estadistica-consult__columnas {
+	flex: 0 1 300px;
 }
 
 .estadistica-consult__scroll {
