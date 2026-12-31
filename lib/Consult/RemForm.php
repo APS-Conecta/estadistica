@@ -23,8 +23,8 @@ use OCA\Estadistica\Service\YearWindow;
  *
  * @psalm-import-type Hoja from FormStructure
  * @psalm-type SeccionDeHoja = array{seccion: string, letra: string, titulo: string, con_cifras: bool}
- * @psalm-type Indice = array{anio: int, series: list<array{serie: string, hojas: list<array{hoja: string, titulo: string, secciones: list<SeccionDeHoja>}>}>}
- * @psalm-type FilaConCifras = array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, celdas: list<int>, cifras: list<list<?float>>}
+ * @psalm-type Indice = array{anio: int, series: list<array{serie: string, fechas: list<string>, hojas: list<array{hoja: string, titulo: string, secciones: list<SeccionDeHoja>}>}>}
+ * @psalm-type FilaConCifras = array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, sin_columna: bool, celdas: list<int>, cifras: list<list<?float>>}
  * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
  */
 class RemForm {
@@ -43,7 +43,9 @@ class RemForm {
 	/**
 	 * A year's hojas and secciones, and which have a figure of ours at some
 	 * date of it; without a year, the newest with a figure, else the newest
-	 * with a form.
+	 * with a form. With each serie, every date of its kind that has a figure of
+	 * ours, whatever its year: Serie P has its cuts, and the other four share
+	 * their months.
 	 *
 	 * @return Indice
 	 * @throws RefusedException
@@ -53,7 +55,13 @@ class RemForm {
 		$current = $this->window->currentYear();
 		$anio ??= $this->executor->readOnly(fn (): ?int => $this->executor->lastYear($estab, $current)) ?? $this->catalog->lastForm($current) ?? $current;
 
-		$filled = self::canHaveForm($anio) ? $this->executor->readOnly(fn (): array => $this->executor->filled($anio, $estab)) : [];
+		[$filled, $dates] = $this->executor->readOnly(fn (): array => [
+			self::canHaveForm($anio) ? $this->executor->filled($anio, $estab) : [],
+			$this->executor->dates($estab),
+		]);
+		$cuts = $dates['P'] ?? [];
+		$months = array_values(array_unique(array_merge(...array_values(array_diff_key($dates, ['P' => 0])))));
+		sort($months);
 		$series = [];
 		foreach (Sources::REM as $serie) {
 			$hojas = [];
@@ -64,7 +72,7 @@ class RemForm {
 				}
 				$hojas[] = ['hoja' => (string)$hoja, 'titulo' => $form['titulo'], 'secciones' => $secciones];
 			}
-			$series[] = ['serie' => $serie, 'hojas' => $hojas];
+			$series[] = ['serie' => $serie, 'fechas' => $serie === 'P' ? $cuts : $months, 'hojas' => $hojas];
 		}
 		if (array_merge(...array_column($series, 'hojas')) === []) {
 			throw new RefusedException(sprintf('No hay formulario del REM de %d.', $anio));
@@ -75,24 +83,24 @@ class RemForm {
 
 	/**
 	 * A sección as its form draws it, with our figures at every date of the
-	 * year.
+	 * year. With $de, $seccion is the name the form of that year gives it, and
+	 * the sección is the one the form of $anio has in its place.
 	 *
 	 * @return Seccion
 	 * @throws RefusedException
 	 */
-	public function seccion(int $anio, string $serie, string $hoja, string $seccion): array {
+	public function seccion(int $anio, string $serie, string $hoja, string $seccion, ?int $de = null): array {
 		$estab = $this->estab();
 		if (!in_array($serie, Sources::REM, true)) {
 			throw new RefusedException('Esa serie no existe: elige A, BM, BS, D o P.');
 		}
-		$hojas = $this->hojas($anio, $serie);
-		if ($hojas === []) {
-			throw new RefusedException(sprintf('No hay formulario de la Serie %s de %d.', $serie, $anio));
+		$form = $this->form($anio, $serie, $hoja);
+		if ($de !== null && $de !== $anio) {
+			$seccion = self::counterpart(self::named($this->form($de, $serie, $hoja), $seccion, $hoja, $de), $form);
 		}
-		$form = $hojas[$hoja] ?? throw new RefusedException(sprintf('La Serie %s de %d no tiene esa hoja.', $serie, $anio));
-		$found = self::keyed($form)[$seccion] ?? throw new RefusedException(sprintf('La hoja %s de %d no tiene esa sección.', $hoja, $anio));
+		$found = self::named($form, $seccion, $hoja, $anio);
 
-		$codigos = array_values(array_filter(array_column(array_merge(...array_column($found['tablas'], 'filas')), 'codigo')));
+		$codigos = self::codigos($found);
 		[$meses, $planillas, $figures] = $this->executor->readOnly(fn (): array => [
 			$this->executor->months($serie, $anio, $estab),
 			$this->executor->planillas($estab)[$serie] ?? [],
@@ -109,10 +117,13 @@ class RemForm {
 				// With no código of its own, no figure is this row's.
 				$celdas = $fila['codigo'] === null ? [] : $fila['celdas'];
 				$cifras = [];
+				// DEIS's file numbers a row's columns from 1: a number it leaves out has no column to be shown in.
+				$isUnnamed = $fila['codigo'] !== null && ($celdas === [] || max(array_keys($celdas)) > count($celdas));
 				foreach ($meses as $mes) {
-					$row = $figures[(string)$fila['codigo']][$mes] ?? [];
+					$row = array_filter($figures[(string)$fila['codigo']][$mes] ?? [], 'is_float');
 					$cifras[] = array_map(static fn (int $n): ?float => $row[$n] ?? null, array_keys($celdas));
-					if (array_filter(end($cifras), 'is_float') !== []) {
+					$isUnnamed = $isUnnamed || array_diff_key($row, $celdas) !== [];
+					if ($row !== []) {
 						$fecha = max($fecha ?? '', $mes);
 					}
 				}
@@ -122,6 +133,7 @@ class RemForm {
 					'codigo' => $fila['codigo'],
 					'encabezado' => $fila['codigo'] === null && !$fila['cerrada'] && $fila['celdas'] === [] && $fila['totales'] === [],
 					'cerrada' => $fila['cerrada'],
+					'sin_columna' => $isUnnamed,
 					'celdas' => array_values($celdas),
 					'cifras' => $cifras,
 				];
@@ -158,9 +170,24 @@ class RemForm {
 		return (int)$establishment->deisCode;
 	}
 
-	/** @return array<string, Hoja> none for a year the tables cannot hold */
+	/** @return array<array-key, Hoja> by name, without the space A30 of 2020 ends with; none for a year the tables cannot hold */
 	private function hojas(int $anio, string $serie): array {
-		return self::canHaveForm($anio) ? $this->catalog->hojas($anio, $serie) : [];
+		$hojas = self::canHaveForm($anio) ? $this->catalog->hojas($anio, $serie) : [];
+
+		return array_combine(array_map(static fn (int|string $hoja): string => trim((string)$hoja), array_keys($hojas)), $hojas);
+	}
+
+	/**
+	 * @return Hoja
+	 * @throws RefusedException the year has no form, or its form no such hoja
+	 */
+	private function form(int $anio, string $serie, string $hoja): array {
+		$hojas = $this->hojas($anio, $serie);
+		if ($hojas === []) {
+			throw new RefusedException(sprintf('No hay formulario de la Serie %s de %d.', $serie, $anio));
+		}
+
+		return $hojas[$hoja] ?? throw new RefusedException(sprintf('La Serie %s de %d no tiene esa hoja.', $serie, $anio));
 	}
 
 	private static function canHaveForm(int $anio): bool {
@@ -186,18 +213,52 @@ class RemForm {
 	}
 
 	/**
-	 * Whether a cell the sección shows has a figure.
+	 * @param Hoja $form
+	 * @return array{letra: string, titulo: string, fila: int, tablas: list<array>}
+	 * @throws RefusedException the form has no sección of that name
+	 */
+	private static function named(array $form, string $seccion, string $hoja, int $anio): array {
+		return self::keyed($form)[$seccion] ?? throw new RefusedException(sprintf('La hoja %s de %d no tiene esa sección.', $hoja, $anio));
+	}
+
+	/**
+	 * The name of the sección of $form, the same hoja in another year, that is
+	 * $seccion: the one with most of its códigos; with a tie, the one with its
+	 * letter, then the first. '' when none has any.
+	 *
+	 * @param array{letra: string, tablas: list<array>, ...} $seccion
+	 * @param Hoja $form
+	 */
+	private static function counterpart(array $seccion, array $form): string {
+		$codigos = self::codigos($seccion);
+		$name = '';
+		$best = [0, false];
+		foreach (self::keyed($form) as $key => $other) {
+			$shared = [count(array_intersect($codigos, self::codigos($other))), $other['letra'] === $seccion['letra']];
+			if ($shared[0] > 0 && $shared > $best) {
+				[$name, $best] = [(string)$key, $shared];
+			}
+		}
+
+		return $name;
+	}
+
+	/**
+	 * @param array{tablas: list<array>, ...} $seccion
+	 * @return list<string>
+	 */
+	private static function codigos(array $seccion): array {
+		return array_values(array_filter(array_column(array_merge(...array_column($seccion['tablas'], 'filas')), 'codigo')));
+	}
+
+	/**
+	 * Whether a row of the sección has a figure, one whose column DEIS's file
+	 * does not name included.
 	 *
 	 * @param array{tablas: list<array>, ...} $seccion
 	 * @param array<array-key, list<int>> $filled código → the numbers of «COLnn» with one
 	 */
 	private static function hasFigure(array $seccion, array $filled): bool {
-		foreach (array_merge(...array_column($seccion['tablas'], 'filas')) as $fila) {
-			if (array_intersect(array_keys($fila['celdas']), $filled[(string)$fila['codigo']] ?? []) !== []) {
-				return true;
-			}
-		}
-
-		return false;
+		return array_filter(self::codigos($seccion), static fn (string $codigo): bool => ($filled[$codigo] ?? []) !== []) !== [];
 	}
 }

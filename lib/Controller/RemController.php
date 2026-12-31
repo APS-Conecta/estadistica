@@ -42,10 +42,15 @@ class RemController extends OCSController {
 	 * with its own titles, by serie. seccion names a sección for GET
 	 * rem/seccion: its letra, or the row where it starts when the form writes
 	 * no letra or repeats it. con_cifras says whether the establishment has a
-	 * figure in it at some month of the year, from a planilla or from DEIS.
+	 * figure in it at some month of the year, from a planilla or from DEIS, one
+	 * whose column DEIS's file does not name included.
+	 *
+	 * fechas are the months of any year (YYYY-MM), oldest first, with a figure
+	 * of the establishment: in Serie P, its cuts; in the other four, the months
+	 * any of them has one in.
 	 *
 	 * @param ?int $anio the year; when omitted, the newest with a figure of the establishment, else the newest with a form
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, series: list<array{serie: string, hojas: list<array{hoja: string, titulo: string, secciones: list<array{seccion: string, letra: string, titulo: string, con_cifras: bool}>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, series: list<array{serie: string, fechas: list<string>, hojas: list<array{hoja: string, titulo: string, secciones: list<array{seccion: string, letra: string, titulo: string, con_cifras: bool}>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The year's hojas and secciones
 	 * 422: Understood and refused, as a year with no form or an install with no establishment — {message: the Spanish sentence}
@@ -72,6 +77,11 @@ class RemController extends OCSController {
 	 * públicos DEIS», cut at the year's fecha de corte (YYYY-MM). fecha is the
 	 * newest with a figure in this sección; null with none.
 	 *
+	 * With de, seccion is the name the form of that year gives it, and the
+	 * answer is the sección of the same hoja that has most of its códigos in
+	 * the year's own form; with a tie, the one with the same letra, then the
+	 * first. When none has any, the form did not have it: 422.
+	 *
 	 * A tabla's columnas carry the form's headings by levels, top first
 	 * (niveles), and columna, the sheet's own number. A fila is its row in the
 	 * sheet, with its text by levels; encabezado marks one that only heads the
@@ -79,13 +89,16 @@ class RemController extends OCSController {
 	 * are the columnas where DEIS's file has a column for the row's código:
 	 * in any other the row has no figure to give. cifras has one list per
 	 * fecha, with one figure per celda; null is a blank, sin informar, never 0.
-	 * A total the form writes with no código has no celdas.
+	 * A total the form writes with no código has no celdas. sin_columna marks a
+	 * fila for which DEIS's file leaves a column without a name: a figure there
+	 * has no place in the form, and is in no cifras (docs/adr/0015).
 	 *
 	 * @param int $anio the year
 	 * @param string $serie A, BM, BS, D or P
 	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
 	 * @param string $seccion the sección's name, as GET rem/hojas gives it
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, celdas: list<int>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @param ?int $de the year whose form gives seccion that name; when omitted, anio
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, sin_columna: bool, celdas: list<int>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The sección and its figures
 	 * 422: Understood and refused, as a hoja the year's form does not have — {message: the Spanish sentence}
@@ -93,9 +106,9 @@ class RemController extends OCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/seccion')]
-	public function seccion(int $anio, string $serie, string $hoja, string $seccion): DataResponse {
+	public function seccion(int $anio, string $serie, string $hoja, string $seccion, ?int $de = null): DataResponse {
 		try {
-			return new DataResponse($this->form->seccion($anio, $serie, $hoja, $seccion));
+			return new DataResponse($this->form->seccion($anio, $serie, $hoja, $seccion, $de));
 		} catch (RefusedException $e) {
 			return $this->refuse($e->getMessage());
 		}

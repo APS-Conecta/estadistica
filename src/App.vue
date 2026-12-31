@@ -52,7 +52,11 @@
 					<SanitaryGoals v-if="view === 'metas'" />
 					<MonthReport v-if="view === 'informe'" :establishment="establishment" :planillas="planillas" />
 					<!-- Without an establishment there are no figures to look for: the card above says what is missing. -->
-					<RemConsult v-if="view === 'rem' && establishment.configured" :place="place" @open="show(['rem', ...$event].join('/'))" />
+					<RemConsult
+						v-if="view === 'rem' && establishment.configured"
+						:place="place"
+						@open="show(['rem', ...$event].join('/'))"
+						@move="replace(['rem', ...$event].join('/'))" />
 					<RemForms v-if="view === 'planillas'" @refused="refused = $event" />
 					<template v-if="view === 'configuracion'">
 						<GoalSettings />
@@ -149,7 +153,7 @@ export default {
 			VIEWS: loadState('estadistica', 'administers', false) ? [...VIEWS, SETTINGS] : VIEWS,
 			mdiCogOutline,
 			view: VIEWS[0].id,
-			/** What the address names inside «Consultar el REM»: [serie, hoja, sección], or nothing. */
+			/** What the address names inside «Consultar el REM»: [serie, hoja, sección, date, year of the form that names the sección], or its first parts. */
 			place: [],
 			/** The current year's planillas, which the Resumen counts; null until read. */
 			planillas: null,
@@ -219,6 +223,16 @@ export default {
 			if (window.location.hash !== addressOf(id)) {
 				window.history.pushState(null, '', addressOf(id))
 			}
+			this.route()
+		},
+
+		/**
+		 * Opens a view in the place of the history entry shown, so Back does not stop at it.
+		 *
+		 * @param id
+		 */
+		replace(id) {
+			window.history.replaceState(null, '', addressOf(id))
 			this.route()
 		},
 	},

@@ -1,4 +1,4 @@
-/** The sentence that says where a figure comes from. */
+/** The sentences that say when a figure is of and where it comes from. */
 import { monthName } from './aps/dates.js'
 
 /**
@@ -15,4 +15,18 @@ export function originText(origen, fechaCorte) {
 	return day === undefined
 		? `${origen}, con cifras hasta ${monthName(fechaCorte)}`
 		: `${origen}, guardada el ${Number(day)} de ${monthName(`${year}-${month}`)}`
+}
+
+/** The day Serie P is counted on, by month: DEIS's two cuts. */
+const CUT_DAYS = { '06': 30, 12: 31 }
+
+/**
+ * A date of the REM in words: a month, or in Serie P the day of its cut.
+ *
+ * @param {string} serie
+ * @param {string} mes as YYYY-MM
+ */
+export function dateName(serie, mes) {
+	const day = serie === 'P' && CUT_DAYS[mes.slice(5)]
+	return day ? `${day} de ${monthName(mes)}` : monthName(mes)
 }

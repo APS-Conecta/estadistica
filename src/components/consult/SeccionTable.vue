@@ -6,7 +6,7 @@
 	One table of a sección as DEIS's form draws it: its headings by levels, its
 	rows in order under their own headings, and our figures at one date. The
 	server says which cells can have a figure (GET rem/seccion); a cell nobody
-	filled is «–».
+	filled is «–», and a row with a figure DEIS's file gives no column has a «†».
 -->
 <template>
 	<table class="estadistica-seccion">
@@ -35,7 +35,7 @@
 					class="estadistica-seccion__name"
 					:colspan="row.kind === 'heading' ? columns.length + 1 : 1"
 					:style="{ '--nivel': row.depth }">
-					{{ row.text }}
+					{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}
 				</th>
 				<template v-if="row.kind !== 'heading'">
 					<td v-for="column in columns" :key="column.columna">
@@ -43,12 +43,44 @@
 					</td>
 				</template>
 			</tr>
+			<tr v-if="!rows.length">
+				<td :colspan="columns.length + 1">
+					Ninguna fila tiene cifras en esta fecha.
+				</td>
+			</tr>
 		</tbody>
 	</table>
 </template>
 
 <script>
 import { normalText } from '../../form-text.js'
+
+const isTotal = (text) => /^(sub-?)?total\b/i.test(text)
+
+/**
+ * The rows with a figure and the headings above them. A heading left with no
+ * row goes: the next one of its level, or a row outside it, ends it.
+ *
+ * @param {object[]} rows
+ */
+function filled(rows) {
+	const kept = []
+	let above = []
+	let isBelowARow = false
+	for (const row of rows) {
+		if (row.kind !== 'heading' || isBelowARow) {
+			above = above.filter(({ depth }) => depth < row.depth)
+		}
+		isBelowARow = row.kind !== 'heading'
+		if (!isBelowARow && !isTotal(row.text)) {
+			above.push(row)
+		} else if (row.isFilled) {
+			kept.push(...above, row)
+			above = []
+		}
+	}
+	return kept
+}
 
 export default {
 	name: 'SeccionTable',
@@ -62,6 +94,8 @@ export default {
 		filas: { type: Array, required: true },
 		/** The place in every fila's cifras of the date shown; -1 with none. */
 		at: { type: Number, required: true },
+		/** Whether to leave out the rows with no figure in columns at that date. */
+		onlyFilled: { type: Boolean, default: false },
 	},
 
 	computed: {
@@ -104,16 +138,19 @@ export default {
 				above = heads
 				if (!fila.encabezado) {
 					const text = path.at(-1) ?? ''
+					const figures = new Map(fila.celdas.map((columna, i) => [columna, fila.cifras[this.at]?.[i] ?? null]))
 					rows.push({
 						key: fila.fila,
-						kind: fila.cerrada ? 'closed' : /^(sub-?)?total\b/i.test(text) && 'total',
+						kind: fila.cerrada ? 'closed' : isTotal(text) && 'total',
 						text,
 						depth: heads.length,
-						figures: new Map(fila.celdas.map((columna, i) => [columna, fila.cifras[this.at]?.[i] ?? null])),
+						isUnnamed: fila.sin_columna,
+						figures,
+						isFilled: this.columns.some(({ columna }) => typeof figures.get(columna) === 'number'),
 					})
 				}
 			}
-			return rows
+			return this.onlyFilled ? filled(rows) : rows
 		},
 	},
 
