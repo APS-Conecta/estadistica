@@ -189,7 +189,7 @@ class GoalsTest extends IntegrationTestCase {
 	protected function tearDown(): void {
 		$this->appConfig()->deleteKey(Application::APP_ID, RemImporter::KEY_ESTAB);
 		foreach (self::YEARS as $year) {
-			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary', 'estadistica_goal', 'estadistica_commitment'] as $table) {
+			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary', 'estadistica_goal', 'estadistica_commitment'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [$year]);
 			}
 		}
@@ -547,6 +547,22 @@ class GoalsTest extends IntegrationTestCase {
 		} finally {
 			$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_rem WHERE file_id = -197');
 		}
+	}
+
+	/** docs/adr/0015: a diccionario read again to keep its hojas leaves every meta as it was. */
+	public function testTheMetasAreTheSameAfterEachDiccionarioIsReadAgain(): void {
+		$answers = fn (): array => [
+			$this->api()->indicadores(2099, '')->getData(),
+			array_map(static fn (array $card): array => self::figures($card), $this->api()->resumen()->getData()['metas']),
+		];
+		$before = $answers();
+
+		$this->runStep('000023Date20261231180000');
+		foreach (self::loads() as [$year, $serie, $rows, $labels]) {
+			$this->load($year, $serie, $rows, $labels);
+		}
+
+		self::assertSame($before, $answers());
 	}
 
 	/**
@@ -962,7 +978,7 @@ class GoalsTest extends IntegrationTestCase {
 			$after = array_column($this->api()->resumen()->getData()['metas'], null, 'codigo');
 		} finally {
 			foreach ([2026, 2027] as $anio) {
-				foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
+				foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary'] as $table) {
 					$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ? AND serie IN ('A', 'P')", [$anio]);
 				}
 			}

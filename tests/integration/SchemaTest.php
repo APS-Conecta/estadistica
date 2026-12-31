@@ -121,6 +121,18 @@ final class SchemaTest extends IntegrationTestCase {
 		self::assertStringEndsWith('(anio, codigo, estab, metas)', $key()['indexdef']);
 	}
 
+	/** An install upgraded past the step before gets the table of the hojas, and it takes a serie of two letters. */
+	public function testTheHojasStepMakesItsTableOnAnInstallThatLacksIt(): void {
+		$this->db()->executeStatement('DROP TABLE *PREFIX*estadistica_hoja');
+
+		$this->runStep('000023Date20261231180000');
+
+		$key = $this->db()->executeQuery('SELECT indexdef FROM pg_indexes WHERE tablename = ?', [$this->prefixedTable('estadistica_hoja')])->fetchFirstColumn();
+		self::assertCount(1, $key);
+		self::assertStringEndsWith('(anio, serie, hoja)', $key[0]);
+		self::assertSame(2, $this->serieLength('estadistica_hoja'));
+	}
+
 	/** @dataProvider serieTables */
 	public function testASerieTakesTwoLetters(string $table): void {
 		self::assertSame(2, $this->serieLength($table));

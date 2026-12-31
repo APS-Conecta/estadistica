@@ -61,7 +61,7 @@ class RemImportTest extends IntegrationTestCase {
 	protected function tearDown(): void {
 		$this->appConfig()->deleteKey(Application::APP_ID, RemImporter::KEY_ESTAB);
 		foreach ($this->years as $year) {
-			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [$year]);
 			}
 			Server::get(DroppedFiles::class)->remove($year);

@@ -7,6 +7,7 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Tests\Unit\Xlsx;
 
 use OCA\Estadistica\Register\RegisterParser;
+use PHPUnit\Framework\Assert;
 use ZipArchive;
 
 /**
@@ -318,6 +319,16 @@ final class XlsxFixture {
 		}
 
 		return self::workbook([...($headerOnlyFirst ? ['Resumen' => [1 => $rows[1]]] : []), 'Base de Establecimientos' => $rows]);
+	}
+
+	/** DEIS's 2027 diccionario of Serie $serie, unchanged (tests/fixtures/dicc27, checked by its SHA256SUMS). */
+	public static function official(string $serie): string {
+		$directory = __DIR__ . '/../../fixtures/dicc27';
+		$name = "DICCIONARIO CODIGOS S{$serie}_27_V1.0.xlsm";
+		$sums = (string)file_get_contents("$directory/SHA256SUMS");
+		Assert::assertStringContainsString(hash_file('sha256', "$directory/$name") . "  $name\n", $sums, "$name is DEIS's file");
+
+		return "$directory/$name";
 	}
 
 	/** Removes every file this class wrote. Called from tearDown(). */

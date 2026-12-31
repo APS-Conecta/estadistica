@@ -179,24 +179,14 @@ class DictionaryParserTest extends TestCase {
 	}
 
 	/**
-	 * The official 2027 diccionarios (tests/fixtures/dicc27, DEIS's files
-	 * unchanged, checked by SHA256SUMS).
+	 * The official 2027 diccionarios (XlsxFixture::official()).
 	 *
 	 * @return array<string, list<array{codigo: string, hoja: string, seccion: string, prestacion: string, fila: int}>> serie → entries
 	 */
 	private static function official(string ...$series): array {
-		$directory = __DIR__ . '/../../fixtures/dicc27';
-		$sums = [];
-		foreach (file("$directory/SHA256SUMS", FILE_IGNORE_NEW_LINES) as $line) {
-			[$sum, $name] = explode('  ', $line, 2);
-			$sums[$name] = $sum;
-		}
-
 		$entries = [];
 		foreach ($series as $serie) {
-			$name = "DICCIONARIO CODIGOS S{$serie}_27_V1.0.xlsm";
-			self::assertSame($sums[$name], hash_file('sha256', "$directory/$name"), "$name is DEIS's file");
-			$entries[$serie] = DictionaryParser::parse(XlsxReader::open("$directory/$name"))['entries'];
+			$entries[$serie] = DictionaryParser::parse(XlsxReader::open(XlsxFixture::official($serie)))['entries'];
 		}
 
 		return $entries;

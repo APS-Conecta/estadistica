@@ -92,7 +92,7 @@ final class PlanillasTest extends IntegrationTestCase {
 		Server::get(IJobList::class)->remove(PlanillaJob::class);
 		$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_planilla_save');
 		Server::get(INotificationManager::class)->markProcessed(Server::get(INotificationManager::class)->createNotification()->setApp(Application::APP_ID));
-		foreach (['estadistica_code', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
+		foreach (['estadistica_code', 'estadistica_hoja', 'estadistica_dictionary', 'estadistica_rem'] as $table) {
 			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = ?", [self::YEAR]);
 		}
 		$this->forgetFormVersions();
@@ -581,7 +581,7 @@ final class PlanillasTest extends IntegrationTestCase {
 
 			self::assertSame(['2027-01' => 1.0, '2027-03' => 2.0], $series(), 'January is DEIS\'s, March the planilla\'s');
 		} finally {
-			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
 			}
 		}
@@ -628,7 +628,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			$this->db()->executeStatement("UPDATE *PREFIX*estadistica_dictionary SET checked_at = 1 WHERE $years AND anio = 2027");
 			$counted();
 			self::assertSame(1, (int)$this->db()->executeQuery("SELECT checked_at FROM *PREFIX*estadistica_dictionary WHERE $years AND anio = 2027")->fetchOne(), 'a stored version is not read again');
-			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_code', 'estadistica_hoja', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio = 2026 AND serie = 'BS'");
 			}
 			$counted();
@@ -638,7 +638,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertSame(FormVersions::dictionaryFile('SBS_27_V1.1'), $dictionary(), 'the newest version held');
 
 			// A zip whose diccionario cannot be read: the version's stays in use, and the zip's is not asked for again.
-			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_code', 'estadistica_hoja', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
 			}
 			$broken = (string)tempnam(sys_get_temp_dir(), 'broken');
@@ -653,7 +653,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertNull($label()['de'], 'the zip\'s diccionario wins, and it lacks the código');
 			self::assertSame('DICCIONARIO CODIGOS SBS_27_V1.0.xlsm', $dictionary());
 		} finally {
-			foreach (['estadistica_code', 'estadistica_dictionary'] as $table) {
+			foreach (['estadistica_code', 'estadistica_hoja', 'estadistica_dictionary'] as $table) {
 				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
 			}
 		}
