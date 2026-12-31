@@ -256,6 +256,13 @@ describe('Consult', () => {
 		await flushPromises()
 		return { wrapper, history }
 	}
+	/** Chooses, in the list of another serie, the first sección of P's first hoja. */
+	async function openFirstOfP(wrapper) {
+		await wrapper.find('[aria-label="Serie P"]').trigger('click')
+		await wrapper.find('.estadistica-consult__hoja').trigger('click')
+		await wrapper.find('.estadistica-consult__seccion').trigger('click')
+		await flushPromises()
+	}
 	const slider = (wrapper) => wrapper.find('input[type="range"]')
 	/** The drag of a mouse: `input` at each date, by its place among the ticks, and `change` when it is let go. */
 	async function drag(wrapper, ...places) {
@@ -275,8 +282,9 @@ describe('Consult', () => {
 		2025: { index: { ...INDEX, anio: 2025 }, seccion: { ...SECCION, anio: 2025, fecha: '2025-06', fechas: [{ ...SECCION.fechas[0], mes: '2025-06' }] } },
 		2026: { index: INDEX, seccion: SECCION },
 	}
-	const years = (answers = FORMS) => get.mockImplementation(async (url, { params }) => {
-		const answer = answers[params.anio ?? 2026][url.endsWith('/rem/hojas') ? 'index' : 'seccion']
+	/** Serves them; with no year asked, the newest. */
+	const years = (answers = FORMS, newest = 2026) => get.mockImplementation(async (url, { params }) => {
+		const answer = answers[params.anio ?? newest][url.endsWith('/rem/hojas') ? 'index' : 'seccion']
 		if (answer instanceof Error) {
 			throw answer
 		}
@@ -423,12 +431,64 @@ describe('Consult', () => {
 		expect(history.at(-1), 'the sección of the 2017 list').toEqual(['open', 'P/P6/A.1/2017-12'])
 		await wrapper.setProps({ place: ['A', 'A01', 'A', '2025-05'] })
 		await flushPromises()
-		await wrapper.find('[aria-label="Serie P"]').trigger('click')
-		await wrapper.find('.estadistica-consult__hoja').trigger('click')
-		await wrapper.find('.estadistica-consult__seccion').trigger('click')
-		await flushPromises()
+		await openFirstOfP(wrapper)
 		expect(history.at(-1)).toEqual(['open', 'P/P6/A.1/2025'])
 		expect(slider(wrapper).attributes('aria-valuetext')).toBe('30 de junio de 2025')
+	})
+
+	it('opens a sección with no date, or at a year in which its serie has none, at its own serie\'s dates, named by the year it was chosen in', async () => {
+		const series = INDEX.series.map((one) => ({ ...one, fechas: one.serie === 'P' ? ['2017-06', '2017-12', '2026-06', '2026-12'] : [...MONTHS, '2027-01'] }))
+		const form = (anio, ...fechas) => ({
+			index: { ...INDEX, anio, series },
+			seccion: { ...SECCION, anio, fecha: fechas.at(-1) ?? null, fechas: fechas.map((mes) => ({ ...SECCION.fechas[0], mes })) },
+		})
+		years({ 2017: form(2017, '2017-06', '2017-12'), 2026: form(2026, '2026-06', '2026-12'), 2027: form(2027) }, 2027)
+		const place = { serie: 'P', hoja: 'P6', seccion: 'A.1' }
+		const isAtTheCutOf2026 = (wrapper) => {
+			expect(asked('seccion')[0]).toEqual({ anio: 2026, ...place, de: 2027 })
+			expect(slider(wrapper).attributes('aria-valuetext')).toBe('31 de diciembre de 2026')
+			expect(wrapper.find('header').text()).toContain('31 de diciembre de 2026.')
+			expect(wrapper.find('.estadistica-consult__list').text()).toContain('Serie P de 2026.')
+		}
+		const chosen = await walk('P', 'P6', 'A.1')
+		isAtTheCutOf2026(chosen.wrapper)
+		get.mockClear()
+		await chosen.wrapper.findAll('.estadistica-consult__seccion')[1].trigger('click')
+		await flushPromises()
+		expect(chosen.history, 'the sección of the 2026 list').toEqual([['open', 'P/P6/B.1/2026']])
+		expect(asked('seccion')[0]).toEqual({ anio: 2026, ...place, seccion: 'B.1' })
+
+		const { wrapper, history } = await walk('A', 'A01', 'A', '2027-01')
+		get.mockClear()
+		await openFirstOfP(wrapper)
+		expect(history, 'the sección of the 2027 list').toEqual([['open', 'P/P6/A.1/2027']])
+		isAtTheCutOf2026(wrapper)
+
+		for (const de of [2020, 2016]) {
+			get.mockClear()
+			const { wrapper } = await walk('P', 'P6', 'A.1', String(de))
+			expect(asked('seccion')[0]).toEqual({ anio: 2017, ...place, de })
+			expect(slider(wrapper).attributes('aria-valuetext')).toBe('31 de diciembre de 2017')
+		}
+	})
+
+	it.each([
+		['2025-12', 'P/P6/A.1/2025-06/2026', 'P/P6/A.1/2026-06'],
+		['2026-12', 'P/P6/A.1/2026-06', null],
+		['2016-12', null, 'P/P6/A.1/2017-06/2026'],
+	])('goes from %s, a date that is no tick, to the nearest tick on each side', async (date, ...reached) => {
+		const none = refusal('No hay formulario del REM de 2016.')
+		years({ ...FORMS, 2016: { index: none, seccion: none } })
+		for (const [i, name] of ['Fecha anterior', 'Fecha siguiente'].entries()) {
+			const { wrapper, history } = await walk('P', 'P6', 'A.1', date, '2026')
+			const arrow = wrapper.find(`[aria-label="${name}"]`)
+			expect(arrow.attributes('disabled') === undefined, `${name} is on`).toBe(reached[i] !== null)
+			if (reached[i]) {
+				await arrow.trigger('click')
+				await flushPromises()
+				expect(history.at(-1)).toEqual(['open', reached[i]])
+			}
+		}
 	})
 
 	it.each(['2026-05', '2026-13', 'ayer'])('says that the centre has no figure at the date %s of an address', async (date) => {
