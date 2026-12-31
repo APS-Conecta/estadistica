@@ -49,6 +49,9 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * - **A código listed twice** keeps its first row (2026 SA repeats two in A08).
  *   A row with a código and no marker is one DEIS lists as eliminated, and a
  *   row with markers and no código reports nothing: neither is a label.
+ * - **A marker that contradicts the form** names no column, and its row keeps
+ *   its label: a number the row writes twice, or a row typed beside its table
+ *   (docs/adr/0015 lists them; HojaReader).
  *
  * Measured with these rules: no two códigos of a year share a label (2 in 2023
  * SA), at most 10 of ≈ 87,000 column labels are empty because the planilla
@@ -148,7 +151,7 @@ final class DictionaryParser {
 				foreach ($seccion['tablas'] as $tabla) {
 					foreach ($tabla['filas'] as $fila) {
 						$codigo = $fila['codigo'];
-						if ($fila['markers'] === []) {
+						if (!$fila['marked']) {
 							continue;
 						}
 						if ($codigo === null) {
@@ -184,7 +187,7 @@ final class DictionaryParser {
 
 		return [
 			'entries' => array_values($entries),
-			'hojas' => FormStructure::read($xlsx, $readers, $entries),
+			'hojas' => FormStructure::read($readers, $entries),
 			'duplicates' => $duplicates,
 			'unreadable' => $unreadable,
 			'skippedSheets' => $skippedSheets,

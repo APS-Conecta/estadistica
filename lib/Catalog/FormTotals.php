@@ -19,12 +19,13 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * What a formula reaches:
  * - a código's mark is that código's column;
  * - text, and a blank cell of a table with códigos, hold no figure;
- * - a mark with no código, a number typed in, and a blank cell of a table with
- *   no código (D15 «Saldo Mes Anterior») or of a código with no mark are
- *   figures the diccionario does not name.
+ * - a mark with no código, one that names no column (HojaReader), a number
+ *   typed in, and a blank cell of a table with no código (D15 «Saldo Mes
+ *   Anterior») or of a código with no mark are figures the diccionario does
+ *   not name.
  *
  * @psalm-import-type Term from FormStructure
- * @psalm-type Row = array{codigo: ?string, markers: array<int, int>, hasCodigos: bool}
+ * @psalm-type Row = array{codigo: ?string, cerrada: bool, markers: array<int, int>, hasCodigos: bool}
  */
 final class FormTotals {
 	/** Cells added and subtracted, with «@» for each: @+@, SUM(@:@), +SUM(@:@,@)-(@+@). */
@@ -35,9 +36,6 @@ final class FormTotals {
 
 	private int $looks = 0;
 
-	/** @var array<string, array<int, array<int, array{string, int, int}>>> hoja → XlsxReader::formulas() */
-	private array $formulas = [];
-
 	/** @var array<string, ?list<Term>> what each formula met so far adds; null while it is being followed, and when it cannot be known */
 	private array $known = [];
 
@@ -46,7 +44,6 @@ final class FormTotals {
 	 * @param array<string, array<int, Row>> $rows hoja → row → the form's row there
 	 */
 	public function __construct(
-		private XlsxReader $xlsx,
 		private array $hojas,
 		private array $rows,
 	) {
@@ -54,9 +51,7 @@ final class FormTotals {
 
 	/** @return list<int> the columns of $row that hold a formula */
 	public function columns(string $hoja, int $row): array {
-		$this->formulas[$hoja] ??= $this->xlsx->formulas($hoja);
-
-		return array_keys($this->formulas[$hoja][$row] ?? []);
+		return array_keys($this->hojas[$hoja]->formulas[$row] ?? []);
 	}
 
 	/** @return list<Term> none when the formula has no terms */
@@ -75,14 +70,15 @@ final class FormTotals {
 			$key = "$hoja:$row:$column";
 			if (!array_key_exists($key, $this->known)) {
 				$this->known[$key] = null;
-				$this->known[$key] = $this->follow($hoja, ...$this->formulas[$hoja][$row][$column]);
+				$this->known[$key] = $this->follow($hoja, ...$this->hojas[$hoja]->formulas[$row][$column]);
 			}
 
 			return $this->known[$key];
 		}
 
 		$value = $this->hojas[$hoja]->value($row, $column);
-		$isNamed = $mark === null && (is_numeric($value)
+		$isLeftOut = HojaReader::isMark($value) && $line !== null && !$line['cerrada'];
+		$isNamed = $mark === null && !$isLeftOut && (is_numeric($value)
 			? (float)$value === 0.0
 			: $value !== '' || $line === null
 				|| ($line['codigo'] === null ? $line['hasCodigos'] : $line['markers'] !== []));

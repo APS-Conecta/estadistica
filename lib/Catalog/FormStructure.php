@@ -7,8 +7,6 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Catalog;
 
-use OCA\Estadistica\Xlsx\XlsxReader;
-
 /**
  * Each hoja of a diccionario as the form draws it: what the labels of
  * DictionaryParser lose (docs/adr/0015). One document per hoja, stored as JSON:
@@ -51,7 +49,7 @@ final class FormStructure {
 	 * @param array<string, Entry> $entries the labels, by código
 	 * @return array<string, Hoja>
 	 */
-	public static function read(XlsxReader $xlsx, array $readers, array $entries): array {
+	public static function read(array $readers, array $entries): array {
 		$secciones = array_map(static fn (HojaReader $reader): array => $reader->secciones(closing: true), $readers);
 		$rows = [];
 		foreach ($secciones as $hoja => $ofHoja) {
@@ -66,7 +64,7 @@ final class FormStructure {
 			}
 		}
 
-		$totals = new FormTotals($xlsx, $readers, $rows);
+		$totals = new FormTotals($readers, $rows);
 		$hojas = [];
 		foreach ($readers as $hoja => $reader) {
 			$hojas[$hoja] = ['titulo' => $reader->title(), 'secciones' => []];
