@@ -929,7 +929,7 @@ class GoalsTest extends IntegrationTestCase {
 	 * December 2026 nothing of the Resumen, Configuración or the metas moves
 	 * when 2017 to 2022 load: not even Meta I 2023, whose window opens in
 	 * October 2022 and so has no figures. Each year's Meta I is
-	 * (its last digit) of 10, over that year's own diccionario.
+	 * its last digit of 10, over its own diccionario.
 	 */
 	public function testTheYearsBeforeTheMetasOwnChangeNoAnswerOnceTheyLoad(): void {
 		$this->on2026();
@@ -969,7 +969,11 @@ class GoalsTest extends IntegrationTestCase {
 
 		$this->clock = $this->clockAt(gmmktime(12, 0, 0, 1, 15, 2104));
 		$this->goals()->store(self::seed(2100));
-		$current = fn (): int => array_key_last(self::historico($this->api()->resumen()->getData()['metas'][0]));
+		$current = function (): int {
+			$this->rebuild();
+
+			return array_key_last(self::historico($this->api()->resumen()->getData()['metas'][0]));
+		};
 		self::assertSame(2100, $current(), 'DEIS\'s 2099 is before 2101, the first of the metas\' years');
 		$this->planilla('2099-01.xlsm', 'ENERO', ['02010420' => [8 => 2]], self::SAVED);
 		$this->scan();
@@ -986,10 +990,10 @@ class GoalsTest extends IntegrationTestCase {
 		$this->goals()->store(self::seed(2026));
 	}
 
-	/** $year's REM: Meta I's numerador (its last digit) in January, its denominador 10 in October of the year before's zip, and Meta T's cortes. */
+	/** $year's REM: Meta I's numerador, its last digit, in December; the next year's denominador, 10, in October; and Meta T's cortes. */
 	private function loadYear(int $year): void {
-		$this->load($year, 'A', ZipFixture::row($year, 1, '900001', '02010420', [8 => (string)($year % 10)])
-			. ZipFixture::row($year, 10, '900001', '02010321', [8 => '10']), self::LABELS_A);
+		$this->load($year, 'A', ZipFixture::row($year, 10, '900001', '02010321', [8 => '10'])
+			. ZipFixture::row($year, 12, '900001', '02010420', [8 => (string)($year % 10)]), self::LABELS_A);
 		$this->load($year, 'P', ZipFixture::row($year, 6, '900001', 'P1206010', [1 => (string)$year])
 			. ZipFixture::row($year, 12, '900001', 'P1206010', [1 => (string)($year + 1)]), self::LABELS_P);
 	}

@@ -14,11 +14,10 @@ use OCP\IAppConfig;
 /**
  * Which years of REM history this install keeps: from first_year to the
  * current year, the configured establishment's rows alone (docs/adr/0014).
- * By default the current year and the three before it (the owner's decision,
- * 2026-09-28); a delegated admin widens it down to 2009.
+ * By default from 2017 (the owner's decision, 2026-12-31); a delegated admin
+ * chooses another first year, down to 2009.
  *
- * Never chosen means the window slides with the calendar; once chosen, it
- * stays where it was put.
+ * The metas count over fewer years while none is chosen: metasFirstYear().
  */
 class YearWindow {
 	public const KEY = 'first_year';
@@ -26,8 +25,11 @@ class YearWindow {
 	/** The first year DEIS publishes Serie A and P for (SERIE_REM_2009.zip). */
 	public const EARLIEST = 2009;
 
-	/** The default: the current year and this many before it. */
-	public const DEFAULT_SPAN = 3;
+	/** The first year kept while none is chosen. */
+	public const DEFAULT_FIRST_YEAR = 2017;
+
+	/** The metas' years while none is chosen: the current year and this many before it. */
+	public const METAS_SPAN = 3;
 
 	public function __construct(
 		private IAppConfig $appConfig,
@@ -39,16 +41,23 @@ class YearWindow {
 		return (int)gmdate('Y', $this->time->getTime());
 	}
 
-	/** The admin's choice, or null while the default slides. */
+	/** The admin's choice, or null without one. */
 	public function chosen(): ?int {
 		$stored = $this->appConfig->getValueInt(Application::APP_ID, self::KEY);
 		return $stored === 0 ? null : $stored;
 	}
 
 	public function firstYear(): int {
-		$current = $this->currentYear();
-		$first = $this->chosen() ?? $current - self::DEFAULT_SPAN;
-		return max(self::EARLIEST, min($first, $current));
+		return $this->clamp($this->chosen() ?? self::DEFAULT_FIRST_YEAR);
+	}
+
+	/** The first year the Resumen, the metas and Configuración count over (docs/adr/0009). */
+	public function metasFirstYear(): int {
+		return $this->clamp($this->chosen() ?? $this->currentYear() - self::METAS_SPAN);
+	}
+
+	private function clamp(int $year): int {
+		return max(self::EARLIEST, min($year, $this->currentYear()));
 	}
 
 	/** @return list<int> */

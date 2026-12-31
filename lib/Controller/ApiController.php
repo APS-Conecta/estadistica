@@ -143,14 +143,15 @@ class ApiController extends OCSController {
 	 * a planilla or from DEIS, and never past the metas' own, which it is with
 	 * no figure at all: next year's metas, loaded in October, are counted over
 	 * this year.
-	 * historico is the meta over each year of the ventana up to that one,
-	 * oldest first, its periodos moved by whole years: each month's mes,
-	 * numerador, denominador and % (Serie P at its June and December cortes,
-	 * each its own: a corte not reported is null, never the one before), and
+	 * historico is the meta over each year up to that one, from the first year
+	 * chosen in the administration section or, without one, from three years
+	 * before the current, oldest first, its periodos moved by whole years:
+	 * each month's mes, numerador, denominador and % (Serie P at its June and
+	 * December cortes, each its own: a corte not reported is null, never the one before), and
 	 * cierre, December's %, once the year is over. estado is «sin datos
 	 * comparables» for a year whose own diccionario labels a código × columna
 	 * of the ruta otherwise (case, accents and plurals aside), borrows its
-	 * diccionario, or whose periodos reach before the ventana; such a year has
+	 * diccionario, or whose periodos reach before those years; such a year has
 	 * no months. A manual meta has none.
 	 *
 	 * What a figure's source panel shows (docs/adr/0009): origen and

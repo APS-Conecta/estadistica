@@ -42,16 +42,16 @@ use OCP\AppFramework\Db\DoesNotExistException;
  *   de <año>» when no denominador comprometido is typed for that year and
  *   only one gives it, or its ages cut a PIV band (GoalEvaluator's
  *   falta_oficial).
- * - **Histórico.** The newest metas over every year of the ventana up to the
- *   current one, oldest first, each periodo moved by whole years. A past
- *   year is comparable only when its moved periodos lie whole in the
- *   ventana, and its own diccionario gives every código × columna of the
- *   ruta the label the current year's gives it, once case, accents and
- *   plurals are folded (sameLabel). A borrowed diccionario never compares.
- *   Any other year is «sin datos comparables» and shows nothing. Serie A
- *   shows each month's running sum, Serie P its June and December cortes,
- *   each only in its own month: a corte not reported is sin informar, never
- *   the one before it. A year already over carries its cierre: December's %.
+ * - **Histórico.** The newest metas over each of the años de las metas
+ *   (YearWindow::metasFirstYear) up to the current one, oldest first, each
+ *   periodo moved by whole years. A past year is comparable only when its
+ *   moved periodos lie whole in those years, and its own diccionario gives
+ *   every código × columna of the ruta the label the current year's gives
+ *   it, once case, accents and plurals are folded (sameLabel). A borrowed
+ *   diccionario never compares. Any other year is «sin datos comparables»
+ *   and shows nothing. Serie A shows each month's running sum, Serie P its
+ *   June and December cortes, each only in its own month: a corte not
+ *   reported is sin informar, never the one before it. A year already over carries its cierre: December's %.
  * - **Its source**, which a click on any figure shows (docs/adr/0009): each
  *   month's origen, the planilla's with the day it was saved or else the
  *   fecha de corte of its year's load (origin()),
@@ -121,7 +121,7 @@ class Resumen {
 			throw new DoesNotExistException('No hay Metas Sanitarias cargadas.');
 		}
 
-		$firstYear = $this->window->firstYear();
+		$firstYear = $this->window->metasFirstYear();
 		$estab = $local->isConfigured() ? (int)$local->deisCode : null;
 		$history = $this->evaluator->history($metas, $firstYear, $local);
 		$current = array_key_last($history);
@@ -383,8 +383,8 @@ class Resumen {
 
 	/**
 	 * Whether a past year compares with the current one: each moved periodo
-	 * of the ruta lies whole in the ventana, and every código × columna has
-	 * the same label in both years' own diccionarios.
+	 * of the ruta lies whole in the años de las metas, and every código ×
+	 * columna has the same label in both years' own diccionarios.
 	 *
 	 * @param list<QuerySpec> $terms the newest metas' ruta
 	 * @param array<int, array<string, array<string, Label>>> $labels by year, serie and código

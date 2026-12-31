@@ -10,6 +10,7 @@ use Closure;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\RemReader;
+use OCA\Estadistica\Service\YearWindow;
 use OCP\DB\Exception;
 use OCP\IDBConnection;
 use Throwable;
@@ -149,12 +150,14 @@ class QueryExecutor {
 	/**
 	 * The latest year, up to $hasta, with a written number in the
 	 * establishment's local series of any serie, from a planilla or from DEIS;
-	 * null with none. Like series(), it runs only inside readOnly().
+	 * null with none. DEIS's years before $desde do not count; a planilla's do.
+	 * Like series(), it runs only inside readOnly().
 	 */
-	public function lastYear(int $estab, int $hasta): ?int {
+	public function lastYear(int $estab, int $hasta, int $desde = YearWindow::EARLIEST): ?int {
 		$result = $this->db->executeQuery(
-			'SELECT max(anio) FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio <= ? AND ' . self::written(),
-			[$estab, $hasta],
+			'SELECT max(anio) FROM ' . QueryCompiler::local() . ' r WHERE estab = ? AND anio <= ? AND ' . self::written()
+			. ' AND (anio >= ? OR (estab, serie, anio, mes) IN (SELECT estab, serie, anio, mes FROM (' . QueryCompiler::PLANILLAS . ') n))',
+			[$estab, $hasta, $desde],
 		);
 		$anio = $result->fetchOne();
 		$result->closeCursor();

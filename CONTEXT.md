@@ -73,8 +73,10 @@ _Avoid_: dataset, and the publisher as a synonym: one publisher has five fuentes
 **Incompleto** — a year and serie that loaded, but whose member failed a completeness or plausibility check. It is
 kept and shown with its reason. It never replaces a complete load of the same year and serie.
 
-**Primer año** — the first year of REM history this install keeps (`first_year`). Everything from it to the
-current year is the **ventana**.
+**Primer año** — the first year of REM history this install keeps (`first_year`), 2017 while none is chosen.
+Everything from it to the current year is the **ventana**. The **años de las metas** are those the Resumen, the metas
+and Configuración count over: from the chosen first year or, without one, from three years before the current.
+«Consultar el REM» reads the whole ventana.
 
 ## Asking
 
@@ -103,12 +105,12 @@ nacionales and the rule each meta comprometida follows (2027: Res. Exenta 732). 
 
 **Resumen** — the view that opens first: the metas of the newest resolución de metas for the establishment, in the
 current year and in each comparable year before it. Its current year is the latest with a figure of the
-establishment, from a planilla or from DEIS, and never past the metas' own: next year's metas are counted over this
-year's until their own year has some.
+establishment, from a planilla or from DEIS's años de las metas, and never past the metas' own: next year's metas are
+counted over this year's until their own year has some.
 
 **Histórico** — a meta's ruta asked over an earlier year's figures. A year is **comparable** when every código ×
-columna of the ruta carries the same label in that year's diccionario, and its periodos lie whole in the ventana;
-otherwise it shows «sin datos comparables».
+columna of the ruta carries the same label in that year's diccionario, and its periodos lie whole in the años de las
+metas, however far back the ventana goes; otherwise it shows «sin datos comparables».
 
 **Ruta** — how a meta's numerador or denominador is counted: a fuente, a periodo, and the códigos × columnas to add
 (`sumar`) and to subtract (`restar`). Every term is a consulta.

@@ -97,7 +97,7 @@ class Configuracion {
 		$newest = $this->goals->get($this->goals->years()[0] ?? $anio);
 		$rem = [];
 		if ($local->isConfigured() && $newest !== null) {
-			$counted = $this->evaluator->history($newest, $this->window->firstYear(), $local)[$anio] ?? null;
+			$counted = $this->evaluator->history($newest, $this->window->metasFirstYear(), $local)[$anio] ?? null;
 			foreach ($counted['indicadores'] ?? [] as $i => $indicador) {
 				foreach (['numerador', 'denominador'] as $side) {
 					$rem[$indicador['codigo']][$side] = self::rem($newest['indicadores'][$i], $indicador['meses'], $counted['typed'][$i], $side) !== null;

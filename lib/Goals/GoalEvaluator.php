@@ -94,9 +94,10 @@ class GoalEvaluator {
 	 * the establishment over each year from
 	 * $firstYear to the current year, every periodo moved by whole years
 	 * (GoalSeed::shift). The current year is the latest with a figure of
-	 * the establishment, from a planilla or from DEIS, and never past the
-	 * metas' own, which it is with no figure at all: October's metas of next
-	 * year are counted over this year's figures. Every year is asked in one read-only snapshot.
+	 * the establishment, from a planilla or from DEIS (none of DEIS's before
+	 * $firstYear), and never past the metas' own, which it is with no figure at
+	 * all: October's metas of next year are counted over this year's figures.
+	 * Every year is asked in one read-only snapshot.
 	 * Each year reads the figures typed for it (Goals::figures), the official
 	 * ones of that year; the meta comprometida and the cumplimiento informado
 	 * stay the metas year's. Beside each meta, the months its local Serie P
@@ -110,7 +111,7 @@ class GoalEvaluator {
 	 */
 	public function history(array $metas, int $firstYear, Establishment $local): array {
 		$estab = $local->isConfigured() ? (int)$local->deisCode : null;
-		$current = ($estab === null ? null : $this->executor->readOnly(fn (): ?int => $this->executor->lastYear($estab, $metas['anio']))) ?? $metas['anio'];
+		$current = ($estab === null ? null : $this->executor->readOnly(fn (): ?int => $this->executor->lastYear($estab, $metas['anio'], $firstYear))) ?? $metas['anio'];
 		$newest = $estab === null ? [] : $this->goals->commitments($metas['anio'], $estab);
 		$years = [];
 		foreach (range(min($firstYear, $current), $current) as $year) {

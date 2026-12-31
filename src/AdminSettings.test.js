@@ -103,8 +103,8 @@ describe('AdminSettings — the first year', () => {
 	it('says beside it the default, and the years the metas count without a chosen one', async () => {
 		const wrapper = await section({ ingests: [], dictionaries: [], register: null, deis })
 
-		expect(wrapper.text()).toContain('10 años de cifras. Si no eliges un año, se guardan desde 2017, '
-			+ 'y el Resumen y las metas muestran el año actual y los tres anteriores. Si eliges uno, también empiezan en él.')
+		expect(wrapper.text()).toContain('10 años de cifras. Mientras no guardes un año, son desde 2017, '
+			+ 'y el Resumen y las metas muestran el año actual y los tres anteriores. El año que guardes será también el primero para ellos.')
 		wrapper.unmount()
 	})
 })
