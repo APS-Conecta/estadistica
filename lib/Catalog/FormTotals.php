@@ -18,14 +18,13 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  *
  * What a formula reaches:
  * - a código's mark is that código's column;
- * - a closed row, a grey cell, text, and a blank cell of a table with códigos
- *   hold no figure;
+ * - text, and a blank cell of a table with códigos, hold no figure;
  * - a mark with no código, a number typed in, and a blank cell of a table with
  *   no código (D15 «Saldo Mes Anterior») or of a código with no mark are
  *   figures the diccionario does not name.
  *
- * @psalm-import-type Termino from FormStructure
- * @psalm-type Renglon = array{codigo: ?string, cerrada: bool, marcas: array<int, int>, conCodigos: bool}
+ * @psalm-import-type Term from FormStructure
+ * @psalm-type Row = array{codigo: ?string, markers: array<int, int>, hasCodigos: bool}
  */
 final class FormTotals {
 	/** Cells added and subtracted, with «@» for each: @+@, SUM(@:@), +SUM(@:@,@)-(@+@). */
@@ -39,12 +38,12 @@ final class FormTotals {
 	/** @var array<string, array<int, array<int, array{string, int, int}>>> hoja → XlsxReader::formulas() */
 	private array $formulas = [];
 
-	/** @var array<string, ?list<Termino>> what each formula met so far adds; null while it is being followed, and when it cannot be known */
+	/** @var array<string, ?list<Term>> what each formula met so far adds; null while it is being followed, and when it cannot be known */
 	private array $known = [];
 
 	/**
 	 * @param array<string, HojaReader> $hojas
-	 * @param array<string, array<int, Renglon>> $rows hoja → row → the form's row there
+	 * @param array<string, array<int, Row>> $rows hoja → row → the form's row there
 	 */
 	public function __construct(
 		private XlsxReader $xlsx,
@@ -60,18 +59,15 @@ final class FormTotals {
 		return array_keys($this->formulas[$hoja][$row] ?? []);
 	}
 
-	/** @return list<Termino> none when the formula has no terms */
+	/** @return list<Term> none when the formula has no terms */
 	public function terms(string $hoja, int $row, int $column): array {
 		return $this->cell($hoja, $row, $column) ?? [];
 	}
 
-	/** @return ?list<Termino> null when what the cell adds cannot be known */
+	/** @return ?list<Term> null when what the cell adds cannot be known */
 	private function cell(string $hoja, int $row, int $column): ?array {
 		$line = $this->rows[$hoja][$row] ?? null;
-		$mark = $line['marcas'][$column] ?? null;
-		if ($line !== null && $line['cerrada']) {
-			return [];
-		}
+		$mark = $line['markers'][$column] ?? null;
 		if ($mark !== null && $line['codigo'] !== null) {
 			return [[$line['codigo'], $mark, 1]];
 		}
@@ -88,13 +84,13 @@ final class FormTotals {
 		$value = $this->hojas[$hoja]->value($row, $column);
 		$isNamed = $mark === null && (is_numeric($value)
 			? (float)$value === 0.0
-			: $value !== '' || $line === null || $this->hojas[$hoja]->isShaded($row, $column)
-				|| ($line['codigo'] === null ? $line['conCodigos'] : $line['marcas'] !== []));
+			: $value !== '' || $line === null
+				|| ($line['codigo'] === null ? $line['hasCodigos'] : $line['markers'] !== []));
 
 		return $isNamed ? [] : null;
 	}
 
-	/** @return ?list<Termino> */
+	/** @return ?list<Term> */
 	private function follow(string $hoja, string $formula, int $down, int $right): ?array {
 		$formula = (string)preg_replace('/\s+/', '', $formula);
 		$shape = (string)preg_replace_callback(XlsxReader::REFERENCE, static fn (array $match): string => isset($match[9]) ? '@:@' : '@', $formula);
@@ -132,7 +128,7 @@ final class FormTotals {
 
 	/**
 	 * @param array{int, int, int, int} $box
-	 * @return ?list<Termino>
+	 * @return ?list<Term>
 	 */
 	private function box(string $hoja, array $box): ?array {
 		if (!isset($this->hojas[$hoja])) {

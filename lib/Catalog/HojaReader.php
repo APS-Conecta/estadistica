@@ -13,14 +13,20 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * One hoja of a DICCIONARIO CODIGOS, read into its secciones, their tables
  * and their rows, by the rules DictionaryParser states.
  *
- * @psalm-type Linea = array{fila: int, codigo: ?string, cerrada: bool, niveles: list<string>, marcas: array<int, int>, nombre: int}
- * @psalm-type Tabla = array{encabezado: list<int>, filas: list<Linea>}
+ * @psalm-type Line = array{fila: int, codigo: ?string, cerrada: bool, niveles: list<string>, markers: array<int, int>, nameColumn: int}
+ * @psalm-type Tabla = array{header: list<int>, filas: list<Line>}
  * @psalm-type Seccion = array{titulo: string, fila: int, tablas: list<Tabla>}
  */
 final class HojaReader {
 	private const MARKER = '/^COL(\d{2})$/';
 
-	private const SECTION = '/^SECCI[OÓ]N\b/iu';
+	/** The word and the letter: «SECCIÓN A.1», «SECCION B2», «SECCIÓN:G.2». */
+	public const SECTION_LETTER = 'SECCI[OÓ]N[\s:]*([A-Z](?:\.?\d+)*)';
+
+	private const SECTION = '/^SECCI[OÓ]N\b.*$/iu';
+
+	/** A sección may also start after other text, «B. ATENCIÓN DE ESPECIALIDADES SECCION B.1: …» (P6 until 2024): the colon after its letter tells it from a mention. */
+	private const SECTION_WITHIN = '/^SECCI[OÓ]N\b.*$|\b' . self::SECTION_LETTER . '\s*:.*$/iu';
 
 	/** The sheet's own title, above its first section: «REM-A03. APLICACIÓN Y RESULTADOS…». */
 	private const TITLE = '/^REM[\s.-]/i';
@@ -74,10 +80,6 @@ final class HojaReader {
 		return DictionaryParser::clean($this->cells[$row][$column] ?? '');
 	}
 
-	public function isShaded(int $row, int $column): bool {
-		return isset($this->shaded[$row][$column]);
-	}
-
 	/** Whether column A of $row holds something that is not a código. */
 	public function unreadable(int $row): bool {
 		return trim($this->cells[$row][1] ?? '') !== '' && $this->codigo($row) === null;
@@ -99,12 +101,14 @@ final class HojaReader {
 	 * and the rows under it.
 	 *
 	 * $closing says whether a closed row, or one with a código and no mark, is
-	 * told from a group row. The labels the metas use are read without it, so
-	 * that they stay as they were stored (P3 of 2027: «Asperger › Glaucoma»).
+	 * told from a group row, and whether a sección may start after other text.
+	 * The labels the metas use are read without it, so that they stay as they
+	 * were stored (P3 of 2027: «Asperger › Glaucoma»).
 	 *
 	 * @return list<Seccion>
 	 */
 	public function secciones(bool $closing): array {
+		$sectionPattern = $closing ? self::SECTION_WITHIN : self::SECTION;
 		$secciones = [];
 		$seccion = ['titulo' => '', 'fila' => 0, 'tablas' => []];
 		$filas = [];
@@ -118,10 +122,10 @@ final class HojaReader {
 		/** @var list<int> $pending the rows with no text since the last one with marks: a total may have no name (A03 of 2027, over «Obesa») */
 		$pending = [];
 		// A hoja with no «SECCIÓN …» row (B) titles its sections like groups.
-		$titled = array_filter($this->cells, static function (array $values): bool {
+		$titled = array_filter($this->cells, static function (array $values) use ($sectionPattern): bool {
 			[$markers, $texts] = self::split($values);
 
-			return $markers === [] && preg_match(self::SECTION, (string)reset($texts)) === 1;
+			return $markers === [] && preg_match($sectionPattern, (string)reset($texts)) === 1;
 		}) !== [];
 		$closed = true;
 		/** @var array<int, true> $markerColumns the columns this section's markers sit in */
@@ -133,9 +137,9 @@ final class HojaReader {
 					// With no código, the marks may start past its first
 					// columns (D15 E of 2027): its first cell says which name a row.
 					$name = $this->corner($header[0])[1];
-					$filas = array_map(static fn (array $fila): array => ['nombre' => min($name, $fila['nombre'])] + $fila, $filas);
+					$filas = array_map(static fn (array $fila): array => ['nameColumn' => min($name, $fila['nameColumn'])] + $fila, $filas);
 				}
-				$seccion['tablas'][] = ['encabezado' => $header, 'filas' => $filas];
+				$seccion['tablas'][] = ['header' => $header, 'filas' => $filas];
 			} elseif ($collecting && $header !== [] && $seccion['titulo'] !== '' && $seccion['tablas'] === []) {
 				$seccion['tablas'] = $this->unmarked($header, $closing);
 			}
@@ -162,8 +166,8 @@ final class HojaReader {
 					// (SERVICIO DE SALUD, COMUNA, MES…), not a header.
 					$title = true;
 					$header = [];
-				} elseif (preg_match(self::SECTION, $first) === 1) {
-					$startSection($first, $row);
+				} elseif (preg_match($sectionPattern, $first, $match) === 1) {
+					$startSection($match[0], $row);
 					$header = [];
 					$collecting = true;
 					$group = [];
@@ -278,7 +282,7 @@ final class HojaReader {
 			}
 		}
 
-		return $filas === [] ? [] : [['encabezado' => $header, 'filas' => $filas]];
+		return $filas === [] ? [] : [['header' => $header, 'filas' => $filas]];
 	}
 
 	/** @return array{int, int} the last row and column $row's first text spans */
@@ -295,7 +299,7 @@ final class HojaReader {
 	 * @param list<int> $header
 	 * @param list<string> $group
 	 * @param array<int, int> $markers
-	 * @return Linea
+	 * @return Line
 	 */
 	private function line(int $row, int $firstMarker, array $header, array $group = [], int $groupRow = 0, array $markers = [], bool $closed = false): array {
 		$codigo = $this->codigo($row);
@@ -317,8 +321,8 @@ final class HojaReader {
 					: $this->at($row, $column, $numbers && preg_grep(self::TOTAL, array_map(fn (int $headerRow): string => $this->at($headerRow, $column), $header)) === []),
 				range(2, max(2, $firstMarker - 1)),
 			)]),
-			'marcas' => $markers,
-			'nombre' => $firstMarker - 1,
+			'markers' => $markers,
+			'nameColumn' => $firstMarker - 1,
 		];
 	}
 

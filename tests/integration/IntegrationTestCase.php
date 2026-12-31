@@ -27,6 +27,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\BackgroundJob\IJobList;
 use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\IRootFolder;
+use OCP\Files\NotFoundException;
 use OCP\IAppConfig;
 use OCP\IConfig;
 use OCP\IDBConnection;
@@ -89,6 +90,17 @@ abstract class IntegrationTestCase extends TestCase {
 				}
 			}
 		}
+	}
+
+	/** The zip at $path kept as the dropped one of $year, for the job to read again. The caller removes it (DroppedFiles::remove). */
+	final protected function keepDrop(int $year, string $path): void {
+		$appData = Server::get(IAppDataFactory::class)->get(Application::APP_ID);
+		try {
+			$drops = $appData->getFolder('drops');
+		} catch (NotFoundException) {
+			$drops = $appData->newFolder('drops');
+		}
+		$drops->newFile($year . '.zip', (string)file_get_contents($path));
 	}
 
 	/** DEIS's own blank form ('form') or diccionario of $name, unchanged. */

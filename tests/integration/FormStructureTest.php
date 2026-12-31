@@ -21,8 +21,6 @@ use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCA\Estadistica\Xlsx\XlsxReader;
-use OCP\Files\AppData\IAppDataFactory;
-use OCP\Files\NotFoundException;
 use OCP\Server;
 use ReflectionMethod;
 use Throwable;
@@ -137,13 +135,7 @@ final class FormStructureTest extends IntegrationTestCase {
 		$before = $this->labels();
 		self::assertCount(638, $before);
 		$this->db()->executeStatement('DROP TABLE *PREFIX*estadistica_hoja');
-		$appData = Server::get(IAppDataFactory::class)->get('estadistica');
-		try {
-			$drops = $appData->getFolder('drops');
-		} catch (NotFoundException) {
-			$drops = $appData->newFolder('drops');
-		}
-		$drops->newFile(self::YEAR . '.zip', (string)file_get_contents($zip));
+		$this->keepDrop(self::YEAR, $zip);
 		// No daily check is due: no network.
 		$this->provision(DeisRepository::KEY_CHECKED_AT, (string)time());
 

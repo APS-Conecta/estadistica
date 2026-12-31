@@ -29,11 +29,16 @@
   ```
 
   - A sección has one tabla per header. A title or a letter the form does not write is `''`.
+  - A sección starts at a row whose text starts with «SECCIÓN», or holds «SECCIÓN <letter>:» after other text, which its
+    title leaves out: «B. ATENCIÓN DE ESPECIALIDADES SECCION B.1: …», in P6 of 2017 to 2024. With no colon after the
+    letter it is a mention, and starts none. The metas' labels know the first way alone.
   - `times` is 1 for a figure added and -1 for one subtracted. A código can come more than once in a total.
   - A fila with no código, not closed, with no celdas and no totales is a heading, or a «Total» the form writes with no
     formula. A código listed twice belongs to its first row; the second has none.
   - A código DEIS lists with no «COLnn» mark keeps its row, with no celdas, and names no row below.
-  - Text below a sección's last código, total or closed row is a note, and is left out.
+  - Below a sección's last código, total or closed row, a text with a «*» is a note and is left out («Nota: (*)
+    Información referencial…»). Any other heads what comes next, and is a row: P1 «NIVEL SECUNDARIO», P6 «B. ATENCION DE
+    ESPECIALIDADES». Below the hoja's last sección, all text is left out.
 - **A closed row is one with no código whose name sits on grey:** a solid fill with its three colours equal, except
   white, or one of the theme's two background colours (0 and 2) darkened. It keeps its place and names no row below.
   - Checked on the 27 hojas of A and the 11 of P of 2027: 23 and 11 rows, all on white darkened 25 % (#BFBFBF). No row

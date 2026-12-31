@@ -148,7 +148,7 @@ final class DictionaryParser {
 				foreach ($seccion['tablas'] as $tabla) {
 					foreach ($tabla['filas'] as $fila) {
 						$codigo = $fila['codigo'];
-						if ($fila['marcas'] === []) {
+						if ($fila['markers'] === []) {
 							continue;
 						}
 						if ($codigo === null) {
@@ -162,13 +162,13 @@ final class DictionaryParser {
 							continue;
 						}
 
-						$celdas = self::celdas($fila['marcas']);
+						$celdas = self::celdas($fila['markers']);
 						$entries[$codigo] = [
 							'codigo' => $codigo,
 							'hoja' => $hoja,
 							'seccion' => $seccion['titulo'],
 							'prestacion' => implode(self::SEPARATOR, $fila['niveles']),
-							'columnas' => array_map(static fn (int $column): string => implode(self::SEPARATOR, $reader->heading($tabla['encabezado'], $column)), $celdas),
+							'columnas' => array_map(static fn (int $column): string => implode(self::SEPARATOR, $reader->heading($tabla['header'], $column)), $celdas),
 							'fila' => $fila['fila'],
 							'celdas' => $celdas,
 						];

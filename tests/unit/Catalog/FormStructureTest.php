@@ -30,6 +30,11 @@ class FormStructureTest extends TestCase {
 		return self::$read[$serie] ??= DictionaryParser::parse(XlsxReader::open(XlsxFixture::official($serie)));
 	}
 
+	/** @return array<int, array> every row of the hoja, by row number */
+	private static function rows(array $hoja): array {
+		return array_column(array_merge(...array_column(array_merge(...array_column($hoja['secciones'], 'tablas')), 'filas')), null, 'fila');
+	}
+
 	/** @return array<int, array> the rows of one sección, by row number */
 	private static function filas(array $hoja, string $letra): array {
 		foreach ($hoja['secciones'] as $seccion) {
@@ -43,6 +48,25 @@ class FormStructureTest extends TestCase {
 	/** @return array<string, array> the hojas of an invented Serie A diccionario */
 	private static function read(array $sheets, array $merges = []): array {
 		return DictionaryParser::parse(XlsxReader::open(XlsxFixture::workbook($sheets, $merges)))['hojas'];
+	}
+
+	/**
+	 * @param array<int, array<string, string|int|array{string, int}>> $cells more cells of A03, or others in their place
+	 * @return array<string, array> two invented hojas, A03 and A05, with a sección A of one código each
+	 */
+	private static function invented(array $cells): array {
+		return self::read([
+			'A03' => array_replace_recursive([
+				1 => ['B' => 'SECCIÓN A: PRIMERA'],
+				2 => ['B' => 'PRESTACIÓN', 'C' => 'Total'],
+				3 => ['A' => '02010420', 'B' => 'Evaluación', 'C' => 'COL01'],
+			], $cells),
+			'A05' => [
+				1 => ['B' => 'SECCIÓN A: SEGUNDA'],
+				2 => ['B' => 'PRESTACIÓN', 'C' => 'Total'],
+				3 => ['A' => '05010101', 'B' => 'Ingreso', 'C' => 'COL01'],
+			],
+		]);
 	}
 
 	/** @return array<string, array{string, int, string, string}> */
@@ -116,14 +140,35 @@ class FormStructureTest extends TestCase {
 
 	/** @dataProvider sectionTitles */
 	public function testTheLetterIsReadInEveryWayDeisHasTypedIt(string $typed, string $letra, string $titulo): void {
-		$hoja = self::read(['A03' => [
-			1 => ['B' => $typed],
-			2 => ['B' => 'PRESTACIÓN', 'C' => 'Total'],
-			3 => ['A' => '02010420', 'B' => 'Evaluación', 'C' => 'COL01'],
-		]])['A03'];
+		$hoja = self::invented([1 => ['B' => $typed]])['A03'];
 
 		self::assertSame([$letra, $titulo], [$hoja['secciones'][0]['letra'], $hoja['secciones'][0]['titulo']]);
 		self::assertSame('', $hoja['titulo'], 'a hoja that writes no title has none');
+	}
+
+	/** P6 of 2017 to 2024 writes B.1 after the name of the part it opens. A sección a note mentions is not one, and the labels keep the sección they had. */
+	public function testASeccionWrittenAfterOtherTextStartsThere(): void {
+		['entries' => $entries, 'hojas' => ['P6' => $hoja]] = DictionaryParser::parse(XlsxReader::open(XlsxFixture::workbook(['P6' => [
+			1 => ['B' => 'SECCIÓN A.3: PRIMERA'],
+			2 => ['B' => 'CONCEPTO', 'C' => 'Total'],
+			3 => ['A' => 'P6000001', 'B' => 'Uno', 'C' => 'COL01'],
+			4 => ['B' => 'B. ATENCIÓN DE ESPECIALIDADES SECCION B.1: POBLACIÓN EN CONTROL EN ESPECIALIDAD AL CORTE'],
+			5 => ['B' => 'CONCEPTO', 'C' => 'Total'],
+			6 => ['A' => 'P6000002', 'B' => 'Dos', 'C' => 'COL01'],
+			7 => ['B' => '*No incluidos en REM A26 sección D.'],
+		]])));
+
+		self::assertSame(
+			[['A.3', 'PRIMERA', 1, ['P6000001']], ['B.1', 'POBLACIÓN EN CONTROL EN ESPECIALIDAD AL CORTE', 4, ['P6000002']]],
+			array_map(
+				static fn (array $seccion): array => [
+					$seccion['letra'], $seccion['titulo'], $seccion['fila'],
+					array_column(array_merge(...array_column($seccion['tablas'], 'filas')), 'codigo'),
+				],
+				$hoja['secciones'],
+			),
+		);
+		self::assertSame(['SECCIÓN A.3: PRIMERA', 'SECCIÓN A.3: PRIMERA'], array_column($entries, 'seccion'));
 	}
 
 	public function testAColumnHasItsHeadingByLevels(): void {
@@ -162,6 +207,14 @@ class FormStructureTest extends TestCase {
 		self::assertSame(['09300500', '09300600', '09300700', '09300800', null], array_column($filas, 'codigo'));
 		self::assertSame([['Operatoria'], ['Endodoncia'], ['Rehabilitación oral'], ['Cirugía bucal'], ['TOTAL']], array_column($filas, 'niveles'));
 		self::assertSame([], $filas[7]['totales'][3], 'its figures have no column to be read from');
+	}
+
+	/** A26 H: DEIS left the marks of «Vacunación» when it closed it, and «TOTAL» adds the códigos around it. */
+	public function testAClosedRowThatKeepsItsMarksHasNoFigures(): void {
+		$filas = self::filas(self::official('A')['hojas']['A26'], 'H');
+
+		self::assertSame([['Vacunación'], true, []], [$filas[121]['niveles'], $filas[121]['cerrada'], $filas[121]['celdas']]);
+		self::assertSame([['26411018', 1, 1], ['26411019', 1, 1], ['26411020', 1, 1], ['26411021', 1, 1]], $filas[122]['totales'][3]);
 	}
 
 	/** A28 A.7: DEIS closed the whole sección, so it has no mark at all. */
@@ -229,6 +282,36 @@ class FormStructureTest extends TestCase {
 		self::assertSame([], $purita['totales'][15], 'Saldo mes siguiente');
 	}
 
+	/** In a table with no código a blank cell is a figure nobody names (D15 E «Merma»), and so is a mark with no código (B17 A «OTRA EDUCACIÓN DE GRUPO»). */
+	public function testATotalOverABlankCellOfATableWithNoCodigoOrAMarkWithNoneHasNoTerms(): void {
+		$distribution = self::filas(self::official('D')['hojas']['D15'], 'E');
+		foreach ([92, 93, 94] as $row) {
+			self::assertSame([[], []], [$distribution[$row]['totales'][14], $distribution[$row]['totales'][15]], "row $row");
+		}
+
+		self::assertSame([], self::filas(self::official('BS')['hojas']['B17'], 'A')[53]['totales'][4]);
+	}
+
+	public function testATotalWithNoFormulaStaysTheLastRow(): void {
+		$filas = self::filas(self::invented([4 => ['B' => 'TOTAL']])['A03'], 'A');
+
+		self::assertSame([3, 4], array_keys($filas));
+		self::assertSame([['TOTAL'], []], [$filas[4]['niveles'], $filas[4]['totales']]);
+	}
+
+	/** The workbook writes its own checks right of the marks, and between them where no heading names a column. */
+	public function testAFormulaOutsideTheTablesColumnsIsNotATotal(): void {
+		$right = self::invented([2 => ['E' => 'Control'], 4 => ['B' => 'TOTAL', 'C' => ['SUM(C3:C3)', 0], 'E' => ['C3-C3', 0]]]);
+		self::assertSame([3 => [['02010420', 1, 1]]], self::filas($right['A03'], 'A')[4]['totales']);
+
+		$between = self::invented([
+			2 => ['E' => 'Hombres'],
+			3 => ['E' => 'COL02'],
+			4 => ['B' => 'TOTAL', 'C' => ['SUM(C3:C3)', 0], 'D' => ['C3-E3', 0], 'E' => ['SUM(E3:E3)', 0]],
+		]);
+		self::assertSame([3 => [['02010420', 1, 1]], 5 => [['02010420', 2, 1]]], self::filas($between['A03'], 'A')[4]['totales']);
+	}
+
 	/** @return array<string, array{string, list<array{string, int, int}>}> the formula of a total → its terms */
 	public static function formulas(): array {
 		return [
@@ -248,25 +331,19 @@ class FormStructureTest extends TestCase {
 			'itself' => ['C3+C5', []],
 			'a range with no end' => ['SUM(C3:XFD1048576)', []],
 			'a number typed in' => ['C3+D9', []],
+			'as many cells and terms as are followed' => ['SUM(A05!C3:C1000001)', [['05010101', 1, 1]]],
+			'one more' => ['SUM(A05!C3:C1000002)', []],
 		];
 	}
 
 	/** @dataProvider formulas */
 	public function testAFormulaThatIsNotOnlyCellsAddedAndSubtractedHasNoTerms(string $formula, array $terms): void {
-		$hojas = self::read([
-			'A03' => [
-				1 => ['B' => 'SECCIÓN A: PRIMERA'],
-				2 => ['B' => 'PRESTACIÓN', 'C' => 'Total', 'D' => 'Hombres'],
-				3 => ['A' => '02010420', 'B' => 'Evaluación', 'C' => 'COL01', 'D' => 'COL02'],
-				4 => ['A' => '02010421', 'B' => 'Consulta', 'C' => 'COL01', 'D' => 'COL02'],
-				5 => ['B' => 'TOTAL', 'C' => [$formula, 0]],
-				9 => ['D' => 7],
-			],
-			'A05' => [
-				1 => ['B' => 'SECCIÓN A: SEGUNDA'],
-				2 => ['B' => 'PRESTACIÓN', 'C' => 'Total'],
-				3 => ['A' => '05010101', 'B' => 'Ingreso', 'C' => 'COL01'],
-			],
+		$hojas = self::invented([
+			2 => ['D' => 'Hombres'],
+			3 => ['D' => 'COL02'],
+			4 => ['A' => '02010421', 'B' => 'Consulta', 'C' => 'COL01', 'D' => 'COL02'],
+			5 => ['B' => 'TOTAL', 'C' => [$formula, 0]],
+			9 => ['D' => 7],
 		]);
 
 		self::assertSame([3 => $terms], self::filas($hojas['A03'], 'A')[5]['totales']);
@@ -288,10 +365,35 @@ class FormStructureTest extends TestCase {
 		self::assertCount(4, $unnamed[79][3]);
 	}
 
-	public function testANoteBelowTheLastRowIsNotARow(): void {
-		$filas = self::filas(self::official('P')['hojas']['P3'], 'A');
+	/** What the form writes above its next sección is a row; a note, which holds a «*», is not. */
+	public function testAHeadingAboveTheNextSeccionIsARowAndANoteIsNot(): void {
+		['P1' => $p1, 'P3' => $p3, 'P6' => $p6] = self::official('P')['hojas'];
 
-		self::assertSame(47, array_key_last($filas), 'row 48 is «(*) Incluidos en…»');
+		foreach ([[$p6, 70, 'B. ATENCION DE ESPECIALIDADES'], [$p1, 139, 'NIVEL SECUNDARIO']] as [$hoja, $row, $text]) {
+			$filas = self::rows($hoja);
+			self::assertArrayHasKey($row, $filas, $text);
+			self::assertSame([[$text], null, false], [$filas[$row]['niveles'], $filas[$row]['codigo'], $filas[$row]['cerrada']]);
+			self::assertGreaterThan($row, max(array_column($hoja['secciones'], 'fila')));
+		}
+		self::assertSame(47, array_key_last(self::filas($p3, 'A')), 'row 48 is «(*) Incluidos en…»');
+		self::assertArrayNotHasKey(92, self::rows($p1), '«* MRS: Menopause Rating Scale»');
+		self::assertSame([], array_intersect([43, 81], array_keys(self::rows(self::official('D')['hojas']['D15']))), '«Nota: (*) Información referencial…»');
+	}
+
+	/** A01 of 2022 has a note with its «*» inside, above a sección; other hojas write «datos» and «CREADOS 2018» at their foot. */
+	public function testANoteIsKnownByItsAsteriskAndNothingBelowTheLastSeccionIsARow(): void {
+		$filas = self::rows(self::invented([
+			4 => ['B' => 'En Total* se registra el número de controles grupales'],
+			5 => ['B' => 'NIVEL SECUNDARIO'],
+			6 => ['B' => 'SECCIÓN B: SEGUNDA'],
+			7 => ['B' => 'PRESTACIÓN', 'C' => 'Total'],
+			8 => ['A' => '02010421', 'B' => 'Consulta', 'C' => 'COL01'],
+			9 => ['B' => 'datos'],
+			10 => ['B' => 'CREADOS 2018'],
+		])['A03']);
+
+		self::assertSame([3, 5, 8], array_keys($filas));
+		self::assertSame(['NIVEL SECUNDARIO'], $filas[5]['niveles']);
 	}
 
 	/** The labels keep a código's first row (DictionaryParserTest); its second stays in its place with none. */
