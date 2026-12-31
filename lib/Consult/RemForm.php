@@ -24,12 +24,17 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-import-type Hoja from FormStructure
  * @psalm-type SeccionDeHoja = array{seccion: string, letra: string, titulo: string, con_cifras: bool}
  * @psalm-type Indice = array{anio: int, series: list<array{serie: string, fechas: list<string>, hojas: list<array{hoja: string, titulo: string, secciones: list<SeccionDeHoja>}>}>}
- * @psalm-type FilaConCifras = array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, sin_columna: bool, celdas: list<int>, cifras: list<list<?float>>}
+ * @psalm-import-type Term from FormStructure
+ * @psalm-type FilaSumada = array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool}
+ * @psalm-type FilaConCifras = array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<FilaSumada>, celdas: list<int>, cifras: list<list<?float>>}
  * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
  */
 class RemForm {
 	/** The last year four digits write. */
 	private const LAST_YEAR = 9999;
+
+	/** The decimals a stored figure has (DECIMAL(20,6)). */
+	private const DECIMALS = 6;
 
 	public function __construct(
 		private Catalog $catalog,
@@ -94,13 +99,15 @@ class RemForm {
 		if (!in_array($serie, Sources::REM, true)) {
 			throw new RefusedException('Esa serie no existe: elige A, BM, BS, D o P.');
 		}
-		$form = $this->form($anio, $serie, $hoja);
+		$hojas = $this->hojasWith($anio, $serie, $hoja);
+		$form = $hojas[$hoja];
 		if ($de !== null && $de !== $anio) {
-			$seccion = self::counterpart(self::named($this->form($de, $serie, $hoja), $seccion, $hoja, $de), $form);
+			$seccion = self::counterpart(self::named($this->hojasWith($de, $serie, $hoja)[$hoja], $seccion, $hoja, $de), $form);
 		}
 		$found = self::named($form, $seccion, $hoja, $anio);
 
-		$codigos = self::codigos($found);
+		$codigos = array_values(array_unique([...self::codigos($found), ...array_column(self::terms($found), 0)]));
+		$places = self::places($hojas);
 		[$meses, $planillas, $figures] = $this->executor->readOnly(fn (): array => [
 			$this->executor->months($serie, $anio, $estab),
 			$this->executor->planillas($estab)[$serie] ?? [],
@@ -114,26 +121,33 @@ class RemForm {
 		foreach ($found['tablas'] as $tabla) {
 			$filas = [];
 			foreach ($tabla['filas'] as $fila) {
-				// With no código of its own, no figure is this row's.
-				$celdas = $fila['codigo'] === null ? [] : $fila['celdas'];
+				$totales = array_filter($fila['totales']);
+				// With no código of its own, a row's figures are its total's or none.
+				$celdas = $fila['codigo'] === null ? array_keys($totales) : $fila['celdas'];
 				$cifras = [];
 				// DEIS's file numbers a row's columns from 1: a number it leaves out has no column to be shown in.
 				$isUnnamed = $fila['codigo'] !== null && ($celdas === [] || max(array_keys($celdas)) > count($celdas));
 				foreach ($meses as $mes) {
 					$row = array_filter($figures[(string)$fila['codigo']][$mes] ?? [], 'is_float');
-					$cifras[] = array_map(static fn (int $n): ?float => $row[$n] ?? null, array_keys($celdas));
+					$cifras[] = $fila['codigo'] === null
+						? array_map(static fn (array $terms): ?float => self::total($terms, $figures, $mes), array_values($totales))
+						: array_map(static fn (int $n): ?float => $row[$n] ?? null, array_keys($celdas));
 					$isUnnamed = $isUnnamed || array_diff_key($row, $celdas) !== [];
-					if ($row !== []) {
+					if ($row !== [] || array_filter(end($cifras), 'is_float') !== []) {
 						$fecha = max($fecha ?? '', $mes);
 					}
 				}
+				$isTotal = FormStructure::isTotal($fila);
 				$filas[] = [
 					'fila' => $fila['fila'],
 					'niveles' => $fila['niveles'],
 					'codigo' => $fila['codigo'],
-					'encabezado' => $fila['codigo'] === null && !$fila['cerrada'] && $fila['celdas'] === [] && $fila['totales'] === [],
+					'encabezado' => !$isTotal && FormStructure::isHeading($fila),
 					'cerrada' => $fila['cerrada'],
+					'total' => $isTotal,
 					'sin_columna' => $isUnnamed,
+					'ilegibles' => array_keys(array_diff_key($fila['totales'], $totales)),
+					'suma' => self::added($totales, $tabla['filas'], $places),
 					'celdas' => array_values($celdas),
 					'cifras' => $cifras,
 				];
@@ -178,16 +192,16 @@ class RemForm {
 	}
 
 	/**
-	 * @return Hoja
+	 * @return array<array-key, Hoja> the year's hojas, $hoja among them
 	 * @throws RefusedException the year has no form, or its form no such hoja
 	 */
-	private function form(int $anio, string $serie, string $hoja): array {
+	private function hojasWith(int $anio, string $serie, string $hoja): array {
 		$hojas = $this->hojas($anio, $serie);
 		if ($hojas === []) {
 			throw new RefusedException(sprintf('No hay formulario de la Serie %s de %d.', $serie, $anio));
 		}
 
-		return $hojas[$hoja] ?? throw new RefusedException(sprintf('La Serie %s de %d no tiene esa hoja.', $serie, $anio));
+		return isset($hojas[$hoja]) ? $hojas : throw new RefusedException(sprintf('La Serie %s de %d no tiene esa hoja.', $serie, $anio));
 	}
 
 	private static function canHaveForm(int $anio): bool {
@@ -252,13 +266,93 @@ class RemForm {
 	}
 
 	/**
-	 * Whether a row of the sección has a figure, one whose column DEIS's file
-	 * does not name included.
+	 * What every total of the sección adds and subtracts.
+	 *
+	 * @param array{tablas: list<array>, ...} $seccion
+	 * @return list<Term>
+	 */
+	private static function terms(array $seccion): array {
+		return array_merge(...array_merge(...array_column(array_merge(...array_column($seccion['tablas'], 'filas')), 'totales')));
+	}
+
+	/**
+	 * A total's figure at $mes: its cells' added and subtracted, or null when
+	 * nobody filled any of them.
+	 *
+	 * @param list<Term> $terms
+	 * @param array<array-key, array<string, array<int, ?float>>> $figures QueryExecutor::figures()
+	 */
+	private static function total(array $terms, array $figures, string $mes): ?float {
+		$values = [];
+		foreach ($terms as [$codigo, $n, $times]) {
+			$value = $figures[$codigo][$mes][$n] ?? null;
+			if ($value !== null) {
+				$values[] = $times * $value;
+			}
+		}
+
+		return $values === [] ? null : round(array_sum($values), self::DECIMALS);
+	}
+
+	/**
+	 * The rows a total adds in some column, and with resta the ones it takes
+	 * away, in the form's order; none when it adds every row of its table.
+	 *
+	 * @param array<int, list<Term>> $totales
+	 * @param list<array{codigo: ?string, ...}> $filas its table's
+	 * @param array<array-key, array{hoja: string, seccion: string, fila: int, niveles: list<string>}> $places
+	 * @return list<FilaSumada>
+	 */
+	private static function added(array $totales, array $filas, array $places): array {
+		$signs = [];
+		foreach (array_merge(...$totales) as [$codigo, , $times]) {
+			$signs[$codigo][$times < 0] = true;
+		}
+		$table = array_fill_keys(array_filter(array_column($filas, 'codigo')), [false => true]);
+		// The same códigos, all of them added: the order they come in says nothing.
+		if ($signs == $table) {
+			return [];
+		}
+		$rows = [];
+		foreach (array_intersect_key($places, $signs) as $codigo => $place) {
+			foreach (array_keys($signs[$codigo]) as $isTaken) {
+				$rows[] = $place + ['resta' => (bool)$isTaken];
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Where the form writes each código, in its order.
+	 *
+	 * @param array<array-key, Hoja> $hojas
+	 * @return array<array-key, array{hoja: string, seccion: string, fila: int, niveles: list<string>}>
+	 */
+	private static function places(array $hojas): array {
+		$places = [];
+		foreach ($hojas as $hoja => $form) {
+			foreach (self::keyed($form) as $key => $seccion) {
+				foreach (array_merge(...array_column($seccion['tablas'], 'filas')) as $fila) {
+					if ($fila['codigo'] !== null) {
+						$places[$fila['codigo']] = ['hoja' => (string)$hoja, 'seccion' => (string)$key, 'fila' => $fila['fila'], 'niveles' => $fila['niveles']];
+					}
+				}
+			}
+		}
+
+		return $places;
+	}
+
+	/**
+	 * Whether a row of the sección has a figure: one whose column DEIS's file
+	 * does not name, or a total's, included.
 	 *
 	 * @param array{tablas: list<array>, ...} $seccion
 	 * @param array<array-key, list<int>> $filled código → the numbers of «COLnn» with one
 	 */
 	private static function hasFigure(array $seccion, array $filled): bool {
-		return array_filter(self::codigos($seccion), static fn (string $codigo): bool => ($filled[$codigo] ?? []) !== []) !== [];
+		return array_filter(self::codigos($seccion), static fn (string $codigo): bool => ($filled[$codigo] ?? []) !== []) !== []
+			|| array_filter(self::terms($seccion), static fn (array $term): bool => in_array($term[1], $filled[$term[0]] ?? [], true)) !== [];
 	}
 }

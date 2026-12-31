@@ -42,8 +42,8 @@ class RemController extends OCSController {
 	 * with its own titles, by serie. seccion names a sección for GET
 	 * rem/seccion: its letra, or the row where it starts when the form writes
 	 * no letra or repeats it. con_cifras says whether the establishment has a
-	 * figure in it at some month of the year, from a planilla or from DEIS, one
-	 * whose column DEIS's file does not name included.
+	 * figure in it at some month of the year, from a planilla or from DEIS: one
+	 * whose column DEIS's file does not name, or a total's, included.
 	 *
 	 * fechas are the months of any year (YYYY-MM), oldest first, with a figure
 	 * of the establishment: in Serie P, its cuts; in the other four, the months
@@ -89,16 +89,25 @@ class RemController extends OCSController {
 	 * are the columnas where DEIS's file has a column for the row's código:
 	 * in any other the row has no figure to give. cifras has one list per
 	 * fecha, with one figure per celda; null is a blank, sin informar, never 0.
-	 * A total the form writes with no código has no celdas. sin_columna marks a
-	 * fila for which DEIS's file leaves a column without a name: a figure there
-	 * has no place in the form, and is in no cifras (docs/adr/0015).
+	 * sin_columna marks a fila for which DEIS's file leaves a column without a
+	 * name: a figure there has no place in the form, and is in no cifras
+	 * (docs/adr/0015).
+	 *
+	 * total marks a fila the form computes: DEIS gives it no código and
+	 * publishes no figure of it. Its cifras are the form's own formula over the
+	 * establishment's figures of that fecha; null when every cell it adds is
+	 * blank. ilegibles are the columnas that stay without a figure because the
+	 * formula needs a cell the app cannot read; a total with neither celdas nor
+	 * ilegibles is one for which DEIS's file writes no formula. suma are the
+	 * filas it adds in some columna, or takes away (resta), with the hoja and
+	 * the sección they are in; empty when it adds every fila of its tabla.
 	 *
 	 * @param int $anio the year
 	 * @param string $serie A, BM, BS, D or P
 	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
 	 * @param string $seccion the sección's name, as GET rem/hojas gives it
 	 * @param ?int $de the year whose form gives seccion that name; when omitted, anio
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, sin_columna: bool, celdas: list<int>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool}>, celdas: list<int>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The sección and its figures
 	 * 422: Understood and refused, as a hoja the year's form does not have — {message: the Spanish sentence}
