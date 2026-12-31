@@ -34,8 +34,9 @@
     title leaves out: «B. ATENCIÓN DE ESPECIALIDADES SECCION B.1: …», in P6 of 2017 to 2024. With no colon after the
     letter it is a mention, and starts none. The metas' labels know the first way alone.
   - `times` is 1 for a figure added and -1 for one subtracted. A código can come more than once in a total.
-  - A fila with no código, not closed, with no celdas and no totales is a heading, or a «Total» the form writes with no
-    formula. A código listed twice belongs to its first row; the second has none.
+  - A fila with no código, not closed, with no celdas and no totales is a heading, a «Total» the form writes with no
+    formula, or the «Total» of a table with códigos in which no column is left (every row shifted, or a hoja with no
+    mark): its formulas are not kept. A código listed twice belongs to its first row; the second has none.
   - A código DEIS lists with no «COLnn» mark keeps its row, with no celdas, and names no row below.
   - Below a sección's last código, total or closed row, a text with a «*» is a note and is left out («Nota: (*)
     Información referencial…»). Any other heads what comes next, and is a row: P1 «NIVEL SECUNDARIO», P6 «B. ATENCION DE

@@ -23,8 +23,10 @@ namespace OCA\Estadistica\Catalog;
  *
  * A total with no terms is one the form writes and the diccionario cannot
  * resolve (FormTotals): it is shown blank. A fila with no código that is not
- * closed and has no celdas nor totales is a heading of the ones below it, or a
- * «Total» the form writes with no formula.
+ * closed and has no celdas nor totales is a heading of the ones below it, a
+ * «Total» the form writes with no formula, or the «Total» of a table with
+ * códigos in which no column is left (every row shifted, or a hoja with no
+ * mark): its formulas are not kept.
  *
  * Below a sección's last código, total or closed row, a text with a «*» is a
  * note and is left out; any other heads what comes next and is kept. Below the
