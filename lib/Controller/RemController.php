@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 APS Conecta
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Estadistica\Controller;
+
+use APS\Common\RefusesOcs;
+use OCA\Estadistica\AppInfo\Application;
+use OCA\Estadistica\Consult\RemForm;
+use OCA\Estadistica\Exception\RefusedException;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\ApiRoute;
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\OpenAPI;
+use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataResponse;
+use OCP\AppFramework\OCSController;
+use OCP\IRequest;
+
+/**
+ * «Consultar el REM» over OCS: any figure our centre reported, where its form
+ * writes it. Open to every account and rate-limited like ApiController's
+ * reads. No route takes an establishment: the figures are always this
+ * install's own (suite ADR-0009).
+ */
+#[OpenAPI(scope: OpenAPI::SCOPE_DEFAULT)]
+class RemController extends OCSController {
+	use RefusesOcs;
+
+	/** ApiController's own ceiling for a read. */
+	private const READ_LIMIT = 120;
+
+	private const PERIOD = 60;
+
+	public function __construct(
+		IRequest $request,
+		private RemForm $form,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	/**
+	 * The REM's hojas and secciones of a year, in the order of DEIS's form and
+	 * with its own titles, by serie. seccion names a sección for GET
+	 * rem/seccion: its letra, or the row where it starts when the form writes
+	 * no letra or repeats it. con_cifras says whether the establishment has a
+	 * figure in it at some month of the year, from a planilla or from DEIS.
+	 *
+	 * @param ?int $anio the year; when omitted, the newest with a figure of the establishment, else the newest with a form
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, series: list<array{serie: string, hojas: list<array{hoja: string, titulo: string, secciones: list<array{seccion: string, letra: string, titulo: string, con_cifras: bool}>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The year's hojas and secciones
+	 * 422: Understood and refused, as a year with no form or an install with no establishment — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/hojas')]
+	public function hojas(?int $anio = null): DataResponse {
+		try {
+			return new DataResponse($this->form->index($anio));
+		} catch (RefusedException $e) {
+			return $this->refuse($e->getMessage());
+		}
+	}
+
+	/**
+	 * A sección as DEIS's form of that year draws it, with the establishment's
+	 * figures at every date of the year: the planilla's in a month one covers,
+	 * a blank of it included, else DEIS's (docs/adr/0010).
+	 *
+	 * fechas are the months the establishment reported in the serie (mes,
+	 * YYYY-MM), oldest first, each with its origen: «planilla del
+	 * establecimiento», saved that day (fecha_corte, YYYY-MM-DD), or «datos
+	 * públicos DEIS», cut at the year's fecha de corte (YYYY-MM). fecha is the
+	 * newest with a figure in this sección; null with none.
+	 *
+	 * A tabla's columnas carry the form's headings by levels, top first
+	 * (niveles), and columna, the sheet's own number. A fila is its row in the
+	 * sheet, with its text by levels; encabezado marks one that only heads the
+	 * rows below it, and cerrada one DEIS closed: neither has figures. celdas
+	 * are the columnas where DEIS's file has a column for the row's código:
+	 * in any other the row has no figure to give. cifras has one list per
+	 * fecha, with one figure per celda; null is a blank, sin informar, never 0.
+	 * A total the form writes with no código has no celdas.
+	 *
+	 * @param int $anio the year
+	 * @param string $serie A, BM, BS, D or P
+	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
+	 * @param string $seccion the sección's name, as GET rem/hojas gives it
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, celdas: list<int>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The sección and its figures
+	 * 422: Understood and refused, as a hoja the year's form does not have — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: self::READ_LIMIT, period: self::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/seccion')]
+	public function seccion(int $anio, string $serie, string $hoja, string $seccion): DataResponse {
+		try {
+			return new DataResponse($this->form->seccion($anio, $serie, $hoja, $seccion));
+		} catch (RefusedException $e) {
+			return $this->refuse($e->getMessage());
+		}
+	}
+}

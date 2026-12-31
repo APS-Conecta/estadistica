@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Regenerates openapi.json from the attributes and docblocks on ApiController
+# Regenerates openapi.json from the attributes and docblocks on ApiController and RemController
 # (from Slice 4). farmacia's script, cloned: the spec is the contract suite apps
 # and M3 read, so it is generated and committed, never hand-edited.
 #

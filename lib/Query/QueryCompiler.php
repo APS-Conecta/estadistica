@@ -74,7 +74,7 @@ final class QueryCompiler {
 	 *
 	 * @param list<string> $values
 	 */
-	private static function textArray(array $values): string {
+	public static function textArray(array $values): string {
 		return '{' . implode(',', array_map(static fn (string $value): string => '"' . addcslashes($value, '"\\') . '"', $values)) . '}';
 	}
 
