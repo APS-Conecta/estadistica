@@ -87,10 +87,26 @@ final class RemTotalsTest extends RemTestCase {
 		self::assertSame([6.0, 1.0, 5.0], self::figures($seccion, 21, '2026-03'));
 		$exam = 'Resultado tamizaje Examen de mucosa oral según código';
 		self::assertSame([
-			['hoja' => 'A09', 'seccion' => 'A', 'fila' => 18, 'niveles' => [$exam, '0'], 'resta' => false],
-			['hoja' => 'A09', 'seccion' => 'A', 'fila' => 19, 'niveles' => [$exam, '1'], 'resta' => false],
-			['hoja' => 'A09', 'seccion' => 'A', 'fila' => 20, 'niveles' => [$exam, '2'], 'resta' => false],
+			['hoja' => 'A09', 'seccion' => 'A', 'fila' => 18, 'niveles' => [$exam, '0'], 'resta' => false, 'columnas' => range(5, 51)],
+			['hoja' => 'A09', 'seccion' => 'A', 'fila' => 19, 'niveles' => [$exam, '1'], 'resta' => false, 'columnas' => range(5, 51)],
+			['hoja' => 'A09', 'seccion' => 'A', 'fila' => 20, 'niveles' => [$exam, '2'], 'resta' => false, 'columnas' => range(5, 51)],
 		], self::fila($seccion, 21)['suma']);
+	}
+
+	/** P5 A.1 «TOTAL (EFAM)» is of its three rows but for the ages 60 to 64 (columns 7 and 8), where it adds the first alone. */
+	public function testATotalThatAddsFewerRowsInSomeColumnSaysInWhichItAddsEach(): void {
+		self::loadP(self::deis(6, 'P5300570', [1 => '4', 4 => '3']), self::deis(6, 'P5300580', [1 => '2', 4 => '2']));
+
+		$seccion = self::seccion('A.1', 'P5');
+
+		$total = self::fila($seccion, 29);
+		self::assertSame([['TOTAL (EFAM)'], range(4, 28)], [$total['niveles'], $total['celdas']]);
+		$butThatAge = [4, 5, 6, ...range(9, 28)];
+		self::assertSame(
+			[[26, false, range(4, 28)], [27, false, $butThatAge], [28, false, $butThatAge]],
+			array_map(static fn (array $one): array => [$one['fila'], $one['resta'], $one['columnas']], $total['suma']),
+		);
+		self::assertSame(3.0, self::figures($seccion, 29, '2026-06', 4)[3], 'the first row\'s alone');
 	}
 
 	/** One 0 among blanks is a figure, all blank is sin informar, and each date is its own. */
@@ -122,6 +138,11 @@ final class RemTotalsTest extends RemTestCase {
 				2 => ['B' => 'PRODUCTO', 'C' => 'Kilos'],
 				3 => ['A' => '16000010', 'B' => 'Recibido', 'C' => 'COL01'],
 				4 => ['B' => 'TOTAL', 'C' => ['D15!C3+C3', 0]],
+				5 => ['B' => 'SECCIÓN B: UNA FILA SIN COL01'],
+				6 => ['B' => 'PRODUCTO', 'C' => 'Total', 'D' => 'Kilos'],
+				7 => ['A' => '16000020', 'B' => 'Recibido', 'D' => 'COL02'],
+				8 => ['A' => '16000030', 'B' => 'Entregado', 'C' => 'COL01', 'D' => 'COL02'],
+				9 => ['B' => 'TOTAL', 'C' => ['D15!C3+C8', 0], 'D' => ['D7+D8', 0]],
 			],
 		])), ...$rows);
 	}
@@ -146,7 +167,7 @@ final class RemTotalsTest extends RemTestCase {
 
 		self::assertSame([10.3], self::figures($seccion, 4, '2026-02'));
 		self::assertSame([['D15', 'A', 3], ['D16', 'A', 3]], array_map(static fn (array $one): array => [$one['hoja'], $one['seccion'], $one['fila']], self::fila($seccion, 4)['suma']));
-		self::assertSame(['2026-02', ['A' => true]], [$seccion['fecha'], self::conCifras('D', 'D16')], 'its one figure is the total\'s');
+		self::assertSame(['2026-02', true], [$seccion['fecha'], self::conCifras('D', 'D16')['A']], 'its one figure is the total\'s');
 	}
 
 	/** A «TOTAL» for which DEIS's file writes no formula is a total and not a heading. */
@@ -174,6 +195,34 @@ final class RemTotalsTest extends RemTestCase {
 		self::assertSame(['A', 'A', 'C', 'C'], array_column($purita['suma'], 'seccion'));
 		self::assertSame('2026-04', $seccion['fecha']);
 		self::assertSame(['A' => true, 'B' => false, 'C' => false, 'D' => false, 'E' => true], self::conCifras('D', 'D15'));
+	}
+
+	/**
+	 * A21 J of 2026 numbers the cells of its first row from COL02: a figure in COL01 has no column, so the column
+	 * «TOTAL (Ambos sexos)» (3), where that row has no cell, would leave it out.
+	 */
+	public function testATotalOverARowWithAnUnnamedColumnIsBlankWhereThatRowHasNoCell(): void {
+		self::loadOfficial('A', 2026,
+			self::deis(3, '21900249', [1 => '5', 2 => '5']),
+			self::deis(3, '21900250', [1 => '3', 2 => '3']),
+		);
+
+		$seccion = self::seccion('J', 'A21', 'A');
+
+		$total = self::fila($seccion, 152);
+		self::assertSame([[3], range(4, 11)], [$total['ilegibles'], $total['celdas']]);
+		self::assertSame([8.0], self::figures($seccion, 152, '2026-03', 1));
+	}
+
+	public function testAFigureOnlyABlankColumnOfATotalWouldHaveGivesTheSeccionNone(): void {
+		self::loadStock(self::deis(2, '15000010', [1 => '10.3']));
+
+		$seccion = self::seccion('B', 'D16', 'D');
+
+		$total = self::fila($seccion, 9);
+		self::assertSame([[3], [4]], [$total['ilegibles'], $total['celdas']]);
+		self::assertNull($seccion['fecha']);
+		self::assertFalse(self::conCifras('D', 'D16')['B']);
 	}
 
 	/** Figures no total of the sección adds do not give it one. */
