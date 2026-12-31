@@ -7,7 +7,7 @@ import AdminSettings from './AdminSettings.vue'
 vi.mock('@nextcloud/axios', () => ({ default: { get: vi.fn(), put: vi.fn(), post: vi.fn() } }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (url) => url }))
 vi.mock('@nextcloud/initial-state', () => ({
-	loadState: () => ({ firstYear: 2023, chosen: null, earliest: 2009, currentYear: 2026 }),
+	loadState: () => ({ firstYear: 2017, chosen: null, earliest: 2009, currentYear: 2026 }),
 }))
 
 /** One (año, serie) as AdminController::ingests() serves it (IngestState::toClient). */
@@ -95,6 +95,16 @@ describe('AdminSettings — what the ingest state says (a6)', () => {
 
 		expect(wrapper.text()).toContain('Diccionario: El diccionario X no se pudo leer')
 		expect(wrapper.text()).toContain('Todavía no se ha cargado')
+		wrapper.unmount()
+	})
+})
+
+describe('AdminSettings — the first year', () => {
+	it('says beside it the default, and the years the metas count without a chosen one', async () => {
+		const wrapper = await section({ ingests: [], dictionaries: [], register: null, deis })
+
+		expect(wrapper.text()).toContain('10 años de cifras. Si no eliges un año, se guardan desde 2017, '
+			+ 'y el Resumen y las metas muestran el año actual y los tres anteriores. Si eliges uno, también empiezan en él.')
 		wrapper.unmount()
 	})
 })

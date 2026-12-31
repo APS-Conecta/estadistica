@@ -13,6 +13,7 @@ use OCA\Estadistica\Catalog\DictionaryParser;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
+use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\LocalRange;
 use OCA\Estadistica\Rem\RangeReader;
@@ -20,13 +21,16 @@ use OCA\Estadistica\Rem\RemImporter;
 use OCA\Estadistica\Rem\ZipDirectory;
 use OCA\Estadistica\Service\DroppedFiles;
 use OCA\Estadistica\Service\EstablishmentConfig;
+use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Files\AppData\IAppDataFactory;
 use OCP\Files\IRootFolder;
 use OCP\Files\NotFoundException;
 use OCP\Server;
+use Psr\Log\LoggerInterface;
 use ReflectionMethod;
 
 /**
@@ -469,6 +473,54 @@ class RemImportTest extends IntegrationTestCase {
 		self::assertSame(1, $this->state($year, 'P')->getRowCount());
 		self::assertSame(IngestState::ORIGIN_FILE, $this->state($year, 'P')->getOrigin());
 		self::assertNull(Server::get(DroppedFiles::class)->localCopyOf($year), 'the drop is let go once both series are loaded');
+	}
+
+	/**
+	 * #288: with no first year chosen, the years back to 2017 are kept and load
+	 * as any does: one serie per run, the newest year first. DEIS is a stand-in
+	 * that refuses, so each run ends on its own row.
+	 */
+	public function testTheYearsBackTo2017LoadNewestFirstOneSeriePerRun(): void {
+		if ((int)$this->db()->executeQuery('SELECT count(*) FROM *PREFIX*estadistica_ingest')->fetchOne() > 0) {
+			self::markTestSkipped('the job would load what this instance has queued; run the integration suite on a throwaway instance');
+		}
+		array_push($this->years, 2017, 2018, 2022);
+		$states = Server::get(IngestStateMapper::class);
+		foreach ([[2017, 'A'], [2022, 'P'], [2018, 'D'], [2022, 'A']] as [$year, $serie]) {
+			$states->markPending($year, $serie);
+		}
+		$asked = [];
+		$deis = $this->createStub(DeisRepository::class);
+		$deis->method('zip')->willReturnCallback(static function (int $year) use (&$asked): never {
+			$asked[] = $year;
+			throw new RefusedException('El DEIS no responde.');
+		});
+		$job = new RemJob(
+			Server::get(ITimeFactory::class),
+			$states,
+			Server::get(DroppedFiles::class),
+			Server::get(RemImporter::class),
+			$deis,
+			Server::get(YearWindow::class),
+			Server::get(Planillas::class),
+			Server::get(LoggerInterface::class),
+			$this->createStub(FormCheck::class),
+			Server::get(EstablishmentConfig::class),
+		);
+		$waiting = static fn (): array => array_values(array_map(
+			static fn (IngestState $state): string => $state->getAnio() . '-' . $state->getSerie(),
+			array_filter($states->findAll(), static fn (IngestState $state): bool => $state->getPending()),
+		));
+		$run = new ReflectionMethod($job, 'run');
+
+		$left = [];
+		for ($i = 0; $i < 4; $i++) {
+			$run->invoke($job, null);
+			$left[] = $waiting();
+		}
+
+		self::assertSame([['2022-P', '2018-D', '2017-A'], ['2018-D', '2017-A'], ['2017-A'], []], $left);
+		self::assertSame([2022, 2022, 2018, 2017], $asked, 'one year\'s zip per run');
 	}
 
 	/**
