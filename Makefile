@@ -96,7 +96,7 @@ instance-down:
 instance-clean:
 	$(COMPOSE) down -v
 
-# Regenerate openapi.json from ApiController's attributes and docblocks (from Slice 4).
+# Regenerate openapi.json from ApiController's and RemController's attributes and docblocks.
 openapi:
 	scripts/openapi.sh
 

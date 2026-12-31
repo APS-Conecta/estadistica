@@ -1101,6 +1101,10 @@ def rem_page(page, where):
         closed.count() == 3 and not "".join(closed.all_text_contents()).strip(),
         f"the closed row «Abuso sexual» shows {closed.all_text_contents()}",
     )
+    cut = page.locator(".estadistica-consult__series .button-vue__text").evaluate_all(
+        "(all) => all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.textContent.trim())"
+    )
+    expect_that(not cut, f"at 1280 px the names of these series are cut: {cut}")
     expect_that(
         region.evaluate("(n) => n.scrollWidth <= n.clientWidth"),
         "at 1280 px the first group scrolls sideways",
@@ -1163,6 +1167,18 @@ def rem_page(page, where):
         and cells() == ["1.004", "301", "703"],
         "a reload does not keep P6 A.1 open in the list and beside it",
     )
+
+    # Five columns, as many as are shown with no choice of group.
+    open_address(page, "#/rem/P/P2/B")
+    page.get_by_role("heading", name=re.compile("^Sección B:")).wait_for(timeout=30_000)
+    wide = region.evaluate("(n) => n.scrollWidth - n.clientWidth")
+    expect_that(
+        wide <= 0 and chooser.count() == 0,
+        f"at 1280 px P2 B's five columns scroll {wide} px sideways, or are offered by group",
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-cinco.png"))
+    open_address(page, "#/rem/P/P6/A.1")
+    title.wait_for(timeout=30_000)
 
     page.set_viewport_size({"width": 390, "height": 800})
     failures += letters(page, f"{where} P6 A.1 at 390 px")

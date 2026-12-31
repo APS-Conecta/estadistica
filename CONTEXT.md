@@ -90,6 +90,10 @@ meta, with no written number in any of its cells has no figure.
 **Consulta** — one term of a meta's ruta as the database is asked it: a fuente, a periodo, códigos and columns. It
 answers the local series, month by month. No route takes one.
 
+**Consultar el REM** — the page where any figure the centre reported is read in its place in the form, counted by a meta
+or not: a sección of a hoja, with the local series cell by cell. A blank cell is **sin informar** («–»), never 0; a fila
+cerrada has no figure (docs/adr/0006).
+
 ## Metas
 
 **Metas Sanitarias** — the yearly goals of Atención Primaria under the Ley 19.813, Metas I–VIII. A **resolución de

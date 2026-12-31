@@ -131,7 +131,7 @@ import { originText } from '../../query.js'
 import { capitalized } from '../../status.js'
 
 /** With more columns than these, a sección opens on its first group: as many fit beside the row names at 1280 px. */
-const COLUMNS_THAT_FIT = 6
+const COLUMNS_THAT_FIT = 5
 
 export default {
 	name: 'RemConsult',
@@ -297,6 +297,11 @@ export default {
 
 .estadistica-consult__series > * {
 	flex: 1;
+}
+
+/* Five to a row of 276 px: a button's own padding would cut «BM». */
+.estadistica-consult__series .button-vue {
+	padding-inline: 0;
 }
 
 .estadistica-consult__hint {

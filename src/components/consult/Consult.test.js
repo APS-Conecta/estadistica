@@ -20,7 +20,7 @@ const INDEX = {
 	],
 }
 
-/** Seven columns under two headings: one more than fit. */
+/** Seven columns under two headings. */
 const COLUMNS = [
 	['T O T A L', 'Ambos sexos'],
 	['T O T A L', 'Hombres'],
@@ -137,13 +137,20 @@ describe('Consult', () => {
 	})
 
 	it.each([
-		['its columns fit', { columnas: COLUMNS.slice(0, 6) }],
+		['its columns fit', { columnas: COLUMNS.slice(0, 5) }],
 		['it has one group', { columnas: COLUMNS.map((column) => ({ ...column, niveles: ['TOTAL', ...column.niveles] })) }],
 	])('offers no choice of columns when %s', async (why, tabla) => {
 		serve({ ...SECCION, tablas: [{ ...SECCION.tablas[0], ...tabla }] })
 		const wrapper = await open(['P', 'P6', 'A.1'])
 		expect(wrapper.find('select').exists()).toBe(false)
 		expect(lines(wrapper)[0]).toHaveLength(tabla.columnas.length + 1)
+	})
+
+	it('opens on the first group from the sixth column on', async () => {
+		serve({ ...SECCION, tablas: [{ ...SECCION.tablas[0], columnas: COLUMNS.slice(0, 6) }] })
+		const wrapper = await open(['P', 'P6', 'A.1'])
+		expect(wrapper.find('select').findAll('option').map((one) => one.text())).toEqual(['Total', 'Rango etario', 'Todas las columnas (6)'])
+		expect(lines(wrapper)[0]).toEqual(['Personas en control', '1.004', '301', '703'])
 	})
 
 	it('shows both tables of a sección that has two, whole', async () => {

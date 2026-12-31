@@ -12,6 +12,7 @@ Cifras REM del establecimiento y el avance de las Metas Sanitarias
 
 - De las cifras REM que el DEIS publica, guarda solo las del establecimiento, etiquetadas con el diccionario oficial de cada año.
 - Sigue mes a mes las Metas Sanitarias de Atención Primaria (Metas I a VIII) en las vistas Resumen y Metas Sanitarias, y el widget «Metas sanitarias» de la página de inicio de Nextcloud las muestra desde la que está más lejos de cumplir.
+- En «Consultar el REM», cualquier persona del centro abre una hoja y una sección como las dibuja el formulario del DEIS y ve las cifras que el centro informó, las cuente una meta o no.
 - Arma el informe del mes en una página para imprimir o guardar como PDF: las ocho metas, el estado de las planillas del mes y las fuentes con sus fechas.
 - Guarda solo conteos agregados que publican el DEIS y FONASA, o que el establecimiento escribe en su propia planilla REM, y no toca datos de pacientes.
 - En «Configuración» → «Planillas y permisos», quien administra Estadística elige los grupos que llenan las planillas de la carpeta de equipo «REM» de la suite; sin esa carpeta, elige una carpeta de Archivos.
