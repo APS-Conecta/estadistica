@@ -13,12 +13,13 @@ use OCA\Estadistica\Xlsx\XlsxReader;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Each hoja as the form draws it, read from DEIS's own 2027 diccionarios, and
- * from invented hojas for what those five do not show. Rows, códigos and
+ * Each hoja as the form draws it, read from DEIS's own 2027 diccionarios, from
+ * three earlier ones that contradict themselves, and from invented hojas for
+ * what none of them shows. Rows, códigos and
  * columns are the ones a person reads in the workbook.
  */
 class FormStructureTest extends TestCase {
-	/** @var array<string, array{entries: list<array>, hojas: array<string, array>}> serie → what the parser read */
+	/** @var array<string, array{entries: list<array>, hojas: array<string, array>}> serie and year → what the parser read */
 	private static array $read = [];
 
 	protected function tearDown(): void {
@@ -26,8 +27,8 @@ class FormStructureTest extends TestCase {
 	}
 
 	/** @return array{entries: list<array>, hojas: array<string, array>} */
-	private static function official(string $serie): array {
-		return self::$read[$serie] ??= DictionaryParser::parse(XlsxReader::open(XlsxFixture::official($serie)));
+	private static function official(string $serie, int $anio = 2027): array {
+		return self::$read["$serie $anio"] ??= DictionaryParser::parse(XlsxReader::open(XlsxFixture::official($serie, $anio)));
 	}
 
 	/** @return array<int, array> every row of the hoja, by row number */
@@ -226,20 +227,181 @@ class FormStructureTest extends TestCase {
 		self::assertSame([['Kinesiólogo/a'], ['TOTAL']], [$filas[103]['niveles'], $filas[108]['niveles']]);
 	}
 
-	/** The labels the metas use, exactly as version 0.7.0 read them. */
-	public function testTheLabelsAreTheOnesTheAppAlreadyHad(): void {
+	/** @return array<string, string> serie → the sum of one part of what its 2027 diccionario gives */
+	private static function sums(string $part): array {
 		$sums = [];
 		foreach (['A', 'BM', 'BS', 'D', 'P'] as $serie) {
-			$sums[$serie] = hash('sha256', (string)json_encode(self::official($serie)['entries']));
+			$sums[$serie] = hash('sha256', (string)json_encode(self::official($serie)[$part]));
 		}
 
+		return $sums;
+	}
+
+	/** The labels the metas use, exactly as version 0.7.0 read them. */
+	public function testTheLabelsAreTheOnesTheAppAlreadyHad(): void {
 		self::assertSame([
 			'A' => '2bc2a9441e665a9300895c68394fdae43f72f2caa49483171abe084bbd412ff0',
 			'BM' => '6ac2c123c2ec6559221447a564d1b9261d50c427dce8d7c6f6e7a4f1466480f2',
 			'BS' => '04749f8f9100871299bbeec6be70339d2bdf22a907c1594f67ec276abc025bc7',
 			'D' => 'a719e9132493e3a213e4ffe82e2571f3d78daefc098e0da11feadd584dde7789',
 			'P' => 'eb004234631cc79821cce7ae51ee0dafd052bfbb7c249ff44a99f15149eddc68',
-		], $sums);
+		], self::sums('entries'));
+	}
+
+	/** #286: 2027's five contradict themselves nowhere, so each hoja is the one #285 read. */
+	public function testWhatIsLeftOutOfAFaultyDiccionarioChangesNoHojaOf2027(): void {
+		self::assertSame([
+			'A' => 'cafa371e99550615a0eb3874e388dc82973a1fcd36ea70fec0a313884db0e944',
+			'BM' => '44b3997c07c7f7c33768b4d85077b9ba0d3345f61abb2bb55ac9053cd7eb4d45',
+			'BS' => '3122c95789683c23488523a4f32ca8425d85e40c72907ceaf656ec7ab5581877',
+			'D' => 'cd0462917f4f55999a0148ebd43d52c61f409bfbd7fd621d2e870897b87d9f08',
+			'P' => '88f4a672775a36e2406076d953d36f9626e8ba536781f1470315492dc1a8c960',
+		], self::sums('hojas'));
+	}
+
+	/** Serie BS of 2018 writes its marks «Col1», «Col 35» and «col99»; its B17 writes none at all. */
+	public function testAMarkIsReadHoweverDeisTypedIt(): void {
+		['entries' => $entries, 'hojas' => $hojas] = self::official('BS', 2018);
+
+		self::assertSame(['B17', 'B'], array_keys($hojas));
+		self::assertCount(2699, $entries);
+		self::assertSame([range(1, 36)], array_values(array_unique(array_map(static fn (array $entry): array => array_keys($entry['celdas']), $entries), SORT_REGULAR)));
+		self::assertSame(
+			['01010001', ['0101101', 'Consulta o control médico integral en atención primaria'], 4],
+			[self::rows($hojas['B'])[5]['codigo'], self::rows($hojas['B'])[5]['niveles'], self::rows($hojas['B'])[5]['celdas'][1]],
+		);
+
+		self::assertCount(93, $hojas['B']['secciones']);
+		self::assertNotContains([], array_column($hojas['B']['secciones'], 'tablas'), 'the códigos «CREADOS 2018» at its foot are no sección');
+
+		$b17 = self::rows($hojas['B17']);
+		self::assertCount(380, array_filter(array_column($b17, 'codigo')));
+		self::assertSame([[]], array_values(array_unique(array_column($b17, 'celdas'), SORT_REGULAR)));
+		self::assertSame(['99000010', 'CONSULTAS Y ATENCION MEDICA', '0101101'], [$b17[11]['codigo'], ...array_slice($b17[11]['niveles'], 0, 2)]);
+	}
+
+	/**
+	 * From row 1426 on, hoja B of 2021 writes «COL01» 29 columns right of the
+	 * first heading, so its marks run past the last one: the figures of those
+	 * rows have no name, and the total below them says nothing.
+	 */
+	public function testARowWhoseMarksRunPastTheLastHeadingNamesNoColumn(): void {
+		['entries' => $entries, 'hojas' => $hojas] = self::official('BS', 2021);
+		$filas = self::rows($hojas['B']);
+
+		self::assertSame(['01011317', ['Estimulación repetitiva'], range(4, 39)], [$filas[1423]['codigo'], $filas[1423]['niveles'], array_values($filas[1423]['celdas'])]);
+		self::assertSame(['01011318', ['1302001', 'Absceso y/o hematomas, oído externo, trat. quir.'], []], [$filas[1426]['codigo'], $filas[1426]['niveles'], $filas[1426]['celdas']]);
+		self::assertSame([79, ['TOTAL'], []], [count($filas[1352]['totales'][4]), $filas[1502]['niveles'], $filas[1502]['totales']]);
+
+		$columns = array_count_values(array_map(static fn (array $entry): int => count($entry['columnas']), array_filter($entries, static fn (array $entry): bool => $entry['hoja'] === 'B')));
+		self::assertEquals([36 => 1285, 0 => 1388], $columns);
+		$label = array_column($entries, null, 'codigo')['01011318'];
+		self::assertSame(['1302001 › Absceso y/o hematomas, oído externo, trat. quir.', []], [$label['prestacion'], $label['celdas']], 'the código keeps its own label');
+	}
+
+	/** Hoja A25 of 2026 writes «COL04» and «COL05» twice in rows 12 to 17: neither place is the column's. */
+	public function testAColumnARowNamesTwiceIsLeftOutOfThatRow(): void {
+		['entries' => $entries, 'hojas' => $hojas] = self::official('A', 2026);
+		$filas = self::rows($hojas['A25']);
+		$others = [1, 2, 3, ...range(6, 25)];
+
+		$codigos = [];
+		foreach (range(12, 17) as $row) {
+			self::assertSame($others, array_keys($filas[$row]['celdas']), "row $row");
+			$codigos[] = $filas[$row]['codigo'];
+		}
+		self::assertSame(['25100100', '25100300', '25100500', null, '25502201', '25502202'], $codigos);
+
+		$labels = array_column($entries, null, 'codigo');
+		self::assertSame($others, array_keys($labels['25100100']['columnas']));
+		self::assertSame('RANGO ETARIO Y SEXO › 20-24 años › Hombres', $labels['25100100']['columnas'][6]);
+	}
+
+	/** @return array<string, array{array<string, string>, array<string, string>, array<int, int>}> headings, marks → the columns kept */
+	public static function shifts(): array {
+		return [
+			'most of them past the last heading' => [['C' => 'Total', 'D' => 'Hombres'], ['D' => 'COL01', 'E' => 'COL02', 'F' => 'COL03'], []],
+			'half of them past it' => [['C' => 'Total'], ['C' => 'COL01', 'D' => 'COL02'], [1 => 3, 2 => 4]],
+			'a column with no heading between two' => [['C' => 'Total', 'F' => 'Hombres'], ['C' => 'COL01', 'D' => 'COL02', 'E' => 'COL03', 'F' => 'COL04'], [1 => 3, 2 => 4, 3 => 5, 4 => 6]],
+			'a table with no heading over its figures' => [[], ['C' => 'COL01', 'D' => 'COL02', 'E' => 'COL03'], [1 => 3, 2 => 4, 3 => 5]],
+		];
+	}
+
+	/** @dataProvider shifts */
+	public function testARowIsShiftedWhenMostOfItsMarksRunPastTheLastHeading(array $headings, array $marks, array $celdas): void {
+		$hoja = self::read(['A03' => [
+			1 => ['B' => 'SECCIÓN A: PRIMERA'],
+			2 => ['B' => 'PRESTACIÓN'] + $headings,
+			3 => ['A' => '02010420', 'B' => 'Evaluación'] + $marks,
+		]])['A03'];
+
+		self::assertSame(['02010420', $celdas], [self::rows($hoja)[3]['codigo'], self::rows($hoja)[3]['celdas']]);
+	}
+
+	/**
+	 * Hoja B of 2017 and 2019 has no mark at all. A row with a código is a
+	 * prestación, whatever its text starts with («Sección de nervio…»), and the
+	 * códigos listed at the foot with no text are no rows.
+	 */
+	public function testAHojaWithNoMarkKeepsItsRowsAndNoColumns(): void {
+		$parsed = DictionaryParser::parse(XlsxReader::open(XlsxFixture::workbook([
+			'B' => [
+				1 => ['B' => 'REM-B: ATENCIONES'],
+				2 => ['B' => 'CODIGO', 'C' => 'PRESTACION', 'D' => 'TOTAL', 'E' => 'MAI'],
+				3 => ['B' => 'CIRUGÍA'],
+				4 => ['A' => '01010001', 'B' => '1103001', 'C' => 'Injerto de nervio', 'D' => 0],
+				5 => ['A' => '01010002', 'B' => 'Sección de nervio', 'D' => 0],
+				6 => ['B' => 'TOTAL', 'D' => ['SUM(D4:D5)', 0]],
+				7 => ['B' => 'TRAUMATOLOGÍA'],
+				8 => ['A' => '01010003', 'B' => '2104001', 'C' => 'Artrodesis', 'D' => 0],
+				10 => ['A' => 'CODIGOS ELIMINADOS'],
+				11 => ['A' => '01010689'],
+			],
+			'B17' => [
+				1 => ['B' => 'SECCIÓN A: PRIMERA'],
+				2 => ['B' => 'PRESTACIÓN', 'C' => 'Total'],
+				3 => ['A' => '17010101', 'B' => 'Consulta', 'C' => 'COL01'],
+				4 => ['A' => '17010102', 'B' => 'Sección de nervio'],
+			],
+		])));
+		$secciones = $parsed['hojas']['B']['secciones'];
+
+		self::assertSame(['CIRUGÍA', 'TRAUMATOLOGÍA'], array_column($secciones, 'titulo'));
+		self::assertSame([
+			4 => ['01010001', ['1103001', 'Injerto de nervio']],
+			5 => ['01010002', ['Sección de nervio']],
+			6 => [null, ['TOTAL']],
+			8 => ['01010003', ['2104001', 'Artrodesis']],
+		], array_map(static fn (array $fila): array => [$fila['codigo'], $fila['niveles']], self::rows($parsed['hojas']['B'])));
+		self::assertSame([[]], array_values(array_unique(array_column(self::rows($parsed['hojas']['B']), 'celdas'), SORT_REGULAR)));
+		self::assertSame([], array_merge(...array_column($secciones[0]['tablas'], 'columnas')));
+		self::assertSame(['17010101', '17010102'], array_column(self::filas($parsed['hojas']['B17'], 'A'), 'codigo'), 'nor is it a sección where the others have marks');
+		self::assertSame(['17010101'], array_column($parsed['entries'], 'codigo'), 'the metas get no label from it');
+	}
+
+	/** P4 of 2019 writes a check over a column: what a formula writes is no heading, merged or not. */
+	public function testAFormulaInTheHeaderIsNoHeading(): void {
+		$hoja = self::read(['A03' => [
+			1 => ['B' => 'SECCIÓN A: PRIMERA'],
+			2 => ['B' => 'PRESTACIÓN', 'C' => 'Total', 'D' => ['IF(C4>0,"Error","")', 'Error']],
+			3 => ['D' => 'Hombres', 'E' => 'Mujeres'],
+			4 => ['A' => '02010420', 'B' => 'Evaluación', 'C' => 'COL01', 'D' => 'COL02', 'E' => 'COL03'],
+		]], ['A03' => ['D2:E2']])['A03'];
+
+		self::assertSame([3 => ['Total'], 4 => ['Hombres'], 5 => ['Mujeres']], $hoja['secciones'][0]['tablas'][0]['columnas']);
+	}
+
+	/** «COL02» twice in row 4 names no figure, so the total that adds it is blank, and never a part of itself. */
+	public function testATotalOverAMarkThatNamesNoColumnHasNoTerms(): void {
+		$filas = self::rows(self::invented([
+			2 => ['D' => 'Hombres', 'E' => 'Mujeres'],
+			3 => ['D' => 'COL02', 'E' => 'COL03'],
+			4 => ['A' => '02010421', 'B' => 'Consulta', 'C' => 'COL01', 'D' => 'COL02', 'E' => 'COL02'],
+			5 => ['B' => 'TOTAL', 'C' => ['SUM(C3:C4)', 0], 'D' => ['SUM(D3:D4)', 0]],
+		])['A03']);
+
+		self::assertSame([1 => 3], $filas[4]['celdas']);
+		self::assertSame([3 => [['02010420', 1, 1], ['02010421', 1, 1]], 4 => []], $filas[5]['totales']);
 	}
 
 	/** A09 A «TOTAL» adds rows 18 to 20 alone: E21 is SUM(E18:E20). */

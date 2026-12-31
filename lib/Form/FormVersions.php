@@ -204,7 +204,7 @@ class FormVersions {
 			$dictionaryRows = iterator_to_array($dictionary->rows($hoja));
 			foreach ($entries as $entry) {
 				$row = $entry['fila'];
-				for ($column = 2; $column < min($entry['celdas']); $column++) {
+				for ($column = 2; $column < min($entry['celdas'] ?: [0]); $column++) {
 					if (!self::sameText($dictionaryRows[$row][$column] ?? '', $formRows[$row][$column - 1] ?? '')) {
 						throw new RefusedException(sprintf(
 							'El diccionario no calza con el formulario: en la hoja %s, fila %d, no dicen lo mismo.',

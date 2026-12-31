@@ -64,7 +64,7 @@ final class XlsxFixture {
 	 * is written as a shared string, an int or a float as a number, and a
 	 * [formula, value] pair as a formula cell with its saved value.
 	 *
-	 * @param array<string, array<int, array<string, string|int|float|array{string, int|float}>>> $sheets name → rows
+	 * @param array<string, array<int, array<string, string|int|float|array{string, string|int|float}>>> $sheets name → rows
 	 * @param array<string, list<string>> $merges name → ranges («B9:C10»)
 	 * @param array<string, string> $extra more parts, as they go inside the zip (xl/vbaProject.bin)
 	 */
@@ -321,10 +321,13 @@ final class XlsxFixture {
 		return self::workbook([...($headerOnlyFirst ? ['Resumen' => [1 => $rows[1]]] : []), 'Base de Establecimientos' => $rows]);
 	}
 
-	/** DEIS's diccionario of Serie $serie, 2027's or the named one's, unchanged (tests/fixtures/dicc27 and dicc26, checked by their SHA256SUMS). */
-	public static function official(string $serie, string $version = '27_V1.0'): string {
-		$directory = __DIR__ . '/../../fixtures/dicc' . substr($version, 0, 2);
-		$name = "DICCIONARIO CODIGOS S{$serie}_$version.xlsm";
+	/**
+	 * DEIS's diccionario of Serie $serie, unchanged: 2027's as published (tests/fixtures/dicc27), an earlier year's as
+	 * its yearly zip carries it, under a shorter name (tests/fixtures/diccionarios). Each is checked by its SHA256SUMS.
+	 */
+	public static function official(string $serie, int $anio = 2027): string {
+		$directory = __DIR__ . '/../../fixtures/' . ($anio === 2027 ? 'dicc27' : 'diccionarios');
+		$name = $anio === 2027 ? "DICCIONARIO CODIGOS S{$serie}_27_V1.0.xlsm" : "{$serie}_$anio.xlsm";
 		$sums = (string)file_get_contents("$directory/SHA256SUMS");
 		Assert::assertStringContainsString(hash_file('sha256', "$directory/$name") . "  $name\n", $sums, "$name is DEIS's file");
 

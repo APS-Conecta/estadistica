@@ -20,7 +20,7 @@ use PHPUnit\Framework\TestCase;
 final class AcronymsTest extends TestCase {
 	public function testEveryAcronymIsWrittenByDeis(): void {
 		$written = [];
-		foreach ([['A'], ['BM'], ['BS'], ['D'], ['P'], ['P', '26_V1.2']] as $diccionario) {
+		foreach ([['A'], ['BM'], ['BS'], ['D'], ['P'], ['P', 2026]] as $diccionario) {
 			$hojas = DictionaryParser::parse(XlsxReader::open(XlsxFixture::official(...$diccionario)))['hojas'];
 			array_walk_recursive($hojas, static function (mixed $text) use (&$written): void {
 				if (is_string($text) && preg_match_all('/(?<!\p{L})\p{Lu}{2,}(?!\p{L})/u', $text, $words) > 0) {

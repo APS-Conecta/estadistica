@@ -13,12 +13,13 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  * One hoja of a DICCIONARIO CODIGOS, read into its secciones, their tables
  * and their rows, by the rules DictionaryParser states.
  *
- * @psalm-type Line = array{fila: int, codigo: ?string, cerrada: bool, niveles: list<string>, markers: array<int, int>, nameColumn: int}
+ * @psalm-type Line = array{fila: int, codigo: ?string, cerrada: bool, niveles: list<string>, marked: bool, markers: array<int, int>, nameColumn: int}
  * @psalm-type Tabla = array{header: list<int>, filas: list<Line>}
  * @psalm-type Seccion = array{titulo: string, fila: int, tablas: list<Tabla>}
  */
 final class HojaReader {
-	private const MARKER = '/^COL(\d{2})$/';
+	/** «COL01»; Serie BS of 2018 also writes «Col1», «col15» and «Col 35». */
+	private const MARKER = '/^COL ?(\d{1,2})$/i';
 
 	/** The word and the letter: «SECCIÓN A.1», «SECCION B2», «SECCIÓN:G.2». */
 	public const SECTION_LETTER = 'SECCI[OÓ]N[\s:]*([A-Z](?:\.?\d+)*)';
@@ -47,10 +48,14 @@ final class HojaReader {
 	/** @var array<int, array<int, true>> the cells filled with grey */
 	private array $shaded;
 
+	/** @var array<int, array<int, array{string, int, int}>> XlsxReader::formulas() */
+	public readonly array $formulas;
+
 	public function __construct(XlsxReader $xlsx, string $hoja) {
 		$this->cells = iterator_to_array($xlsx->rows($hoja));
 		$this->merges = $xlsx->merges($hoja);
 		$this->shaded = $xlsx->shaded($hoja);
+		$this->formulas = $xlsx->formulas($hoja);
 		foreach ($this->merges as [$firstRow, $firstColumn, $lastRow, $lastColumn]) {
 			for ($row = $firstRow; $row <= $lastRow; $row++) {
 				for ($column = $firstColumn; $column <= $lastColumn; $column++) {
@@ -87,13 +92,18 @@ final class HojaReader {
 
 	/**
 	 * The heading of $column under the header rows $header, by levels, top
-	 * first.
+	 * first. What a formula writes there is the workbook's own check, not a
+	 * heading.
 	 *
 	 * @param list<int> $header
 	 * @return list<string>
 	 */
 	public function heading(array $header, int $column): array {
-		return self::levels(array_map(fn (int $row): string => $this->at($row, $column), $header));
+		return self::levels(array_map(function (int $row) use ($column): string {
+			[$first, $from] = $this->origins["$row:$column"] ?? [$row, $column];
+
+			return isset($this->formulas[$first][$from]) ? '' : $this->at($row, $column);
+		}, $header));
 	}
 
 	/**
@@ -104,6 +114,10 @@ final class HojaReader {
 	 * told from a group row, and whether a sección may start after other text.
 	 * The labels the metas use are read without it, so that they stay as they
 	 * were stored (P3 of 2027: «Asperger › Glaucoma»).
+	 *
+	 * What DEIS's marks contradict is left out either way (docs/adr/0015): the
+	 * markers of a line are the ones that name a column, and marked says
+	 * whether the row carries any.
 	 *
 	 * @return list<Seccion>
 	 */
@@ -122,18 +136,22 @@ final class HojaReader {
 		/** @var list<int> $pending the rows with no text since the last one with marks: a total may have no name (A03 of 2027, over «Obesa») */
 		$pending = [];
 		// A hoja with no «SECCIÓN …» row (B) titles its sections like groups.
-		$titled = array_filter($this->cells, static function (array $values) use ($sectionPattern): bool {
+		$titled = array_filter($this->cells, function (array $values, int $row) use ($sectionPattern): bool {
 			[$markers, $texts] = self::split($values);
 
-			return $markers === [] && preg_match($sectionPattern, (string)reset($texts)) === 1;
-		}) !== [];
+			return $markers === [] && $this->codigo($row) === null && preg_match($sectionPattern, (string)reset($texts)) === 1;
+		}, ARRAY_FILTER_USE_BOTH) !== [];
+		// With no mark in the whole hoja (B of 2017), the código says which rows report figures.
+		$unmarked = array_filter($this->cells, static fn (array $values): bool => self::split($values)[0] !== []) === [];
 		$closed = true;
 		/** @var array<int, true> $markerColumns the columns this section's markers sit in */
 		$markerColumns = [];
 
 		$endTable = function () use (&$seccion, &$filas, &$header, &$pending, &$collecting, $closing): void {
 			if ($filas !== []) {
-				if ($header !== [] && array_filter(array_column($filas, 'codigo')) === []) {
+				if (array_filter(array_column($filas, 'codigo')) !== []) {
+					$filas = array_map(static fn (array $fila): array => ['markers' => self::once($fila['markers'])] + $fila, $filas);
+				} elseif ($header !== []) {
 					// With no código, the marks may start past its first
 					// columns (D15 E of 2027): its first cell says which name a row.
 					$name = $this->corner($header[0])[1];
@@ -146,9 +164,10 @@ final class HojaReader {
 			$filas = [];
 			$pending = [];
 		};
-		$startSection = static function (string $titulo, int $row) use (&$secciones, &$seccion, $endTable): void {
+		$startSection = static function (string $titulo, int $row) use (&$secciones, &$seccion, $endTable, $titled): void {
 			$endTable();
-			if ($seccion['titulo'] !== '' || $seccion['tablas'] !== []) {
+			// Without titles, one with no row is the list of códigos DEIS keeps at the foot of B (2018, 2023).
+			if ($seccion['tablas'] !== [] || ($titled && $seccion['titulo'] !== '')) {
 				$secciones[] = $seccion;
 			}
 			$seccion = ['titulo' => $titulo, 'fila' => $row, 'tablas' => []];
@@ -156,17 +175,25 @@ final class HojaReader {
 
 		foreach ($this->cells as $row => $values) {
 			[$markers, $texts] = self::split($values);
+			$isMarked = $markers !== [];
+			$markers = $this->isShifted($markers, $header) ? [] : $markers;
+			$reports = $isMarked || ($unmarked && $texts !== [] && $this->codigo($row) !== null);
+			if ($reports && $markers === [] && $markerColumns === [] && $header !== []) {
+				// Its figures start at the header's first «TOTAL», or right of its first cell.
+				$total = array_key_first(preg_grep(self::TOTAL, self::split($this->cells[$header[0]])[1]));
+				$markerColumns = [$total ?? $this->corner($header[0])[1] + 1 => true];
+			}
 			$firstMarker = $markers === [] ? ($markerColumns === [] ? 0 : min(array_keys($markerColumns))) : min(array_keys($markers));
 			$isClosed = $closing && $this->isClosed($row, $firstMarker);
 
-			if ($markers === []) {
+			if (!$reports) {
 				$first = reset($texts) ?: '';
 				if ($seccion['titulo'] === '' && !$title && preg_match(self::TITLE, $first) === 1) {
 					// What came above the title is the planilla's own form
 					// (SERVICIO DE SALUD, COMUNA, MES…), not a header.
 					$title = true;
 					$header = [];
-				} elseif (preg_match($sectionPattern, $first, $match) === 1) {
+				} elseif ($this->codigo($row) === null && preg_match($sectionPattern, $first, $match) === 1) {
 					$startSection($match[0], $row);
 					$header = [];
 					$collecting = true;
@@ -257,7 +284,7 @@ final class HojaReader {
 				// A «Total» row with markers and no código closes its block too.
 				[$group, $closed] = [[], true];
 			}
-			$filas[] = $this->line($row, $firstMarker, $header, $group, $groupRow, $isClosed ? [] : $markers, $isClosed);
+			$filas[] = ['marked' => $isMarked] + $this->line($row, $firstMarker, $header, $group, $groupRow, $isClosed ? [] : $markers, $isClosed);
 		}
 		$startSection('', 0);
 
@@ -321,9 +348,45 @@ final class HojaReader {
 					: $this->at($row, $column, $numbers && preg_grep(self::TOTAL, array_map(fn (int $headerRow): string => $this->at($headerRow, $column), $header)) === []),
 				range(2, max(2, $firstMarker - 1)),
 			)]),
+			'marked' => $markers !== [],
 			'markers' => $markers,
 			'nameColumn' => $firstMarker - 1,
 		];
+	}
+
+	/**
+	 * Whether a row's marks were typed beside its figures: they start under the
+	 * table's headings and most of them run past the last one (hoja B of 2021:
+	 * 30 of 36). One or two past it are columns with no heading (39 there,
+	 * A08 of 2018), and a table whose marks meet no heading writes none (BM18A
+	 * C of 2017).
+	 *
+	 * @param array<int, int> $markers
+	 * @param list<int> $header
+	 */
+	private function isShifted(array $markers, array $header): bool {
+		krsort($markers);
+		$past = 0;
+		foreach (array_keys($markers) as $column) {
+			if ($this->heading($header, $column) !== []) {
+				return $past > count($markers) / 2;
+			}
+			$past++;
+		}
+
+		return false;
+	}
+
+	/**
+	 * The marks that name one column: a number written twice names neither (A25 of 2026).
+	 *
+	 * @param array<int, int> $markers
+	 * @return array<int, int>
+	 */
+	private static function once(array $markers): array {
+		$times = array_count_values($markers);
+
+		return array_filter($markers, static fn (int $number): bool => $times[$number] === 1);
 	}
 
 	/** Whether DEIS closed $row: it has no código, and its name, the last text left of $firstMarker, sits on grey. */
@@ -370,6 +433,10 @@ final class HojaReader {
 		) !== [];
 	}
 
+	public static function isMark(string $value): bool {
+		return preg_match(self::MARKER, $value) === 1;
+	}
+
 	/** @param array<int, string> $texts */
 	private static function isTotal(array $texts): bool {
 		return preg_match(self::TOTAL, (string)reset($texts)) === 1;
@@ -405,7 +472,7 @@ final class HojaReader {
 		[$row, $column] = $this->origins["$row:$column"] ?? [$row, $column];
 		$value = DictionaryParser::clean($this->cells[$row][$column] ?? '');
 
-		return ($numbers || DictionaryParser::isText($value)) && preg_match(self::MARKER, $value) !== 1 ? $value : '';
+		return ($numbers || DictionaryParser::isText($value)) && !self::isMark($value) ? $value : '';
 	}
 
 	/**

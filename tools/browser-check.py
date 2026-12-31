@@ -1005,9 +1005,7 @@ def load_serie_p():
     """Serie P of 2026, loaded as the job loads it, from a zip of DEIS's own diccionario and the rows of June: P6 A.1's
     main row (COL01 to COL03), and its COL04 blank."""
     dictionary = "DICCIONARIO CODIGOS SP_26_V1.2.xlsm"
-    fixture = (
-        Path(__file__).parent.parent / "tests" / "fixtures" / "dicc26" / dictionary
-    )
+    fixtures = Path(__file__).parent.parent / "tests" / "fixtures" / "diccionarios"
     columns = [f"Col{n:02d}" for n in range(1, 51)]
     head = "Mes;IdServicio;Ano;IdEstablecimiento;CodigoPrestacion;IdRegion;IdComuna"
     figures = ["1004", "301", "703", *[""] * 47]
@@ -1018,7 +1016,7 @@ def load_serie_p():
     zipped = SHOTS / "serie-p.zip"
     with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as out:
         out.writestr(f"Datos/SerieP{METAS_YEAR}.csv", "\r\n".join([*lines, ""]))
-        out.write(fixture, f"Diccionarios/{dictionary}")
+        out.write(fixtures / "P_2026.xlsm", f"Diccionarios/{dictionary}")
     code = (
         'require "/var/www/html/lib/base.php"; OC_App::loadApp("estadistica");'
         "OCP\\Server::get(OCA\\Estadistica\\Rem\\RemImporter::class)->import("

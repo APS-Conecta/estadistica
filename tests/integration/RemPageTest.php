@@ -56,7 +56,7 @@ final class RemPageTest extends IntegrationTestCase {
 
 	/** Serie P of 2026 as DEIS's zip brings it: its diccionario and $rows. */
 	private static function loadP(string ...$rows): void {
-		self::load(2026, 'P', (string)file_get_contents(XlsxFixture::official('P', '26_V1.2')), ...$rows);
+		self::load(2026, 'P', (string)file_get_contents(XlsxFixture::official('P', 2026)), ...$rows);
 	}
 
 	private static function load(int $anio, string $serie, string $dictionary, string ...$rows): void {

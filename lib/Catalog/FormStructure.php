@@ -7,8 +7,6 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Catalog;
 
-use OCA\Estadistica\Xlsx\XlsxReader;
-
 /**
  * Each hoja of a diccionario as the form draws it: what the labels of
  * DictionaryParser lose (docs/adr/0015). One document per hoja, stored as JSON:
@@ -25,8 +23,10 @@ use OCA\Estadistica\Xlsx\XlsxReader;
  *
  * A total with no terms is one the form writes and the diccionario cannot
  * resolve (FormTotals): it is shown blank. A fila with no código that is not
- * closed and has no celdas nor totales is a heading of the ones below it, or a
- * «Total» the form writes with no formula.
+ * closed and has no celdas nor totales is a heading of the ones below it, a
+ * «Total» the form writes with no formula, or the «Total» of a table with
+ * códigos in which no column is left (every row shifted, or a hoja with no
+ * mark): its formulas are not kept.
  *
  * Below a sección's last código, total or closed row, a text with a «*» is a
  * note and is left out; any other heads what comes next and is kept. Below the
@@ -51,7 +51,7 @@ final class FormStructure {
 	 * @param array<string, Entry> $entries the labels, by código
 	 * @return array<string, Hoja>
 	 */
-	public static function read(XlsxReader $xlsx, array $readers, array $entries): array {
+	public static function read(array $readers, array $entries): array {
 		$secciones = array_map(static fn (HojaReader $reader): array => $reader->secciones(closing: true), $readers);
 		$rows = [];
 		foreach ($secciones as $hoja => $ofHoja) {
@@ -66,7 +66,7 @@ final class FormStructure {
 			}
 		}
 
-		$totals = new FormTotals($xlsx, $readers, $rows);
+		$totals = new FormTotals($readers, $rows);
 		$hojas = [];
 		foreach ($readers as $hoja => $reader) {
 			$hojas[$hoja] = ['titulo' => $reader->title(), 'secciones' => []];
