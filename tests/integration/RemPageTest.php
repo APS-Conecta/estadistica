@@ -23,8 +23,8 @@ use OCP\Server;
  * form is DEIS's own 2026 diccionario of Serie P and the rows are written here
  * as DEIS publishes them, loaded the way the job loads them.
  *
- * 2026 is these tests' own year: they skip themselves on an instance that
- * holds it.
+ * 2017, 2025 and 2026 are these tests' own years: they skip themselves on an
+ * instance that holds one of them.
  */
 final class RemPageTest extends IntegrationTestCase {
 	private const TABLES = ['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary', 'estadistica_planilla', 'estadistica_planilla_rem'];
@@ -37,8 +37,8 @@ final class RemPageTest extends IntegrationTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		foreach (self::TABLES as $table) {
-			if ((int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*$table WHERE anio IN (2025, 2026)")->fetchOne() > 0) {
-				self::markTestSkipped("this instance holds 2025 or 2026 in $table");
+			if ((int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*$table WHERE anio IN (2017, 2025, 2026)")->fetchOne() > 0) {
+				self::markTestSkipped("this instance holds 2017, 2025 or 2026 in $table");
 			}
 		}
 		$this->isOurs = true;
@@ -47,7 +47,7 @@ final class RemPageTest extends IntegrationTestCase {
 
 	protected function tearDown(): void {
 		foreach ($this->isOurs ? self::TABLES : [] as $table) {
-			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio IN (2025, 2026)");
+			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio IN (2017, 2025, 2026)");
 		}
 		ZipFixture::cleanup();
 		XlsxFixture::cleanup();
@@ -65,6 +65,11 @@ final class RemPageTest extends IntegrationTestCase {
 			'Diccionarios/DICCIONARIO CODIGOS S' . $serie . '_' . ($anio % 100) . '_V1.0.xlsm' => $dictionary,
 		]);
 		Server::get(RemImporter::class)->import(new LocalRange($zip), $anio, $serie, IngestState::ORIGIN_FILE);
+	}
+
+	/** Serie P of 2017 the same way: its form is another one. */
+	private static function loadP2017(string ...$rows): void {
+		self::load(2017, 'P', (string)file_get_contents(XlsxFixture::official('P', 2017)), ...$rows);
 	}
 
 	/** The row DEIS publishes for a month of 2026: $cols, COLnn → figure. */
@@ -95,8 +100,8 @@ final class RemPageTest extends IntegrationTestCase {
 		}
 	}
 
-	private static function seccion(string $seccion, string $hoja = 'P6'): array {
-		$response = Server::get(RemController::class)->seccion(2026, 'P', $hoja, $seccion);
+	private static function seccion(string $seccion, string $hoja = 'P6', string $serie = 'P', int $anio = 2026, ?int $de = null): array {
+		$response = Server::get(RemController::class)->seccion($anio, $serie, $hoja, $seccion, $de);
 		self::assertSame(Http::STATUS_OK, $response->getStatus(), json_encode($response->getData()) ?: '');
 
 		return $response->getData();
@@ -183,8 +188,8 @@ final class RemPageTest extends IntegrationTestCase {
 		$seccion = self::seccion('A.1');
 
 		$row = static fn (int $fila): array => array_diff_key(self::fila($seccion, $fila), ['fila' => 0]);
-		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL'], 'codigo' => null, 'encabezado' => true, 'cerrada' => false, 'celdas' => [], 'cifras' => [[]]], $row(14));
-		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL', 'Abuso sexual'], 'codigo' => null, 'encabezado' => false, 'cerrada' => true, 'celdas' => [], 'cifras' => [[]]], $row(21));
+		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL'], 'codigo' => null, 'encabezado' => true, 'cerrada' => false, 'sin_columna' => false, 'celdas' => [], 'cifras' => [[]]], $row(14));
+		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL', 'Abuso sexual'], 'codigo' => null, 'encabezado' => false, 'cerrada' => true, 'sin_columna' => false, 'celdas' => [], 'cifras' => [[]]], $row(21));
 		self::assertCount(48, self::fila($seccion, 13)['celdas']);
 	}
 
@@ -195,7 +200,7 @@ final class RemPageTest extends IntegrationTestCase {
 		$row = self::fila(self::seccion('J', 'P2'), 206);
 
 		self::assertSame('Total', end($row['niveles']));
-		self::assertSame(['codigo' => null, 'encabezado' => false, 'cerrada' => false, 'celdas' => [], 'cifras' => [[]]], array_diff_key($row, ['fila' => 0, 'niveles' => 0]));
+		self::assertSame(['codigo' => null, 'encabezado' => false, 'cerrada' => false, 'sin_columna' => false, 'celdas' => [], 'cifras' => [[]]], array_diff_key($row, ['fila' => 0, 'niveles' => 0]));
 	}
 
 	public function testTheIndexListsEveryHojaAndSeccionAndSaysWhichHaveAFigure(): void {
@@ -251,6 +256,129 @@ final class RemPageTest extends IntegrationTestCase {
 			$p[0]['secciones'],
 		));
 		self::assertSame('SEGUNDA', self::seccion('4', 'P12')['titulo']);
+	}
+
+	/** A row of the 2017 form alone is read in it, with its own sección: 2026 counts it in two, under a heading of that text. */
+	public function testAnotherYearIsReadInItsOwnForm(): void {
+		$removed = 'Mujeres con Retiro de Implante Anticipado en el semestre (antes de los 3 años)';
+		self::loadP(self::deis(6, 'P1010100', [1 => '20']));
+		self::loadP2017(ZipFixture::row(2017, 6, '900001', 'P1060020', [1 => '12']));
+
+		$seccion = self::seccion('A', 'P1', anio: 2017, de: 2026);
+
+		self::assertSame([2017, 'A', '2017-06'], [$seccion['anio'], $seccion['seccion'], $seccion['fecha']]);
+		self::assertSame([$removed], self::fila($seccion, 22)['niveles']);
+		self::assertSame([12.0], self::figures($seccion, 22, '2017-06', 1));
+		self::assertNotContains([$removed], array_column(self::seccion('A', 'P1')['tablas'][0]['filas'], 'niveles'));
+	}
+
+	/** P9 B of 2026 was P9 A in 2017, whose own B is another one. */
+	public function testTheSeccionOfAnotherYearIsTheOneWithMostOfTheSameCodigos(): void {
+		self::loadP();
+		self::loadP2017();
+
+		$now = self::seccion('B', 'P9');
+		self::assertSame(['A', $now['titulo']], array_values(array_intersect_key(self::seccion('B', 'P9', anio: 2017, de: 2026), ['seccion' => 0, 'titulo' => 0])));
+		self::assertSame('B', self::seccion('A', 'P9', de: 2017)['seccion'], 'and back');
+		self::assertSame('B', self::seccion('B', 'P9', anio: 2017)['seccion'], 'without another form the name is the year\'s own');
+	}
+
+	/** With as many códigos in two secciones: the one with the same letter, then the first of the form. */
+	public function testATieGoesToTheSameLetterAndThenToTheFormsOrder(): void {
+		$form = static function (array $secciones): string {
+			$rows = [];
+			foreach ($secciones as $letra => $codigos) {
+				array_push($rows, ['B' => "SECCIÓN $letra: TÍTULO $letra"], ['B' => 'EDAD', 'C' => 'Mujeres'], ...array_map(static fn (string $codigo): array => ['A' => $codigo, 'B' => "Fila $codigo", 'C' => 'COL01'], $codigos));
+			}
+
+			return (string)file_get_contents(XlsxFixture::workbook(['P12' => array_combine(range(1, count($rows)), $rows)]));
+		};
+		self::load(2026, 'P', $form(['C' => ['P1206010', 'P1206020'], 'D' => ['P1206030', 'P1206040']]));
+		self::load(2025, 'P', $form(['A' => ['P1206010', 'P1206030'], 'C' => ['P1206020', 'P1206090'], 'E' => ['P1206040']]));
+
+		self::assertSame('C', self::seccion('C', 'P12', anio: 2025, de: 2026)['seccion']);
+		self::assertSame('A', self::seccion('D', 'P12', anio: 2025, de: 2026)['seccion']);
+	}
+
+	/** @return array<string, array{list<int|string>, string}> */
+	public static function absent(): array {
+		return [
+			'a sección of the same letter and no código in common' => [[2017, 'P', 'P1', 'H', 2026], 'La hoja P1 de 2017 no tiene esa sección.'],
+			'a hoja' => [[2017, 'P', 'P13', 'A', 2026], 'La Serie P de 2017 no tiene esa hoja.'],
+			'a sección its own form does not have' => [[2017, 'P', 'P1', 'Z', 2026], 'La hoja P1 de 2026 no tiene esa sección.'],
+			'the form that names the sección' => [[2017, 'P', 'P1', 'A', 2019], 'No hay formulario de la Serie P de 2019.'],
+		];
+	}
+
+	/** @dataProvider absent */
+	public function testWhatTheOtherYearsFormDidNotHaveIsSaid(array $arguments, string $sentence): void {
+		self::loadP();
+		self::loadP2017();
+
+		$response = Server::get(RemController::class)->seccion(...$arguments);
+
+		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => $sentence]], [$response->getStatus(), $response->getData()]);
+	}
+
+	/** The dates a person moves through: Serie P has its cuts, the other four share the months any of them has a figure in. */
+	public function testTheIndexGivesEverySerieTheDatesOfItsKindWithAFigure(): void {
+		self::loadP(self::deis(6, self::MAIN, [1 => '0']), self::deis(12, self::MAIN, []));
+		self::loadP2017(ZipFixture::row(2017, 6, '900001', 'P1060020', [1 => '12']));
+		$dictionary = (string)file_get_contents(self::dictionary());
+		self::load(2025, 'A', $dictionary, ZipFixture::row(2025, 11, '900001', 'P1206010', [1 => '1']));
+		self::load(2026, 'BM', $dictionary, ZipFixture::row(2026, 2, '900001', 'P1206010', [1 => '1']), ZipFixture::row(2026, 3, '900001', 'P1206010'));
+
+		$series = array_column(Server::get(RemController::class)->hojas(2017)->getData()['series'], 'fechas', 'serie');
+
+		self::assertSame(['2017-06', '2026-06'], $series['P'], 'a 0 is a figure; a row with none makes no date');
+		self::assertSame(array_fill_keys(['A', 'BM', 'BS', 'D'], ['2025-11', '2026-02']), array_diff_key($series, ['P' => 0]));
+	}
+
+	/** A25 of 2026 writes COL04 and COL05 twice in rows 12 to 17: the figure is DEIS's and its column is not known. */
+	public function testAFigureWhoseColumnDeisDoesNotNameIsBlankAndTheRowSaysSo(): void {
+		self::load(2026, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), self::deis(6, '25100100', [3 => '7', 4 => '9']), self::deis(6, '25501000', [1 => '2']));
+
+		$seccion = self::seccion('A.1', 'A25', 'A');
+
+		self::assertSame([null, null, 7.0], self::figures($seccion, 12, '2026-06'));
+		self::assertStringNotContainsString('9.0', json_encode(self::fila($seccion, 12)['cifras'], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
+		self::assertSame([true, true, false], array_map(static fn (int $fila): bool => self::fila($seccion, $fila)['sin_columna'], [12, 17, 15]), 'row 15 has no código');
+		self::assertFalse(self::fila(self::seccion('A.3', 'A25', 'A'), 31)['sin_columna']);
+	}
+
+	/** B17 of 2018 marks no column at all: the centre did report, and no figure has a place. */
+	public function testAHojaWithNoColumnIsNotTakenForOneWithoutFigures(): void {
+		self::load(2026, 'BS', (string)file_get_contents(XlsxFixture::official('BS', 2018)), self::deis(6, '99000010', [1 => '7']));
+
+		$seccion = self::seccion('8', 'B17', 'BS');
+
+		self::assertSame('2026-06', $seccion['fecha']);
+		self::assertSame([true, []], [self::fila($seccion, 11)['sin_columna'], self::fila($seccion, 11)['celdas']]);
+		$series = array_column(Server::get(RemController::class)->hojas(2026)->getData()['series'], 'hojas', 'serie');
+		self::assertTrue(array_column(array_column($series['BS'], 'secciones', 'hoja')['B17'], 'con_cifras', 'seccion')['8']);
+	}
+
+	/** DEIS writes figures past the columns its own diccionario names. */
+	public function testAFigurePastTheLastNamedColumnIsSaidToo(): void {
+		self::load(2026, 'P', (string)file_get_contents(self::dictionary()), self::deis(6, 'P1206030', [1 => '4', 2 => '5']), self::deis(6, 'P1206010', [1 => '4']));
+
+		$filas = array_column(array_merge(self::seccion('B', 'P12')['tablas'][0]['filas'], self::seccion('1', 'P12')['tablas'][0]['filas']), 'sin_columna', 'codigo');
+
+		self::assertSame(['P1206030' => true, 'P1206010' => false], $filas);
+	}
+
+	/** A30 of 2020 is «A30 », with a space: the same hoja as every other year's. */
+	public function testAHojaIsTheSameWithASpaceAfterItsName(): void {
+		$form = static fn (string $hoja): string => (string)file_get_contents(XlsxFixture::workbook([$hoja => [
+			1 => ['B' => 'SECCIÓN A: PRIMERA'],
+			2 => ['B' => 'EDAD', 'C' => 'Mujeres'],
+			3 => ['A' => '30000010', 'B' => 'De 25 a 29 años', 'C' => 'COL01'],
+		]]));
+		self::load(2026, 'A', $form('A30'));
+		self::load(2025, 'A', $form('A30 '));
+
+		self::assertSame('A30', self::seccion('A', 'A30', 'A', 2025, 2026)['hoja']);
+		self::assertSame(['A30'], array_column(Server::get(RemController::class)->hojas(2025)->getData()['series'][0]['hojas'], 'hoja'));
 	}
 
 	private static function dictionary(): string {

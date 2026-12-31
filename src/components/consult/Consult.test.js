@@ -12,12 +12,15 @@ vi.mock('@nextcloud/router', () => ({ generateOcsUrl: (url) => `/ocs/v2.php${url
 vi.mock('@nextcloud/axios', () => ({ default: { get } }))
 
 const part = (seccion, titulo, isFilled, letra = seccion) => ({ seccion, letra, titulo, con_cifras: isFilled })
+/** The dates with a figure: months, and the cuts of Serie P. No December of 2025. */
+const MONTHS = ['2025-05', '2025-06', '2026-03', '2026-06']
+const CUTS = ['2017-06', '2017-12', '2025-06', '2026-06']
 const INDEX = {
 	anio: 2026,
 	series: [
-		{ serie: 'A', hojas: [] },
-		{ serie: 'D', hojas: [{ hoja: 'D15', titulo: 'REM-D.15 - Programa Nacional', secciones: [] }] },
-		{ serie: 'P', hojas: [
+		{ serie: 'A', fechas: MONTHS, hojas: [] },
+		{ serie: 'D', fechas: MONTHS, hojas: [{ hoja: 'D15', titulo: 'REM-D.15 - Programa Nacional', secciones: [] }] },
+		{ serie: 'P', fechas: CUTS, hojas: [
 			{ hoja: 'P6', titulo: 'REM-P6. POBLACIÓN EN CONTROL', secciones: [part('A.1', 'EN APS AL CORTE', true), part('B.1', 'ESPECIALIDAD', false)] },
 			{ hoja: 'P7', titulo: 'REM-P7. FAMILIAS', secciones: [part('12', 'SIN LETRA', false, '')] },
 		] },
@@ -41,6 +44,7 @@ function fila(fila, niveles, values, more = {}) {
 		codigo: 'P1',
 		encabezado: false,
 		cerrada: false,
+		sin_columna: false,
 		celdas: values.map((_, i) => i + 4),
 		cifras: [values],
 		...more,
@@ -68,6 +72,9 @@ const SECCION = {
 const envelope = (data) => ({ data: { ocs: { data } } })
 const refusal = (message) => Object.assign(new Error('HTTP 422'), { response: { data: { ocs: { data: { message } } } } })
 const serve = (seccion) => get.mockImplementation(async (url) => envelope(url.endsWith('/rem/hojas') ? INDEX : seccion))
+
+/** What each request for one of the two routes asked. */
+const asked = (route) => get.mock.calls.filter(([url]) => url.endsWith(`/rem/${route}`)).map(([, { params }]) => params)
 
 async function open(place) {
 	const wrapper = mount(Consult, { props: { place } })
@@ -123,10 +130,10 @@ describe('Consult', () => {
 
 	it('shows the sección its address names on the first heading group, with the rows under their headings', async () => {
 		const wrapper = await open(['P', 'P6', 'A.1'])
-		expect(get).toHaveBeenLastCalledWith('/ocs/v2.php/apps/estadistica/api/v1/rem/seccion', { params: { anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1' } })
+		expect(asked('seccion')[0]).toEqual({ anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1' })
 		expect(wrapper.find('[aria-current]').text()).toBe('A.1En APS al corte')
 		expect(wrapper.find('h3').text()).toBe('Sección A.1: En APS al corte')
-		expect(wrapper.find('header').text()).toContain('Junio de 2026. Planilla del establecimiento, guardada el 3 de julio de 2026.')
+		expect(wrapper.find('header').text()).toContain('30 de junio de 2026. Planilla del establecimiento, guardada el 3 de julio de 2026.')
 
 		expect(heads(wrapper)).toEqual([['Fila', 'Total'], ['Ambos sexos', 'Hombres', 'Mujeres']])
 		expect(lines(wrapper)).toEqual([
@@ -143,8 +150,8 @@ describe('Consult', () => {
 
 	it('shows another group or every column when the person chooses it; a blank is «–» and a zero 0', async () => {
 		const wrapper = await open(['P', 'P6', 'A.1'])
-		expect(wrapper.find('header label').text()).toBe('Columnas')
-		expect(wrapper.find('header label').attributes('for')).toBe(wrapper.find('header input').attributes('id'))
+		expect(wrapper.find('.estadistica-consult__columnas label').text()).toBe('Columnas')
+		expect(wrapper.find('.estadistica-consult__columnas label').attributes('for')).toBe(wrapper.find('.estadistica-consult__columnas input').attributes('id'))
 		expect(wrapper.find('.vs__selected').text()).toBe('Total')
 		expect(wrapper.find('.vs__clear').isVisible(), 'a choice cannot be cleared').toBe(false)
 		expect(await choices(wrapper)).toEqual(['Total', 'Rango etario', 'Todas las columnas (7)'])
@@ -229,11 +236,282 @@ describe('Consult', () => {
 		const wrapper = await open(['P', 'P6', 'B.1'])
 		await wrapper.setProps({ place: ['P', 'P6', 'A.1'] })
 		await flushPromises()
-		held[1].resolve(envelope(SECCION))
+		held.at(-1).resolve(envelope(SECCION))
 		await flushPromises()
 		late(held[0])
 		await flushPromises()
 		expect(wrapper.find('h3').text()).toBe('Sección A.1: En APS al corte')
 		expect(wrapper.text()).not.toContain('Vieja')
+	})
+
+	/** The page as App.vue holds it: what it emits is its next address. Returns it and the addresses it went through. */
+	async function walk(...place) {
+		const history = []
+		const wrapper = mount(Consult, { props: { place } })
+		const go = (how) => (next) => {
+			history.push([how, next.join('/')])
+			wrapper.setProps({ place: next })
+		}
+		wrapper.setProps({ onOpen: go('open'), onMove: go('move') })
+		await flushPromises()
+		return { wrapper, history }
+	}
+	const slider = (wrapper) => wrapper.find('input[type="range"]')
+	/** The drag of a mouse: `input` at each date, by its place among the ticks, and `change` when it is let go. */
+	async function drag(wrapper, ...places) {
+		for (const at of places) {
+			slider(wrapper).element.value = String(at)
+			await slider(wrapper).trigger('input')
+		}
+		await slider(wrapper).trigger('change')
+		await flushPromises()
+	}
+	/** Each year's form and figures: 2017 calls the sección «A», and its row has another text. */
+	const FORMS = {
+		2017: {
+			index: { ...INDEX, anio: 2017, series: [INDEX.series[0], INDEX.series[1], { ...INDEX.series[2], hojas: [{ hoja: 'P6', titulo: 'REM-P6. POBLACIÓN ANTIGUA', secciones: [part('A', 'ANTIGUA', true), part('A.1', 'OTRA', true)] }] }] },
+			seccion: { ...SECCION, anio: 2017, seccion: 'A', letra: 'A', titulo: 'ANTIGUA', fecha: '2017-12', fechas: [{ ...SECCION.fechas[0], mes: '2017-06' }, { ...SECCION.fechas[0], mes: '2017-12' }], tablas: [{ columnas: COLUMNS.slice(0, 1), filas: [{ ...fila(9, ['Fila que ya no está'], []), celdas: [4], cifras: [[7], [8]] }] }] },
+		},
+		2025: { index: { ...INDEX, anio: 2025 }, seccion: { ...SECCION, anio: 2025, fecha: '2025-06', fechas: [{ ...SECCION.fechas[0], mes: '2025-06' }] } },
+		2026: { index: INDEX, seccion: SECCION },
+	}
+	const years = (answers = FORMS) => get.mockImplementation(async (url, { params }) => {
+		const answer = answers[params.anio ?? 2026][url.endsWith('/rem/hojas') ? 'index' : 'seccion']
+		if (answer instanceof Error) {
+			throw answer
+		}
+		return envelope(answer)
+	})
+
+	it('has a tick for each date and its years below, and says the date in words', async () => {
+		years()
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(wrapper.findAll('.estadistica-fecha__ticks span')).toHaveLength(4)
+		expect(wrapper.findAll('.estadistica-fecha__years span').map((year) => year.text())).toEqual(['2017', '2025', '2026'])
+		expect(slider(wrapper).attributes()).toMatchObject({ min: '0', max: '3', 'aria-label': 'Fecha', 'aria-valuetext': '30 de junio de 2026' })
+		expect(slider(wrapper).element.value).toBe('3')
+		expect(wrapper.find('[aria-label="Fecha siguiente"]').attributes('disabled'), 'there is no later date').toBeDefined()
+
+		await drag(wrapper, 1)
+		expect(slider(wrapper).attributes('aria-valuetext')).toBe('31 de diciembre de 2017')
+		expect(wrapper.find('.estadistica-fecha strong').text()).toBe('31 de diciembre de 2017')
+	})
+
+	it.each([[2021, false], [2020, true]])('leaves out every other year\'s name where they do not fit, with dates since %i', async (first, many) => {
+		const fechas = Array.from({ length: 2027 - first }, (_, i) => `${first + i}-06`)
+		years({ ...FORMS, 2026: { index: { ...INDEX, series: INDEX.series.map((one) => ({ ...one, fechas })) }, seccion: SECCION } })
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(wrapper.findAll('.estadistica-fecha__years span')).toHaveLength(fechas.length)
+		expect(wrapper.find('.estadistica-fecha__years--many').exists()).toBe(many)
+	})
+
+	it('says the months of the other series with no day', async () => {
+		serve({ ...SECCION, serie: 'D', fecha: '2026-03', fechas: [{ ...SECCION.fechas[0], mes: '2026-03' }] })
+		const { wrapper } = await walk('D', 'D15', 'A')
+		expect(slider(wrapper).attributes('aria-valuetext'), 'its newest date with a figure, not the serie\'s').toBe('marzo de 2026')
+		expect(wrapper.find('header').text()).toContain('Marzo de 2026. Planilla')
+	})
+
+	it('shows a date of another year in that year\'s form, in the list and in the table, asking for each year once', async () => {
+		years()
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(asked('seccion').map(({ anio, de }) => [anio, de]), 'the year before is asked for ahead').toEqual([[2026, undefined], [2025, 2026]])
+
+		await drag(wrapper, 2, 1, 0)
+		expect(wrapper.find('h3').text()).toBe('Sección A: Antigua')
+		expect(lines(wrapper)).toEqual([['Fila que ya no está', '7']])
+		expect(wrapper.find('.estadistica-consult__list').text()).toContain('Serie P de 2017.')
+		expect(wrapper.find('[aria-current]').text(), 'the one that answers, not the one of the same letter').toBe('AAntigua')
+		await drag(wrapper, 1)
+		expect(lines(wrapper)).toEqual([['Fila que ya no está', '8']])
+
+		await drag(wrapper, 3)
+		expect(wrapper.find('h3').text()).toBe('Sección A.1: En APS al corte')
+		expect(asked('seccion').map(({ anio }) => anio)).toEqual([2026, 2025, 2017])
+		expect(asked('hojas').map(({ anio }) => anio)).toEqual([undefined, 2025, 2017])
+	})
+
+	it('keeps the figures shown, dimmed, while a year is on its way', async () => {
+		years()
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		const release = []
+		get.mockImplementation((url, { params }) => new Promise((resolve) => {
+			release.push(() => resolve(envelope(FORMS[params.anio][url.endsWith('/rem/hojas') ? 'index' : 'seccion'])))
+		}))
+		const region = () => wrapper.find('[role="region"]')
+		const { element } = region()
+		await drag(wrapper, 0)
+		expect(slider(wrapper).attributes('aria-valuetext')).toBe('30 de junio de 2017')
+		expect(lines(wrapper)[0]).toEqual(['Personas en control', '1.004', '301', '703'])
+		expect(wrapper.find('header').text(), 'the figures\' own date').toContain('30 de junio de 2026.')
+		expect([region().attributes('aria-busy'), region().classes('estadistica-consult__scroll--waiting')]).toEqual(['true', true])
+
+		release.forEach((one) => one())
+		await flushPromises()
+		expect(lines(wrapper)).toEqual([['Fila que ya no está', '7']])
+		expect([region().attributes('aria-busy'), region().classes('estadistica-consult__scroll--waiting')]).toEqual(['false', false])
+		expect(region().element, 'the same element, so it stays scrolled').toBe(element)
+	})
+
+	it('says that a year\'s form did not have the sección, with the hoja open, and goes on', async () => {
+		const sentence = 'La hoja P6 de 2017 no tiene esa sección.'
+		const gone = Object.assign(refusal(sentence), {})
+		gone.response.status = 422
+		years({ ...FORMS, 2017: { ...FORMS[2017], seccion: gone } })
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		await drag(wrapper, 0)
+		expect(wrapper.find('.notecard--info').text()).toBe(sentence)
+		expect(wrapper.find('[aria-expanded="true"]').text()).toBe('P6Población antigua')
+		expect(wrapper.find('[aria-current]').exists(), 'none of its secciones is the one').toBe(false)
+		expect(wrapper.find('.estadistica-consult__scroll--unseen').exists()).toBe(true)
+
+		await drag(wrapper, 1)
+		expect(asked('seccion').filter(({ anio }) => anio === 2017), 'a refusal is kept too').toHaveLength(1)
+		await drag(wrapper, 3)
+		expect(wrapper.text()).not.toContain(sentence)
+		expect(lines(wrapper)[0]).toEqual(['Personas en control', '1.004', '301', '703'])
+	})
+
+	it('asks for no other year while the address names no sección of the form', async () => {
+		years({ ...FORMS, 2026: { index: INDEX, seccion: refusal('La Serie P de 2026 no tiene esa hoja.') } })
+		await walk('P', 'P66', 'A.1')
+		expect(asked('seccion').map(({ anio }) => anio)).toEqual([2026])
+	})
+
+	it('asks again for a year whose request failed', async () => {
+		years({ ...FORMS, 2025: { index: new Error('offline'), seccion: new Error('offline') } })
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		await drag(wrapper, 2)
+		expect(wrapper.find('.notecard--error').text()).toContain('No se pudo leer la sección.')
+		years()
+		await drag(wrapper, 3)
+		await drag(wrapper, 2)
+		expect(wrapper.find('header').text()).toContain('30 de junio de 2025.')
+	})
+
+	it('the address follows a drag, which is one step of the history; so is a press on an arrow, and a key held down', async () => {
+		years()
+		const { wrapper, history } = await walk('P', 'P6', 'A.1')
+		await drag(wrapper, 2, 1)
+		expect(history).toEqual([
+			['move', 'P/P6/A.1/2025-06/2026'],
+			['move', 'P/P6/A.1/2017-12/2026'],
+			['move', 'P/P6/A.1'],
+			['open', 'P/P6/A.1/2017-12/2026'],
+		])
+
+		history.length = 0
+		await wrapper.find('[aria-label="Fecha siguiente"]').trigger('click')
+		await flushPromises()
+		expect(history.at(-1)).toEqual(['open', 'P/P6/A.1/2025-06/2026'])
+
+		history.length = 0
+		await slider(wrapper).trigger('keydown')
+		await drag(wrapper, 1)
+		await drag(wrapper, 0)
+		await slider(wrapper).trigger('keyup')
+		expect(history.filter(([how]) => how === 'open')).toEqual([['open', 'P/P6/A.1/2017-06/2026']])
+		await slider(wrapper).trigger('blur')
+		expect(history.filter(([how]) => how === 'open')).toHaveLength(1)
+	})
+
+	it('keeps the date for another sección, or its year where that serie has no such date', async () => {
+		years()
+		const { wrapper, history } = await walk('P', 'P6', 'A.1', '2017-12', '2026')
+		await wrapper.findAll('.estadistica-consult__seccion')[1].trigger('click')
+		await flushPromises()
+		expect(history.at(-1), 'the sección of the 2017 list').toEqual(['open', 'P/P6/A.1/2017-12'])
+		await wrapper.setProps({ place: ['A', 'A01', 'A', '2025-05'] })
+		await flushPromises()
+		await wrapper.find('[aria-label="Serie P"]').trigger('click')
+		await wrapper.find('.estadistica-consult__hoja').trigger('click')
+		await wrapper.find('.estadistica-consult__seccion').trigger('click')
+		await flushPromises()
+		expect(history.at(-1)).toEqual(['open', 'P/P6/A.1/2025'])
+		expect(slider(wrapper).attributes('aria-valuetext')).toBe('30 de junio de 2025')
+	})
+
+	it.each(['2026-05', '2026-13', 'ayer'])('says that the centre has no figure at the date %s of an address', async (date) => {
+		years()
+		const { wrapper } = await walk('P', 'P6', 'A.1', date)
+		expect(wrapper.find('.notecard--info').text()).toBe('El centro no tiene cifras en esa fecha.')
+		expect(slider(wrapper).attributes('aria-valuetext')).toBe('elige una fecha')
+		await drag(wrapper, 2)
+		expect(wrapper.find('header').text()).toContain('30 de junio de 2025.')
+	})
+
+	it('has no slider while the centre has no figure in the serie', async () => {
+		get.mockImplementation(async (url) => envelope(url.endsWith('/rem/hojas')
+			? { ...INDEX, series: INDEX.series.map((one) => ({ ...one, fechas: [] })) }
+			: { ...SECCION, fecha: null, fechas: [] }))
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(slider(wrapper).exists()).toBe(false)
+		expect(lines(wrapper)[0]).toEqual(['Personas en control', '–', '–', '–'])
+	})
+
+	it('says that the centre did not report the serie of a sección at a date of another one', async () => {
+		years({ ...FORMS, 2026: { index: INDEX, seccion: { ...SECCION, serie: 'D' } } })
+		const { wrapper } = await walk('D', 'D15', 'A', '2026-03')
+		expect(wrapper.find('header').text()).toContain('El centro no informó esta sección en marzo de 2026.')
+	})
+
+	it('keeps the columns chosen when the date moves', async () => {
+		const other = { ...SECCION.tablas[0], columnas: [{ columna: 3, niveles: ['NUEVA'] }, ...COLUMNS] }
+		years({ ...FORMS, 2025: { ...FORMS[2025], seccion: { ...FORMS[2025].seccion, tablas: [other] } } })
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		await choose(wrapper, 'Rango etario')
+		await drag(wrapper, 2)
+		expect(wrapper.find('.vs__selected').text()).toBe('Rango etario')
+		await choose(wrapper, 'Todas las columnas (8)')
+		await drag(wrapper, 3)
+		expect(wrapper.find('.vs__selected').text()).toBe('Todas las columnas (7)')
+	})
+
+	it('leaves out, when asked, the rows with no figure and the headings with no row left, at any date and sección', async () => {
+		const blank = (n, niveles) => fila(n, niveles, [null, null, null, 9])
+		const filas = [
+			fila(1, ['NIVEL PRIMARIO'], [], { codigo: null, encabezado: true }),
+			fila(2, ['GRUPO UNO'], [], { codigo: null, encabezado: true }),
+			fila(3, ['GRUPO UNO', 'Con cero'], [null, 0]),
+			blank(4, ['GRUPO UNO', 'Vacía']),
+			fila(5, ['GRUPO DOS'], [], { codigo: null, encabezado: true }),
+			blank(6, ['GRUPO DOS', 'También vacía']),
+			fila(7, ['Fuera de los grupos'], [3]),
+			fila(8, ['GRUPO TRES', 'Subgrupo', 'Vacía'], []),
+			fila(9, ['GRUPO TRES', 'Otro subgrupo', 'Con cifra'], [4]),
+			fila(10, ['Total'], [], { codigo: null, encabezado: true }),
+			fila(11, ['Cerrada'], [], { codigo: null, cerrada: true }),
+			fila(12, ['LO QUE SIGUE'], [], { codigo: null, encabezado: true }),
+		]
+		const seccion = { ...SECCION, tablas: [{ columnas: COLUMNS, filas }] }
+		years({ ...FORMS, 2026: { index: INDEX, seccion } })
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		const box = wrapper.find('input[type="checkbox"]')
+		expect(wrapper.text()).toContain('Solo filas con datos')
+		expect(box.element.checked).toBe(false)
+		expect(lines(wrapper)).toHaveLength(15)
+
+		await box.setValue(true)
+		expect(lines(wrapper).map(([name]) => name)).toEqual(['Nivel primario', 'Grupo uno', 'Con cero', 'Fuera de los grupos', 'Grupo tres', 'Otro subgrupo', 'Con cifra'])
+		await drag(wrapper, 0)
+		await wrapper.setProps({ place: ['P', 'P6', 'B.1'] })
+		await flushPromises()
+		expect(wrapper.find('input[type="checkbox"]').element.checked).toBe(true)
+		expect(lines(wrapper)).toHaveLength(7)
+	})
+
+	it('says so when no row has a figure', async () => {
+		serve({ ...SECCION, fecha: null, fechas: [] })
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		await wrapper.find('input[type="checkbox"]').setValue(true)
+		expect(lines(wrapper)).toEqual([['Ninguna fila tiene cifras en esta fecha.']])
+	})
+
+	it('marks the rows with a figure DEIS\'s file gives no column, and says why it is blank', async () => {
+		const [main, ...rest] = SECCION.tablas[0].filas
+		serve({ ...SECCION, tablas: [{ columnas: COLUMNS, filas: [{ ...main, sin_columna: true }, ...rest] }] })
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(lines(wrapper).map(([name]) => name).filter((name) => name.includes('†'))).toEqual(['Personas en control †'])
+		expect(wrapper.find('header').text()).toContain('En las filas con †, el archivo del DEIS de 2026 no dice en qué columna va una cifra, y esa cifra queda en blanco.')
 	})
 })

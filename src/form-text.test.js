@@ -16,6 +16,11 @@ describe('normalText', () => {
 		['MÉDICO/A', 'Médico/a'],
 		['HEPATITIS A', 'Hepatitis A'],
 		['VIH', 'VIH'],
+		['POBLACIÓN DONANTE (CS-UMT-BS)', 'Población donante (CS-UMT-BS)'],
+		['TAMIZAJE TRASTORNO ESPECTRO AUTISTA (MCHAT-RF)', 'Tamizaje trastorno espectro autista (MCHAT-RF)'],
+		['PROGRAMA FENILQUETONURIA (PKU) E HIPOTIROIDISMO CONGENITO (HC)', 'Programa fenilquetonuria (PKU) e hipotiroidismo congenito (HC)'],
+		['Nº DE ASSIST/CRAFF (EMP/EMPAM)', 'Nº de ASSIST/CRAFF (EMP/EMPAM)'],
+		['XVI RETIRO ELEMENTOS OSTEOSINTESIS', 'XVI retiro elementos osteosintesis'],
 	])('writes %s in normal letters, its acronyms as they are', (text, read) => {
 		expect(normalText(text)).toBe(read)
 	})

@@ -107,6 +107,13 @@ describe('App', () => {
 		expect(window.location.hash).toBe('#/rem/A/A01/B')
 		expect(consult.vm.$attrs.place).toEqual(['A', 'A01', 'B'])
 
+		const { length } = window.history
+		consult.vm.$emit('move', ['A', 'A01', 'B', '2017-06', '2026'])
+		await flushPromises()
+		expect(window.location.hash).toBe('#/rem/A/A01/B/2017-06/2026')
+		expect(consult.vm.$attrs.place).toEqual(['A', 'A01', 'B', '2017-06', '2026'])
+		expect(window.history, 'a movement takes the place of the entry shown').toHaveLength(length)
+
 		await open(wrapper, 'Consultar el REM')
 		expect(window.location.hash).toBe('#/rem')
 		expect(consult.vm.$attrs.place).toEqual([])

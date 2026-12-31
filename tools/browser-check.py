@@ -44,6 +44,10 @@ And «Consultar el REM» (#287), in Chromium and Firefox, over DEIS's own 2026 f
 from the list show the seeded figures under the form's headings, on its first heading group, another group or every
 column on request; the list and the table scroll on their own with the headings and the row names in view; a closed row
 is blank; the address keeps the sección over a reload, Back and Forward; and what the form does not have is said.
+And its slider (#289), over the forms of 2017 and 2026: dragged with the mouse, by its arrows and by Home, End and the
+arrows of the keyboard, it passes through every date, each in its year's own form; a drag is one step of the history;
+the table stays scrolled where it was, and dimmed while a year is on its way; and «Solo filas con datos» leaves the rows
+with a figure.
 
 And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
 Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
@@ -65,7 +69,8 @@ It makes everything it needs and removes it all however it ends:
   whose figures neither GET indicadores nor «Configuración» may count. The REM job would replace that year's rows on
   its next tick, so the run sets Nextcloud's background jobs to cron mode, where no page load runs a job, and puts back
   the mode it found;
-- for «Consultar el REM», Serie P of 2026 loaded as the job loads it, from a zip of DEIS's diccionario and rows made here;
+- for «Consultar el REM», Serie P of 2017 and 2026 loaded as the job loads them, from zips of DEIS's diccionarios and rows
+  made here;
 - the establishment code, set to a fabricated one and put back after, and for a moment its name in the DEIS register;
 - an app password, a throwaway user and a group delegated the section;
 - the admin's dark theme, for each browser's walk through the views.
@@ -1001,43 +1006,69 @@ def refuse(route):
     )
 
 
+# Serie P of two years: DEIS's name for the diccionario, and (mes, código, its first figures). P6 A.1's main row has COL01
+# to COL03 and its COL04 blank; P1060020 is «Mujeres con Retiro de Implante Anticipado…», a row the form of 2026 does not have.
+SERIE_P = {
+    2017: (
+        "DICCIONARIO CODIGOS SP_17_V1.0.xlsm",
+        [
+            (6, "P1060020", ["12"]),
+            (6, "P1010100", ["150"]),
+            (12, "P1010100", ["160"]),
+        ],
+    ),
+    METAS_YEAR: (
+        "DICCIONARIO CODIGOS SP_26_V1.2.xlsm",
+        [(6, "P6221000", ["1004", "301", "703"]), (6, "P1010100", ["200"])],
+    ),
+}
+
+
 def load_serie_p():
-    """Serie P of 2026, loaded as the job loads it, from a zip of DEIS's own diccionario and the rows of June: P6 A.1's
-    main row (COL01 to COL03), and its COL04 blank."""
-    dictionary = "DICCIONARIO CODIGOS SP_26_V1.2.xlsm"
+    """Serie P of SERIE_P's years, each loaded as the job loads it, from a zip of DEIS's own diccionario and the rows."""
     fixtures = Path(__file__).parent.parent / "tests" / "fixtures" / "diccionarios"
     columns = [f"Col{n:02d}" for n in range(1, 51)]
     head = "Mes;IdServicio;Ano;IdEstablecimiento;CodigoPrestacion;IdRegion;IdComuna"
-    figures = ["1004", "301", "703", *[""] * 47]
-    lines = [
-        ";".join([head, *columns]),
-        ";".join([f"6;91;{METAS_YEAR};{LOCAL};P6221000;99;99001", *figures]),
-    ]
-    zipped = SHOTS / "serie-p.zip"
-    with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as out:
-        out.writestr(f"Datos/SerieP{METAS_YEAR}.csv", "\r\n".join([*lines, ""]))
-        out.write(fixtures / "P_2026.xlsm", f"Diccionarios/{dictionary}")
-    code = (
-        'require "/var/www/html/lib/base.php"; OC_App::loadApp("estadistica");'
-        "OCP\\Server::get(OCA\\Estadistica\\Rem\\RemImporter::class)->import("
-        f'new OCA\\Estadistica\\Rem\\LocalRange("/tmp/serie-p.zip"), {METAS_YEAR}, "P", "archivo");'
-    )
     run = ["docker", "exec", "-i", "-u", "www-data", CONTAINER]
-    subprocess.run(
-        [*run, "sh", "-c", "cat > /tmp/serie-p.zip"],
-        input=zipped.read_bytes(),
-        check=True,
-        timeout=60,
-    )
-    subprocess.run([*run, "php", "-r", code], check=True, timeout=120)
+    for anio, (dictionary, rows) in SERIE_P.items():
+        lines = [
+            ";".join([head, *columns]),
+            *(
+                ";".join(
+                    [
+                        f"{mes};91;{anio};{LOCAL};{codigo};99;99001",
+                        *figures,
+                        *[""] * (50 - len(figures)),
+                    ]
+                )
+                for mes, codigo, figures in rows
+            ),
+        ]
+        zipped = SHOTS / "serie-p.zip"
+        with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as out:
+            out.writestr(f"Datos/SerieP{anio}.csv", "\r\n".join([*lines, ""]))
+            out.write(fixtures / f"P_{anio}.xlsm", f"Diccionarios/{dictionary}")
+        code = (
+            'require "/var/www/html/lib/base.php"; OC_App::loadApp("estadistica");'
+            "OCP\\Server::get(OCA\\Estadistica\\Rem\\RemImporter::class)->import("
+            f'new OCA\\Estadistica\\Rem\\LocalRange("/tmp/serie-p.zip"), {anio}, "P", "archivo");'
+        )
+        subprocess.run(
+            [*run, "sh", "-c", "cat > /tmp/serie-p.zip"],
+            input=zipped.read_bytes(),
+            check=True,
+            timeout=60,
+        )
+        subprocess.run([*run, "php", "-r", code], check=True, timeout=120)
     subprocess.run([*run, "rm", "/tmp/serie-p.zip"], check=True, timeout=60)
 
 
 def forget_serie_p():
     """What load_serie_p left, removed."""
+    years = ", ".join(map(str, SERIE_P))
     for table in ("rem", "ingest", "code", "hoja", "dictionary"):
         psql(
-            f"DELETE FROM oc_estadistica_{table} WHERE anio = {METAS_YEAR} AND serie = 'P';"
+            f"DELETE FROM oc_estadistica_{table} WHERE anio IN ({years}) AND serie = 'P';"
         )
 
 
@@ -1082,7 +1113,7 @@ def rem_page(page, where):
     failures += says(
         page,
         where,
-        "Junio de 2026. Datos públicos DEIS, con cifras hasta junio de 2026.",
+        "30 de junio de 2026. Datos públicos DEIS, con cifras hasta junio de 2026.",
         "P6 A.1's date",
     )
     failures += says(
@@ -1192,6 +1223,189 @@ def rem_page(page, where):
         "an address the form does not have",
     )
     ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/seccion")
+    return failures
+
+
+def rem_dates(page, where):
+    """The slider of «Consultar el REM» (#289) over SERIE_P: P1 A at its three dates, by the mouse, its arrows and the
+    keyboard, with the address, the history, the scroll and the waits it leaves; at 1280 and 390 px."""
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 720})
+    slider = page.get_by_role("slider", name="Fecha")
+    region = page.locator(".estadistica-consult__scroll")
+    method = region.get_by_role("row", name=re.compile("^D . I . U T (con|de) Cobre"))
+    # In 2026 the same text only heads two rows.
+    removed = region.locator("tr:has(td)").filter(
+        has_text="Mujeres con Retiro de Implante Anticipado en el semestre (antes de los 3 años)"
+    )
+    here = "#/rem/P/P1/A"
+    june, december, latest = (
+        "30 de junio de 2017",
+        "31 de diciembre de 2017",
+        "30 de junio de 2026",
+    )
+
+    def expect_that(is_so, what):
+        if not is_so:
+            failures.append(f"{where}: {what}")
+
+    def is_at(date, address, first, how):
+        """The slider says `date`, the address is `address`, and the first row's first figure is `first`."""
+        try:
+            expect(slider).to_have_attribute("aria-valuetext", date, timeout=30_000)
+            expect(method.get_by_role("cell").first).to_have_text(first, timeout=30_000)
+            expect(region).to_have_attribute("aria-busy", "false", timeout=30_000)
+        except AssertionError as error:
+            failures.append(
+                f"{where}: {how}, the slider is not at {date} with {first}: {str(error).splitlines()[0]}"
+            )
+        at = page.evaluate("() => location.hash")
+        expect_that(at == address, f"{how}, the address is {at}, not {address}")
+
+    # The answers for 2017 wait until they are let go, to look at the page meanwhile.
+    held = []
+    pattern = re.compile(r"/rem/(hojas|seccion)\?.*anio=2017")
+    page.route(pattern, lambda route: held.append(route))
+    open_address(page, here)
+    is_at(latest, here, "200", "opened")
+    expect_that(removed.count() == 0, "the form of 2026 shows a row it does not have")
+    ticks = page.locator(".estadistica-fecha__ticks span").count()
+    years = page.locator(".estadistica-fecha__years span").all_text_contents()
+    expect_that(
+        ticks == 3 and years == ["2017", "2026"],
+        f"the slider has {ticks} ticks over {years}",
+    )
+    region.evaluate("(n) => n.scrollTo(0, 60)")
+    slider.press("Home")
+    waiting = region.evaluate(
+        "(n) => [n.getAttribute('aria-busy'), n.classList.contains('estadistica-consult__scroll--waiting')]"
+    )
+    expect_that(
+        waiting == ["true", True]
+        and slider.get_attribute("aria-valuetext") == june
+        and method.get_by_role("cell").first.text_content().strip() == "200",
+        f"while 2017 is on its way the figures shown do not stay, dimmed: {waiting}",
+    )
+    expect_that(
+        len(held) == 2, f"2017 was asked for {len(held)} times, not once by route"
+    )
+    for route in held:
+        route.continue_()
+    is_at(june, f"{here}/2017-06/2026", "150", "with Home")
+    cell = removed.get_by_role("cell").first
+    expect_that(
+        removed.count() == 1 and cell.text_content().strip() == "12",
+        "June of 2017 does not show the row 2026 does not have, with its 12",
+    )
+    failures += says(
+        page,
+        where,
+        "Serie P de 2017. En gris, secciones sin informar.",
+        "the list at a date of 2017",
+    )
+    top = region.evaluate("(n) => n.scrollTop")
+    expect_that(top == 60, f"moving to 2017 scrolled the table from 60 to {top} px")
+    page.unroute(pattern)
+    page.screenshot(path=str(SHOTS / f"{where}-rem-2017.png"))
+    slider.press("ArrowRight")
+    is_at(december, f"{here}/2017-12/2026", "160", "with the right arrow")
+    slider.press("End")
+    is_at(latest, f"{here}/2026-06", "200", "with End")
+    page.get_by_role("button", name="Fecha anterior", exact=True).click()
+    is_at(december, f"{here}/2017-12/2026", "160", "with «Fecha anterior»")
+    page.go_back()
+    is_at(latest, f"{here}/2026-06", "200", "Back from «Fecha anterior»")
+
+    # A drag of the mouse, from the last date to the first and through the one between.
+    page.evaluate(
+        """() => {
+        window.passed = []
+        document.querySelector('.estadistica-fecha input').addEventListener('input', () => setTimeout(() => window.passed.push(location.hash)))
+    }"""
+    )
+    box = slider.bounding_box()
+    y = box["y"] + box["height"] / 2
+    left, right = box["x"] + 12, box["x"] + box["width"] - 12
+    page.mouse.move(right, y)
+    page.mouse.down()
+    page.mouse.move(left, y, steps=24)
+    page.mouse.up()
+    is_at(june, f"{here}/2017-06/2026", "150", "dragged to its start")
+    passed = page.evaluate("() => window.passed")
+    expect_that(
+        passed == [f"{here}/2017-12/2026", f"{here}/2017-06/2026"],
+        f"the drag passed through {passed}",
+    )
+    page.go_back()
+    is_at(latest, f"{here}/2026-06", "200", "Back from the drag")
+    page.go_forward()
+    page.reload()
+    is_at(june, f"{here}/2017-06/2026", "150", "reloaded")
+
+    # «Solo filas con datos», which stays on at another date.
+    page.get_by_text("Solo filas con datos", exact=True).click()
+    names = region.locator("tbody th")
+    expect(names).to_have_count(2, timeout=30_000)
+    slider.press("End")
+    is_at(latest, f"{here}/2026-06", "200", "with only the rows with a figure")
+    expect(names).to_have_count(1, timeout=30_000)
+    page.get_by_text("Solo filas con datos", exact=True).click()
+
+    # A figure DEIS's file gives no column: the answer says so, and the page why.
+    def unnamed(route):
+        answer = route.fetch()
+        body = answer.json()
+        body["ocs"]["data"]["tablas"][0]["filas"][0]["sin_columna"] = True
+        route.fulfill(response=answer, json=body)
+
+    page.route("**/rem/seccion?anio=2026&*", unnamed)
+    page.reload()
+    failures += says(
+        page,
+        where,
+        "En las filas con †, el archivo del DEIS de 2026 no dice en qué columna va una cifra, y esa cifra queda en blanco.",
+        "a row with a figure of no column",
+    )
+    page.unroute("**/rem/seccion?anio=2026&*")
+
+    glides = "(n) => getComputedStyle(n).transitionDuration"
+    moving = region.evaluate(glides)
+    page.emulate_media(reduced_motion="reduce")
+    still = region.evaluate(glides)
+    page.emulate_media(reduced_motion="null")
+    expect_that(
+        (moving, still) == ("0.2s", "0s"),
+        f"the table fades in {moving}, and in {still} with less motion asked for",
+    )
+
+    # P1 H of 2026 shares no código with any sección of the P1 of 2017, which has an H too.
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/seccion")
+    open_address(page, "#/rem/P/P1/H/2026-06")
+    page.get_by_role("heading", name=re.compile("^Sección H:")).wait_for(timeout=30_000)
+    slider.press("Home")
+    failures += says(
+        page,
+        where,
+        "La hoja P1 de 2017 no tiene esa sección.",
+        "a year whose form did not have the sección",
+    )
+    opened = page.locator(".estadistica-consult__hoja[aria-expanded=true]")
+    expect_that(
+        opened.count() == 1 and opened.text_content().strip().startswith("P1"),
+        "the hoja does not stay open where its year has no such sección",
+    )
+    expect(region).to_be_hidden()
+    slider.press("End")
+    expect(region).to_be_visible(timeout=30_000)
+    ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/seccion")
+
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_address(page, f"{here}/2017-06/2026")
+    is_at(june, f"{here}/2017-06/2026", "150", "on a phone")
+    failures += letters(page, f"{where} P1 A at 390 px")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-fechas-telefono.png"))
+    page.set_viewport_size(size)
     return failures
 
 
@@ -3000,6 +3214,7 @@ def main():
             failures += formularios_page(page, "chromium", token)
             failures += permisos_page(page, "chromium", token)
             failures += rem_page(page, "chromium")
+            failures += rem_dates(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -3080,6 +3295,7 @@ def main():
             log_in(page, ADMIN, ADMIN_PASSWORD)
             failures += walk_the_navigation(page, fetched, "firefox")
             failures += rem_page(page, "firefox")
+            failures += rem_dates(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
@@ -3168,6 +3384,9 @@ def main():
     )
     print(
         "ok    «Consultar el REM» opens P6 A.1 from its list and from its address with the seeded figures under the form's headings, by heading group or whole, the list and the table scrolling on their own, and says what the form does not have, in Chromium and Firefox"
+    )
+    print(
+        "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, in Chromium and Firefox"
     )
     print(
         "ok    «Formularios del DEIS» takes a pair from Files on an install without internet, refuses a mismatched one with the reason, replaces nothing, says why a request or the picker fails and fits a phone, in Chromium and Firefox"
