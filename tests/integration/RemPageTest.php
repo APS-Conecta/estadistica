@@ -132,8 +132,8 @@ final class RemPageTest extends RemTestCase {
 		$seccion = self::seccion('A.1');
 
 		$row = static fn (int $fila): array => array_diff_key(self::fila($seccion, $fila), ['fila' => 0]);
-		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL'], 'codigo' => null, 'encabezado' => true, 'cerrada' => false, 'total' => false, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'cifras' => [[]]], $row(14));
-		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL', 'Abuso sexual'], 'codigo' => null, 'encabezado' => false, 'cerrada' => true, 'total' => false, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'cifras' => [[]]], $row(21));
+		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL'], 'codigo' => null, 'encabezado' => true, 'cerrada' => false, 'total' => false, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'no_suman' => [], 'cifras' => [[]]], $row(14));
+		self::assertSame(['niveles' => ['FACTORES DE RIESGO Y CONDICIONANTES DE LA SALUD MENTAL', 'Abuso sexual'], 'codigo' => null, 'encabezado' => false, 'cerrada' => true, 'total' => false, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'no_suman' => [], 'cifras' => [[]]], $row(21));
 		self::assertCount(48, self::fila($seccion, 13)['celdas']);
 	}
 
@@ -144,7 +144,7 @@ final class RemPageTest extends RemTestCase {
 		$row = self::fila(self::seccion('J', 'P2'), 206);
 
 		self::assertSame('Total', end($row['niveles']));
-		self::assertSame(['codigo' => null, 'encabezado' => false, 'cerrada' => false, 'total' => true, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'cifras' => [[]]], array_diff_key($row, ['fila' => 0, 'niveles' => 0]));
+		self::assertSame(['codigo' => null, 'encabezado' => false, 'cerrada' => false, 'total' => true, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'no_suman' => [], 'cifras' => [[]]], array_diff_key($row, ['fila' => 0, 'niveles' => 0]));
 	}
 
 	public function testTheIndexListsEveryHojaAndSeccionAndSaysWhichHaveAFigure(): void {
@@ -411,8 +411,8 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => $sentence]], [$response->getStatus(), $response->getData()]);
 	}
 
-	private static function comparacion(string $anios, int $mes, string $serie, string $hoja, string $seccion, ?int $columna = null, ?int $de = null): array {
-		$response = Server::get(RemController::class)->comparacion($anios, $mes, $serie, $hoja, $seccion, $columna, $de);
+	private static function comparacion(string $anios, int $mes, string $serie, string $hoja, string $seccion, ?int $columna = null, ?int $de = null, bool $desdeEnero = false): array {
+		$response = Server::get(RemController::class)->comparacion($anios, $mes, $serie, $hoja, $seccion, $columna, $de, $desdeEnero);
 		self::assertSame(Http::STATUS_OK, $response->getStatus(), json_encode($response->getData()) ?: '');
 
 		return $response->getData();
@@ -429,7 +429,7 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame(range(2019, 2026), array_column($answer['anios'], 'anio'), 'in order, each once');
 		self::assertSame(['anio' => 2026, 'serie' => 'P', 'hoja' => 'P6', 'seccion' => 'A.1', 'columna' => 4, 'mes' => 6], array_diff_key($answer, ['anios' => 0, 'filas' => 0]));
 		self::assertSame(
-			['fila' => 13, 'cifras' => [1900.0, 1200.0, 1300.0, 2100.0, 2000.0, 1700.0, 1440.0, 1004.0], 'estados' => array_fill(0, 8, 'cifra'), 'cambio' => -896.0, 'antes' => null],
+			['fila' => 13, 'cifras' => [1900.0, 1200.0, 1300.0, 2100.0, 2000.0, 1700.0, 1440.0, 1004.0], 'estados' => array_fill(0, 8, 'cifra'), 'faltan' => array_fill(0, 8, []), 'no_suma' => null, 'cambio' => -896.0, 'antes' => null],
 			$answer['filas'][0],
 		);
 
@@ -515,6 +515,63 @@ final class RemPageTest extends RemTestCase {
 		$other = self::comparacion('2026', 3, 'D', 'D15', 'A');
 		self::assertSame([['anio' => 2026, 'origen' => null, 'fecha_corte' => null]], $other['anios'], 'a month only another monthly serie has');
 		self::assertSame(['sin_informar'], $other['filas'][0]['estados']);
+	}
+
+	/** Serie A of a year with DEIS's own form of 2026: the figures of some of its rows by month. */
+	private static function loadA(int $anio, array $months): void {
+		$rows = [];
+		foreach ($months as $mes => $filas) {
+			foreach ($filas as $codigo => $cols) {
+				$rows[] = ZipFixture::row($anio, $mes, '900001', (string)$codigo, $cols);
+			}
+		}
+		self::load($anio, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), ...$rows);
+	}
+
+	/** A06 A.1 «TOTAL» adds the controls and consultas above it, by the form's own formula; column 4 is «Ambos sexos», and COL04 the boys of 0 to 4. */
+	public function testATotalSinceJanuaryIsTheSumOfItsMonths(): void {
+		self::loadA(2026, array_map(static fn (int $mes): array => ['06020201' => [4 => (string)$mes], '06020202' => [4 => '100']], array_combine(range(1, 11), range(1, 11))));
+		$total = array_values(array_filter(array_merge(...array_column(self::seccion('A.1', 'A06', 'A')['tablas'], 'filas')), static fn (array $fila): bool => $fila['total']))[0];
+
+		$of = static fn (int $mes, bool $desdeEnero): array => array_column(self::comparacion('2026', $mes, 'A', 'A06', 'A.1', $total['celdas'][0], desdeEnero: $desdeEnero)['filas'], null, 'fila')[$total['fila']];
+
+		$months = array_map(static fn (int $mes): float => $of($mes, false)['cifras'][0], range(1, 10));
+		self::assertSame([101.0, 110.0], [$months[0], $months[9]]);
+		self::assertSame([[1055.0], ['cifra'], [[]], null], array_values(array_intersect_key($of(10, true), ['cifras' => 0, 'estados' => 0, 'faltan' => 0, 'no_suma' => 0])));
+		self::assertSame(1055.0, array_sum($months));
+	}
+
+	/** In A19b A, «Reclamos Pendientes» pass to the next month; the two columns before are answered in theirs. */
+	public function testAMonthWithNoFigureAddsNothingAndIsNamedAndAColumnNotAddedSaysWhy(): void {
+		self::loadA(2025, [1 => ['19201036' => [1 => '4']], 3 => ['19201036' => [1 => '0']]]);
+		self::loadA(2026, [1 => ['19201036' => [1 => '2', 7 => '9']], 3 => ['19201036' => [1 => '3', 7 => '8'], '19201037' => [7 => '1']]]);
+		$this->db()->executeStatement(
+			"INSERT INTO *PREFIX*estadistica_planilla (file_id, name, mtime, context, serie, anio, mes, estab, checked_at) VALUES (-295, 'p.xlsm', ?, 'test', 'A', 2026, 2, 900001, 0)",
+			[(int)strtotime('2026-03-02 12:00 UTC')],
+		);
+		$of = static fn (int $columna): array => self::comparacion('2025,2026', 3, 'A', 'A19b', 'A', $columna, desdeEnero: true);
+		$row = static fn (array $answer, int $i): array => array_intersect_key(array_values(array_filter($answer['filas'], static fn (array $fila): bool => $fila['estados'] !== ['cerrada', 'cerrada']))[$i], ['cifras' => 0, 'estados' => 0, 'faltan' => 0, 'no_suma' => 0, 'cambio' => 0]);
+
+		self::assertSame(
+			['cifras' => [4.0, 5.0], 'estados' => ['cifra', 'cifra'], 'faltan' => [[2], [2]], 'no_suma' => null, 'cambio' => 1.0],
+			$row($of(3), 1),
+		);
+		self::assertSame(['cifras' => [null, null], 'estados' => ['sin_informar', 'sin_informar'], 'faltan' => [[], []], 'no_suma' => null, 'cambio' => null], $row($of(3), 2), 'with no figure in any month it stays blank');
+		self::assertSame(['cifras' => [null, null], 'estados' => ['no_se_suma', 'no_se_suma'], 'faltan' => [[], []], 'no_suma' => 'existencias', 'cambio' => null], $row($of(9), 1));
+		self::assertSame(['datos públicos DEIS', 'datos públicos DEIS y planilla del establecimiento'], array_column($of(3)['anios'], 'origen'));
+		self::assertNull(self::comparacion('2025,2026', 3, 'A', 'A19b', 'A', 9)['filas'][1]['no_suma'], 'nor is anything said of one month');
+	}
+
+	/** Two rows of DEIS's P6 A.1 and A06 A.1: of a photograph nothing is added, and the page says it of each cell. */
+	public function testTheSeccionAndTheRowSayWhichCellsMayBeAdded(): void {
+		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
+		self::loadA(2026, [1 => ['21220800' => [1 => '4']]]);
+
+		self::assertSame(['existencias'], array_values(array_unique(self::fila(self::seccion('A.1'), 13)['no_suman'])));
+		$rows = array_column(array_merge(...array_column(self::seccion('B', 'A21', 'A')['tablas'], 'filas')), 'no_suman', 'codigo');
+		self::assertSame(['capacidad', null, 'personas', null, null], array_map(static fn (string $codigo): ?string => $rows[$codigo][0], ['21220800', '21400300', '21220900', '21300100', '21400400']));
+		$fila = Server::get(RemController::class)->fila(2026, 'A', 'A21', 'B', '21220800')->getData();
+		self::assertSame(['capacidad'], array_values(array_unique(array_column($fila['columnas'], 'no_suma'))));
 	}
 
 	/** @return array<string, array{list<int|string|null>, string}> */
