@@ -1282,16 +1282,16 @@ def rem_dates(page, where):
             f"{when}, under P1 A's table there is {notes}",
         )
 
-    def line(words, when):
-        """The first row's «Evolución» (#291): its line says `words`, and has the dot of the date shown."""
+    def line(words, dot, path, when):
+        """The first row's «Evolución» (#291): its line says `words` and is `path`, with the dot of the date shown at `dot`."""
         image = method.get_by_role("img", name=words, exact=True)
         try:
-            expect(image.locator("circle")).to_have_count(1, timeout=30_000)
+            expect(image.locator("circle")).to_have_attribute("cx", dot, timeout=30_000)
+            expect(image.locator("path")).to_have_attribute("d", path, timeout=30_000)
         except AssertionError as error:
             failures.append(
                 f"{where}: {when}, the line of P1 A's first row is not «{words}»: {str(error).splitlines()[0]}"
             )
-        return image
 
     # The answers for 2017 wait until they are let go, to look at the page meanwhile.
     held = []
@@ -1308,6 +1308,8 @@ def rem_dates(page, where):
     line(
         "Una sola cifra: 200 (30 de junio de 2026). Con cifra comparable en 1 de 3 fechas. "
         "No se compara con 2025 ni antes: la app no tiene el formulario de 2025.",
+        re.compile(r"^96\."),
+        "M184 4h.01",
         "in June of 2026",
     )
     failures += says(
@@ -1355,16 +1357,8 @@ def rem_dates(page, where):
         "160 (31 de diciembre de 2017). Con cifra comparable en 2 de 3 fechas. "
         "No se compara con 2018 ni después: la app no tiene el formulario de 2018."
     )
-    image = line(of_2017, "in June of 2017")
-    joined = image.locator("path").get_attribute("d")
-    expect_that(
-        re.fullmatch(r"M[\d. ]+L[\d. ]+", joined) is not None,
-        f"2017's two dates are not one line: {joined}",
-    )
-    expect_that(
-        image.locator("circle").get_attribute("cx").startswith("3."),
-        "the dot is not at June of 2017",
-    )
+    joined = re.compile(r"^M6 [\d.]+L95 [\d.]+$")
+    line(of_2017, re.compile(r"^3\."), joined, "in June of 2017")
     failures += says(
         page,
         where,
@@ -1377,13 +1371,7 @@ def rem_dates(page, where):
     page.screenshot(path=str(SHOTS / f"{where}-rem-2017.png"))
     slider.press("ArrowRight")
     is_at(december, f"{here}/2017-12/2026", "160", "with the right arrow")
-    dot = line(of_2017, "in December of 2017").locator("circle")
-    try:
-        expect(dot).to_have_attribute("cx", "50%", timeout=30_000)
-    except AssertionError as error:
-        failures.append(
-            f"{where}: the dot does not go to December of 2017: {str(error).splitlines()[0]}"
-        )
+    line(of_2017, "50%", joined, "in December of 2017")
     slider.press("End")
     is_at(latest, f"{here}/2026-06", "200", "with End")
     page.get_by_role("button", name="Fecha anterior", exact=True).click()

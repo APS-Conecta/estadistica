@@ -293,6 +293,7 @@ final class RemPageTest extends RemTestCase {
 		$seccion = self::seccion('8', 'B17', 'BS');
 
 		self::assertSame('2026-06', $seccion['fecha']);
+		self::assertSame([], self::evolucion(2026, 'BS', 'B17', '8')['filas'], 'no column to follow');
 		self::assertSame([true, []], [self::fila($seccion, 11)['sin_columna'], self::fila($seccion, 11)['celdas']]);
 		$series = array_column(Server::get(RemController::class)->hojas(2026)->getData()['series'], 'hojas', 'serie');
 		self::assertTrue(array_column(array_column($series['BS'], 'secciones', 'hoja')['B17'], 'con_cifras', 'seccion')['8']);

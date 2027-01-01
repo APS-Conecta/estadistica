@@ -777,6 +777,14 @@ describe('Consult', () => {
 		expect(wrapper.text()).not.toContain('La evolución sigue')
 	})
 
+	it('says nothing of an evolución with no date: the figures went while the page was open', async () => {
+		serve(SECCION, { fechas: [], filas: [line(13, [])] })
+		const wrapper = await open(['P', 'P6', 'A.1'])
+
+		expect(wrapper.text()).toContain('El guion (–) significa «sin informar».')
+		expect(wrapper.text()).not.toContain('evolución')
+	})
+
 	it('asks for no evolución where there is no date, or no row with a código', async () => {
 		get.mockImplementation(async (url) => envelope(url.endsWith('/rem/hojas') ? { ...INDEX, series: INDEX.series.map((one) => ({ ...one, fechas: [] })) } : SECCION))
 		await open(['P', 'P6', 'A.1'])
