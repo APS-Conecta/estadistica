@@ -424,7 +424,9 @@ export default {
 				}
 			} catch (error) {
 				warnError('could not read the evolución', error)
-				this.isLineless = line === this.line
+				if (line === this.line) {
+					this.isLineless = true
+				}
 			}
 		},
 

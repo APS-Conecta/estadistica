@@ -77,8 +77,8 @@
   it for any row and column of a serie, and nothing else does. It is not the metas' «comparable» (ADR-0009), which reads
   the labels of a ruta and folds plurals: that one stays as it is.
   - The form in use is the one of the year shown. The years are followed one by one from it, back and forward, and stop at
-    the first that fails: each is set beside the form in use and beside the year before in that walk. A year with no form,
-    or whose file names no column (B of 2017 and 2019), stops it too: a year is never skipped.
+    the first that fails: each is set beside the form in use, and the text of its row also beside the year before in that
+    walk. A year with no form, or whose file names no column (B of 2017 and 2019), stops it too: a year is never skipped.
   - **A row** is the same with the same código, in whatever sección and hoja, and the same text, with the headings above it.
     Two texts are the same when they are equal, or one is the ending of the other in whole words, once case, accents and
     punctuation are folded. «<», «≥» and the other signs of arithmetic are not punctuation.

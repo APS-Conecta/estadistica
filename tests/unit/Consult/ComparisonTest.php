@@ -190,7 +190,7 @@ final class ComparisonTest extends TestCase {
 		self::assertSame($isSame ? null : ['anio' => 2021, 'motivo' => 'otro_texto', 'niveles' => $one], self::follow($forms, 2022, 'P1', 'A', 'P1', desde: 2021)[2]);
 	}
 
-	/** Each year is set beside the form in use and beside the year before in the walk. */
+	/** Each year is set beside the form in use, and the text of its row also beside the year before in the walk. */
 	public function testTwoYearsThatDifferAreNotJoinedByATextThatEndsBoth(): void {
 		$form = static fn (string ...$niveles): array => self::form(self::seccion('A', [3 => ['TOTAL']], [['P1', $niveles]]));
 		$forms = [2020 => $form('Matrona', 'Infertilidad'), 2021 => $form('Médico', 'Infertilidad'), 2022 => $form('Infertilidad')];

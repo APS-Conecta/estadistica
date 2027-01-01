@@ -47,9 +47,10 @@ final class Comparison {
 	/**
 	 * The cells of a sección in every year where they mean the same as in
 	 * $anio, whose form is the one in use. The years are taken one by one from
-	 * it, down to $desde and up to $hasta; each is set beside it, and beside
-	 * the year before in that walk. A cell stops at the first that fails: antes
-	 * and despues say which and why, with the other text when the row has one.
+	 * it, down to $desde and up to $hasta; each is set beside it, and the text
+	 * of its row also beside the year before in that walk. A cell stops at the
+	 * first that fails: antes and despues say which and why, with the other
+	 * text when the row has one.
 	 *
 	 * @param Closure(int): array<array-key, Hoja> $forms a year's hojas; none when it has no form
 	 * @param string $seccion its name in the form of $anio (RemForm::keyed())
