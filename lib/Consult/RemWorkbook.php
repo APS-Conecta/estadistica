@@ -248,7 +248,8 @@ class RemWorkbook {
 				...($change === [] ? [] : [RemForm::change(array_column($rows[$i], 0))]),
 			];
 		}
-		$lead = array_column($row['columnas'], null, 'columna')[$row['totales'][0] ?? $row['columnas'][0]['columna']];
+		$leads = $row['totales'] ?: [$row['columnas'][0]['columna']];
+		$lead = array_column($row['columnas'], null, 'columna')[$leads[0]];
 		$dates = [[$serie === 'P' ? 'En cada corte' : 'Mes a mes', implode(', ', array_map(self::text(...), $lead['niveles'])) ?: 'Sin título', 'Fuente']];
 		foreach ($row['fechas'] as $i => $one) {
 			$dates[] = [ucfirst(self::dateName($serie, (int)substr($one['mes'], 5))) . ' de ' . (int)$one['mes'], ...self::values([[$lead['cifras'][$i], $lead['estados'][$i], []]]), self::source($one)];
@@ -269,7 +270,8 @@ class RemWorkbook {
 				$own['total'] && $own['celdas'] !== [] ? self::suma($own, $form) ?: 'Suma todas las filas de su tabla.' : '',
 				$own['total'] && $isByYears ? self::formula($row['anio']) : '',
 				$otherAges === [] ? '' : sprintf('En %s el formulario tenía otras edades, que aquí no se muestran: las columnas son las del formulario de %d.', self::listed($otherAges), $row['anio']),
-				self::missing($rows),
+				// Each sum is a column of its own here: a month that any of them is without is named, as on the page (RowPage.vue).
+				self::missing([array_merge(...array_intersect_key(array_combine(array_column($row['columnas'], 'columna'), $rows), array_flip($leads)))]),
 			],
 			'tables' => [$columns, $dates],
 		];
