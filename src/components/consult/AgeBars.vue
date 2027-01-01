@@ -18,7 +18,11 @@
 	<section class="estadistica-edades" :class="{ 'estadistica-edades--porcentaje': isShare }" :style="isShare ? undefined : { '--numero': `max(46px, ${figure(longest).length}ch + 14px)` }">
 		<div class="estadistica-edades__header">
 			<h4>{{ title }}</h4>
-			<div v-if="canShare" role="group" aria-label="Ver como">
+			<div
+				v-if="canShare"
+				class="estadistica-off-paper"
+				role="group"
+				aria-label="Ver como">
 				<NcButton
 					v-for="one in [false, true]"
 					:key="one"
@@ -81,7 +85,7 @@
 			<span v-if="years.length">En cada tabla, mientras más intenso es el color, más alta es la cifra.</span>
 			<span v-else><i class="estadistica-edades__muestra" />{{ capitalized(periodName(fechas[at], isSince)) }}</span>
 			<span v-if="!years.length && hasBefore"><i class="estadistica-edades__muestra estadistica-edades__muestra--antes" />{{ capitalized(periodName(fechas[before], isSince)) }}, un año antes</span>
-			<span v-if="isShare && isPyramid">{{ isOfEachSex ? 'Cada porcentaje es del total de su sexo.' : 'Cada porcentaje es del total de la fila.' }}</span>
+			<span v-if="isShare">{{ isOfEachSex ? 'Cada porcentaje es del total de su sexo.' : 'Cada porcentaje es del total de la fila.' }}</span>
 		</p>
 	</section>
 </template>
@@ -416,6 +420,12 @@ export default {
 	.estadistica-edades__barra,
 	.estadistica-edades__numero {
 		transition: width 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), inset-inline 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+	}
+}
+
+@media print {
+	.estadistica-edades tr {
+		break-inside: avoid;
 	}
 }
 </style>

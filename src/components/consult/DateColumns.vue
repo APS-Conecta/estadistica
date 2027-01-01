@@ -258,4 +258,10 @@ export default {
 		transition: background-color 0.25s;
 	}
 }
+
+@media print {
+	.estadistica-fechas {
+		break-inside: avoid;
+	}
+}
 </style>

@@ -51,14 +51,18 @@
 -->
 <template>
 	<template v-if="index">
-		<SearchBox v-model:text="question" :isAsking="isAsking" @ask="ask" />
-		<div class="estadistica-consult__leido" role="status">
+		<SearchBox
+			v-model:text="question"
+			class="estadistica-off-paper"
+			:isAsking="isAsking"
+			@ask="ask" />
+		<div class="estadistica-consult__leido estadistica-off-paper" role="status">
 			<span class="hidden-visually">{{ foundWords }}</span>
 			<p v-if="readWords">
 				{{ readWords }}
 			</p>
 		</div>
-		<NcNoteCard v-if="unanswered" :type="unanswered.type">
+		<NcNoteCard v-if="unanswered" class="estadistica-off-paper" :type="unanswered.type">
 			{{ unanswered.text }}
 		</NcNoteCard>
 	</template>
@@ -74,7 +78,7 @@
 	<section v-else class="estadistica-consult">
 		<div
 			v-show="!row"
-			class="estadistica-consult__list"
+			class="estadistica-consult__list estadistica-off-paper"
 			role="group"
 			aria-label="Hojas del REM">
 			<div class="estadistica-consult__series" role="group" aria-label="Serie">
@@ -166,6 +170,9 @@
 							<p>{{ seccion.hoja }} · {{ hojaTitle(seccion.hoja_titulo) }}</p>
 							<h3>{{ title }}</h3>
 						</template>
+						<p v-if="!refused" class="estadistica-on-paper">
+							{{ onPaper }}
+						</p>
 						<template v-if="!refused && sources">
 							<p v-if="comparacion && !hasState('cifra')">
 								El centro no informó esta sección en esos años.
@@ -186,18 +193,26 @@
 							</p>
 						</template>
 					</div>
-					<NcButton
-						v-if="!refused && enlace"
-						variant="tertiary"
-						:href="enlace"
-						target="_blank">
-						<template #icon>
-							<NcIconSvgWrapper :path="mdiOpenInNew" />
-						</template>
-						Planilla
-					</NcButton>
+					<div v-if="!refused && (!row || fila)" class="estadistica-consult__acciones estadistica-off-paper">
+						<NcButton variant="tertiary" @click="print">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiPrinterOutline" />
+							</template>
+							Imprimir
+						</NcButton>
+						<NcButton
+							v-if="enlace"
+							variant="tertiary"
+							:href="enlace"
+							target="_blank">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiOpenInNew" />
+							</template>
+							Planilla
+						</NcButton>
+					</div>
 				</header>
-				<div class="estadistica-consult__controls">
+				<div class="estadistica-consult__controls estadistica-off-paper">
 					<div
 						v-if="dates.length"
 						class="estadistica-consult__vista"
@@ -297,7 +312,7 @@
 						:anios="compared"
 						:isSince="isSince"
 						@go="compared.length ? toggleYear(Number($event.slice(0, 4))) : $emit('open', placeAt($event))" />
-					<section v-if="others.length" class="estadistica-consult__otras">
+					<section v-if="others.length" class="estadistica-consult__otras estadistica-off-paper">
 						<h4>Otras filas que calzan</h4>
 						<ul>
 							<li v-for="one in others" :key="placeOf(one).join('/')">
@@ -348,9 +363,9 @@
 						El formulario no tiene filas con código en esta sección.
 					</p>
 					<p v-else class="estadistica-consult__hint">
-						Elige una fila para ver su detalle. El guion (–) significa «sin informar».
+						<span class="estadistica-off-paper">Elige una fila para ver su detalle.</span> El guion (–) significa «sin informar».
 						<template v-if="isSince && (hasState('no_se_suma') || hasRow((one) => one.no_suman.some((reason) => reason !== null)))">
-							{{ NOT_ADDED_HINT }}
+							<span class="estadistica-off-paper">{{ NOT_ADDED_HINT }}</span>
 						</template>
 						<template v-if="hasRow((one) => one.cerrada)">
 							En gris, las filas que el formulario tiene cerradas.
@@ -394,9 +409,9 @@ import YearsControls from './YearsControls.vue'
 import { ocsGet, ocsMessageFrom, ocsPost, warnError } from '../../api.js'
 import { Spinner } from '../../aps/spinner.js'
 import { hojaTitle, normalText } from '../../form-text.js'
-import { mdiArrowLeft, mdiOpenInNew } from '../../icons.js'
+import { mdiArrowLeft, mdiOpenInNew, mdiPrinterOutline } from '../../icons.js'
 import { cutName, dateName, originText } from '../../query.js'
-import { capitalized } from '../../status.js'
+import { capitalized, inSentences } from '../../status.js'
 import { absentInWords, COMPARE, MARK, placeAsked, readInWords, SINCE } from './asked.js'
 import { isAt, nameOf, placeOf, rowNameOf, seccionOf } from './found.js'
 import { canAdd, datesSince, isNew, NEW_ROW_TITLE, NOT_ADDED_HINT, periodName, sourceSince } from './since.js'
@@ -444,6 +459,8 @@ export default {
 	components: { DateSlider, FoundRows, ManualText, NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper, NcNoteCard, NcSelect, RowPage, SearchBox, SeccionTable, Spinner, YearsControls },
 
 	props: {
+		/** Our centre's name, for the paper. */
+		centreName: { type: String, default: '' },
 		/** What the address names, in its order; empty when it names no sección. */
 		place: { type: Array, required: true },
 	},
@@ -456,6 +473,7 @@ export default {
 			EXAMPLES,
 			mdiArrowLeft,
 			mdiOpenInNew,
+			mdiPrinterOutline,
 			NEW_ROW_TITLE,
 			NOT_ADDED_HINT,
 			SINCE,
@@ -728,6 +746,27 @@ export default {
 			return `${this.isSince && month !== '01' ? 'enero a ' : ''}${cutName(this.seccion.serie, month)}`
 		},
 
+		/** The date shown, or January to it, in words. */
+		period() {
+			return this.isSince ? periodName(this.shown, true) : dateName(this.seccion.serie, this.shown)
+		},
+
+		/** What the paper says over the figures: the centre, the dates, and the choices of the controls that nothing else there says. */
+		onPaper() {
+			const years = this.sources?.map(({ anio }) => String(anio))
+			const columns = this.comparacion ? this.columna : this.group
+			return inSentences([
+				this.centreName,
+				years ? `${capitalized(this.cut)} de ${new Intl.ListFormat('es').format(years)}` : this.dated.length > 0 && capitalized(this.period),
+				...(this.row
+					? []
+					: [
+							columns && (columns.id === ALL ? columns.label : `${this.comparacion ? 'Columna' : 'Columnas'}: ${columns.label || 'Sin título'}`),
+							this.onlyFilled && 'Solo filas con datos',
+						]),
+			])
+		},
+
 		/** The dates on screen and where their figures come from; '' when the serie has none there. */
 		origins() {
 			if (this.sources) {
@@ -739,8 +778,7 @@ export default {
 			const { serie } = this.seccion
 			const { origen, fecha_corte: saved } = this.dated.at(-1)
 			const areSeveral = this.dated.length > 1 && this.dated.some((one) => one.origen === PLANILLA)
-			const period = this.isSince ? periodName(this.shown, true) : dateName(serie, this.shown)
-			return `${capitalized(period)}. ${areSeveral ? originsInWords(this.dated.map((one) => ({ name: cutName(serie, one.mes.slice(5)), origen: one.origen }))) : `${capitalized(originText(origen, saved))}.`}`
+			return `${capitalized(this.period)}. ${areSeveral ? originsInWords(this.dated.map((one) => ({ name: cutName(serie, one.mes.slice(5)), origen: one.origen }))) : `${capitalized(originText(origen, saved))}.`}`
 		},
 
 		/** What is said under the table or the row: its place in the form, its dates and its sources. */
@@ -910,6 +948,10 @@ export default {
 					this.isAsking = false
 				}
 			}
+		},
+
+		print() {
+			window.print()
 		},
 
 		datesOf(serie) {
@@ -1417,6 +1459,10 @@ export default {
 	align-items: flex-start;
 }
 
+.estadistica-consult__acciones {
+	display: flex;
+}
+
 .estadistica-consult__titulo {
 	flex: 1 1 320px;
 	min-width: 0;
@@ -1479,6 +1525,61 @@ export default {
 
 	.estadistica-consult__scroll {
 		flex: 1 0 280px;
+	}
+}
+
+/* On paper everything is as long as it is. */
+@media print {
+	.estadistica-consult {
+		print-color-adjust: exact;
+		--color-main-background: Canvas;
+		--color-background-hover: Canvas;
+		--color-background-dark: color-mix(in srgb, CanvasText 12%, Canvas);
+		--color-border: color-mix(in srgb, CanvasText 30%, Canvas);
+		--color-border-maxcontrast: CanvasText;
+		--color-primary-element-light: Canvas;
+	}
+
+	.estadistica-consult,
+	.estadistica-consult__content,
+	.estadistica-consult__header,
+	.estadistica-consult__scroll {
+		display: block;
+		overflow: visible;
+		opacity: 1;
+	}
+
+	.estadistica-consult__header {
+		margin-bottom: 8px;
+		break-after: avoid;
+	}
+
+	/* The way back names the hoja and the sección of a row: on paper, its words alone. */
+	.estadistica-consult__volver {
+		position: static;
+		display: block;
+		margin: 0;
+		padding: 0;
+	}
+
+	.estadistica-consult__volver :deep(.button-vue__icon) {
+		display: none;
+	}
+
+	.estadistica-consult__volver :deep(.button-vue__text) {
+		margin: 0;
+		padding: 0;
+		font-weight: normal;
+	}
+
+	/* What the screen tells by a colour, or under the pointer, is written. */
+	.estadistica-consult :deep(:is(.estadistica-seccion, .estadistica-celdas) tbody .hidden-visually) {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip: auto;
+		white-space: normal;
 	}
 }
 </style>

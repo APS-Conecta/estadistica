@@ -22,7 +22,7 @@
 		<Spinner v-else-if="!resumen" label="Cargando el informe del mes…" />
 
 		<template v-else>
-			<div class="estadistica-report__actions">
+			<div class="estadistica-report__actions estadistica-off-paper">
 				<NcButton variant="primary" @click="print">
 					Imprimir
 				</NcButton>
@@ -87,7 +87,7 @@ import { Spinner } from '../aps/spinner.js'
 import { formatValue } from '../charts.js'
 import metas from '../composables/metas.js'
 import { originText } from '../query.js'
-import { capitalized, lackingOf, nameOf, peopleOf, PLANILLA_STATES, shortfallOf, targetOf } from '../status.js'
+import { capitalized, establishmentName, inSentences, lackingOf, nameOf, peopleOf, PLANILLA_STATES, shortfallOf, targetOf } from '../status.js'
 
 const COLUMNS = ['Meta', 'Resultado', 'Personas', 'Meta exigida', 'Faltan']
 
@@ -118,12 +118,9 @@ export default {
 			return this.planillas ? monthName(`${this.planillas.anio}-${String(this.planillas.mes).padStart(2, '0')}`) : ''
 		},
 
-		/** «Centro de Salud Familiar Uno. Enero de 2027.», or the type and the code where the DEIS register has no name. */
+		/** «Centro de Salud Familiar Uno. Enero de 2027.» */
 		heading() {
-			const { configured, name: registered, type, deisCode } = this.establishment
-			const name = registered ?? (configured ? `${type || 'Establecimiento'} ${deisCode}` : '')
-			const month = this.month && capitalized(this.month)
-			return [name, month].filter(Boolean).map((part) => part.replace(/\.?$/, '.')).join(' ')
+			return inSentences([establishmentName(this.establishment), this.month && capitalized(this.month)])
 		},
 
 		/** The state of the month's planilla of each serie that has the month. */
@@ -212,18 +209,7 @@ export default {
 	display: block;
 }
 
-/* Black on white, whatever the theme on screen: paper has no dark theme. */
 @media print {
-	.estadistica-report,
-	.estadistica-report :deep(*) {
-		color: CanvasText !important;
-		color-scheme: light;
-	}
-
-	.estadistica-report__actions {
-		display: none;
-	}
-
 	.estadistica-report__scroll {
 		overflow: visible;
 	}

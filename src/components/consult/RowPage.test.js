@@ -126,7 +126,7 @@ describe('RowPage', () => {
 	it('opens from its sección by its código, a total by its number, and a closed one too', async () => {
 		const wrapper = await open(['P', 'P6', 'A.1'])
 		const names = wrapper.findAll('.estadistica-seccion__fila')
-		expect(names.map((one) => one.text())).toEqual(['Personas en control', 'Cerrada', 'Total'])
+		expect(names.map((one) => one.text())).toEqual(['Personas en control', 'Cerrada (cerrada)', 'Total'])
 		for (const name of names) {
 			await name.trigger('click')
 		}
@@ -450,6 +450,7 @@ describe('RowPage', () => {
 			expect(wrapper.findAll('[aria-label="Ver como"]')).toHaveLength(1)
 			await button(wrapper, '% del total').trigger('click')
 			expect(rows(wrapper, 'Rango etario y sexo, mujeres, por año')).toEqual([['0 a 4 años', 'no comparable', '–', '0,0 %'], ['5 y más años', 'no comparable', '48,1 %', '42,8 %']])
+			expect(wrapper.find('.estadistica-edades').text()).toContain('Cada porcentaje es del total de su sexo.')
 
 			serve(() => ({ ...ROW, columnas: ROW.columnas.map((one) => one.columna === 6 ? column(6, one.niveles, [null, null, null, 703]) : one) }))
 			const without = await open(YEARS)

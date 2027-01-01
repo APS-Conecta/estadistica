@@ -149,7 +149,7 @@ describe('Consult', () => {
 			['Violencia física'],
 			['Víctima', '5', '2', '3'],
 			['Agresor/a', '6', '2', '4'],
-			['Abuso sexual', '', '', ''],
+			['Abuso sexual (cerrada)', '', '', ''],
 		])
 		expect(wrapper.text()).toContain('El guion (–) significa «sin informar».')
 		expect(wrapper.text()).toContain('En gris, las filas que el formulario tiene cerradas.')
@@ -1046,7 +1046,7 @@ describe('Consult', () => {
 			['Violencia física'],
 			['Víctima', 'no comparable', 'no comparable', '0', ''],
 			['Agresor/a', '‡', '', '3', ''],
-			['Abuso sexual', '', '', '', ''],
+			['Abuso sexual (cerrada)', '', '', '', ''],
 		])
 		const grey = wrapper.findAll('.estadistica-seccion__gris')
 		expect(grey.map((one) => one.attributes('title'))).toEqual(Array(2).fill('No se compara con 2020 ni antes: en el formulario de 2020 la fila dice «Factores de riesgo › Otra».'))

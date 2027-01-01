@@ -17,7 +17,7 @@
 		:aria-label="isLong ? name : undefined"
 		:tabindex="isLong ? 0 : undefined">
 		<!-- Focusable where it may not fit: a person without a mouse scrolls it with the arrows. -->
-		<table :aria-label="name" :class="{ 'estadistica-celdas__tonos': isShaded }">
+		<table :aria-label="name" :class="{ 'estadistica-celdas__tonos': isShaded }" :style="{ '--columnas': heads.length }">
 			<thead>
 				<tr>
 					<th scope="col">
@@ -41,7 +41,7 @@
 						:title="cell.why">
 						<span v-if="cell.estado === 'no_comparable'" class="hidden-visually">no comparable</span>
 						<template v-else>
-							{{ cell.text }}<span v-if="cell.estado === 'no_se_suma'" class="hidden-visually">no se suma</span>
+							{{ cell.text }}<span v-if="cell.estado === 'no_se_suma'" class="hidden-visually"> no se suma</span>
 						</template>
 					</td>
 				</tr>
@@ -159,5 +159,27 @@ export default {
 .estadistica-celdas .estadistica-celdas__tono {
 	background-color: color-mix(in srgb, var(--color-primary-element) calc(5% + 30% * var(--tono)), var(--color-main-background));
 	color: var(--color-main-text);
+}
+
+@media print {
+	.estadistica-celdas {
+		overflow: visible;
+	}
+
+	.estadistica-celdas tr {
+		break-inside: avoid;
+	}
+
+	.estadistica-celdas th:first-child {
+		position: static;
+		min-width: 8em;
+	}
+
+	.estadistica-celdas th,
+	.estadistica-celdas td {
+		padding-inline: 3px;
+		/* What fits beside the names with «no comparable» in every year but one: in bold, its longest word is 6.6 em wide. Up to nine years, that is 13 px. */
+		font-size: min(var(--font-size-small, 13px), calc((990px - 6px * var(--columnas)) / (5.5 + 6.6 * var(--columnas))));
+	}
 }
 </style>

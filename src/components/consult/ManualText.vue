@@ -66,4 +66,13 @@ export default {
 .estadistica-manual__fuente {
 	color: var(--color-text-maxcontrast);
 }
+
+@media print {
+	.estadistica-manual {
+		max-width: none;
+		max-height: none;
+		padding: 0 0 8px;
+		overflow: visible;
+	}
+}
 </style>
