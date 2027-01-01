@@ -2,8 +2,9 @@
 
 - **Status:** accepted (2026-12-31, APS-Conecta/estadistica#285); amends ADR-0004; what a faulty diccionario
   leaves blank added the same day (APS-Conecta/estadistica#286), and so was the sección of another year
-  (APS-Conecta/estadistica#289)
-- **Affects:** `lib/Catalog/`, `lib/Xlsx/XlsxReader.php`, `lib/Migration/Version000023Date20261231180000.php`
+  (APS-Conecta/estadistica#289); when a row and a column are the same in two years added 2027-01-01
+  (APS-Conecta/estadistica#291)
+- **Affects:** `lib/Catalog/`, `lib/Consult/`, `lib/Xlsx/XlsxReader.php`, `lib/Migration/Version000023Date20261231180000.php`
 
 ## Context
 
@@ -72,6 +73,28 @@
 - **A sección of another year is the one of the same hoja with most of the same códigos** (`RemForm::counterpart()`): with
   a tie, the one with the same letter, then the first of the form. The letter alone does not say it: P9 B of 2026 is P9 A
   of 2017 to 2024. When none shares a código, that year's form did not have it, and the page says so.
+- **A figure is set beside another year's only where its row and its column are the same.** `Comparison::follow()` decides
+  it for any row and column of a serie, and nothing else does. It is not the metas' «comparable» (ADR-0009), which reads
+  the labels of a ruta and folds plurals: that one stays as it is.
+  - The form in use is the one of the year shown. The years are followed one by one from it, back and forward, and stop at
+    the first that fails: each is set beside the form in use and beside the year before in that walk. A year with no form,
+    or whose file names no column (B of 2017 and 2019), stops it too: a year is never skipped.
+  - **A row** is the same with the same código, in whatever sección and hoja, and the same text, with the headings above it.
+    Two texts are the same when they are equal, or one is the ending of the other in whole words, once case, accents and
+    punctuation are folded. «<», «≥» and the other signs of arithmetic are not punctuation.
+  - Below the headings both texts start with, one may leave out the next ones. «Depresión leve» is under «Factores de
+    riesgo… › Trastornos del humor» in every form of P6 but 2025's, where it is under «Factores de riesgo…» alone: no
+    ending of the other, and the same row.
+  - **A total with no código** is the one of the sección `RemForm::counterpart()` gives with the same text. Its formula may
+    add other rows each year: each date has its own form's.
+  - **A column** is the same with its whole heading, in the table of the row. When none has it, without the first level, if
+    no other column of the sección has the rest in either year: «Rango etario › 15 a 19 años» was «Grupo de edad (en años) ›
+    15 a 19 años».
+  - What could be two is none: two totals of a sección with one text (P2 A «Indicador Talla/Edad › Total»), or two columns
+    of a table with one heading (A09 F.1 «Implantes dentales»). A código listed twice is its first row's, above.
+  - DEIS's spelling is not corrected: «D.I.U. T de Cobre» of 2017 is not «con Cobre» of 2018.
+  - `GET rem/evolucion` gives a column over every date of the serie, blank where it does not compare, and for each row the
+    first year that fails on each side, why, and that year's text when it is another.
 - **A figure with no column is said, not dropped in silence.** DEIS's file numbers a código's columns from 1. A row whose
   numbers skip one, or that has none, and a row with a figure past its last one, are marked (`sin_columna` in
   `GET rem/seccion`): the figure is in no cell, and its sección does not read as «sin informar».
