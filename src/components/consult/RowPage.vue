@@ -27,6 +27,7 @@
 			:fechas="fechas"
 			:at="at"
 			:serie="fila.serie"
+			:isBlank="isBlank"
 			@go="$emit('go', $event)" />
 		<div v-if="fila.grupos.length" class="estadistica-fila__edades">
 			<AgeBars
@@ -135,6 +136,11 @@ export default {
 		/** The column drawn over the dates: the row's total or, with none, its first. */
 		lead() {
 			return this.columnas.get(this.fila.totales[0]) ?? this.fila.columnas[0]
+		},
+
+		/** Whether nobody filled any cell of the row, at any date. */
+		isBlank() {
+			return this.fila.columnas.every(({ estados }) => estados.every((estado) => estado === 'sin_informar'))
 		},
 
 		totals() {

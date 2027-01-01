@@ -40,7 +40,7 @@ final class ColumnGroups {
 
 	/**
 	 * totales are the row's first column, unless it is an age's, with the others
-	 * under the same total and the same one by sex. A group is the ages under one
+	 * under the same total and the first one of each sex. A group is the ages under one
 	 * heading, all by sex or all without it, when they are parts of one whole
 	 * (edades()); its total is the column of that whole, null when the form has
 	 * none.
@@ -142,6 +142,14 @@ final class ColumnGroups {
 		$isTotal = preg_match(self::TOTAL, self::words($heading)) === 1;
 		$others = array_filter($headings, static fn (array $one): bool => $one['edad'] === null
 			&& (($isTotal && ($one['titulo'][0] ?? '') === $heading) || ($own['sexo'] !== null && $one['sexo'] !== null && $one['sobre'] === $own['sobre'])));
+
+		// Only the first of each sex is the row's: «Total › Hombre», after the ages or «VICTIMARIO/A», counts another thing.
+		$bySex = [];
+		foreach ($others as $columna => ['sexo' => $sexo, 'sobre' => $sobre]) {
+			if ($sexo !== null && $sobre === $own['sobre'] && ($bySex[$sexo] ??= $columna) !== $columna) {
+				unset($others[$columna]);
+			}
+		}
 
 		return array_values(array_unique(array_filter([$first, ...array_values($own['total'] ? self::total($own['resto'], $headings) ?? [] : []), ...array_keys($others)])));
 	}

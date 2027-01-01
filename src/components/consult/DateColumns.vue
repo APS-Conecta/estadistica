@@ -16,7 +16,7 @@
 			{{ name }}
 		</p>
 		<div
-			v-if="highest"
+			v-if="isDrawn"
 			class="estadistica-fechas__todas"
 			role="group"
 			:aria-label="`${serie === 'P' ? 'En cada corte' : 'Mes a mes'}: ir a una fecha`">
@@ -35,11 +35,11 @@
 				<i v-if="one.value !== null" class="estadistica-fechas__barra" />
 			</NcButton>
 		</div>
-		<div v-if="highest" class="estadistica-fechas__anios" aria-hidden="true">
+		<div v-if="isDrawn" class="estadistica-fechas__anios" aria-hidden="true">
 			<span v-for="year in years" :key="year.name" :style="{ flexGrow: year.dates }">{{ year.name }}</span>
 		</div>
 		<p>{{ summary }}</p>
-		<p v-if="highest && columns.some(({ estado }) => estado === 'no_comparable')" class="estadistica-fechas__hint">
+		<p v-if="columna.estados.includes('no_comparable')" class="estadistica-fechas__hint">
 			En gris, las fechas que no se comparan.
 		</p>
 	</section>
@@ -67,6 +67,8 @@ export default {
 		/** The place in them of the date shown. */
 		at: { type: Number, required: true },
 		serie: { type: String, required: true },
+		/** Whether no cell of the whole row is filled at any date. */
+		isBlank: { type: Boolean, required: true },
 	},
 
 	/** A date, when the person presses its column. */
@@ -81,6 +83,11 @@ export default {
 			})
 		},
 
+		/** Whether some date is more than a blank: there is a column to draw, or one to say it cannot be. */
+		isDrawn() {
+			return this.columna.estados.some((estado) => estado !== 'sin_informar')
+		},
+
 		/** The one with the highest figure, the newest of those alike; null with none. */
 		highest() {
 			return this.columns.reduce((best, one) => one.value !== null && (best === null || one.value >= best.value) ? one : best, null)
@@ -91,14 +98,23 @@ export default {
 			return [...new Set(names)].map((name) => ({ name, dates: names.filter((one) => one === name).length }))
 		},
 
+		/** What its figures say, and only that: a date that does not compare, or cannot be read, is not a blank nor a 0. */
+		figures() {
+			const { highest, columna: { cifras, estados } } = this
+			if (highest === null) {
+				return this.isBlank ? 'El centro no tiene cifras en esta fila.' : 'Aquí no hay cifras en las fechas que se comparan.'
+			}
+			if (cifras.some(Boolean)) {
+				return `El más alto: ${figure(highest.value)}, ${this.serie === 'P' ? 'al' : 'en'} ${dateName(this.serie, highest.fecha)}.`
+			}
+			return estados.every((estado) => ['cifra', 'sin_informar'].includes(estado))
+				? 'Todas las cifras informadas son 0.'
+				: 'Todas las cifras de las fechas que se comparan son 0.'
+		},
+
 		summary() {
-			const { highest, columna: { antes, despues, cifras } } = this
-			const first = highest === null
-				? 'El centro no tiene cifras en esta fila.'
-				: cifras.every((value) => !value)
-					? 'Todas las cifras informadas son 0.'
-					: `El más alto: ${figure(highest.value)}, ${this.serie === 'P' ? 'al' : 'en'} ${dateName(this.serie, highest.fecha)}.`
-			return [first, antes && limitInWords(antes, 'desde'), despues && limitInWords(despues, 'hasta')].filter(Boolean).join(' ')
+			const { antes, despues } = this.columna
+			return [this.figures, antes && limitInWords(antes, 'desde'), despues && limitInWords(despues, 'hasta')].filter(Boolean).join(' ')
 		},
 	},
 

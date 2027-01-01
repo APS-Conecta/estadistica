@@ -767,7 +767,7 @@ export default {
 		 */
 		openRow(name) {
 			const { serie, hoja, seccion, anio } = this.seccion
-			this.$emit('open', [serie, hoja, seccion, ROW, name, this.dates.includes(this.mes) ? this.mes : String(anio)])
+			this.$emit('open', [serie, hoja, seccion, ROW, name, this.at < 0 ? String(anio) : this.shown])
 		},
 
 		/**
