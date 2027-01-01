@@ -7,8 +7,9 @@
 	rows in order under their own headings, and our figures at one date. The
 	server says which cells can have a figure (GET rem/seccion); a cell nobody
 	filled is «–», a row with a figure DEIS's file gives no column has a «†», and
-	a total the app cannot read whole, a «‡». Below, what each total adds that
-	does not add every row in every column.
+	a total the app cannot read whole, a «‡». The last column draws the first one
+	over every date. Below, what each total adds that does not add every row in
+	every column.
 -->
 <template>
 	<table class="estadistica-seccion">
@@ -28,6 +29,13 @@
 					:rowspan="cell.rowspan">
 					{{ cell.text }}
 				</th>
+				<th
+					v-if="level === 0"
+					class="estadistica-seccion__evolucion"
+					scope="col"
+					:rowspan="head.length">
+					Evolución
+				</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -35,7 +43,7 @@
 				<th
 					:scope="row.kind === 'heading' ? 'rowgroup' : 'row'"
 					class="estadistica-seccion__name"
-					:colspan="row.kind === 'heading' ? columns.length + 1 : 1"
+					:colspan="row.kind === 'heading' ? columns.length + 2 : 1"
 					:style="{ '--nivel': row.depth }">
 					{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}{{ row.isUnread ? ' ‡' : '' }}
 				</th>
@@ -43,10 +51,18 @@
 					<td v-for="column in columns" :key="column.columna">
 						{{ row.figures.has(column.columna) ? figure(row.figures.get(column.columna)) : '' }}
 					</td>
+					<td class="estadistica-seccion__evolucion">
+						<EvolucionLine
+							v-if="lines.has(row.key)"
+							:fila="lines.get(row.key)"
+							:fechas="evolucion.fechas"
+							:mes="mes"
+							:serie="serie" />
+					</td>
 				</template>
 			</tr>
 			<tr v-if="!rows.length">
-				<td :colspan="columns.length + 1">
+				<td :colspan="columns.length + 2">
 					Ninguna fila tiene cifras en esta fecha.
 				</td>
 			</tr>
@@ -60,6 +76,7 @@
 </template>
 
 <script>
+import EvolucionLine from './EvolucionLine.vue'
 import { normalText } from '../../form-text.js'
 import { isUnread, sumInWords } from './totals.js'
 
@@ -94,6 +111,8 @@ function filled(rows) {
 export default {
 	name: 'SeccionTable',
 
+	components: { EvolucionLine },
+
 	props: {
 		/** What a screen reader calls the table. */
 		name: { type: String, required: true },
@@ -106,6 +125,11 @@ export default {
 		seccion: { type: String, required: true },
 		/** The place in every fila's cifras of the date shown; -1 with none. */
 		at: { type: Number, required: true },
+		/** The date shown, which the line of each row marks. */
+		mes: { type: String, required: true },
+		serie: { type: String, required: true },
+		/** GET rem/evolucion of the first of columns; null while there is none. */
+		evolucion: { type: Object, default: null },
 		/** Whether to leave out the rows with no figure in columns at that date. */
 		onlyFilled: { type: Boolean, default: false },
 	},
@@ -132,6 +156,11 @@ export default {
 				})
 				return cells
 			})
+		},
+
+		/** What GET rem/evolucion gives each fila, by its number in the form. */
+		lines() {
+			return new Map(this.evolucion?.filas.map((one) => [one.fila, one]))
 		},
 
 		/** The filas, with the headings above them the form writes once for several. */
@@ -180,6 +209,7 @@ export default {
 <style scoped>
 /* Separate borders: a collapsed one stays behind when its sticky cell moves. */
 .estadistica-seccion {
+	--evolucion: 190px;
 	border-collapse: separate;
 	border-spacing: 0;
 	margin-bottom: 16px;
@@ -214,6 +244,18 @@ export default {
 .estadistica-seccion thead th[scope='colgroup'] {
 	max-width: none;
 	text-align: center;
+}
+
+.estadistica-seccion .estadistica-seccion__evolucion {
+	min-width: calc(var(--evolucion) + 16px);
+	max-width: none;
+}
+
+/* It fits beside three columns at 1280 px. */
+@media (max-width: 1365px) {
+	.estadistica-seccion {
+		--evolucion: 134px;
+	}
 }
 
 .estadistica-seccion .estadistica-seccion__name {

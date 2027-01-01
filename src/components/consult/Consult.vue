@@ -139,6 +139,9 @@
 						:hoja="seccion.hoja"
 						:seccion="seccion.seccion"
 						:at="at"
+						:mes="shown"
+						:serie="seccion.serie"
+						:evolucion="evolucion"
 						:onlyFilled="onlyFilled" />
 					<p v-if="!seccion.tablas.length">
 						El formulario no tiene filas con código en esta sección.
@@ -147,6 +150,12 @@
 						El guion (–) significa «sin informar».
 						<template v-if="hasRow((fila) => fila.cerrada)">
 							En gris, las filas que el formulario tiene cerradas.
+						</template>
+						<template v-if="evolucion?.fechas.length">
+							La evolución sigue la primera columna de la tabla en todas las fechas: {{ span }}. Cada línea tiene su propia escala, que parte en 0, y se corta en las fechas sin cifra o cuando la fila o la columna no es la misma en el formulario de ese año.
+						</template>
+						<template v-else-if="isLineless">
+							No se pudo leer la evolución.
 						</template>
 					</p>
 				</div>
@@ -169,7 +178,7 @@ import { dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
 import { isUnread } from './totals.js'
 
-/** With more columns than these, a sección opens on its first group: as many fit beside the row names at 1280 px. */
+/** With more columns than these, a sección opens on its first group: as many fit beside the row names at 1280 px, «Evolución» aside. */
 const COLUMNS_THAT_FIT = 5
 
 /** What an address has in the place of its date when it names none: nothing, or a year alone. */
@@ -182,7 +191,7 @@ const ALL = 'todas'
  * What `ask` answers, asked once for each key: a refusal is kept too, a failed connection is not.
  *
  * @param {Map} answers
- * @param {number} key
+ * @param {number|string} key
  * @param {Function} ask
  */
 function once(answers, key, ask) {
@@ -229,6 +238,9 @@ export default {
 			/** The id of the one of groups the person chose, in every year that has it. */
 			chosen: '',
 			onlyFilled: false,
+			/** GET rem/evolucion of the sección shown, in its first column shown; and whether it could not be read. */
+			evolucion: null,
+			isLineless: false,
 		}
 	},
 
@@ -310,16 +322,33 @@ export default {
 		group() {
 			return this.groups.find(({ id }) => id === this.chosen) ?? this.groups[0]
 		},
+
+		/** What to ask GET rem/evolucion, as text: it changes with the form or the first column shown, not with each date of a year. */
+		line() {
+			if (!this.seccion?.tablas.length || !this.dates.length) {
+				return ''
+			}
+			const { anio, serie, hoja, seccion } = this.seccion
+			return JSON.stringify({ anio, serie, hoja, seccion, columna: this.group?.columns[0].columna })
+		},
+
+		/** The first and the last date of evolucion. */
+		span() {
+			const { fechas } = this.evolucion
+			return [...new Set([fechas[0], fechas.at(-1)])].map((mes) => dateName(this.seccion.serie, mes)).join(' a ')
+		},
 	},
 
 	watch: {
 		place: 'follow',
+		line: 'askEvolucion',
 	},
 
 	created() {
-		/** The year's answers, by year: GET rem/hojas, and GET rem/seccion of the sección open. Each is asked for once. */
+		/** The year's answers, by year: GET rem/hojas, and GET rem/seccion of the sección open. Each is asked for once, and so is each of its columns' GET rem/evolucion. */
 		this.indexes = new Map()
 		this.secciones = new Map()
+		this.evoluciones = new Map()
 		/** The sección open, as its place names it, and the place a movement of the slider leaves and reaches. */
 		this.opening = ''
 		this.leaving = null
@@ -382,6 +411,25 @@ export default {
 			return once(this.secciones, anio, () => ocsGet('rem/seccion', { anio, serie, hoja, seccion, ...(de !== anio && { de }) }))
 		},
 
+		/** @param {string} line what to ask, or '' for nothing; an answer that comes when it is another one is dropped */
+		async askEvolucion(line) {
+			Object.assign(this, { evolucion: null, isLineless: false })
+			if (!line) {
+				return
+			}
+			try {
+				const answer = await once(this.evoluciones, line, () => ocsGet('rem/evolucion', JSON.parse(line)))
+				if (line === this.line) {
+					this.evolucion = answer
+				}
+			} catch (error) {
+				warnError('could not read the evolución', error)
+				if (line === this.line) {
+					this.isLineless = true
+				}
+			}
+		},
+
 		/** Shows what the address names, in the list and beside it. A date of the sección already open leaves in place all it can. */
 		async follow() {
 			if (!this.index) {
@@ -394,6 +442,7 @@ export default {
 			this.opening = opening
 			if (!isMove) {
 				this.secciones = new Map()
+				this.evoluciones = new Map()
 				Object.assign(this, { seccion: null, chosen: '' })
 			}
 			Object.assign(this, { refused: null, isWaiting: true })

@@ -74,9 +74,11 @@ const SECCION = {
 
 const envelope = (data) => ({ data: { ocs: { data } } })
 const refusal = (message) => Object.assign(new Error('HTTP 422'), { response: { data: { ocs: { data: { message } } } } })
-const serve = (seccion) => get.mockImplementation(async (url) => envelope(url.endsWith('/rem/hojas') ? INDEX : seccion))
+/** GET rem/evolucion with no row: what the tests of everything else get. */
+const LINELESS = { fechas: CUTS, filas: [] }
+const serve = (seccion, evolucion = LINELESS) => get.mockImplementation(async (url) => envelope({ hojas: INDEX, seccion, evolucion }[url.split('/').at(-1)]))
 
-/** What each request for one of the two routes asked. */
+/** What each request for one of the three routes asked. */
 const asked = (route) => get.mock.calls.filter(([url]) => url.endsWith(`/rem/${route}`)).map(([, { params }]) => params)
 
 async function open(place) {
@@ -84,8 +86,9 @@ async function open(place) {
 	await flushPromises()
 	return wrapper
 }
-const heads = (wrapper) => wrapper.findAll('thead tr').map((tr) => tr.findAll('th').map((th) => th.text()))
-const lines = (wrapper) => wrapper.findAll('tbody tr').map((tr) => tr.findAll('th, td').map((cell) => cell.text()))
+/** The headings and the rows, but for «Evolución». */
+const heads = (wrapper) => wrapper.findAll('thead tr').map((tr) => tr.findAll('th:not(.estadistica-seccion__evolucion)').map((th) => th.text()))
+const lines = (wrapper) => wrapper.findAll('tbody tr').map((tr) => tr.findAll('th, td:not(.estadistica-seccion__evolucion)').map((cell) => cell.text()))
 /** Opens the «Columnas» control, or closes it. NcSelect lists its options at the end of the page. */
 async function toggle(wrapper) {
 	await wrapper.find('.vs__selected-options').trigger('mousedown')
@@ -287,7 +290,8 @@ describe('Consult', () => {
 	}
 	/** Serves them; with no year asked, the newest. */
 	const years = (answers = FORMS, newest = 2026) => get.mockImplementation(async (url, { params }) => {
-		const answer = answers[params.anio ?? newest][url.endsWith('/rem/hojas') ? 'index' : 'seccion']
+		const route = url.split('/').at(-1)
+		const answer = route === 'evolucion' ? LINELESS : answers[params.anio ?? newest][route === 'hojas' ? 'index' : 'seccion']
 		if (answer instanceof Error) {
 			throw answer
 		}
@@ -656,5 +660,153 @@ describe('Consult', () => {
 			'«Con otra» suma solo estas filas: «Una» y «Dos»; «Lejana» (hoja P6, sección B); y menos en la columna «Mujeres».',
 			'«Parte» suma solo estas filas: «Tres» y «Cuatro»; y menos en la columna «Mujeres».',
 		])
+	})
+
+	/** One row of GET rem/evolucion over CUTS. */
+	const line = (fila, cifras, more = {}) => ({ fila, cifras, antes: null, despues: null, ...more })
+	const stop = (anio, motivo, niveles = []) => ({ anio, motivo, niveles })
+	/** The path, the dot and the words of the line of the nth row, headings left out; null with none. */
+	function drawn(wrapper, n = 0) {
+		const svg = wrapper.findAll('td.estadistica-seccion__evolucion')[n].find('svg')
+		const dot = svg.exists() && svg.find('circle')
+		return svg.exists() ? { path: svg.find('path').attributes('d'), dot: dot.exists() ? [Math.round(parseFloat(dot.attributes('cx'))), dot.attributes('cy')] : null, words: svg.find('title').text() } : null
+	}
+
+	it('draws the first column shown over every date in «Evolución», from 0, and says it in words', async () => {
+		serve(SECCION, { fechas: CUTS, filas: [line(13, [500, 251, 750, 1000]), line(15, [])] })
+		const wrapper = await open(['P', 'P6', 'A.1'])
+
+		expect(asked('evolucion')).toEqual([{ anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1', columna: 4 }])
+		const head = wrapper.find('thead .estadistica-seccion__evolucion')
+		expect([head.text(), head.attributes('scope'), head.attributes('rowspan')]).toEqual(['Evolución', 'col', '2'])
+		expect(drawn(wrapper)).toEqual({
+			path: 'M6 13L65.3 17.5L124.7 8.5L184 4',
+			dot: [97, '4'],
+			words: 'De 500 (30 de junio de 2017) a 1.000 (30 de junio de 2026). La menor es 251 (31 de diciembre de 2017) y la mayor, 1.000 (30 de junio de 2026). Con cifra comparable en 4 de 4 fechas.',
+		})
+		expect(wrapper.find('svg.estadistica-evolucion').attributes('role')).toBe('img')
+		expect([1, 2, 3].map((n) => drawn(wrapper, n)), 'a row with no figure at any date, one with no line, and a closed one').toEqual([null, null, null])
+		expect(wrapper.text()).toContain('La evolución sigue la primera columna de la tabla en todas las fechas: 30 de junio de 2017 a 30 de junio de 2026.')
+	})
+
+	it('leaves a gap in the line at a date with no figure, and a dot where no other date is beside it', async () => {
+		serve(SECCION, { fechas: CUTS, filas: [line(13, [1000, null, 0, 500]), line(15, [0, null, 0, null]), line(16, [null, 8, null, null])] })
+		const wrapper = await open(['P', 'P6', 'A.1'])
+
+		expect(drawn(wrapper).path).toBe('M6 4h.01M124.7 22L184 13')
+		expect(drawn(wrapper, 1)).toMatchObject({ path: 'M6 22h.01M124.7 22h.01', dot: null })
+		expect(drawn(wrapper, 2).words).toBe('Una sola cifra: 8 (31 de diciembre de 2017). Con cifra comparable en 1 de 4 fechas.')
+	})
+
+	it('draws a total under 0 below it', async () => {
+		serve(SECCION, { fechas: CUTS, filas: [line(13, [-10, 0, null, 10])] })
+
+		expect(drawn(await open(['P', 'P6', 'A.1'])).path).toBe('M6 22L65.3 13M184 4h.01')
+	})
+
+	it.each([
+		[{ antes: stop(2024, 'otro_texto', ['FACTORES DE RIESGO', 'Otra']) }, 'No se compara con 2024 ni antes: en el formulario de 2024 la fila dice «Factores de riesgo › Otra».'],
+		[{ antes: stop(2024, 'sin_formulario') }, 'No se compara con 2024 ni antes: la app no tiene el formulario de 2024.'],
+		[{ antes: stop(2024, 'sin_fila') }, 'No se compara con 2024 ni antes: el formulario de 2024 no tiene esta fila.'],
+		[{ antes: stop(2024, 'fila_repetida') }, 'No se compara con 2024 ni antes: el formulario de 2024 tiene más de una fila que podría ser esta.'],
+		[{ despues: stop(2027, 'sin_columna') }, 'No se compara con 2027 ni después: el formulario de 2027 no tiene esta columna.'],
+		[{ despues: stop(2027, 'columna_repetida') }, 'No se compara con 2027 ni después: el formulario de 2027 tiene más de una columna con este título.'],
+	])('says from which year a row does not compare, and why: %j', async (more, sentence) => {
+		serve(SECCION, { fechas: CUTS, filas: [line(13, [null, null, 5, 6], more)] })
+
+		expect(drawn(await open(['P', 'P6', 'A.1'])).words.endsWith(` Con cifra comparable en 2 de 4 fechas. ${sentence}`)).toBe(true)
+	})
+
+	it('asks for the evolución of another first column once, and not again at another date of the year', async () => {
+		const two = { ...SECCION, fechas: [{ ...SECCION.fechas[0], mes: '2026-06' }, { ...SECCION.fechas[0], mes: '2026-12' }] }
+		get.mockImplementation(async (url, { params }) => envelope({
+			hojas: { ...INDEX, series: INDEX.series.map((one) => ({ ...one, fechas: ['2026-06', '2026-12'] })) },
+			seccion: two,
+			evolucion: { fechas: ['2026-06', '2026-12'], filas: [line(13, params.columna === 4 ? [1, 2] : [30, 10])] },
+		}[url.split('/').at(-1)]))
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(drawn(wrapper).dot).toEqual([3, '13'])
+		await drag(wrapper, 1)
+		expect(drawn(wrapper).dot, 'the dot goes to the date').toEqual([97, '4'])
+		expect(asked('evolucion')).toHaveLength(1)
+
+		await choose(wrapper, 'Rango etario')
+		expect(drawn(wrapper).words).toContain('De 30 (30 de junio de 2026) a 10 (31 de diciembre de 2026).')
+		await choose(wrapper, 'Total')
+		await choose(wrapper, 'Todas las columnas (7)')
+		expect(asked('evolucion').map(({ columna }) => columna)).toEqual([4, 7])
+	})
+
+	it('asks for each year\'s own form, with the first column of each table where no group is offered', async () => {
+		years()
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		await drag(wrapper, 0)
+
+		expect(asked('evolucion')).toEqual([
+			{ anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1', columna: 4 },
+			{ anio: 2017, serie: 'P', hoja: 'P6', seccion: 'A' },
+		])
+	})
+
+	it('drops the line of a column that is no longer the first shown', async () => {
+		const held = []
+		get.mockImplementation((url, { params }) => url.endsWith('/rem/evolucion')
+			? new Promise((resolve) => held.push(() => resolve(envelope({ fechas: CUTS, filas: [line(13, [params.columna, null, null, null])] }))))
+			: Promise.resolve(envelope(url.endsWith('/rem/hojas') ? INDEX : SECCION)))
+		const wrapper = await open(['P', 'P6', 'A.1'])
+		await choose(wrapper, 'Rango etario')
+		held[1]()
+		await flushPromises()
+		held[0]()
+		await flushPromises()
+
+		expect(drawn(wrapper).words).toContain('Una sola cifra: 7 (')
+	})
+
+	it('drops the failure of a column that is no longer the first shown', async () => {
+		const held = []
+		get.mockImplementation((url) => url.endsWith('/rem/evolucion')
+			? new Promise((resolve, reject) => held.push(() => reject(new Error('Network Error'))))
+			: Promise.resolve(envelope(url.endsWith('/rem/hojas') ? INDEX : SECCION)))
+		const wrapper = await open(['P', 'P6', 'A.1'])
+		await choose(wrapper, 'Rango etario')
+		held[1]()
+		await flushPromises()
+		expect(wrapper.text()).toContain('No se pudo leer la evolución.')
+		held[0]()
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('No se pudo leer la evolución.')
+	})
+
+	it('shows the table without its lines when they cannot be read, and says so', async () => {
+		get.mockImplementation(async (url) => {
+			if (url.endsWith('/rem/evolucion')) {
+				throw new Error('Network Error')
+			}
+			return envelope(url.endsWith('/rem/hojas') ? INDEX : SECCION)
+		})
+		const wrapper = await open(['P', 'P6', 'A.1'])
+
+		expect(lines(wrapper)[0]).toEqual(['Personas en control', '1.004', '301', '703'])
+		expect(wrapper.text()).toContain('No se pudo leer la evolución.')
+		expect(wrapper.text()).not.toContain('La evolución sigue')
+	})
+
+	it('says nothing of an evolución with no date: the figures went while the page was open', async () => {
+		serve(SECCION, { fechas: [], filas: [line(13, [])] })
+		const wrapper = await open(['P', 'P6', 'A.1'])
+
+		expect(wrapper.text()).toContain('El guion (–) significa «sin informar».')
+		expect(wrapper.text()).not.toContain('evolución')
+	})
+
+	it('asks for no evolución where there is no date, or no row with a código', async () => {
+		get.mockImplementation(async (url) => envelope(url.endsWith('/rem/hojas') ? { ...INDEX, series: INDEX.series.map((one) => ({ ...one, fechas: [] })) } : SECCION))
+		await open(['P', 'P6', 'A.1'])
+		serve({ ...SECCION, tablas: [] })
+		await open(['P', 'P6', 'A.1'])
+
+		expect(asked('evolucion')).toEqual([])
 	})
 })
