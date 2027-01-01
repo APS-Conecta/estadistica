@@ -1,9 +1,32 @@
 // SPDX-FileCopyrightText: 2026 APS Conecta
 // SPDX-License-Identifier: AGPL-3.0-or-later
 /** A figure of «Consultar el REM» as the page writes it, and what it says where there is none. */
+import { stopInWords } from './stops.js'
 
 /** @param {?number} value null when nobody filled the cell */
 export const figure = (value) => value === null ? '–' : value.toLocaleString('es-CL', { maximumFractionDigits: 6 })
+
+/** @param {?number} value from the first year to the last; null when there is no change to tell */
+export const change = (value) => value === null ? '' : value.toLocaleString('es-CL', { maximumFractionDigits: 6, signDisplay: 'exceptZero' }).replace('-', '−')
+
+/** What a table writes in a cell with no figure, by its estado; nothing in the others. */
+export const WITHOUT_FIGURE = { sin_informar: '–', ilegible: '‡' }
+
+/**
+ * A cell of a table: its figure, its text and, where that date does not compare, why.
+ *
+ * @param {object} columna one of the columnas of GET rem/fila
+ * @param {number} i the place of a date up to the year of its form
+ */
+export function cellOf({ cifras, estados, antes }, i) {
+	const [value, estado] = [cifras[i], estados[i]]
+	return {
+		value,
+		estado,
+		text: estado === 'cifra' ? figure(value) : WITHOUT_FIGURE[estado],
+		why: estado === 'no_comparable' && antes ? stopInWords(antes, 'antes') : undefined,
+	}
+}
 
 /** What a cell with no figure is, by its estado in GET rem/fila. */
 const STATES = {

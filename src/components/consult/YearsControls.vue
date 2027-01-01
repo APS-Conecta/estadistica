@@ -17,7 +17,7 @@
 				:aria-pressed="one.isOn ? 'true' : 'false'"
 				:variant="one.isOn ? 'primary' : 'tertiary'"
 				:disabled="Boolean(one.missing)"
-				@click="toggle(one)">
+				@click="$emit('toggle', one.anio)">
 				{{ one.anio }}{{ one.missing }}
 			</NcButton>
 		</div>
@@ -55,8 +55,8 @@ export default {
 		mes: { type: String, required: true },
 	},
 
-	/** {anios, mes}: what the person chose, with the years a cut leaves out kept for another one. */
-	emits: ['change'],
+	/** toggle: the year pressed. change, {anios, mes}: another cut, with the years it leaves out kept. */
+	emits: ['change', 'toggle'],
 
 	computed: {
 		strip() {
@@ -73,16 +73,6 @@ export default {
 
 		months() {
 			return [...new Set(this.dates.map((date) => date.slice(5)))].sort().map((id) => ({ id, label: capitalized(cutName(this.serie, id)) }))
-		},
-	},
-
-	methods: {
-		toggle({ anio, isOn }) {
-			if (!isOn) {
-				this.$emit('change', { anios: [...this.kept, anio].sort(), mes: this.mes })
-			} else if (this.anios.length > 1) {
-				this.$emit('change', { anios: this.kept.filter((one) => one !== anio), mes: this.mes })
-			}
 		},
 	},
 }

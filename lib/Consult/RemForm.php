@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Consult;
 
+use APS\Common\Text;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Catalog\FormStructure;
 use OCA\Estadistica\Db\IngestStateMapper;
@@ -31,7 +32,7 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-import-type Celda from Comparison
  * @psalm-import-type Grupos from ColumnGroups
  * @psalm-import-type GrupoDeEdades from ColumnGroups
- * @psalm-type FilaEntera = array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, antes: ?Fin, despues: ?Fin}>, totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>}
+ * @psalm-type FilaEntera = array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, antes: ?Fin, despues: ?Fin}>, totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>, otras_edades: list<int>}
  * @psalm-type Evolucion = array{fechas: list<string>, filas: list<array{fila: int, cifras: list<?float>, antes: ?Fin, despues: ?Fin}>}
  * @psalm-type Comparacion = array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, cambio: ?float, antes: ?Fin}>}
  * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
@@ -289,7 +290,9 @@ class RemForm {
 	 * what read() says, and no_comparable where the row or the column is not the
 	 * same; antes and despues are as in evolucion(), by column. $fila is the
 	 * row's código or, when it has none, its number. With $de, that number and
-	 * $seccion are the ones of the form of that year.
+	 * $seccion are the ones of the form of that year. otras_edades are the years
+	 * whose form has the same row with an age this one has not, up to the first
+	 * where none of its columns compares.
 	 *
 	 * @return FilaEntera
 	 * @throws RefusedException
@@ -320,6 +323,10 @@ class RemForm {
 			$this->sources($serie, $estab, $dates[$serie] ?? [], $fechas),
 			$this->read($serie, $estab, array_map(static fn (array $rows): array => $rows[$n] ?? [], $followed['anios']), $fechas),
 		]);
+		$headings = array_intersect_key($tabla['columnas'], array_flip($columnas));
+		$own = array_map(Text::fold(...), array_merge(...$headings));
+		$others = array_keys(array_filter($followed['filas'], static fn (array $rows): bool => array_diff(self::edadesOf($rows[$n]), $own) !== []));
+		sort($others);
 
 		return [
 			'anio' => $anio,
@@ -343,7 +350,7 @@ class RemForm {
 					'despues' => $followed['despues'][$n][$columna] ?? null,
 				];
 			}, $columnas),
-		] + ColumnGroups::of(array_intersect_key($tabla['columnas'], array_flip($columnas)));
+		] + ColumnGroups::of($headings) + ['otras_edades' => $others];
 	}
 
 	/**
@@ -381,6 +388,16 @@ class RemForm {
 		};
 
 		return array_values(array_intersect(array_keys($tabla['columnas']), $celdas));
+	}
+
+	/**
+	 * @param array{fila: array, tabla: array, ...} $row
+	 * @return list<string> the ages its columns are of (ColumnGroups), folded
+	 */
+	private static function edadesOf(array $row): array {
+		$grupos = ColumnGroups::of(array_intersect_key($row['tabla']['columnas'], array_flip(self::columnasOf($row))))['grupos'];
+
+		return array_map(Text::fold(...), array_column(array_merge(...array_column($grupos, 'edades')), 'edad'));
 	}
 
 	/**
