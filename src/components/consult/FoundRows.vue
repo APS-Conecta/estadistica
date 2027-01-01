@@ -210,7 +210,7 @@ export default {
 	width: 100%;
 }
 
-@media (max-width: 1020px) {
+@media screen and (max-width: 1020px) {
 	.estadistica-halladas {
 		overflow: visible;
 	}

@@ -2308,11 +2308,28 @@ SCROLLED = """() => {
 }"""
 
 
+def evolucion_shows(page, where, shown):
+    """The heading «Evolución» of the open table is visible, or not, in a window of each width of `shown` (#302)."""
+    failures = []
+    heading = page.get_by_role("columnheader", name="Evolución", include_hidden=True)
+    for width, is_shown in shown.items():
+        page.set_viewport_size({"width": width, "height": 800})
+        try:
+            expect(heading).to_have_count(1)
+            expect(heading).to_be_visible(visible=is_shown)
+        except AssertionError:
+            failures.append(
+                f"{where} at {width} px: «Evolución» is not {'visible' if is_shown else 'hidden'}"
+            )
+    return failures
+
+
 def rem_fits(page, where):
     """«Consultar el REM» at every width (#302), over SERIE_P_YEARS and SERIE_A_N: P6 A.1, A05 N and the page of a row, at a
     date and by five years, at each of WINDOWS in light, and at 1280 and 390 px in dark too. Nothing scrolls sideways but, on a
     phone, the tables, with their headings and their names in view; there every control is 44 px high and is reached by
-    the keyboard in the order it is read. And what the app's menu does (rem_menu)."""
+    the keyboard in the order it is read. Up to 1180 px «Evolución» leaves the years and not a date. And what the app's
+    menu does (rem_menu)."""
     failures = rem_menu(page, where)
     size = page.viewport_size
     five = ",".join(map(str, range(METAS_YEAR - 4, METAS_YEAR + 1)))
@@ -2357,6 +2374,12 @@ def rem_fits(page, where):
                 name += "-oscuro" if theme == "dark" else ""
                 page.screenshot(path=str(SHOTS / f"{name}.png"), animations="disabled")
             page.emulate_media(color_scheme="light")
+        if place == "p6":
+            failures += evolucion_shows(page, f"{where} {place}", {1180: True})
+        if place == "p6-anios":
+            failures += evolucion_shows(
+                page, f"{where} {place}", {1181: True, 1180: False}
+            )
 
     asked = ["Pregunta al REM", "Buscar"]
     seen = ["Excel", "Imprimir", "Una fecha", "Comparar años", "Fecha anterior", "Fecha"]  # fmt: skip
@@ -2492,8 +2515,9 @@ def rem_since(page, where):
 
 def rem_search(page, where):
     """The search of «Consultar el REM» (#296) over SERIE_P: a list, by the keyboard alone, and a row of it and Back; a row
-    that opens at once, with the others that fit; a hoja; no match; and a failure. At 1280 and 390 px. And over
-    SERIE_A_FORMS, a row only the form of 2027 has, when the figures end in 2026."""
+    that opens at once, with the others that fit; a hoja; no match; and a failure. At 1280 and 390 px; the list without
+    «Evolución» up to 1180 px, and on paper as wide in any window. And over SERIE_A_FORMS, a row only the form of 2027 has,
+    when the figures end in 2026."""
     failures = []
     size = page.viewport_size
     page.set_viewport_size({"width": 1280, "height": 800})
@@ -2560,6 +2584,19 @@ def rem_search(page, where):
     page.go_back()
     is_at("#/rem/buscar", "Back from a row")
     shows(titles, f"con «{question}»", "Back from a row")
+    failures += evolucion_shows(page, f"{where} the list", {1181: True, 1180: False})
+    page.emulate_media(media="print")
+    figures = page.get_by_role("columnheader", name="Última cifra")
+    widths = {}
+    for width in (1281, 1000):
+        page.set_viewport_size({"width": width, "height": 800})
+        widths[width] = figures.bounding_box()["width"]
+    if widths[1000] != widths[1281]:
+        failures.append(
+            f"{where}: on paper the figures of the list are as wide, by the window, as {widths}"
+        )
+    page.emulate_media(media="null")
+    page.set_viewport_size({"width": 1280, "height": 800})
 
     ask("depresión en control")
     shows(titles, "depresión en control", "a second question")

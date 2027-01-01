@@ -157,6 +157,12 @@ describe('Consult', () => {
 		expect(wrapper.emitted('open')).toEqual([[['P', 'P7', '12', '2026-06']], [['P', 'P8', 'B', '2026-06']], [['P', 'P6', 'B.1', '2026-06']]])
 	})
 
+	it('has no sección to choose from its select until a hoja is open', async () => {
+		const disabled = async (place) => (await open(place)).findAll('.estadistica-lugar input').map((one) => [one.element.labels[0].textContent.trim(), one.element.disabled])
+		expect(await disabled([])).toEqual([['Hoja', false], ['Sección', true]])
+		expect(await disabled(['P', 'P6', 'A.1'])).toEqual([['Hoja', false], ['Sección', false]])
+	})
+
 	it('shows the sección its address names on the first heading group, with the rows under their headings', async () => {
 		const wrapper = await open(['P', 'P6', 'A.1'])
 		expect(asked('seccion')[0]).toEqual({ anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1' })
