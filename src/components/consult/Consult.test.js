@@ -140,7 +140,7 @@ describe('Consult', () => {
 		expect(asked('seccion')[0]).toEqual({ anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1' })
 		expect(wrapper.find('[aria-current]').text()).toBe('A.1En APS al corte')
 		expect(wrapper.find('h3').text()).toBe('Sección A.1: En APS al corte')
-		expect(wrapper.find('header').text()).toContain('30 de junio de 2026. Planilla del establecimiento, guardada el 3 de julio de 2026.')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toBe('Formulario de 2026: Serie P, hoja P6, sección A.1. 30 de junio de 2026. Planilla del establecimiento, guardada el 3 de julio de 2026.')
 
 		expect(heads(wrapper)).toEqual([['Fila', 'Total'], ['Ambos sexos', 'Hombres', 'Mujeres']])
 		expect(lines(wrapper)).toEqual([
@@ -325,7 +325,7 @@ describe('Consult', () => {
 		serve({ ...SECCION, serie: 'D', fecha: '2026-03', fechas: [{ ...SECCION.fechas[0], mes: '2026-03' }] })
 		const { wrapper } = await walk('D', 'D15', 'A')
 		expect(slider(wrapper).attributes('aria-valuetext'), 'its newest date with a figure, not the serie\'s').toBe('marzo de 2026')
-		expect(wrapper.find('header').text()).toContain('Marzo de 2026. Planilla')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('Marzo de 2026. Planilla')
 	})
 
 	it('shows a date of another year in that year\'s form, in the list and in the table, asking for each year once', async () => {
@@ -359,7 +359,7 @@ describe('Consult', () => {
 		await drag(wrapper, 0)
 		expect(slider(wrapper).attributes('aria-valuetext')).toBe('30 de junio de 2017')
 		expect(lines(wrapper)[0]).toEqual(['Personas en control', '1.004', '301', '703'])
-		expect(wrapper.find('header').text(), 'the figures\' own date').toContain('30 de junio de 2026.')
+		expect(wrapper.find('.estadistica-consult__fuente').text(), 'the figures\' own date').toContain('30 de junio de 2026.')
 		expect([region().attributes('aria-busy'), region().classes('estadistica-consult__scroll--waiting')]).toEqual(['true', true])
 
 		release.forEach((one) => one())
@@ -402,7 +402,7 @@ describe('Consult', () => {
 		years()
 		await drag(wrapper, 3)
 		await drag(wrapper, 2)
-		expect(wrapper.find('header').text()).toContain('30 de junio de 2025.')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('30 de junio de 2025.')
 	})
 
 	it('the address follows a drag, which is one step of the history; so is a press on an arrow, and a key held down', async () => {
@@ -455,7 +455,7 @@ describe('Consult', () => {
 		const isAtTheCutOf2026 = (wrapper) => {
 			expect(asked('seccion')[0]).toEqual({ anio: 2026, ...place, de: 2027 })
 			expect(slider(wrapper).attributes('aria-valuetext')).toBe('31 de diciembre de 2026')
-			expect(wrapper.find('header').text()).toContain('31 de diciembre de 2026.')
+			expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('31 de diciembre de 2026.')
 			expect(wrapper.find('.estadistica-consult__list').text()).toContain('Serie P de 2026.')
 		}
 		const chosen = await walk('P', 'P6', 'A.1')
@@ -505,7 +505,7 @@ describe('Consult', () => {
 		expect(wrapper.find('.notecard--info').text()).toBe('El centro no tiene cifras en esa fecha.')
 		expect(slider(wrapper).attributes('aria-valuetext')).toBe('elige una fecha')
 		await drag(wrapper, 2)
-		expect(wrapper.find('header').text()).toContain('30 de junio de 2025.')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('30 de junio de 2025.')
 	})
 
 	it('has no slider while the centre has no figure in the serie', async () => {
@@ -896,7 +896,7 @@ describe('Consult', () => {
 		expect(asked('comparacion')).toEqual([{ anios: '2019,2020,2025,2026', mes: 6, serie: 'P', hoja: 'P6', seccion: 'A.1' }])
 		expect(heads(wrapper)).toEqual([['Fila', '2019', '2020', '2025', '2026', 'Cambio 2019 a 2026']])
 		expect(lines(wrapper)[0]).toEqual(['Personas en control', '2.019', '2.020', '2.025', '2.026', '+7'])
-		expect(wrapper.find('header').text()).toContain('30 de junio de cada año. Datos públicos DEIS.')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('30 de junio de cada año. Datos públicos DEIS.')
 		expect(drawn(wrapper).dot, 'the newest date compared').toEqual([97, '4'])
 		expect(wrapper.text()).toContain('La evolución sigue la columna que se compara en todas las fechas')
 
@@ -949,7 +949,7 @@ describe('Consult', () => {
 		serveComparison(null, {}, { ...SECCION, serie: 'D' })
 		const { wrapper } = await walk('D', 'D15', 'A', 'comparar', '2025,2026', '06', '2026')
 		expect(wrapper.find('.estadistica-consult__mes label').text()).toBe('Mes')
-		expect(wrapper.find('header').text()).toContain('Junio de cada año.')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('Junio de cada año.')
 		expect(await pick(wrapper, 'mes', 'Mayo'), 'the months with a figure in some year').toEqual(['Marzo', 'Mayo', 'Junio'])
 		expect(strip(wrapper)).toEqual(['2025 on', '(2026 (sin cifras))'])
 	})
@@ -1071,7 +1071,7 @@ describe('Consult', () => {
 	it('says which years are of a planilla and which of DEIS', async () => {
 		serveComparison(null, { anios: [{ anio: 2019, origen: DEIS }, { anio: 2020, origen: null }, { anio: 2025, origen: DEIS }, { anio: 2026, origen: 'planilla del establecimiento' }].map((one) => ({ fecha_corte: null, ...one })) })
 		const { wrapper } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2020,2025,2026', '06', '2026')
-		expect(wrapper.find('header').text()).toContain('30 de junio de cada año. Datos públicos DEIS en 2019 y 2025. Planilla del establecimiento en 2026.')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('30 de junio de cada año. Datos públicos DEIS en 2019 y 2025. Planilla del establecimiento en 2026.')
 	})
 
 	it('names the column over the years where there is none to choose, and whose formula the totals\' note tells', async () => {

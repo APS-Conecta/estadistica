@@ -97,7 +97,9 @@ answers the local series, month by month. No route takes one.
 **Consultar el REM** — the page where any figure the centre reported is read in its place in the form, counted by a meta
 or not: a sección of a hoja, with the local series cell by cell and the totales del formulario over it. A blank
 cell is **sin informar** («–»), never 0; a fila cerrada has no figure (docs/adr/0006). A date of another year is read in
-that year's own form, in the sección with most of the same códigos (docs/adr/0015).
+that year's own form, in the sección with most of the same códigos (docs/adr/0015). Under each table and fila it says the
+place in the form, the dates and the origen of each. «Planilla» opens the planilla whose figures are on screen, when they
+are of one alone and the person asking holds it in their own Files.
 
 **Comparable**, of a fila and a columna in «Consultar el REM» — the same in the form of another year: same código and same
 text, same heading, with every year between them the same too (docs/adr/0015). It is not the **comparable** of the

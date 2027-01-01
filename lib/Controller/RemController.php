@@ -77,8 +77,10 @@ class RemController extends OCSController {
 	 * fechas are the months the establishment reported in the serie (mes,
 	 * YYYY-MM), oldest first, each with its origen: «planilla del
 	 * establecimiento», saved that day (fecha_corte, YYYY-MM-DD), or «datos
-	 * públicos DEIS», cut at the year's fecha de corte (YYYY-MM). fecha is the
-	 * newest with a figure in this sección; null with none.
+	 * públicos DEIS», cut at the year's fecha de corte (YYYY-MM). enlace is the
+	 * path of this Nextcloud that opens the planilla those figures are of, for
+	 * whoever holds it in their own Files; null for anyone else, and for DEIS's.
+	 * fecha is the newest with a figure in this sección; null with none.
 	 *
 	 * With de, seccion is the name the form of that year gives it, and the
 	 * answer is the sección of the same hoja that has most of its códigos in
@@ -123,7 +125,7 @@ class RemController extends OCSController {
 	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
 	 * @param string $seccion the sección's name, as GET rem/hojas gives it
 	 * @param ?int $de the year whose form gives seccion that name; when omitted, anio
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, con_manual: bool, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool, columnas: list<int>}>, celdas: list<int>, no_suman: list<?string>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, con_manual: bool, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string, enlace: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool, columnas: list<int>}>, celdas: list<int>, no_suman: list<?string>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The sección and its figures
 	 * 422: Understood and refused, as a hoja the year's form does not have — {message: the Spanish sentence}

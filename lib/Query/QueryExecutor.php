@@ -277,4 +277,21 @@ class QueryExecutor {
 
 		return $months;
 	}
+
+	/**
+	 * The file whose figures are each month's, of those planillas() gives of
+	 * one serie and year: YYYY-MM → file id. It runs only inside readOnly().
+	 *
+	 * @return array<string, int>
+	 */
+	public function planillaFiles(string $serie, int $anio, int $estab): array {
+		$result = $this->db->executeQuery('SELECT mes, file_id FROM (' . QueryCompiler::PLANILLAS . ') n WHERE estab = ? AND serie = ? AND anio = ?', [$estab, $serie, $anio]);
+		$files = [];
+		while (($row = $result->fetch()) !== false) {
+			$files[sprintf('%04d-%02d', $anio, (int)$row['mes'])] = (int)$row['file_id'];
+		}
+		$result->closeCursor();
+
+		return $files;
+	}
 }

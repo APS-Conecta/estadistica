@@ -1226,8 +1226,8 @@ def rem_page(page, where):
     failures += says(
         page,
         where,
-        "30 de junio de 2026. Datos públicos DEIS, con cifras hasta junio de 2026.",
-        "P6 A.1's date",
+        "Formulario de 2026: Serie P, hoja P6, sección A.1. 30 de junio de 2026. Datos públicos DEIS, con cifras hasta junio de 2026.",
+        "P6 A.1's place, date and source",
     )
     failures += says(
         page,
@@ -1662,7 +1662,7 @@ def rem_years_walk(page, where):
     failures += says(
         page,
         where,
-        "30 de junio de cada año. Datos públicos DEIS.",
+        "Formulario de 2026: Serie P, hoja P6, sección A.1. 30 de junio de cada año. Datos públicos DEIS.",
         "the years' date and source",
     )
     failures += says(
@@ -2445,6 +2445,183 @@ def rem_manual(page, where):
     return failures
 
 
+@contextmanager
+def planillas_read(token, serie, codigo, months):
+    """A file in ADMIN's Files, and a planilla read of `serie` for each of `months`, inside the block: its file (None for the
+    one in ADMIN's Files), date, day saved and figures of `codigo` by column. A file holds one month."""
+    name = "planilla-de-prueba.xlsm"
+    form = Path(__file__).parent.parent / "tests/fixtures/deis-2027/SP_27_V1.0.xlsm"
+    own = f"(SELECT max(fileid) FROM oc_filecache WHERE path = 'files/{name}')"
+    files = [file_id or own for file_id, *_ in months]
+    in_files("PUT", name, token, form.read_bytes())
+    try:
+        for file_id, (_, date, day, figures) in zip(files, months, strict=True):
+            month = f"{file_id}, '{serie}', {date.replace('-', ', ')}, {LOCAL}"
+            psql(
+                "INSERT INTO oc_estadistica_planilla (file_id, serie, anio, mes, estab, name, mtime, context, checked_at)"
+                f" VALUES ({month}, '{name}', extract(epoch FROM timestamp '{day} 12:00')::bigint, 'test', 0);"
+                f"INSERT INTO oc_estadistica_planilla_rem (file_id, serie, anio, mes, estab, codigo, {', '.join(figures)})"
+                f" VALUES ({month}, '{codigo}', {', '.join(map(str, figures.values()))});"
+            )
+        yield
+    finally:
+        for table in ("planilla_rem", "planilla"):
+            psql(
+                f"DELETE FROM oc_estadistica_{table} WHERE file_id IN ({', '.join(files)});"
+            )
+        in_files("DELETE", name, token)
+
+
+def rem_source_since(page, where, token):
+    """Where a sum «Desde enero» comes from (#299), over SERIE_A_MONTHS with March of the year before from a planilla: that month
+    alone opens its file; the sum to October names its months and offers no file; and the page of a row by years calls
+    no month inside its sums another date."""
+    failures = []
+    foot = page.locator(".estadistica-consult__fuente")
+    button = page.get_by_role("link", name="Planilla", exact=True)
+    year = METAS_YEAR - 1
+    here = "#/rem/A/A06/A.1"
+    march = [(None, f"{year}-03", f"{year}-04-03", {"col04": 7})]
+    with (
+        serie_a(SERIE_A_MONTHS, METAS_YEAR),
+        planillas_read(token, "A", "06020201", march),
+    ):
+        # A fresh load, as the page keeps its answers.
+        open_address(page, f"{here}/{year}-03")
+        for address, text, links in (
+            (
+                f"{here}/{year}-03",
+                f"Marzo de {year}. Planilla del establecimiento, guardada el 3 de abril de {year}.",
+                1,
+            ),
+            (
+                f"{here}/{year}-10/desde-enero",
+                f"Enero a octubre de {year}. Datos públicos DEIS en enero, febrero, abril, mayo, junio, julio, agosto, septiembre y octubre. Planilla del establecimiento en marzo.",
+                0,
+            ),
+            (
+                f"{here}/fila/22/comparar/{year - 1},{year}/04/{year}/desde-enero",
+                "fila 22. Enero a abril de cada año.",
+                0,
+            ),
+        ):
+            change_hash(page, address)
+            try:
+                expect(foot).to_contain_text(text, timeout=30_000)
+                expect(button).to_have_count(links)
+                expect(foot).not_to_contain_text("Otras fechas con planilla")
+            except AssertionError as error:
+                failures.append(
+                    f"{where}: {address}: {' '.join(str(error).split())[:600]}"
+                )
+        page.screenshot(path=str(SHOTS / f"{where}-rem-fuente-desde-enero.png"))
+    return failures
+
+
+def rem_source(page, where, token):
+    """Where each figure comes from (#299), over SERIE_P: P1 A in June of 2026 from a file in ADMIN's Files and in December from
+    one that nobody reaches, and 2017 from DEIS. «Planilla» opens the first alone; at 1280 and 390 px, in light and dark."""
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 800})
+    foot = page.locator(".estadistica-consult__fuente")
+    button = page.get_by_role("link", name="Planilla", exact=True)
+
+    def shows(what, text, how):
+        try:
+            expect(what).to_have_text(text, timeout=30_000)
+        except AssertionError as error:
+            failures.append(f"{where}: {how}: {' '.join(str(error).split())[:400]}")
+
+    def expect_that(is_so, what):
+        if not is_so:
+            failures.append(f"{where}: {what}")
+
+    here = f"Formulario de {METAS_YEAR}: Serie P, hoja P1, sección A"
+    june = f"30 de junio de {METAS_YEAR}. Planilla del establecimiento, guardada el 3 de julio de {METAS_YEAR}."
+    months = [
+        (None, f"{METAS_YEAR}-06", f"{METAS_YEAR}-07-03", {"col01": 210, "col02": 210}),
+        (
+            "-299",
+            f"{METAS_YEAR}-12",
+            f"{METAS_YEAR + 1}-01-04",
+            {"col01": 220, "col02": 220},
+        ),
+    ]
+    with planillas_read(token, "P", "P1010100", months):
+        open_address(page, f"#/rem/P/P1/A/{METAS_YEAR}-06")
+        shows(foot, f"{here}. {june}", "a month with a planilla")
+        expect_that(
+            button.get_attribute("target") == "_blank",
+            "«Planilla» does not open in another tab",
+        )
+        with page.expect_popup() as opened:
+            button.click()
+        opened.value.wait_for_url(re.compile(r"/apps/files/|/f/\d+"), timeout=30_000)
+        opened.value.close()
+        for width in (1280, 390):
+            for theme in ("light", "dark"):
+                page.set_viewport_size({"width": width, "height": 800})
+                page.emulate_media(color_scheme=theme)
+                failures += letters(page, f"{where} the source at {width} px, {theme}")
+                foot.scroll_into_view_if_needed()
+                box = button.bounding_box()
+                expect_that(
+                    box["x"] >= 0 and box["x"] + box["width"] <= width,
+                    f"at {width} px «Planilla» is cut: {box}",
+                )
+                page.screenshot(
+                    path=str(SHOTS / f"{where}-rem-fuente-{width}-{theme}.png")
+                )
+        page.emulate_media(color_scheme="light")
+        page.set_viewport_size({"width": 1280, "height": 800})
+
+        # The row of a total has no código, and the other dates have sources of their own.
+        # The page asks for the year beside on its own, and the form of 2017 has no such row.
+        ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/fila")
+        page.locator(
+            ".estadistica-seccion__fila", has_text=re.compile("^Total$")
+        ).click()
+        shows(
+            page.locator(".estadistica-consult__total"),
+            "Esta fila es un total del formulario y no tiene código. «Total» suma solo estas filas: de «D . I . U T con Cobre» a «Otro».",
+            "the page of «Total»",
+        )
+        expect(foot).to_contain_text(june, timeout=30_000)
+        expect(foot).to_contain_text(
+            f"Otras fechas con planilla del establecimiento: 31 de diciembre de {METAS_YEAR}. Las demás, datos públicos DEIS.",
+            timeout=30_000,
+        )
+        expect_that(button.count() == 1, "a row's page has no «Planilla»")
+        foot.scroll_into_view_if_needed()
+        page.screenshot(path=str(SHOTS / f"{where}-rem-fuente-fila.png"))
+
+        open_address(page, f"#/rem/P/P1/A/{METAS_YEAR}-12")
+        shows(
+            foot,
+            f"{here}. 31 de diciembre de {METAS_YEAR}. Planilla del establecimiento, guardada el 4 de enero de {METAS_YEAR + 1}.",
+            "a planilla this person cannot open",
+        )
+        expect_that(button.count() == 0, "«Planilla» is there for a file out of reach")
+        open_address(page, f"#/rem/P/P1/A/2017-06/{METAS_YEAR}")
+        shows(
+            foot,
+            "Formulario de 2017: Serie P, hoja P1, sección A. 30 de junio de 2017. Datos públicos DEIS, con cifras hasta diciembre de 2017.",
+            "a month of DEIS's",
+        )
+        expect_that(button.count() == 0, "«Planilla» is there for a month of DEIS's")
+        open_address(page, f"#/rem/P/P1/A/comparar/2017,{METAS_YEAR}/06/{METAS_YEAR}")
+        shows(
+            foot,
+            f"{here}. 30 de junio de cada año. Datos públicos DEIS en 2017. Planilla del establecimiento en {METAS_YEAR}.",
+            "two years",
+        )
+        expect_that(button.count() == 0, "«Planilla» is there for two years")
+        ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/fila")
+    page.set_viewport_size(size)
+    return failures
+
+
 def rem_asked(page, where):
     """What a question sets of its main row (#297) over SERIE_P_YEARS and SERIE_A_MONTHS: words that only say «by age», its ages
     marked and said, two things the form does not cross, an age it has in another row and one it has not, years side by side
@@ -2617,17 +2794,17 @@ def rem_since_walk(page, where):
     size = page.viewport_size
     page.set_viewport_size({"width": 1280, "height": 720})
     region = page.locator(".estadistica-consult__scroll")
-    header = page.locator(".estadistica-consult__header")
+    foot = page.locator(".estadistica-consult__fuente")
     choice = page.get_by_role("group", name="Meses", exact=True)
     since = choice.get_by_role("button", name="Desde enero", exact=True)
     here = "#/rem/A/A06/A.1"
 
     def shows(what, texts, period, address, how):
-        """Some cells, the dates the header says, and the address."""
+        """Some cells, the dates the foot says, and the address."""
         try:
             expect(region).to_have_attribute("aria-busy", "false", timeout=30_000)
             expect(what).to_have_text(texts, timeout=30_000)
-            expect(header).to_contain_text(period, timeout=30_000)
+            expect(foot).to_contain_text(period, timeout=30_000)
         except AssertionError as error:
             failures.append(f"{where}: {how}: {' '.join(str(error).split())[:300]}")
         at = page.evaluate("() => location.hash")
@@ -2732,10 +2909,8 @@ def rem_since_walk(page, where):
         ),
     ):
         change_hash(page, address)
-        expect(header).to_contain_text(
-            re.compile(period, re.IGNORECASE), timeout=30_000
-        )
-        if choice.count() or "enero a" in header.inner_text().lower():
+        expect(foot).to_contain_text(re.compile(period, re.IGNORECASE), timeout=30_000)
+        if choice.count() or "enero a" in foot.inner_text().lower():
             failures.append(f"{where}: {address} offers to add its months")
     page.set_viewport_size(size)
     return failures
@@ -4554,6 +4729,8 @@ def main():
             failures += rem_search(page, "chromium")
             failures += rem_asked(page, "chromium")
             failures += rem_manual(page, "chromium")
+            failures += rem_source(page, "chromium", token)
+            failures += rem_source_since(page, "chromium", token)
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -4642,6 +4819,8 @@ def main():
             failures += rem_search(page, "firefox")
             failures += rem_asked(page, "firefox")
             failures += rem_manual(page, "firefox")
+            failures += rem_source(page, "firefox", token)
+            failures += rem_source_since(page, "firefox", token)
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
@@ -4736,6 +4915,9 @@ def main():
     )
     print(
         "ok    «Qué dice el manual» is asked for when it is opened and shows DEIS's text with its page, by the keyboard, in P6 A.1 and its row's page, with no button where there is none, in Chromium and Firefox"
+    )
+    print(
+        "ok    under a table and a row «Consultar el REM» says the place in the form, the dates and their sources, a total's page names the rows it adds, and «Planilla» opens the month's own file, with no button for one out of reach, for DEIS or for several years, in Chromium and Firefox"
     )
     print(
         "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"

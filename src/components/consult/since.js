@@ -100,13 +100,23 @@ export function sinceJanuary({ cifras, estados, no_suman: reasons }, fechas) {
 export const sumTitle = ({ estado, missing, reason }) => estado === 'no_se_suma' ? reasonInWords(reason) : missingInWords(missing) || undefined
 
 /**
+ * The dates of a sum that have a source.
+ *
+ * @param {object[]} fechas of GET rem/seccion or GET rem/fila
+ * @param {string} mes the last month it adds
+ */
+export function datesSince(fechas, mes) {
+	const months = monthsTo(mes)
+	return fechas.filter((one) => months.includes(one.mes))
+}
+
+/**
  * Where a sum comes from, as GET rem/comparacion says it: every origen of its months, and the last one's fecha_corte.
  *
  * @param {object[]} fechas of GET rem/seccion or GET rem/fila
  * @param {string} mes the last month it adds
  */
 export function sourceSince(fechas, mes) {
-	const months = monthsTo(mes)
-	const known = fechas.filter((one) => months.includes(one.mes))
+	const known = datesSince(fechas, mes)
 	return { ...known.at(-1), origen: [...new Set(known.map(({ origen }) => origen))].join(' y ') }
 }

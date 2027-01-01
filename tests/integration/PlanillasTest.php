@@ -739,7 +739,7 @@ final class PlanillasTest extends IntegrationTestCase {
 			foreach (['P5' => ['A', [15, 20, 21]], 'P1' => ['B', [53]]] as $hoja => [$seccion, $totals]) {
 				$shown = iterator_to_array(XlsxReader::open($planilla)->rows($hoja));
 				$answer = Server::get(RemController::class)->seccion(2027, 'P', $hoja, $seccion)->getData();
-				self::assertSame([['mes' => '2027-06', 'origen' => 'planilla del establecimiento', 'fecha_corte' => '2026-09-21']], $answer['fechas']);
+				self::assertSame([['mes' => '2027-06', 'origen' => 'planilla del establecimiento', 'fecha_corte' => '2026-09-21', 'enlace' => null]], $answer['fechas']);
 				$filas = array_column($answer['tablas'][0]['filas'], null, 'fila');
 				foreach ($totals as $row) {
 					self::assertNotSame([], $filas[$row]['celdas']);
@@ -1031,8 +1031,20 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertSame([['leida', null, false], ['leida', null, false]], $seen('estadistica-ajeno'));
 			self::assertSame([$link, true], array_slice($seen(self::UID)[0], 1));
 			self::assertSame(true, $seen(self::UID)[1][2], 'the chooser edits in their own folder');
+			// «Consultar el REM» opens the same file, the one whose figures it shows, and names it to nobody.
+			foreach (['estadistica-lector' => [$link, null], 'estadistica-ajeno' => [null, null]] as $uid => $links) {
+				$this->actingAs($uid);
+				$seccion = Server::get(RemController::class)->seccion(self::YEAR, 'A', 'A01', 'A')->getData();
+				self::assertSame(['planilla del establecimiento', 'planilla del establecimiento'], array_column($seccion['fechas'], 'origen'), $uid);
+				self::assertSame($links, array_column($seccion['fechas'], 'enlace'), $uid);
+				$answer = (string)json_encode($seccion, JSON_UNESCAPED_SLASHES);
+				foreach (['.xlsm', 'Serie A', self::FOLDER] as $name) {
+					self::assertStringNotContainsString($name, $answer, $uid);
+				}
+			}
 			self::assertSame('REM / ' . self::YEAR . ' / Serie A', self::cell($this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'))->year(self::YEAR), 'A', 1)['archivo']['carpeta']);
 		} finally {
+			Server::get(IUserSession::class)->setUser(null);
 			foreach ($made as $user) {
 				$user->delete();
 			}

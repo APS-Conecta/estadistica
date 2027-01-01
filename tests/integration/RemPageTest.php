@@ -58,7 +58,7 @@ final class RemPageTest extends RemTestCase {
 
 		self::assertSame(['P6', 'A.1', 'POBLACIÓN EN CONTROL EN APS AL CORTE', '2026-06'], [$seccion['hoja'], $seccion['letra'], $seccion['titulo'], $seccion['fecha']]);
 		self::assertStringStartsWith('REM-P6. POBLACIÓN EN CONTROL PROGRAMA DE SALUD MENTAL', $seccion['hoja_titulo']);
-		self::assertSame([['mes' => '2026-06', 'origen' => 'datos públicos DEIS', 'fecha_corte' => '2026-06']], $seccion['fechas']);
+		self::assertSame([['mes' => '2026-06', 'origen' => 'datos públicos DEIS', 'fecha_corte' => '2026-06', 'enlace' => null]], $seccion['fechas']);
 		$tabla = $seccion['tablas'][0];
 		self::assertSame([['T O T A L', 'Ambos sexos'], ['T O T A L', 'Hombres'], ['T O T A L', 'Mujeres'], ['RANGO ETARIO Y SEXO', '0 a 4 años', 'Hombres']], array_slice(array_column($tabla['columnas'], 'niveles'), 0, 4));
 		self::assertSame(['Número de personas en control en el programa'], $tabla['filas'][0]['niveles']);
@@ -77,8 +77,8 @@ final class RemPageTest extends RemTestCase {
 		$seccion = self::seccion('A.1');
 
 		self::assertSame([
-			['mes' => '2026-06', 'origen' => 'datos públicos DEIS', 'fecha_corte' => '2026-12'],
-			['mes' => '2026-12', 'origen' => 'planilla del establecimiento', 'fecha_corte' => '2026-12-30'],
+			['mes' => '2026-06', 'origen' => 'datos públicos DEIS', 'fecha_corte' => '2026-12', 'enlace' => null],
+			['mes' => '2026-12', 'origen' => 'planilla del establecimiento', 'fecha_corte' => '2026-12-30', 'enlace' => null],
 		], $seccion['fechas']);
 		self::assertSame([1004.0, 301.0, 703.0], self::figures($seccion, 13, '2026-06'));
 		self::assertSame([900.0, null, 0.0], self::figures($seccion, 13, '2026-12'), 'a blank is null, a written zero is 0');

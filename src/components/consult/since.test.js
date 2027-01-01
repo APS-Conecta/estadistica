@@ -132,7 +132,7 @@ describe('the months added since January', () => {
 		expect(titles(wrapper)[2][0], 'a cell nobody filled is blank, and not 0').toBeUndefined()
 		expect(titles(wrapper)[3][0]).toBe('Sus meses no se suman: la fila es nueva en el formulario de ese año, y falta revisar si se pueden sumar.')
 		expect(wrapper.find('.estadistica-seccion__suma').text(), 'the month nobody has').toBe(MARCH)
-		expect(wrapper.find('header').text()).toContain('Enero a abril de 2026. Datos públicos DEIS y planilla del establecimiento, guardada el 4 de mayo de 2026.')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toBe('Formulario de 2026: Serie A, hoja A21, sección H. Enero a abril de 2026. Datos públicos DEIS en enero y febrero. Planilla del establecimiento en abril.')
 		expect(wrapper.text()).toContain('También va un guion donde los meses no se suman')
 
 		await button(wrapper, 'Solo el mes').trigger('click')
@@ -162,7 +162,7 @@ describe('the months added since January', () => {
 		const other = await open('I', '2026-04', 'desde-enero')
 		expect(other.find('[aria-label="Meses"]').exists()).toBe(false)
 		expect(cells(other)).toEqual([['4', '8']])
-		expect(other.find('header').text()).toContain('Abril de 2026.')
+		expect(other.find('.estadistica-consult__fuente').text()).toContain('Abril de 2026.')
 		await open('I', 'comparar', '2025,2026', '04', '2026', 'desde-enero')
 		expect(asked('comparacion')).toEqual([{ anios: '2025,2026', mes: 4, serie: 'A', hoja: 'A21', seccion: 'I' }])
 	})
@@ -173,7 +173,7 @@ describe('the months added since January', () => {
 		expect(cells(wrapper)).toEqual([['30', '7', '−23'], ['5', '0,3', '−4,7'], ['–', '–', ''], ['–no se suma', '–no se suma', '']])
 		expect(titles(wrapper)[0][1]).toBe(MARCH)
 		expect(wrapper.find('.estadistica-seccion__suma').text()).toBe('Meses sin cifra, que no suman nada: febrero de 2025, marzo de 2025 y marzo de 2026.')
-		expect(wrapper.find('header').text()).toContain('Enero a abril de cada año.')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('Enero a abril de cada año.')
 	})
 
 	it('adds the months of a row, its ages and its percentages, and leaves its dates month by month', async () => {
@@ -197,7 +197,7 @@ describe('the months added since January', () => {
 		const wrapper = await open('H', 'fila', '21501', 'comparar', '2025,2026', '04', '2026', 'desde-enero')
 		expect(cells(wrapper)).toEqual([['30', '700', '+670']])
 		expect(wrapper.find('.estadistica-fila__hint').text()).toContain('Meses sin cifra, que no suman nada: febrero de 2025, marzo de 2025 y marzo de 2026.')
-		expect(wrapper.find('header').text()).toContain('Datos públicos DEIS en 2025. Datos públicos DEIS y planilla del establecimiento en 2026.')
+		expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('Datos públicos DEIS en 2025. Datos públicos DEIS y planilla del establecimiento en 2026.')
 	})
 
 	it('adds a total only in the years whose own form lets it, and says why of the others', async () => {
