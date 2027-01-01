@@ -2905,7 +2905,7 @@ def rem_since_walk(page, where):
         "A19b A since January",
     )
     pending = claims.locator(FIGURES).nth(6)
-    expect(pending).to_have_text("–no se suma", timeout=30_000)
+    expect(pending).to_have_text("– no se suma", timeout=30_000)
     title_of(
         pending,
         "Sus meses no se suman: es lo que hay en una fecha, no lo que se hizo en el mes.",
@@ -4051,23 +4051,24 @@ def report_page(page, where, token):
 # The same page on its side, inside the 8 mm margins of App.vue's estadistica-wide.
 WIDE_PAPER = {"width": 995, "height": 755}
 
-# The smallest letter «Consultar el REM» prints, in points: SeccionTable.vue's 7 px.
+# The smallest letter this check accepts on the paper of «Consultar el REM», in points. SeccionTable.vue sets no minimum.
 SMALLEST_LETTER = 5.25
 
-# What rem_print adds while it runs: in DEIS's form of 2026, three months of A08 A.2, the sección of Serie A with most
-# columns, 49, with three figures in every cell.
+# What rem_print adds while it runs: in DEIS's form of 2026, three months with three figures in every cell of A08 A.2, the
+# sección of Serie A with most columns, 49, and of the row of A11 H whose months are not added, in its 37.
 SERIE_A_WIDEST = {
     METAS_YEAR: (
         "DICCIONARIO CODIGOS SA_26_V1.2.xlsm",
         [
-            (mes, codigo, [str(100 + column) for column in range(49)])
-            for codigo in (
-                "08200001",
-                "08200002",
-                "08180208",
-                "09600404",
-                "09600405",
-                "08241040",
+            (mes, codigo, [str(100 + column) for column in range(columns)])
+            for codigo, columns in (
+                ("08200001", 49),
+                ("08200002", 49),
+                ("08180208", 49),
+                ("09600404", 49),
+                ("09600405", 49),
+                ("08241040", 49),
+                ("11057141", 37),
             )
             for mes in (1, 2, 3)
         ],
@@ -4195,7 +4196,11 @@ def on_paper(page, where, name, words, rows=0):
             failures.append(f"{where}: {name} prints on pages of {boxes}")
         texts = [text for _, text, _ in pages]
         for head, body in tables:
-            sheet, at = 0, 0
+            # From its own headings on: another table may have the same row.
+            sheet, at = next(
+                ((i, text.index(head)) for i, text in enumerate(texts) if head in text),
+                (0, 0),
+            )
             for row in body:
                 while sheet < len(texts) and row not in texts[sheet][at:]:
                     sheet, at = sheet + 1, 0
@@ -4218,8 +4223,10 @@ def on_paper(page, where, name, words, rows=0):
 
 def rem_print(page, where):
     """«Imprimir» of «Consultar el REM» (#301) over SERIE_P_YEARS and SERIE_A_WIDEST: P6 A.1 by its first columns, by
-    all of them with the manual open, with the rows with figures alone and by years; A08 A.2, the widest of Serie A, since
-    January; and the page of P6 A.1's main row at a date and by years, each button opening the browser's print."""
+    all of them with the manual open, with the rows with figures alone and by years; A08 A.2, the widest of Serie A, and A11
+    H, with a row that says «no se suma» in its 37 columns, since January; the page of P6 A.1's main row at a date and by
+    years; and, by every year on offer, a column of P6 A.1 and two pages of its rows with a line of years that say «no
+    comparable». Each button opens the browser's print."""
     load_serie_p(SERIE_P_YEARS)
     try:
         with serie_a(SERIE_A_WIDEST):
@@ -4240,8 +4247,18 @@ def rem_print_walk(page, where):
     centre = f"Establecimiento {LOCAL}."
     every = "Todas las columnas ({})"
 
-    def opens(address, name, selector, words, rows=0, columns=None, manual=False):
-        """The address on paper, after a press on «Imprimir»."""
+    def opens(
+        address,
+        name,
+        selector,
+        words,
+        rows=0,
+        columns=None,
+        manual=False,
+        cells=None,
+    ):
+        """The address on paper, after a press on «Imprimir». With `cells`, a row, a text and a number, at least so many of
+        the row's cells print that text."""
         open_address(page, address)
         page.locator(selector).first.wait_for(timeout=30_000)
         if columns:
@@ -4249,11 +4266,25 @@ def rem_print_walk(page, where):
         if manual:
             page.get_by_role("button", name="Qué dice el manual", exact=True).click()
             page.locator(".estadistica-manual__fuente").wait_for(timeout=30_000)
+        if cells:
+            row, text, least = cells
+            page.emulate_media(media="print")
+            said = [
+                " ".join(cell.split()) for cell in row.locator("td").all_inner_texts()
+            ]
+            page.emulate_media(media="null")
+            if said.count(text) < least:
+                failures.append(
+                    f"{where}: printed, {name} has a row of {said}, not {least} cells with {text!r}"
+                )
         page.evaluate("() => { window.print = () => { window.asked = true } }")
         page.get_by_role("button", name="Imprimir", exact=True).click()
         if not page.evaluate("() => window.asked === true"):
             failures.append(f"{where}: «Imprimir» does not print {name}")
         failures.extend(on_paper(page, where, name, f"{centre} {words}", rows))
+
+    def row_of(codigo):
+        return page.locator("tr", has=page.locator(f'[data-fila="{codigo}"]'))
 
     table = ".estadistica-seccion tbody tr"
     opens(seccion, "p6", table, f"{june} Columnas: Total.", 46)
@@ -4282,6 +4313,15 @@ def rem_print_walk(page, where):
         7,
         every.format(49),
     )
+    opens(
+        f"#/rem/A/A11/H/{METAS_YEAR}-03/desde-enero",
+        "a11-todas",
+        table,
+        f"Enero a marzo de {METAS_YEAR}. {every.format(37)}.",
+        3,
+        every.format(37),
+        cells=(row_of("11057141"), "– no se suma", 37),
+    )
     by_years = f"30 de junio de {junes} y {METAS_YEAR}."
     opens(
         f"{seccion}/{years}",
@@ -4292,6 +4332,45 @@ def rem_print_walk(page, where):
     )
     opens(f"{main}/{METAS_YEAR}-06", "fila", ".estadistica-edades", june, 10)
     opens(f"{main}/{years}", "fila-anios", ".estadistica-edades", by_years, 40)
+    # The newest year's form is the one compared: a column or a row it has and the older ones do not says «no comparable».
+    every_year = f"comparar/2017,{junes.replace(' ', '')},{METAS_YEAR}/06"
+    by_years = f"30 de junio de 2017, {junes} y {METAS_YEAR}."
+    opens(
+        f"{seccion}/{every_year}/{METAS_YEAR}/47",
+        "p6-no-comparable",
+        table,
+        f"{by_years} Columna: SENAME/ Servicio Nacional de Reinserción social Juvenil.",
+        46,
+        cells=(row_of("P6221000"), "no comparable", 8),
+    )
+    opens(
+        f"{main}/{every_year}/2017",
+        "fila-no-comparable",
+        ".estadistica-edades",
+        by_years,
+        40,
+        cells=(
+            page.get_by_role("table", name="En esta misma fila").get_by_role(
+                "row", name="SENAME"
+            ),
+            "no comparable",
+            8,
+        ),
+    )
+    opens(
+        f"{seccion}/fila/P6241200/{every_year}/{METAS_YEAR}",
+        "total-no-comparable",
+        ".estadistica-edades",
+        by_years,
+        40,
+        cells=(
+            page.get_by_role("table", name="Total por año").get_by_role(
+                "row", name="Ambos sexos"
+            ),
+            "no comparable",
+            7,
+        ),
+    )
     page.set_viewport_size(size)
     return failures
 

@@ -84,7 +84,7 @@
 						:title="row.cells.get(column.columna)?.why">
 						<span v-if="row.cells.get(column.columna)?.estado === 'no_comparable'" class="hidden-visually">no comparable</span>
 						<template v-else>
-							{{ row.cells.get(column.columna)?.text }}<span v-if="row.cells.get(column.columna)?.estado === 'no_se_suma'" class="hidden-visually">no se suma</span>
+							{{ row.cells.get(column.columna)?.text }}<span v-if="row.cells.get(column.columna)?.estado === 'no_se_suma'" class="hidden-visually"> no se suma</span>
 						</template>
 					</td>
 					<td class="estadistica-seccion__evolucion">
@@ -131,6 +131,9 @@ const isTotal = (text) => /^(sub-?)?total\b/i.test(text)
 
 /** With more columns of the form than these, its last headings are printed from top to bottom. */
 const COLUMNS_WITH_LEVEL_HEADINGS = 10
+
+/** The longest word a cell with no figure is printed with, by its estado: on paper what the screen hides from sight is written, and wraps. */
+const LONGEST_WORD = { no_se_suma: 'suma', no_comparable: 'comparable' }
 
 /** The place of the change among the columns of a comparison, beside the years. */
 const CHANGE = 'cambio'
@@ -280,10 +283,11 @@ export default {
 			return this.onlyFilled ? filled(rows) : rows
 		},
 
-		/** The widest text of each column, all together, in figures: a point is half of one. On paper the letter is as small as they need. */
+		/** The longest word each column prints, all together, in figures: a point is half of one. On paper the letter is as small as they need. */
 		characters() {
 			const width = (text) => [...text].reduce((sum, character) => sum + (character === '.' ? 0.5 : 1), 0)
-			const longest = ({ columna }) => Math.max(2, ...this.rows.map(({ cells }) => width(cells?.get(columna)?.text ?? '')))
+			const word = (cell) => LONGEST_WORD[cell?.estado] ?? cell?.text ?? ''
+			const longest = ({ columna }) => Math.max(2, ...this.rows.map(({ cells }) => width(word(cells?.get(columna)))))
 			return this.shown.reduce((sum, column) => sum + longest(column), 0)
 		},
 
@@ -479,7 +483,7 @@ export default {
 	.estadistica-seccion--wide {
 		--evolucion: 5em;
 		width: 100%;
-		/* What fits beside 45 em of names, headings and padding, and a line for each column: a figure is at most 0.6 em wide. */
+		/* What fits beside 45 em of names, headings and padding, and a line for each column: a figure, or a letter of a word, is at most 0.6 em wide. */
 		font-size: min(13px, calc((990px - 1px * var(--columnas)) / (45 + 0.6 * var(--caracteres))));
 	}
 

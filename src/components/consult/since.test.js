@@ -126,7 +126,7 @@ describe('the months added since January', () => {
 	it('adds the months of each cell in the sección, and says which have no figure and why a cell is not added', async () => {
 		const wrapper = await open('H', '2026-04', 'desde-enero')
 		expect(pressed(wrapper)).toEqual(['Desde enero'])
-		expect(cells(wrapper)).toEqual([['7', '–no se suma'], ['0,3', '–no se suma'], ['–', '–no se suma'], ['–no se suma', '–no se suma']])
+		expect(cells(wrapper)).toEqual([['7', '– no se suma'], ['0,3', '– no se suma'], ['–', '– no se suma'], ['– no se suma', '– no se suma']])
 		expect(titles(wrapper)[0]).toEqual([MARCH, CAPACITY])
 		expect(titles(wrapper)[1][0]).toBe('Meses sin cifra, que no suman nada: febrero de 2026 y marzo de 2026.')
 		expect(titles(wrapper)[2][0], 'a cell nobody filled is blank, and not 0').toBeUndefined()
@@ -170,7 +170,7 @@ describe('the months added since January', () => {
 	it('compares what each year adds up to the month', async () => {
 		const wrapper = await open('H', 'comparar', '2025,2026', '04', '2026', '3', 'desde-enero')
 		expect(asked('comparacion')).toEqual([{ anios: '2025,2026', mes: 4, serie: 'A', hoja: 'A21', seccion: 'H', columna: 3, desde_enero: true }])
-		expect(cells(wrapper)).toEqual([['30', '7', '−23'], ['5', '0,3', '−4,7'], ['–', '–', ''], ['–no se suma', '–no se suma', '']])
+		expect(cells(wrapper)).toEqual([['30', '7', '−23'], ['5', '0,3', '−4,7'], ['–', '–', ''], ['– no se suma', '– no se suma', '']])
 		expect(titles(wrapper)[0][1]).toBe(MARCH)
 		expect(wrapper.find('.estadistica-seccion__suma').text()).toBe('Meses sin cifra, que no suman nada: febrero de 2025, marzo de 2025 y marzo de 2026.')
 		expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('Enero a abril de cada año.')
@@ -183,7 +183,7 @@ describe('the months added since January', () => {
 		await button(wrapper, '% del total').trigger('click')
 		expect(cells(wrapper, '.estadistica-edades table')).toEqual([['25,0 %'], ['75,0 %']])
 		expect(wrapper.find('.estadistica-edades__hint').text()).toContain('Enero a febrero de 2026')
-		expect(cells(wrapper, 'table[aria-label="En esta misma fila"]')).toEqual([['–no se suma']])
+		expect(cells(wrapper, 'table[aria-label="En esta misma fila"]')).toEqual([['– no se suma']])
 		expect(wrapper.find('.estadistica-fila__fechas').text(), 'the month of the date').toContain('200')
 
 		await wrapper.setProps({ place: ['A', 'A21', 'H', 'fila', '21501', '2026-04', 'desde-enero'] })
@@ -207,12 +207,12 @@ describe('the months added since January', () => {
 		serve(total, { seccion: added, comparacion })
 
 		const years = await open('H', 'comparar', '2025,2026', '04', '2026', '3', 'desde-enero')
-		expect(cells(years)).toEqual([['–no se suma', '7', '']])
+		expect(cells(years)).toEqual([['– no se suma', '7', '']])
 		expect(titles(years)).toEqual([[NOT_REVIEWED, MARCH, undefined]])
 		expect(years.text()).toContain('También va un guion donde los meses no se suman')
 
 		const page = await open('H', 'fila', '21501', 'comparar', '2025,2026', '04', '2026', 'desde-enero')
-		expect(cells(page)).toEqual([['–no se suma', '700', '']])
+		expect(cells(page)).toEqual([['– no se suma', '700', '']])
 		expect(titles(page)).toEqual([[NOT_REVIEWED, MARCH, undefined]])
 
 		const date = await open('H', 'fila', '21501', '2026-04', 'desde-enero')

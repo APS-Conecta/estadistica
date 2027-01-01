@@ -41,7 +41,7 @@
 						:title="cell.why">
 						<span v-if="cell.estado === 'no_comparable'" class="hidden-visually">no comparable</span>
 						<template v-else>
-							{{ cell.text }}<span v-if="cell.estado === 'no_se_suma'" class="hidden-visually">no se suma</span>
+							{{ cell.text }}<span v-if="cell.estado === 'no_se_suma'" class="hidden-visually"> no se suma</span>
 						</template>
 					</td>
 				</tr>
