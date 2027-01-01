@@ -109,6 +109,13 @@ with the same date of the year before, and the rest under «En esta misma fila»
 sección too: its totals, its ages and the rest by year, the ages shaded from light to dark up to the highest. What each
 columna is, its heading alone says (docs/adr/0015).
 
+**Desde enero**, in «Consultar el REM» — what the months of the year add up to the date shown, in the four views, instead of
+**solo el mes**. Only what is done in the month is added: people, stock and capacity are not, nor what DEIS's manual does
+not settle. Which is which is the **lista revisada**, a data file with the manual's page for each sección (docs/adr/0016).
+A month with no figure adds nothing and is named. A fila **nueva** is one that a form newer than the lista has for the first
+time, or with another text: it is shown month by month.
+_Avoid_: acumulado, total anual
+
 ## Metas
 
 **Metas Sanitarias** — the yearly goals of Atención Primaria under the Ley 19.813, Metas I–VIII. A **resolución de

@@ -175,7 +175,7 @@ final class RemTotalsTest extends RemTestCase {
 		self::loadStock(self::deis(2, '15000010', [1 => '10.3']));
 
 		self::assertSame(
-			['fila' => 6, 'niveles' => ['TOTAL'], 'codigo' => null, 'encabezado' => false, 'cerrada' => false, 'total' => true, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'cifras' => [[]]],
+			['fila' => 6, 'niveles' => ['TOTAL'], 'codigo' => null, 'encabezado' => false, 'cerrada' => false, 'total' => true, 'sin_columna' => false, 'ilegibles' => [], 'suma' => [], 'celdas' => [], 'no_suman' => [], 'cifras' => [[]]],
 			self::fila(self::seccion('A', 'D15', 'D'), 6),
 		);
 	}

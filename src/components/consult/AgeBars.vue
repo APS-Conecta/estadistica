@@ -8,13 +8,14 @@
 	number as text, and behind it a light one of a year before. Every date has the
 	same scale, so that a bar that grows is a figure that grows. «% del total» is
 	of the row's own total column at that date, of the same sex where the form has
-	it; it is not offered without one, nor while it is blank or 0.
+	it; it is not offered without one, nor while it is blank or 0, nor when a
+	month is missing in its sum since January.
 
 	With several years side by side, a shaded table of ages by years instead: one
 	for hombres and one for mujeres, or one alone when the form has no sex.
 -->
 <template>
-	<section class="estadistica-edades" :class="{ 'estadistica-edades--porcentaje': isShare }">
+	<section class="estadistica-edades" :class="{ 'estadistica-edades--porcentaje': isShare }" :style="isShare ? undefined : { '--numero': `max(46px, ${figure(longest).length}ch + 14px)` }">
 		<div class="estadistica-edades__header">
 			<h4>{{ title }}</h4>
 			<div v-if="canShare" role="group" aria-label="Ver como">
@@ -62,7 +63,7 @@
 						<th v-if="cell.key === 'edad'" scope="row" class="estadistica-edades__edad">
 							{{ normalText(row.edad) }}
 						</th>
-						<td v-else :class="`estadistica-edades__${cell.key}`">
+						<td v-else :class="`estadistica-edades__${cell.key}`" :title="cell.now.why">
 							<div :style="{ '--largo-mayor': Math.max(cell.now.length, cell.before?.length ?? 0) }">
 								<span v-if="cell.before?.value > 0" class="estadistica-edades__antes" :style="{ '--largo': cell.before.length }" />
 								<span v-if="cell.now.value !== null" class="estadistica-edades__barra" :style="{ '--largo': cell.now.length }" />
@@ -75,8 +76,8 @@
 		</table>
 		<p class="estadistica-edades__hint">
 			<span v-if="years.length">En cada tabla, mientras más intenso es el color, más alta es la cifra.</span>
-			<span v-else><i class="estadistica-edades__muestra" />{{ capitalized(monthName(fechas[at])) }}</span>
-			<span v-if="!years.length && hasBefore"><i class="estadistica-edades__muestra estadistica-edades__muestra--antes" />{{ capitalized(monthName(fechas[before])) }}, un año antes</span>
+			<span v-else><i class="estadistica-edades__muestra" />{{ capitalized(periodName(fechas[at], isSince)) }}</span>
+			<span v-if="!years.length && hasBefore"><i class="estadistica-edades__muestra estadistica-edades__muestra--antes" />{{ capitalized(periodName(fechas[before], isSince)) }}, un año antes</span>
 			<span v-if="isShare && isPyramid">{{ isOfEachSex ? 'Cada porcentaje es del total de su sexo.' : 'Cada porcentaje es del total de la fila.' }}</span>
 		</p>
 	</section>
@@ -85,10 +86,10 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import CellsTable from './CellsTable.vue'
-import { monthName } from '../../aps/dates.js'
 import { normalText } from '../../form-text.js'
 import { capitalized } from '../../status.js'
 import { cellOf, figure, inWords } from './figures.js'
+import { periodName } from './since.js'
 
 const percentage = (value) => `${value.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`
 
@@ -109,6 +110,8 @@ export default {
 		before: { type: Number, required: true },
 		/** The places of the dates compared, one of each year; empty for one date. */
 		years: { type: Array, default: () => [] },
+		/** Whether the figures of columnas are sums since January, with their months missing. */
+		isSince: { type: Boolean, default: false },
 	},
 
 	data() {
@@ -141,7 +144,7 @@ export default {
 			const shown = this.years.filter((i) => this.grupo.edades.some((edad) => this.sides.some((side) => this.figureOf(edad[side], i) !== null)))
 			const dates = this.years.length ? shown : [this.at]
 			return this.grupo.total !== null && dates.length > 0
-				&& dates.every((i) => this.sides.every((side) => this.figureOf(this.grupo.total[side], i) > 0))
+				&& dates.every((i) => this.sides.every((side) => this.totalOf(side, i) > 0))
 		},
 
 		isShare() {
@@ -171,7 +174,8 @@ export default {
 
 	methods: {
 		capitalized,
-		monthName,
+		figure,
+		periodName,
 		normalText,
 
 		/**
@@ -180,6 +184,17 @@ export default {
 		 */
 		figureOf(columna, i) {
 			return this.columnas.get(columna).cifras[i]
+		},
+
+		/**
+		 * What the ages are a percentage of; null when it is not whole.
+		 *
+		 * @param {string} side
+		 * @param {number} i
+		 */
+		totalOf(side, i) {
+			const { cifras, missing } = this.columnas.get(this.grupo.total[side])
+			return missing?.[i].length ? null : cifras[i]
 		},
 
 		/**
@@ -194,7 +209,7 @@ export default {
 			if (!this.isShare || value === null) {
 				return value
 			}
-			const total = this.figureOf(this.grupo.total[side], i)
+			const total = this.totalOf(side, i)
 			return total > 0 ? value / total * 100 : null
 		},
 
@@ -217,12 +232,13 @@ export default {
 		 */
 		barOf(edad, side, i) {
 			const value = this.valueOf(edad, side, i)
-			const estado = this.columnas.get(edad[side]).estados[i]
+			const { estado, why } = cellOf(this.columnas.get(edad[side]), i)
 			const write = this.isShare && value !== null ? percentage : figure
 			return {
 				value,
 				length: Math.max(0, value ?? 0) / this.longest,
 				text: write(value),
+				why: this.isSince ? why : undefined,
 				words: this.isShare && estado === 'cifra' ? (value === null ? 'sin total' : percentage(value)) : inWords({ value, estado }),
 			}
 		},

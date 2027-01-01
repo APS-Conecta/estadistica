@@ -1990,7 +1990,7 @@
             "get": {
                 "operationId": "rem-seccion",
                 "summary": "A sección as DEIS's form of that year draws it, with the establishment's figures at every date of the year: the planilla's in a month one covers, a blank of it included, else DEIS's (docs/adr/0010).",
-                "description": "fechas are the months the establishment reported in the serie (mes, YYYY-MM), oldest first, each with its origen: «planilla del establecimiento», saved that day (fecha_corte, YYYY-MM-DD), or «datos públicos DEIS», cut at the year's fecha de corte (YYYY-MM). fecha is the newest with a figure in this sección; null with none.\nWith de, seccion is the name the form of that year gives it, and the answer is the sección of the same hoja that has most of its códigos in the year's own form; with a tie, the one with the same letra, then the first. When none has any, the form did not have it: 422.\nA tabla's columnas carry the form's headings by levels, top first (niveles), and columna, the sheet's own number. A fila is its row in the sheet, with its text by levels; encabezado marks one that only heads the rows below it, and cerrada one DEIS closed: neither has figures. celdas are the columnas where DEIS's file has a column for the row's código: in any other the row has no figure to give. cifras has one list per fecha, with one figure per celda; null is a blank, sin informar, never 0. sin_columna marks a fila for which DEIS's file leaves a column without a name: a figure there has no place in the form, and is in no cifras (docs/adr/0015).\ntotal marks a fila the form computes: DEIS gives it no código and publishes no figure of it. Its cifras are the form's own formula over the establishment's figures of that fecha; null when every cell it adds is blank. ilegibles are the columnas that stay without a figure because the formula needs a cell the app cannot read, or would leave out a sin_columna fila it adds elsewhere; a total with neither celdas nor ilegibles is one for which DEIS's file writes no formula. suma are the filas it adds, or takes away (resta), with the hoja and the sección they are in and the columnas where it does; empty when in every columna it adds each fila of its tabla with a celda there, and no other.",
+                "description": "fechas are the months the establishment reported in the serie (mes, YYYY-MM), oldest first, each with its origen: «planilla del establecimiento», saved that day (fecha_corte, YYYY-MM-DD), or «datos públicos DEIS», cut at the year's fecha de corte (YYYY-MM). fecha is the newest with a figure in this sección; null with none.\nWith de, seccion is the name the form of that year gives it, and the answer is the sección of the same hoja that has most of its códigos in the year's own form; with a tie, the one with the same letra, then the first. When none has any, the form did not have it: 422.\nA tabla's columnas carry the form's headings by levels, top first (niveles), and columna, the sheet's own number. A fila is its row in the sheet, with its text by levels; encabezado marks one that only heads the rows below it, and cerrada one DEIS closed: neither has figures. celdas are the columnas where DEIS's file has a column for the row's código: in any other the row has no figure to give. cifras has one list per fecha, with one figure per celda; null is a blank, sin informar, never 0. sin_columna marks a fila for which DEIS's file leaves a column without a name: a figure there has no place in the form, and is in no cifras (docs/adr/0015).\ntotal marks a fila the form computes: DEIS gives it no código and publishes no figure of it. Its cifras are the form's own formula over the establishment's figures of that fecha; null when every cell it adds is blank. ilegibles are the columnas that stay without a figure because the formula needs a cell the app cannot read, or would leave out a sin_columna fila it adds elsewhere; a total with neither celdas nor ilegibles is one for which DEIS's file writes no formula. suma are the filas it adds, or takes away (resta), with the hoja and the sección they are in and the columnas where it does; empty when in every columna it adds each fila of its tabla with a celda there, and no other.\nno_suman has one value per celda: null where its months may be added from January, else why not. personas and lugares may be in more than one month; existencias are what there is on a day, and capacidad what could be used; no_consta is what DEIS's manual does not settle; sin_revisar, a fila or a columna that is not the same in the nearest form of the reviewed list; and nueva, a fila that form, older than this one, has not or has with another text (docs/adr/0016). A total has the first reason of what it adds.",
                 "tags": [
                     "rem"
                 ],
@@ -2193,6 +2193,7 @@
                                                                                 "ilegibles",
                                                                                 "suma",
                                                                                 "celdas",
+                                                                                "no_suman",
                                                                                 "cifras"
                                                                             ],
                                                                             "properties": {
@@ -2276,6 +2277,13 @@
                                                                                     "items": {
                                                                                         "type": "integer",
                                                                                         "format": "int64"
+                                                                                    }
+                                                                                },
+                                                                                "no_suman": {
+                                                                                    "type": "array",
+                                                                                    "items": {
+                                                                                        "type": "string",
+                                                                                        "nullable": true
                                                                                     }
                                                                                 },
                                                                                 "cifras": {
@@ -2639,7 +2647,7 @@
             "get": {
                 "operationId": "rem-comparacion",
                 "summary": "One column of a sección at the same month of several years, side by side. The filas are the ones of the form of the newest of them (anio), by their row in it, as GET rem/seccion gives that year: each one with a código, each total and each closed one. columna is the one shown, by its number in that form; null for the first of each tabla.",
-                "description": "anios are the years asked, oldest first, each with the origen and the fecha_corte of its figures, as in GET rem/seccion; null when the establishment reported nothing in the serie that month. cifras and estados have one value per year. estados says what each is: cifra; sin_informar (nobody filled the cell); no_comparable (that year, or one between it and anio, the fila or the columna is not the same, by the rule of GET rem/evolucion); cerrada (DEIS closed the fila in the form of anio); ilegible (that year's file of DEIS gives a column no name, or no formula the app can read); sin_celda (that year's file has no column there for the fila). cifras is null in all but the first.\ncambio is the last year's figure less the first's; null when either has none, and with one year alone. antes is the first year back from anio in which the fila does not compare, and why, as in GET rem/evolucion; null when every one does.",
+                "description": "anios are the years asked, oldest first, each with the origen and the fecha_corte of its figures, as in GET rem/seccion; null when the establishment reported nothing in the serie that month. cifras and estados have one value per year. estados says what each is: cifra; sin_informar (nobody filled the cell); no_comparable (that year, or one between it and anio, the fila or the columna is not the same, by the rule of GET rem/evolucion); cerrada (DEIS closed the fila in the form of anio); ilegible (that year's file of DEIS gives a column no name, or no formula the app can read); sin_celda (that year's file has no column there for the fila). cifras is null in all but the first.\nWith desde_enero, each year's figure is what its months from January to mes add, and faltan are the months, from 1, in which the cell has none: they add nothing. Where the months are not to be added, no_suman says why, one value per year as in no_suman of GET rem/seccion, and the estado is no_se_suma: a total's is the one of each year's own form. origen names every one of its months'. Without it, no_suman has only nulls and no month is missing.\ncambio is the last year's figure less the first's; null when either has none, and with one year alone. antes is the first year back from anio in which the fila does not compare, and why, as in GET rem/evolucion; null when every one does.",
                 "tags": [
                     "rem"
                 ],
@@ -2718,6 +2726,15 @@
                             "format": "int64",
                             "nullable": true,
                             "default": null
+                        }
+                    },
+                    {
+                        "name": "desde_enero",
+                        "in": "query",
+                        "description": "whether each year's figure is the sum of its months from January to mes",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
                         }
                     },
                     {
@@ -2820,6 +2837,8 @@
                                                                     "fila",
                                                                     "cifras",
                                                                     "estados",
+                                                                    "faltan",
+                                                                    "no_suman",
                                                                     "cambio",
                                                                     "antes"
                                                                 ],
@@ -2840,6 +2859,23 @@
                                                                         "type": "array",
                                                                         "items": {
                                                                             "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "faltan": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "array",
+                                                                            "items": {
+                                                                                "type": "integer",
+                                                                                "format": "int64"
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    "no_suman": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "string",
+                                                                            "nullable": true
                                                                         }
                                                                     },
                                                                     "cambio": {
@@ -2956,7 +2992,7 @@
             "get": {
                 "operationId": "rem-fila",
                 "summary": "One fila as the form of that year draws it, with each of its columnas at every date of the serie: the fechas GET rem/hojas gives it, oldest first, each with its origen and its fecha_corte as in GET rem/seccion; null when the serie has no figure then.",
-                "description": "columnas are those where the form has a cell for the fila, in its order; none for one DEIS closed (cerrada), and for one whose file gives no column a name. Each has one of cifras and one of estados per fecha: cifra, sin_informar, no_comparable, ilegible or sin_celda, as in GET rem/comparacion. antes and despues say where each columna stops, as in GET rem/evolucion.\ntotales, grupos and otras say what each columna is, by its heading alone (docs/adr/0015). totales are the first one, unless it is an age's, and the same total by sex. grupos are the ages under one heading of the form (niveles), in its order: each with one columna (todos) or with one for hombres and one for mujeres, and no two of them overlap. Its total is the columna those ages are parts of, by sex where the form has it; null when it has none. otras are all the rest. otras_edades are the years whose form has the same fila with an age this form has not, by the days it goes from and up to and not by its text, up to the first where none of its columnas compares.",
+                "description": "columnas are those where the form has a cell for the fila, in its order; none for one DEIS closed (cerrada), and for one whose file gives no column a name. Each has one of cifras and one of estados per fecha: cifra, sin_informar, no_comparable, ilegible or sin_celda, as in GET rem/comparacion. no_suma says why its months are not added from January in the form of anio, as no_suman in GET rem/seccion; null where they may be. no_suman says the same of each fecha: a total's is the one of that year's own form, and null too where the fecha is no_comparable. antes and despues say where each columna stops, as in GET rem/evolucion.\ntotales, grupos and otras say what each columna is, by its heading alone (docs/adr/0015). totales are the first one, unless it is an age's, and the same total by sex. grupos are the ages under one heading of the form (niveles), in its order: each with one columna (todos) or with one for hombres and one for mujeres, and no two of them overlap. Its total is the columna those ages are parts of, by sex where the form has it; null when it has none. otras are all the rest. otras_edades are the years whose form has the same fila with an age this form has not, by the days it goes from and up to and not by its text, up to the first where none of its columnas compares.",
                 "tags": [
                     "rem"
                 ],
@@ -3140,6 +3176,8 @@
                                                                     "niveles",
                                                                     "cifras",
                                                                     "estados",
+                                                                    "no_suma",
+                                                                    "no_suman",
                                                                     "antes",
                                                                     "despues"
                                                                 ],
@@ -3166,6 +3204,17 @@
                                                                         "type": "array",
                                                                         "items": {
                                                                             "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "no_suma": {
+                                                                        "type": "string",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "no_suman": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "string",
+                                                                            "nullable": true
                                                                         }
                                                                     },
                                                                     "antes": {

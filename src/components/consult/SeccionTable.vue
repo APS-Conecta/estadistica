@@ -11,6 +11,10 @@
 	over every date. Below, what each total adds that does not add every row in
 	every column.
 
+	With isSince, each figure is what its months add since January; a cell whose
+	months are not added is «–», and its title says why, as it says the months a
+	sum is without. A month no figure of the table has is said below.
+
 	With a comparison, the figures are one column's in the years chosen, and the
 	change from the first to the last. GET rem/comparacion says what each year of
 	a row is: a grey cell is one that does not compare, its title why, and a «‡»
@@ -63,16 +67,17 @@
 					<template v-else>
 						{{ row.text }}
 					</template>
+					<span v-if="row.isNew" class="estadistica-seccion__nueva" :title="NEW_ROW_TITLE">Nueva</span>
 				</th>
 				<template v-if="row.kind !== 'heading'">
 					<td
 						v-for="column in shown"
 						:key="column.columna"
-						:class="{ 'estadistica-seccion__gris': row.cells.get(column.columna)?.why }"
+						:class="{ 'estadistica-seccion__gris': row.cells.get(column.columna)?.estado === 'no_comparable' }"
 						:title="row.cells.get(column.columna)?.why">
-						<span v-if="row.cells.get(column.columna)?.why" class="hidden-visually">no comparable</span>
+						<span v-if="row.cells.get(column.columna)?.estado === 'no_comparable'" class="hidden-visually">no comparable</span>
 						<template v-else>
-							{{ row.cells.get(column.columna)?.text }}
+							{{ row.cells.get(column.columna)?.text }}<span v-if="row.cells.get(column.columna)?.estado === 'no_se_suma'" class="hidden-visually">no se suma</span>
 						</template>
 					</td>
 					<td class="estadistica-seccion__evolucion">
@@ -92,6 +97,9 @@
 			</tr>
 		</tbody>
 	</table>
+	<p v-if="missing" class="estadistica-seccion__suma">
+		{{ missing }}
+	</p>
 	<template v-for="row in rows" :key="row.key">
 		<p v-if="row.sum" class="estadistica-seccion__suma">
 			{{ row.sum }}
@@ -103,8 +111,8 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import EvolucionLine from './EvolucionLine.vue'
 import { normalText } from '../../form-text.js'
-import { change, figure, WITHOUT_FIGURE } from './figures.js'
-import { stopInWords } from './stops.js'
+import { cellOf, change } from './figures.js'
+import { isNew, missingInWords, NEW_ROW_TITLE, sinceJanuary } from './since.js'
 import { isUnread, sumInWords } from './totals.js'
 
 /**
@@ -159,6 +167,8 @@ export default {
 		seccion: { type: String, required: true },
 		/** The place in every fila's cifras of the date shown; -1 with none. */
 		at: { type: Number, required: true },
+		/** The dates of every fila's cifras, to add each year's months from January to the date shown; none for that month alone. */
+		fechas: { type: Array, default: () => [] },
 		/** The date shown, which the line of each row marks. */
 		mes: { type: String, required: true },
 		serie: { type: String, required: true },
@@ -174,6 +184,10 @@ export default {
 
 	/** The row the person pressed: its código or, when it has none, its number in the form. */
 	emits: ['open'],
+
+	data() {
+		return { NEW_ROW_TITLE }
+	},
 
 	computed: {
 		/** The columns drawn: those of the form, or the years compared and, from the first to the last of them, the change. */
@@ -245,6 +259,7 @@ export default {
 						text,
 						depth: heads.length,
 						isUnnamed: !this.comparacion && fila.sin_columna,
+						isNew: isNew(fila.no_suman),
 						isUnread: !this.comparacion && isUnread(fila),
 						sum: sumInWords(fila, this.tabla, this.hoja, this.seccion),
 						cells,
@@ -253,6 +268,14 @@ export default {
 				}
 			}
 			return this.onlyFilled ? filled(rows) : rows
+		},
+
+		/** The months that no sum shown has, in words. */
+		missing() {
+			return missingInWords(this.shown.flatMap(({ columna }) => {
+				const sums = this.rows.map(({ cells }) => cells?.get(columna)).filter((cell) => cell?.estado === 'cifra')
+				return (sums[0]?.missing ?? []).filter((mes) => sums.every(({ missing }) => missing.includes(mes)))
+			}).filter((mes, i, all) => all.indexOf(mes) === i).sort())
 		},
 	},
 
@@ -266,18 +289,20 @@ export default {
 		cellsOf(fila) {
 			if (!this.comparacion) {
 				return new Map(fila.celdas.map((columna, i) => {
-					const value = fila.cifras[this.at]?.[i] ?? null
-					return [columna, { value, text: figure(value) }]
+					const cifras = fila.cifras.map((row) => row[i] ?? null)
+					const one = { cifras, estados: cifras.map((value) => value === null ? 'sin_informar' : 'cifra'), no_suman: cifras.map(() => fila.no_suman[i]) }
+					return [columna, cellOf(this.fechas.length ? { ...one, ...sinceJanuary(one, this.fechas) } : one, this.at)]
 				}))
 			}
-			const { cifras, estados, cambio, antes } = this.compared.get(fila.fila) ?? { cifras: [], estados: [], cambio: null }
+			const one = this.compared.get(fila.fila)
+			if (!one) {
+				return new Map()
+			}
+			const { anios } = this.comparacion
+			const missing = one.faltan.map((months, i) => months.map((month) => `${anios[i].anio}-${String(month).padStart(2, '0')}`))
 			return new Map([
-				...estados.map((estado, i) => [this.comparacion.anios[i].anio, {
-					value: cifras[i],
-					text: estado === 'cifra' ? figure(cifras[i]) : WITHOUT_FIGURE[estado],
-					why: estado === 'no_comparable' ? stopInWords(antes, 'antes') : undefined,
-				}]),
-				[CHANGE, { text: change(cambio) }],
+				...anios.map(({ anio }, i) => [anio, cellOf({ ...one, missing }, i)]),
+				[CHANGE, { text: change(one.cambio) }],
 			])
 		},
 	},
@@ -395,6 +420,14 @@ export default {
 
 .estadistica-seccion__fila:hover :deep(.button-vue__text) {
 	text-decoration: underline;
+}
+
+.estadistica-seccion__nueva {
+	padding: 1px 6px;
+	border-radius: var(--border-radius-small);
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
+	font-size: var(--font-size-small, 13px);
 }
 
 /* A heading spans the row: its text, not its cell, stays in view. */

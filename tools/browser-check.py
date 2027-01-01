@@ -1074,8 +1074,34 @@ SERIE_P_YEARS = {
 }
 
 
-def load_serie_p(years):
-    """Serie P of `years`, SERIE_P or the like, each loaded as the job loads it, from a zip of DEIS's own diccionario and the rows."""
+# What rem_since adds while it runs: months of Serie A, in DEIS's form of 2026. A06 A.1's «TOTAL» adds the ages of its rows
+# and is 101, 102… in 2025; in 2024 it is ten times the month, with no March. A19b A has «Reclamos Pendientes» in COL07, and A07 G people.
+SERIE_A_MONTHS = {
+    METAS_YEAR - 2: (
+        "DICCIONARIO CODIGOS SA_24_V1.0.xlsm",
+        [(mes, "06020201", ["", "", "", str(10 * mes)]) for mes in (1, 2, 4)],
+    ),
+    METAS_YEAR - 1: (
+        "DICCIONARIO CODIGOS SA_25_V1.0.xlsm",
+        [
+            (mes, codigo, figures)
+            for mes in range(1, 11)
+            for codigo, figures in (
+                ("06020201", ["", "", "", str(mes)]),
+                ("06020202", ["", "", "", "100"]),
+                ("19201036", ["2", "", "", "", "", "", "9"]),
+                ("07032147", ["3"]),
+            )
+        ],
+    ),
+    # Its form is the one the reviewed list reads; main's own rows of this year wait aside.
+    METAS_YEAR: ("DICCIONARIO CODIGOS SA_26_V1.2.xlsm", []),
+}
+
+
+def load_serie_p(years, serie="P", form=None):
+    """Serie P of `years`, SERIE_P or the like, each loaded as the job loads it, from a zip of DEIS's own diccionario and the
+    rows; or another serie, with the diccionario of the year `form`."""
     fixtures = Path(__file__).parent.parent / "tests" / "fixtures" / "diccionarios"
     columns = [f"Col{n:02d}" for n in range(1, 51)]
     head = "Mes;IdServicio;Ano;IdEstablecimiento;CodigoPrestacion;IdRegion;IdComuna"
@@ -1096,12 +1122,14 @@ def load_serie_p(years):
         ]
         zipped = SHOTS / "serie-p.zip"
         with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as out:
-            out.writestr(f"Datos/SerieP{anio}.csv", "\r\n".join([*lines, ""]))
-            out.write(fixtures / f"P_{anio}.xlsm", f"Diccionarios/{dictionary}")
+            out.writestr(f"Datos/Serie{serie}{anio}.csv", "\r\n".join([*lines, ""]))
+            out.write(
+                fixtures / f"{serie}_{form or anio}.xlsm", f"Diccionarios/{dictionary}"
+            )
         code = (
             'require "/var/www/html/lib/base.php"; OC_App::loadApp("estadistica");'
             "OCP\\Server::get(OCA\\Estadistica\\Rem\\RemImporter::class)->import("
-            f'new OCA\\Estadistica\\Rem\\LocalRange("/tmp/serie-p.zip"), {anio}, "P", "archivo");'
+            f'new OCA\\Estadistica\\Rem\\LocalRange("/tmp/serie-p.zip"), {anio}, "{serie}", "archivo");'
         )
         subprocess.run(
             [*run, "sh", "-c", "cat > /tmp/serie-p.zip"],
@@ -1113,12 +1141,12 @@ def load_serie_p(years):
     subprocess.run([*run, "rm", "/tmp/serie-p.zip"], check=True, timeout=60)
 
 
-def forget_serie_p(years):
+def forget_serie_p(years, serie="P"):
     """What load_serie_p left of `years`, removed."""
     years = ", ".join(map(str, years))
     for table in ("rem", "ingest", "code", "hoja", "dictionary"):
         psql(
-            f"DELETE FROM oc_estadistica_{table} WHERE anio IN ({years}) AND serie = 'P';"
+            f"DELETE FROM oc_estadistica_{table} WHERE anio IN ({years}) AND serie = '{serie}';"
         )
 
 
@@ -2124,6 +2152,151 @@ def rem_row_years_walk(page, where):
         "without the year that does not have the row",
     )
     ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/fila")
+    page.set_viewport_size(size)
+    return failures
+
+
+def rem_since(page, where):
+    """«Desde enero» in the four views of «Consultar el REM» (#295) over SERIE_A_MONTHS: A06 A.1's «TOTAL» at a date and by
+    years, in its sección and on its page; a column and a sección whose months are not added, and Serie P, which has none; at
+    1280 and 390 px."""
+    aside = (
+        "UPDATE oc_estadistica_rem SET serie = '{}' WHERE serie = '{}' AND anio = {};"
+    )
+    psql(aside.format("~", "A", METAS_YEAR))
+    try:
+        load_serie_p(SERIE_A_MONTHS, "A", METAS_YEAR)
+        return rem_since_walk(page, where)
+    finally:
+        forget_serie_p(SERIE_A_MONTHS, "A")
+        psql(aside.format("A", "~", METAS_YEAR))
+
+
+def rem_since_walk(page, where):
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 720})
+    region = page.locator(".estadistica-consult__scroll")
+    header = page.locator(".estadistica-consult__header")
+    choice = page.get_by_role("group", name="Meses", exact=True)
+    since = choice.get_by_role("button", name="Desde enero", exact=True)
+    here = "#/rem/A/A06/A.1"
+
+    def shows(what, texts, period, address, how):
+        """Some cells, the dates the header says, and the address."""
+        try:
+            expect(region).to_have_attribute("aria-busy", "false", timeout=30_000)
+            expect(what).to_have_text(texts, timeout=30_000)
+            expect(header).to_contain_text(period, timeout=30_000)
+        except AssertionError as error:
+            failures.append(f"{where}: {how}: {' '.join(str(error).split())[:300]}")
+        at = page.evaluate("() => location.hash")
+        if at != address:
+            failures.append(f"{where}: {how}, the address is {at}, not {address}")
+
+    def title_of(cell, text, how):
+        title = cell.get_attribute("title", timeout=30_000)
+        if title != text:
+            failures.append(f"{where}: {how}, the title is {title}, not {text}")
+
+    total = region.get_by_role("row", name=re.compile("^Total", re.IGNORECASE))
+    figures = total.first.locator(FIGURES)
+    # As the list does not know of a year loaded since, the page starts again.
+    open_address(page, f"{here}/{METAS_YEAR - 1}-10")
+    page.reload()
+    october = ["110", "110", "–"]
+    shows(
+        figures,
+        october,
+        f"Octubre de {METAS_YEAR - 1}.",
+        f"{here}/{METAS_YEAR - 1}-10",
+        "A06 A.1 in October",
+    )
+    since.click()
+    at_october = f"{METAS_YEAR - 1}-10/desde-enero"
+    added = ["1.055", "1.055", "–"]
+    period = f"Enero a octubre de {METAS_YEAR - 1}."
+    shows(figures, added, period, f"{here}/{at_october}", "A06 A.1 since January")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-desde-enero.png"))
+
+    # The row's page keeps the choice, and its dates are the months.
+    total.first.get_by_role("button").click()
+    numbers = page.locator(".estadistica-fila__total strong")
+    address = f"{here}/fila/22/{at_october}"
+    shows(
+        numbers,
+        ["1.055", "1.055", "Sin informar"],
+        period,
+        address,
+        "the page of its «TOTAL»",
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-desde-enero-fila.png"))
+
+    # Both by years, to April: 2024 has no March.
+    april = (
+        f"comparar/{METAS_YEAR - 2},{METAS_YEAR - 1}/04/{METAS_YEAR - 1}/desde-enero"
+    )
+    march = f"Meses sin cifra, que no suman nada: marzo de {METAS_YEAR - 2}."
+    change_hash(page, f"{here}/fila/22/{april}")
+    row = page.get_by_role("table", name="Total por año").get_by_role(
+        "row", name=re.compile("^Ambos sexos", re.IGNORECASE)
+    )
+    shows(
+        row.locator("td"),
+        ["70", "410", "+340"],
+        "Enero a abril de cada año.",
+        f"{here}/fila/22/{april}",
+        "the page by years",
+    )
+    title_of(row.locator("td").first, march, "a sum with no March")
+    page.locator(".estadistica-consult__volver").click()
+    shows(
+        figures,
+        ["70", "410", "+340"],
+        "Enero a abril de cada año.",
+        f"{here}/{april}",
+        "A06 A.1 by years",
+    )
+    title_of(figures.first, march, "a sum of the sección with no March")
+    expect(region).to_contain_text(march)
+    page.set_viewport_size({"width": 390, "height": 844})
+    failures += letters(page, f"{where} A06 A.1 since January at 390 px")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-desde-enero-telefono.png"))
+    page.set_viewport_size({"width": 1280, "height": 720})
+
+    # «Reclamos Pendientes» is what there is at the end of each month.
+    change_hash(page, f"#/rem/A/A19b/A/{at_october}")
+    choose(page, "Columnas", "Todas las columnas")
+    claims = region.locator("tr", has=page.locator('[data-fila="19201036"]'))
+    shows(
+        claims.locator(FIGURES).nth(0),
+        "20",
+        period,
+        f"#/rem/A/A19b/A/{at_october}",
+        "A19b A since January",
+    )
+    pending = claims.locator(FIGURES).nth(6)
+    expect(pending).to_have_text("–no se suma", timeout=30_000)
+    title_of(
+        pending,
+        "Sus meses no se suman: es lo que hay en una fecha, no lo que se hizo en el mes.",
+        "a column not added",
+    )
+
+    # A07 G counts people, and Serie P is of one day: the address keeps the choice, and the page has the month alone.
+    for address, period in (
+        (f"#/rem/A/A07/G/{at_october}", f"octubre de {METAS_YEAR - 1}."),
+        (
+            f"#/rem/P/P6/A.1/{METAS_YEAR}-06/desde-enero",
+            f"30 de junio de {METAS_YEAR}.",
+        ),
+    ):
+        change_hash(page, address)
+        expect(header).to_contain_text(
+            re.compile(period, re.IGNORECASE), timeout=30_000
+        )
+        if choice.count() or "enero a" in header.inner_text().lower():
+            failures.append(f"{where}: {address} offers to add its months")
     page.set_viewport_size(size)
     return failures
 
@@ -3937,6 +4110,7 @@ def main():
             failures += rem_years(page, "chromium")
             failures += rem_row(page, "chromium")
             failures += rem_row_years(page, "chromium")
+            failures += rem_since(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -4021,6 +4195,7 @@ def main():
             failures += rem_years(page, "firefox")
             failures += rem_row(page, "firefox")
             failures += rem_row_years(page, "firefox")
+            failures += rem_since(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
