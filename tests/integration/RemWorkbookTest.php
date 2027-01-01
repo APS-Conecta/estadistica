@@ -294,6 +294,17 @@ final class RemWorkbookTest extends RemTestCase {
 		self::assertSame([], array_diff($files(), $before));
 	}
 
+	/** Serie BS has no letters, and A09 G a row whose figures DEIS's file puts in no column. */
+	public function testASeccionWithNoLetterAndARowWithNoColumnSaySo(): void {
+		self::load(2026, 'BS', (string)file_get_contents(XlsxFixture::official('BS', 2026)), self::deis(1, self::MAIN, [1 => '1']));
+		self::load(2026, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), self::deis(1, '19201036', [1 => '2']));
+
+		$top = self::top(self::lines(2026, 1, 'BS', 'B', '64'));
+		self::assertStringStartsWith('ATENCIÓN ABIERTA: CONSULTAS POR OTROS PROFESIONALES', $top[1]);
+		self::assertContains('Formulario de 2026: Serie BS, hoja B, sección de la fila 64.', $top);
+		self::assertContains(['El archivo del DEIS de 2026 no dice en qué columna va cada cifra de esta fila.'], self::lines(2026, 1, 'A', 'A09', 'G', fila: '09601168'));
+	}
+
 	public function testTheCentreHasItsNameInTheRegister(): void {
 		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
 		$this->db()->executeStatement("INSERT INTO *PREFIX*estadistica_establishment (estab, nombre) VALUES (900001, 'Centro Uno')");
