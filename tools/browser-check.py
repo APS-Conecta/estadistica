@@ -1100,11 +1100,20 @@ SERIE_A_MONTHS = {
     METAS_YEAR: ("DICCIONARIO CODIGOS SA_26_V1.2.xlsm", []),
 }
 
+# What rem_search adds for its last step: a figure of any row in the form of 2026, and the form of 2027 with none.
+SERIE_A_FORMS = {
+    METAS_YEAR: (
+        "DICCIONARIO CODIGOS SA_26_V1.2.xlsm",
+        [(3, "06020201", ["", "", "", "5"])],
+    ),
+    METAS_YEAR + 1: ("DICCIONARIO CODIGOS SA_27_V1.0.xlsm", []),
+}
+
 
 def load_serie_p(years, serie="P", form=None):
     """Serie P of `years`, SERIE_P or the like, each loaded as the job loads it, from a zip of DEIS's own diccionario and the
     rows; or another serie, with the diccionario of the year `form`."""
-    fixtures = Path(__file__).parent.parent / "tests" / "fixtures" / "diccionarios"
+    fixtures = Path(__file__).parent.parent / "tests" / "fixtures"
     columns = [f"Col{n:02d}" for n in range(1, 51)]
     head = "Mes;IdServicio;Ano;IdEstablecimiento;CodigoPrestacion;IdRegion;IdComuna"
     run = ["docker", "exec", "-i", "-u", "www-data", CONTAINER]
@@ -1125,8 +1134,12 @@ def load_serie_p(years, serie="P", form=None):
         zipped = SHOTS / "serie-p.zip"
         with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as out:
             out.writestr(f"Datos/Serie{serie}{anio}.csv", "\r\n".join([*lines, ""]))
+            # The ones of 2027 are kept under DEIS's own names.
             out.write(
-                fixtures / f"{serie}_{form or anio}.xlsm", f"Diccionarios/{dictionary}"
+                fixtures / "dicc27" / dictionary
+                if (form or anio) == 2027
+                else fixtures / "diccionarios" / f"{serie}_{form or anio}.xlsm",
+                f"Diccionarios/{dictionary}",
             )
         code = (
             'require "/var/www/html/lib/base.php"; OC_App::loadApp("estadistica");'
@@ -1150,6 +1163,21 @@ def forget_serie_p(years, serie="P"):
         psql(
             f"DELETE FROM oc_estadistica_{table} WHERE anio IN ({years}) AND serie = '{serie}';"
         )
+
+
+@contextmanager
+def serie_a(years, form=None):
+    """load_serie_p of Serie A inside the block, with main's own rows of METAS_YEAR aside."""
+    aside = (
+        "UPDATE oc_estadistica_rem SET serie = '{}' WHERE serie = '{}' AND anio = {};"
+    )
+    psql(aside.format("~", "A", METAS_YEAR))
+    try:
+        load_serie_p(years, "A", form)
+        yield
+    finally:
+        forget_serie_p(years, "A")
+        psql(aside.format("A", "~", METAS_YEAR))
 
 
 # A row's cells but for «Evolución», whose text is the title of its line.
@@ -2162,21 +2190,14 @@ def rem_since(page, where):
     """«Desde enero» in the four views of «Consultar el REM» (#295) over SERIE_A_MONTHS: A06 A.1's «TOTAL» at a date and by
     years, in its sección and on its page; a column and a sección whose months are not added, and Serie P, which has none; at
     1280 and 390 px."""
-    aside = (
-        "UPDATE oc_estadistica_rem SET serie = '{}' WHERE serie = '{}' AND anio = {};"
-    )
-    psql(aside.format("~", "A", METAS_YEAR))
-    try:
-        load_serie_p(SERIE_A_MONTHS, "A", METAS_YEAR)
+    with serie_a(SERIE_A_MONTHS, METAS_YEAR):
         return rem_since_walk(page, where)
-    finally:
-        forget_serie_p(SERIE_A_MONTHS, "A")
-        psql(aside.format("A", "~", METAS_YEAR))
 
 
 def rem_search(page, where):
     """The search of «Consultar el REM» (#296) over SERIE_P: a list, by the keyboard alone, and a row of it and Back; a row
-    that opens at once, with the others that fit; a hoja; no match; and a failure. At 1280 and 390 px."""
+    that opens at once, with the others that fit; a hoja; no match; and a failure. At 1280 and 390 px. And over
+    SERIE_A_FORMS, a row only the form of 2027 has, when the figures end in 2026."""
     failures = []
     size = page.viewport_size
     page.set_viewport_size({"width": 1280, "height": 800})
@@ -2279,7 +2300,39 @@ def rem_search(page, where):
     shows(titles, f"con «{question}»", "the list at 390 px")
     failures += letters(page, f"{where} the list at 390 px")
     page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-telefono.png"))
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+    # The page asks for the year beside on its own, and that form has no such sección or row.
+    beside = [f"/apps/estadistica/api/v1/rem/{one}" for one in ("seccion", "fila")]
+    ASKED_REFUSALS.extend(beside)
+    with serie_a(SERIE_A_FORMS):
+        # As the list does not know of a year loaded since, the page starts again.
+        page.reload()
+        new = METAS_YEAR + 1
+        with page.expect_response(
+            lambda one: f"{beside[1]}?anio={METAS_YEAR}&" in one.url, timeout=30_000
+        ):
+            ask("ingresos a cesación tabáquica")
+        is_at(f"#/rem/A/A05/Y/fila/05992016/{new}/{new}", "a row new in its form")
+        header = page.locator(".estadistica-consult__header")
+        shows(header.locator("h3"), "Total Ingresos", "a row new in its form")
+        content = page.locator(".estadistica-consult__content")
+        shows(
+            content,
+            f"El centro no tiene cifras de la Serie A en {new}.",
+            "a row new in its form",
+        )
+        if "Esa fila no está" in content.inner_text():
+            failures.append(f"{where}: a row new in its form is refused")
+        if page.locator(".estadistica-fila__total").count():
+            failures.append(f"{where}: a row with no figure yet shows one")
+        page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-fila-nueva.png"))
+        page.locator(".estadistica-consult__volver").click()
+        is_at(f"#/rem/A/A05/Y/{new}/{new}", "back in its sección")
+        shows(content, "Total Ingresos", "back in its sección")
     page.set_viewport_size(size)
+    for one in beside:
+        ASKED_REFUSALS.remove(one)
     return failures
 
 

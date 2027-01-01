@@ -68,8 +68,9 @@ async function follow(wrapper) {
 	await flushPromises()
 }
 
+enableAutoUnmount(afterEach)
+
 describe('the search of Consult', () => {
-	enableAutoUnmount(afterEach)
 	beforeEach(() => {
 		get.mockReset()
 		post.mockReset()
@@ -101,7 +102,7 @@ describe('the search of Consult', () => {
 		expect(rows[0].slice(0, 2)).toEqual(['P6', 'Factores de riesgo y condicionantes: Depresión leveSección A.1: Población en control en APS al corte'])
 		expect(rows[0][2]).toBe('1.06030 de junio de 2026Total, Ambos sexos')
 		expect(rows[0][3]).toContain('1.060')
-		expect(rows[1].slice(1)).toEqual(['Ingresos: TotalSección B.1: Población en control en APS al corte', 'Sin informar', ''])
+		expect(rows[1].slice(1)).toEqual(['Ingresos: TotalSección B.1: Población en control en APS al corte', 'Sin informar Total, Ambos sexos', ''])
 		expect(wrapper.find('input[type="search"]').element.value, 'the box keeps its text').toBe('depresión')
 
 		await wrapper.find('.estadistica-halladas tbody button').trigger('click')
@@ -201,6 +202,77 @@ describe('the search of Consult', () => {
 	})
 })
 
+describe('a found row with no figure, of the form of 2027, when those of its serie end in 2026', () => {
+	const MONTHS = ['2026-02', '2026-03']
+	const NOWHERE = { mes: null, cifra: null, origen: null, fecha_corte: null, cifras: [], anio: 2027, serie: 'A', fechas: MONTHS }
+	const NEW = found({ ...NOWHERE, hoja: 'A05', seccion: 'Y', letra: 'Y', fila: 418, codigo: '05992016', niveles: ['Total Ingresos'], antes: { anio: 2026, motivo: 'sin_fila', niveles: [] } })
+	const FAMILY = 'con problemas y/o trastornos de salud mental'
+	const REWORDED = found({ ...NOWHERE, hoja: 'A26', seccion: 'A', letra: 'A', fila: 31, codigo: '26300110', niveles: [`Familia con niños/as de 0 a 9 años ${FAMILY}`], antes: { anio: 2026, motivo: 'otro_texto', niveles: [`Familia con niños/as de 5 a 9 años ${FAMILY}`] } })
+	const SAME = found({ ...NOWHERE, serie: 'P', hoja: 'P1', seccion: 'G', letra: 'G', fila: 115, codigo: null, niveles: ['Total'], fechas: FECHAS })
+
+	/** What GET rem/fila was asked for first. */
+	const asked = () => get.mock.calls.find(([url]) => url.endsWith('/rem/fila'))[1].params
+
+	/** Asks for the row, and opens it in a page whose answers are of the year asked. */
+	async function opened(row) {
+		const { hoja, seccion, letra, serie, codigo, fila } = row
+		const index = { anio: 2026, series: [{ serie: 'A', fechas: MONTHS, hojas: [{ hoja, titulo: hoja, secciones: [] }] }, { ...INDEX.series[1] }] }
+		const fechas = row.fechas.map((mes) => ({ mes, origen: 'datos públicos DEIS', fecha_corte: '2026-03' }))
+		const columnas = [{ columna: 3, niveles: ['TOTAL'], cifras: row.fechas.map(() => null), estados: row.fechas.map(() => 'no_comparable'), no_suma: null, no_suman: row.fechas.map(() => null), antes: row.antes, despues: null }]
+		get.mockReset()
+		get.mockImplementation(async (url, { params: { anio = 2026 } }) => envelope({
+			hojas: { ...index, anio },
+			seccion: { ...SECCION, anio, serie, hoja, seccion, letra, fecha: anio === 2026 ? row.fechas.at(-1) : null, fechas: anio === 2026 ? fechas : [] },
+			fila: { ...FILA, anio, serie, hoja, seccion, fila, codigo, niveles: anio === 2026 && row.antes ? row.antes.niveles : row.niveles, fechas, columnas, totales: [3] },
+			evolucion: { fechas: row.fechas, filas: [] },
+		}[url.split('/').at(-1)]))
+		post.mockResolvedValue(answer([row], { abre: true }))
+		const wrapper = await open()
+		await ask(wrapper, 'algo')
+		const [place] = wrapper.emitted('open').at(-1)
+		await follow(wrapper)
+		return { wrapper, place }
+	}
+
+	it.each([['that the form of 2026 has not', NEW], ['that it has with another text', REWORDED]])('opens one %s in its own form, and goes back to its sección there', async (_, row) => {
+		const { wrapper, place } = await opened(row)
+
+		const seccion = ['A', row.hoja, row.seccion]
+		expect(place).toEqual([...seccion, 'fila', row.codigo, '2027', '2027'])
+		expect(asked()).toEqual({ anio: 2027, serie: 'A', hoja: row.hoja, seccion: row.seccion, fila: row.codigo })
+		expect(wrapper.find('.estadistica-consult__header h3').text()).toBe(row.niveles[0])
+		expect(wrapper.text()).toContain('El centro no tiene cifras de la Serie A en 2027.')
+		expect(wrapper.find('[aria-label="Fecha"]').attributes('aria-valuetext'), 'the slider still goes to the dates there are').toBe('elige una fecha')
+
+		await wrapper.find('.estadistica-consult__volver').trigger('click')
+		expect(wrapper.emitted('open').at(-1)).toEqual([[...seccion, '2027', '2027']])
+	})
+
+	it('opens a row from a sección with no figure in that same form', async () => {
+		const { wrapper } = await opened(NEW)
+		const answers = get.getMockImplementation()
+		get.mockImplementation(async (url, config) => {
+			const given = await answers(url, config)
+			if (url.endsWith('/rem/seccion')) {
+				given.data.ocs.data.tablas = [{ columnas: [{ columna: 3, niveles: ['TOTAL'] }], filas: [{ fila: 419, niveles: ['Otra'], codigo: '05992017', encabezado: false, cerrada: false, total: false, sin_columna: false, ilegibles: [], suma: [], celdas: [3], no_suman: [null], cifras: [] }] }]
+			}
+			return given
+		})
+		await wrapper.setProps({ place: ['A', 'A05', 'X', '2027', '2027'] })
+		await flushPromises()
+		expect(wrapper.text()).not.toContain('El centro no tiene cifras en esa fecha.')
+		await wrapper.find('[data-fila="05992017"]').trigger('click')
+		expect(wrapper.emitted('open').at(-1)[0].slice(-3)).toEqual(['05992017', '2027', '2027'])
+	})
+
+	it('opens one that is the same in the last year with a date there: its other columns may have figures', async () => {
+		const { place } = await opened(SAME)
+
+		expect(place).toEqual(['P', 'P1', 'G', 'fila', '115', '2027'])
+		expect(asked()).toEqual({ anio: 2026, serie: 'P', hoja: 'P1', seccion: 'G', fila: '115', de: 2027 })
+	})
+})
+
 describe('the place of a found row', () => {
 	it('is its newest figure, with the year of its form when it is another', () => {
 		expect(placeOf(found())).toEqual(['P', 'P6', 'A.1', 'fila', 'P6221600', '2026-06'])
@@ -214,6 +286,20 @@ describe('the place of a found row', () => {
 	it('is the last date of its last year when only an earlier form had it', () => {
 		expect(placeOf(OLD)).toEqual(['P', 'P12', 'B', 'fila', 'P1200', '2024-12'])
 		expect(placeOf({ ...OLD, anio: 2025, hasta: 2025, mes: null })).toEqual(['P', 'P12', 'B', 'fila', 'P1200', '2025'])
+	})
+
+	it('is in its own form when the last year with a date has not the same row', () => {
+		const own = ['2026', '2026']
+		const at = (more) => placeOf({ ...OLD, anio: 2026, hasta: null, mes: null, fechas: ['2023-06', '2024-06'], ...more }).slice(5)
+		const stop = (anio, motivo) => ({ anio, motivo, niveles: [] })
+		expect(at({ antes: stop(2025, 'sin_formulario') }), 'before it').toEqual(own)
+		expect(at({ antes: stop(2024, 'otro_texto') }), 'at it').toEqual(own)
+		expect(at({ antes: stop(2023, 'sin_fila') }), 'after it').toEqual(['2026'])
+		expect(at({ antes: stop(2024, 'sin_columna') }), 'the row is the same without its first column').toEqual(['2026'])
+		expect(at({ antes: stop(2024, 'sin_columna'), codigo: null }), 'a total is found by its columns').toEqual(own)
+		expect(at({ fechas: [] }), 'a serie with no date').toEqual(['2026'])
+		expect(at({ fechas: ['2027-06'], despues: stop(2027, 'sin_formulario') }), 'every date is later').toEqual(own)
+		expect(at({ hasta: 2026, antes: stop(2024, 'sin_fila') }), 'only an earlier form had it').toEqual(own)
 	})
 
 	it('is the same row at any date', () => {

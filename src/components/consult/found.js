@@ -34,29 +34,39 @@ export function seccionOf({ letra, titulo }) {
 	return letra ? `Sección ${letra}: ${normalText(titulo)}` : normalText(titulo)
 }
 
-/**
- * @param {object} fila
- * @param fila.cifra
- */
-export function figure({ cifra }) {
-	return cifra.toLocaleString('es-CL', { maximumFractionDigits: 6 })
-}
-
 /** @param {{codigo: ?string, fila: number}} fila */
 const key = ({ codigo, fila }) => codigo ?? String(fila)
+
+/** Where the row's first column stops and the row, by its código, does not. */
+const COLUMN_ALONE = ['sin_columna', 'columna_repetida']
+
+/**
+ * Whether a year alone opens the row: the page reads it in the serie's last year with a date, whose form has to have the same
+ * row. A total is found by its columns, so without the first one it may not be.
+ *
+ * @param {object} fila
+ */
+function isInLastDatedYear({ anio, codigo, fechas, antes }) {
+	const last = fechas.map((mes) => Number(mes.slice(0, 4))).findLast((year) => year <= anio)
+	if (!last) {
+		return !fechas.length
+	}
+	return !antes || antes.anio < last || (antes.anio === last && codigo !== null && COLUMN_ALONE.includes(antes.motivo))
+}
 
 /**
  * The address of a row: at its newest figure or, when only an earlier form had
  * it, at the last date of that year; then the year of the form that names it,
- * when the date is of another. With no date, that year alone.
+ * when the date is of another. With no date, that year alone, or twice where
+ * only its own form has the row.
  *
  * @param {object} fila
  */
 export function placeOf(fila) {
 	const { anio, serie, hoja, seccion, hasta, fechas, mes } = fila
 	const date = hasta ? fechas.findLast((one) => one.startsWith(hasta)) ?? mes : mes
-	const when = date && !date.startsWith(anio) ? [date, String(anio)] : [date ?? String(anio)]
-	return [serie, hoja, seccion, 'fila', key(fila), ...when]
+	const isOfAnother = date ? !date.startsWith(anio) : !isInLastDatedYear(fila)
+	return [serie, hoja, seccion, 'fila', key(fila), date ?? String(anio), ...(isOfAnother ? [String(anio)] : [])]
 }
 
 /**

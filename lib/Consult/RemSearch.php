@@ -17,8 +17,9 @@ use SensitiveParameter;
 /**
  * The search of «Consultar el REM»: which rows a question finds (Question, in
  * SearchIndex), with our centre's figures (RemForm). The question is held for
- * the request alone, and every parameter with it is a SensitiveParameter: an
- * exception's trace does not write it.
+ * the request alone, and answer() takes it as a SensitiveParameter, as
+ * RemController::buscar() does: an exception raised while the forms, the cache
+ * or the figures are read has no question in its trace.
  *
  * @psalm-import-type Indice from SearchIndex
  * @psalm-import-type Fin from Comparison

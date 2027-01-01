@@ -7,22 +7,34 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Tests\Integration;
 
+use OCA\Estadistica\Catalog\Catalog;
+use OCA\Estadistica\Consult\RemForm;
+use OCA\Estadistica\Consult\RemSearch;
 use OCA\Estadistica\Controller\RemController;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
+use OCP\App\IAppManager;
 use OCP\AppFramework\Http;
+use OCP\ICache;
+use OCP\ICacheFactory;
+use OCP\IRequest;
 use OCP\Server;
-use ReflectionMethod;
-use SensitiveParameter;
+use RuntimeException;
+use SensitiveParameterValue;
 
 /** «Consultar el REM» at POST rem/buscar: a question in plain words, with our centre's figures beside what it finds. */
 final class RemSearchTest extends RemTestCase {
-	private static function answer(string $question): array {
-		$response = Server::get(RemController::class)->buscar($question);
+	private static function answer(string $question, ?RemController $controller = null): array {
+		$response = ($controller ?? Server::get(RemController::class))->buscar($question);
 		self::assertSame(Http::STATUS_OK, $response->getStatus(), json_encode($response->getData()) ?: '');
 
 		return $response->getData();
+	}
+
+	/** The controller over another cache: the server's own keeps nothing in PHP's command line. */
+	private static function over(ICacheFactory $caches): RemController {
+		return new RemController(Server::get(IRequest::class), Server::get(RemForm::class), new RemSearch(Server::get(RemForm::class), Server::get(Catalog::class), $caches, Server::get(IAppManager::class)));
 	}
 
 	/** «P6 A.1 25» */
@@ -101,12 +113,51 @@ final class RemSearchTest extends RemTestCase {
 
 	/** What is kept of the forms is of the ones there are, not of the ones there were. */
 	public function testAFormLoadedAfterAQuestionIsSearchedToo(): void {
+		$kept = [];
+		$writes = 0;
+		$cache = $this->createStub(ICache::class);
+		$cache->method('get')->willReturnCallback(static function (string $key) use (&$kept): mixed {
+			return $kept[$key] ?? null;
+		});
+		$cache->method('set')->willReturnCallback(static function (string $key, mixed $value) use (&$kept, &$writes): bool {
+			$kept[$key] = $value;
+			$writes++;
+
+			return true;
+		});
+		$caches = $this->createStub(ICacheFactory::class);
+		$caches->method('createDistributed')->willReturn($cache);
+		$controller = self::over($caches);
+
 		self::load(2025, 'D', self::yearForm('Hombres', 'Leche purita'));
-		self::assertSame([], self::answer('leche cereal')['filas']);
+		self::assertSame([2025], array_column(self::answer('leche purita', $controller)['filas'], 'anio'));
+		self::assertSame([], self::answer('leche cereal', $controller)['filas']);
+		self::assertSame(1, $writes, 'the second question reads what the first kept');
 
 		self::load(2026, 'D', self::yearForm('Hombres', 'Leche cereal'));
 
-		self::assertSame([2026], array_column(self::answer('leche cereal')['filas'], 'anio'));
+		self::assertSame([2026], array_column(self::answer('leche cereal', $controller)['filas'], 'anio'));
+		self::assertSame(2, $writes);
+	}
+
+	/** The year whose form the page opens a row in depends on antes: with the figures ending in 2026, a row new in 2027, or with another text, is not in the form of 2026. */
+	public function testARowOfANewerFormSaysWhereItStopsBeingTheSame(): void {
+		self::load(2026, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), self::deis(3, '06020201', [4 => '5']));
+		self::load(2027, 'A', (string)file_get_contents(XlsxFixture::official('A', 2027)));
+		$place = static function (string $question): array {
+			['abre' => $opens, 'filas' => [$fila]] = self::answer($question);
+
+			return [$opens, $fila['anio'], $fila['codigo'], $fila['niveles'], $fila['mes'], $fila['fechas'], $fila['antes']];
+		};
+
+		self::assertSame(
+			[true, 2027, '05992016', ['Total Ingresos'], null, ['2026-03'], ['anio' => 2026, 'motivo' => 'sin_fila', 'niveles' => []]],
+			$place('ingresos a cesación tabáquica'),
+		);
+		self::assertSame(
+			[true, 2027, '26300110', ['Familia con niños/as de 0 a 9 años con problemas y/o trastornos de salud mental'], null, ['2026-03'], ['anio' => 2026, 'motivo' => 'otro_texto', 'niveles' => ['Familia con niños/as de 5 a 9 años con problemas y/o trastornos de salud mental']]],
+			$place('26300110'),
+		);
 	}
 
 	/** The hoja opens where the centre has a figure. */
@@ -133,10 +184,32 @@ final class RemSearchTest extends RemTestCase {
 		self::assertStringContainsString('establecimiento configurado', $response->getData()['message']);
 	}
 
-	/** An exception's trace, which the server logs, has no question in it. */
+	/** An exception's trace, which the server logs, has no question in it: here, of a cache that fails. */
 	public function testNoTraceOfAnExceptionHasTheQuestion(): void {
-		foreach ([[RemController::class, 'buscar'], ['OCA\Estadistica\Consult\RemSearch', 'answer'], ['OCA\Estadistica\Consult\Question', '__construct'], ['OCA\Estadistica\Consult\Question', 'words'], ['OCA\Estadistica\Consult\Question', 'name']] as [$class, $method]) {
-			self::assertNotSame([], (new ReflectionMethod($class, $method))->getParameters()[0]->getAttributes(SensitiveParameter::class), "$class::$method");
+		$question = 'pregunta ' . bin2hex(random_bytes(6));
+		$caches = $this->createStub(ICacheFactory::class);
+		$caches->method('createDistributed')->willReturnCallback(static fn (): never => throw new RuntimeException('no cache'));
+		$controller = self::over($caches);
+		$ignored = (string)ini_set('zend.exception_ignore_args', '0');
+		try {
+			$controller->buscar($question);
+			self::fail('the cache did not fail');
+		} catch (RuntimeException $e) {
+			$thrown = $e;
+		} finally {
+			ini_set('zend.exception_ignore_args', $ignored);
 		}
+
+		$args = array_column($thrown->getTrace(), 'args', 'function');
+		foreach (['answer', 'buscar'] as $function) {
+			self::assertCount(1, $args[$function] ?? [], "the arguments of $function() are in the trace");
+			self::assertInstanceOf(SensitiveParameterValue::class, $args[$function][0]);
+		}
+		$texts = [$thrown->getMessage()];
+		$all = array_column($thrown->getTrace(), 'args');
+		array_walk_recursive($all, static function (mixed $arg) use (&$texts): void {
+			$texts[] = is_string($arg) ? $arg : '';
+		});
+		self::assertStringNotContainsString($question, implode("\n", $texts));
 	}
 }

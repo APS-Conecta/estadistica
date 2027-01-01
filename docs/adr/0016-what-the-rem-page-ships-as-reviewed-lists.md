@@ -69,7 +69,8 @@
   - Words are compared with no case, accents, plural, gender or «-ión». Those that ask, join or say when, whose age or which
     sex are not looked for, nor is a number.
   - Each word is looked for in a row's text (5), its headings (4), its sección's title (3), its hoja's (2) and its columns'
-    (1), and counts once, where it is worth most. A row that says nothing the question does not ask has 8 more.
+    (1), and counts once, where it is worth most. A row that says nothing the question does not ask has 8 more; a «no» the
+    question has not says something else.
   - A row needs half the words, and two at least when the question has two; one only an earlier form had needs them all.
   - First is the row with most words, then those of the serie preferred, then those of the form in use, then the one worth
     most, and last the order of the forms. «En control», «bajo control» and «población» prefer Serie P; «controles»,

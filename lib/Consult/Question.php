@@ -34,12 +34,16 @@ final class Question {
 
 	/**
 	 * What a row is worth besides when it says nothing the question does not ask: «Hipertensión arterial», or the «Total»
-	 * of a sección that says it. It is more than any place, and with it «Total» is found by what it is the total of.
+	 * of a sección that says it. It is more than any place, and with it «Total» is found by what it is the total of. A row
+	 * with a «no» the question has not says the opposite, and gets none.
 	 */
 	private const WHOLE = 8;
 
 	/** How much more than the next one a row has to be worth to open at once. */
 	private const CLEAR = 4;
+
+	/** What a row says it leaves out, which is not of the row: «(no incluye asma)». */
+	private const LEFT_OUT = '/\((no incluye|excluye)[^)]*\)?/';
 
 	/** The most characters a question has. */
 	public const MAX_LENGTH = 200;
@@ -66,11 +70,15 @@ final class Question {
 	/** @var list<list<string>> those of $asked that say more than GENERAL; all of them when none does */
 	private array $needed;
 
+	/** Whether it has a «no», which is no word to look for and turns a row's text round. */
+	private bool $saysNo;
+
 	/** @var array<array-key, true> the numbers asked: no row is found by one, and one that says it says nothing else */
 	private array $numbers;
 
 	public function __construct(#[SensitiveParameter] string $question) {
 		$this->text = trim((string)preg_replace('/[^a-z0-9]+/', ' ', Text::fold($question)));
+		$this->saysNo = self::saysNo($question);
 		$words = array_values(array_unique(self::words($question)));
 		$this->numbers = array_fill_keys(array_filter($words, self::isNumber(...)), true);
 		$left = ' ' . implode(' ', array_filter($words, static fn (string $word): bool => !self::isNumber($word))) . ' ';
@@ -93,15 +101,14 @@ final class Question {
 
 	/**
 	 * The words of a text as they are compared: no case or accents, no plural,
-	 * gender or «-ión», and none of FILLER. What a parenthesis says a row leaves
-	 * out is not of the row: «(no incluye asma)».
+	 * gender or «-ión», and none of FILLER or LEFT_OUT.
 	 *
 	 * @return list<string>
 	 */
 	public static function words(#[SensitiveParameter] string $text): array {
 		static $filler = null;
 		$filler ??= array_flip(explode(' ', self::FILLER));
-		$text = (string)preg_replace(['/\((no incluye|excluye)[^)]*\)?/', '#(?<=[a-z]{3}) ?/ ?(as|os|es|a|o|on)\b#'], ' ', Text::fold($text));
+		$text = (string)preg_replace([self::LEFT_OUT, '#(?<=[a-z]{3}) ?/ ?(as|os|es|a|o|on)\b#'], ' ', Text::fold($text));
 		// «D . I . U» and «T O T A L» are a word each.
 		$text = (string)preg_replace_callback('/\b[a-z]( ?\. ?[a-z]\b)+|^([a-z] ){2,}[a-z]\b/', static fn (array $word): string => (string)preg_replace('/[^a-z]/', '', $word[0]), $text);
 		preg_match_all('/[a-z0-9]+/', $text, $found);
@@ -118,6 +125,10 @@ final class Question {
 		$root = (string)preg_replace('/(?<=[a-z]{3})ion(es)?$/', '', $word);
 
 		return $root !== $word ? $root : (string)preg_replace(['/(?<=[a-z]{3})(es|s)$/', '/(?<=[a-z]{3})[aeo]$/'], '', $word);
+	}
+
+	private static function saysNo(#[SensitiveParameter] string $text): bool {
+		return preg_match('/\bno\b/', (string)preg_replace(self::LEFT_OUT, ' ', Text::fold($text))) === 1;
 	}
 
 	private static function isNumber(#[SensitiveParameter] string $word): bool {
@@ -203,7 +214,7 @@ final class Question {
 			$tabla = $index['tablas'][$fila['tabla']];
 			$seccion = $index['secciones'][$tabla['seccion']];
 			$hoja = $index['hojas'][$seccion['hoja']];
-			$hit = $this->hit(['fila' => $fila['palabras'], 'encabezados' => $fila['encabezados'], 'seccion' => $seccion['palabras'], 'hoja' => $hoja['palabras'], 'columnas' => $tabla['palabras']], !$fila['anterior']);
+			$hit = $this->hit(['fila' => $fila['palabras'], 'encabezados' => $fila['encabezados'], 'seccion' => $seccion['palabras'], 'hoja' => $hoja['palabras'], 'columnas' => $tabla['palabras']], $fila['niveles'], !$fila['anterior']);
 			if ($hit !== null) {
 				$hits[] = ['fila' => $i, 'vigente' => !$fila['anterior'], 'preferida' => $prefers !== null && ($hoja['serie'] === 'P') === $prefers] + $hit;
 			}
@@ -215,9 +226,10 @@ final class Question {
 
 	/**
 	 * @param array<key-of<self::PLACES>, string> $places the words of each, with a space on either side
+	 * @param list<string> $niveles the row's text, the last, and its headings
 	 * @return ?array{palabras: int, puntos: int, peor: int}
 	 */
-	private function hit(array $places, bool $isInUse): ?array {
+	private function hit(array $places, array $niveles, bool $isInUse): ?array {
 		$words = 0;
 		$points = 0;
 		$least = self::PLACES['fila'];
@@ -245,8 +257,10 @@ final class Question {
 		}
 		$known = array_fill_keys(explode(' ', implode(' ', $said)), true) + self::general() + $this->numbers;
 		// A row of general words alone says what is above it.
-		$own = array_diff_key(array_flip(explode(' ', trim($places['fila']))), self::general()) === [] ? $places['fila'] . $places['encabezados'] : $places['fila'];
-		$isWhole = $least > 0 && trim($places['fila']) !== '' && array_diff_key(array_flip(explode(' ', trim((string)preg_replace('/ +/', ' ', $own)))), $known) === [];
+		$isGeneral = array_diff_key(array_flip(explode(' ', trim($places['fila']))), self::general()) === [];
+		$own = $isGeneral ? $places['fila'] . $places['encabezados'] : $places['fila'];
+		$isWhole = $least > 0 && trim($places['fila']) !== '' && array_diff_key(array_flip(explode(' ', trim((string)preg_replace('/ +/', ' ', $own)))), $known) === []
+			&& ($this->saysNo || !self::saysNo(implode(' ', $isGeneral ? $niveles : array_slice($niveles, -1))));
 
 		return ['palabras' => $words, 'puntos' => $points + ($isWhole ? self::WHOLE : 0), 'peor' => $least];
 	}

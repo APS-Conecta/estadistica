@@ -50,13 +50,13 @@
 						</th>
 						<td class="estadistica-halladas__cifra">
 							<template v-if="fila.mes">
-								<strong>{{ figure(fila) }}</strong>
+								<strong>{{ figure(fila.cifra) }}</strong>
 								<small>{{ dateName(fila.serie, fila.mes) }}</small>
-								<small>{{ fila.columna.map(normalText).join(', ') }}</small>
 							</template>
 							<template v-else>
 								Sin informar
 							</template>
+							<small>{{ fila.columna.map(normalText).join(', ') }}</small>
 						</td>
 						<td class="estadistica-halladas__evolucion">
 							<EvolucionLine
@@ -78,7 +78,8 @@ import NcButton from '@nextcloud/vue/components/NcButton'
 import EvolucionLine from './EvolucionLine.vue'
 import { normalText } from '../../form-text.js'
 import { dateName } from '../../query.js'
-import { figure, nameOf, placeOf, seccionOf } from './found.js'
+import { figure } from './figures.js'
+import { nameOf, placeOf, seccionOf } from './found.js'
 
 /** The most rows an answer has: with these, there may be more that fit. */
 const MOST = 10

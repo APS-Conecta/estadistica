@@ -11,8 +11,10 @@
 
 	The address says what is open: #/rem/<serie>/<hoja>/<sección>, then the date
 	once the person chose one, or a year alone, and last the year of the form
-	that gives the sección its name when it is not the date's own. A sección
-	and a movement of the slider are a history entry each.
+	that gives the sección its name when it is not the date's own. A year alone
+	is read at the serie's last date up to it; twice, in its own form, which may
+	have no figure yet. A sección and a movement of the slider are a history
+	entry each.
 
 	«Comparar años» sets one column of the sección side by side in several years,
 	in the form of the newest of them. In the place of the date, its address has
@@ -134,7 +136,7 @@
 							ref="back"
 							class="estadistica-consult__volver"
 							variant="tertiary"
-							@click="$emit('open', comparing ? sectionPlace([], ...tail) : placeAt(mes, []))">
+							@click="$emit('open', comparing || !dates.includes(mes) ? sectionPlace([], ...tail) : placeAt(mes, []))">
 							<template #icon>
 								<NcIconSvgWrapper :path="mdiArrowLeft" />
 							</template>
@@ -496,7 +498,7 @@ export default {
 
 		/**
 		 * The place in words: the sección as the form of the year `de` names it, read in the form of `anio`. With no date in the
-		 * address, that is the serie's last year with a date up to the one asked, or its first.
+		 * address, that is the serie's last year with a date up to the one asked, or its first; the one asked when it is there twice.
 		 */
 		named() {
 			const [serie, hoja = '', seccion = ''] = this.address
@@ -506,7 +508,7 @@ export default {
 			}
 			const [fecha = '', de] = this.tail[0] === COMPARE ? [] : this.tail
 			const year = Number(fecha.slice(0, 4)) || this.newest
-			const years = NO_DATE.test(fecha) ? this.datesOf(serie).map((date) => Number(date.slice(0, 4))) : []
+			const years = NO_DATE.test(fecha) && fecha !== de ? this.datesOf(serie).map((date) => Number(date.slice(0, 4))) : []
 			const anio = years.findLast((one) => one <= year) ?? years[0] ?? year
 			return { serie, hoja, seccion, fecha, anio, de: Number(de) || year }
 		},
@@ -984,7 +986,7 @@ export default {
 
 		/**
 		 * Opens a row at the date shown, or in the years compared, named by the form shown: a number is of no other. A serie with no
-		 * date has its year alone.
+		 * date has its year alone, and a year with none of its serie's dates, twice.
 		 *
 		 * @param {string} name its código, or its number
 		 */
@@ -993,7 +995,7 @@ export default {
 			const columna = this.comparacion?.columna
 			const when = this.comparing
 				? [...this.choice, String(anio), ...(columna ? [String(columna)] : [])]
-				: [this.at < 0 ? String(anio) : this.shown]
+				: this.at < 0 ? Array(this.dates.length ? 2 : 1).fill(String(anio)) : [this.shown]
 			this.$emit('open', [serie, hoja, seccion, ROW, name, ...when, ...this.asSince])
 		},
 

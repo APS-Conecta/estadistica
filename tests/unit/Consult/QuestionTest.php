@@ -147,6 +147,21 @@ final class QuestionTest extends TestCase {
 		self::assertSame(['P6 A 2', 'P6 B 4'], self::found(self::indexOf([2027 => $form]), 'epilepsia')[1], 'the sección before the hoja');
 	}
 
+	/** «No Gestantes» is not what «gestantes» asks for. */
+	public function testARowThatSaysNoIsNotWholeUnlessTheQuestionSaysIt(): void {
+		$index = self::index();
+		$points = static fn (string $question): array => array_column(array_map(static fn (array $hit): array => [self::rowName($index, $hit['fila']), $hit['puntos']], (new Question($question))->hits($index)), 1, 0);
+
+		$asked = $points('ingresos de gestantes');
+		self::assertSame(17, $asked['A05 R 329']);
+		self::assertLessThan(17, $asked['A05 R 330']);
+		self::assertSame(17, $points('ingresos de no gestantes')['A05 R 330']);
+
+		$of = static fn (string|array $niveles): int => (new Question('asma'))->hits(self::indexOf([2027 => self::small(['UNA' => [$niveles]])]))[0]['puntos'];
+		self::assertSame($of('Asma'), $of('Asma (no incluye leve)'), 'what it leaves out');
+		self::assertLessThan($of(['Asma', 'Total']), $of(['No asma', 'Total']), 'a total says what is above it');
+	}
+
 	public function testItOpensOnlyWhenClearlyBetter(): void {
 		$of = static fn (array $secciones): array => self::found(self::indexOf([2027 => self::small($secciones)]), 'epilepsia en control');
 
