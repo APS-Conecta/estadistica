@@ -6,7 +6,9 @@
 	One table of a sección as DEIS's form draws it: its headings by levels, its
 	rows in order under their own headings, and our figures at one date. The
 	server says which cells can have a figure (GET rem/seccion); a cell nobody
-	filled is «–», and a row with a figure DEIS's file gives no column has a «†».
+	filled is «–», a row with a figure DEIS's file gives no column has a «†», and
+	a total the app cannot read whole, a «‡». Below, what each total adds that
+	does not add every row in every column.
 -->
 <template>
 	<table class="estadistica-seccion">
@@ -35,7 +37,7 @@
 					class="estadistica-seccion__name"
 					:colspan="row.kind === 'heading' ? columns.length + 1 : 1"
 					:style="{ '--nivel': row.depth }">
-					{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}
+					{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}{{ row.isUnread ? ' ‡' : '' }}
 				</th>
 				<template v-if="row.kind !== 'heading'">
 					<td v-for="column in columns" :key="column.columna">
@@ -50,11 +52,18 @@
 			</tr>
 		</tbody>
 	</table>
+	<template v-for="row in rows" :key="row.key">
+		<p v-if="row.sum" class="estadistica-seccion__suma">
+			{{ row.sum }}
+		</p>
+	</template>
 </template>
 
 <script>
 import { normalText } from '../../form-text.js'
+import { isUnread, sumInWords } from './totals.js'
 
+/** A row DEIS gives a código and calls a total: the server's `total` is of the ones with none. */
 const isTotal = (text) => /^(sub-?)?total\b/i.test(text)
 
 /**
@@ -72,7 +81,7 @@ function filled(rows) {
 			above = above.filter(({ depth }) => depth < row.depth)
 		}
 		isBelowARow = row.kind !== 'heading'
-		if (!isBelowARow && !isTotal(row.text)) {
+		if (!isBelowARow) {
 			above.push(row)
 		} else if (row.isFilled) {
 			kept.push(...above, row)
@@ -88,10 +97,13 @@ export default {
 	props: {
 		/** What a screen reader calls the table. */
 		name: { type: String, required: true },
-		/** The columns to show, of one tabla of GET rem/seccion. */
+		/** The columns to show, of tabla. */
 		columns: { type: Array, required: true },
-		/** The tabla's filas. */
-		filas: { type: Array, required: true },
+		/** One tabla of GET rem/seccion, with all its columns. */
+		tabla: { type: Object, required: true },
+		/** The hoja and the sección the tabla is in, as GET rem/seccion names them. */
+		hoja: { type: String, required: true },
+		seccion: { type: String, required: true },
 		/** The place in every fila's cifras of the date shown; -1 with none. */
 		at: { type: Number, required: true },
 		/** Whether to leave out the rows with no figure in columns at that date. */
@@ -126,7 +138,7 @@ export default {
 		rows() {
 			const rows = []
 			let above = []
-			for (const fila of this.filas) {
+			for (const fila of this.tabla.filas) {
 				const path = fila.niveles.map(normalText)
 				const heads = fila.encabezado ? path : path.slice(0, -1)
 				heads.forEach((text, depth) => {
@@ -141,10 +153,12 @@ export default {
 					const figures = new Map(fila.celdas.map((columna, i) => [columna, fila.cifras[this.at]?.[i] ?? null]))
 					rows.push({
 						key: fila.fila,
-						kind: fila.cerrada ? 'closed' : isTotal(text) && 'total',
+						kind: fila.cerrada ? 'closed' : (fila.total || isTotal(text)) && 'total',
 						text,
 						depth: heads.length,
 						isUnnamed: fila.sin_columna,
+						isUnread: isUnread(fila),
+						sum: sumInWords(fila, this.tabla, this.hoja, this.seccion),
 						figures,
 						isFilled: this.columns.some(({ columna }) => typeof figures.get(columna) === 'number'),
 					})
@@ -219,8 +233,14 @@ export default {
 }
 
 .estadistica-seccion__heading th.estadistica-seccion__name,
-.estadistica-seccion__total > * {
+.estadistica-seccion .estadistica-seccion__total > * {
 	font-weight: bold;
+}
+
+.estadistica-seccion__suma {
+	max-width: 100ch;
+	margin-bottom: 8px;
+	color: var(--color-text-maxcontrast);
 }
 
 /* A heading spans the row: its text, not its cell, stays in view. */

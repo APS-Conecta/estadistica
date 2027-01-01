@@ -44,7 +44,10 @@ function fila(fila, niveles, values, more = {}) {
 		codigo: 'P1',
 		encabezado: false,
 		cerrada: false,
+		total: false,
 		sin_columna: false,
+		ilegibles: [],
+		suma: [],
 		celdas: values.map((_, i) => i + 4),
 		cifras: [values],
 		...more,
@@ -540,9 +543,11 @@ describe('Consult', () => {
 			fila(7, ['Fuera de los grupos'], [3]),
 			fila(8, ['GRUPO TRES', 'Subgrupo', 'Vacía'], []),
 			fila(9, ['GRUPO TRES', 'Otro subgrupo', 'Con cifra'], [4]),
-			fila(10, ['Total'], [], { codigo: null, encabezado: true }),
+			fila(10, ['Total'], [], { codigo: null, total: true }),
 			fila(11, ['Cerrada'], [], { codigo: null, cerrada: true }),
 			fila(12, ['LO QUE SIGUE'], [], { codigo: null, encabezado: true }),
+			fila(13, ['TOTAL', 'Consulta nueva'], [7], { codigo: null, total: true }),
+			fila(14, ['TOTAL', 'Control'], [null], { codigo: null, total: true }),
 		]
 		const seccion = { ...SECCION, tablas: [{ columnas: COLUMNS, filas }] }
 		years({ ...FORMS, 2026: { index: INDEX, seccion } })
@@ -550,15 +555,15 @@ describe('Consult', () => {
 		const box = wrapper.find('input[type="checkbox"]')
 		expect(wrapper.text()).toContain('Solo filas con datos')
 		expect(box.element.checked).toBe(false)
-		expect(lines(wrapper)).toHaveLength(15)
+		expect(lines(wrapper)).toHaveLength(18)
 
 		await box.setValue(true)
-		expect(lines(wrapper).map(([name]) => name)).toEqual(['Nivel primario', 'Grupo uno', 'Con cero', 'Fuera de los grupos', 'Grupo tres', 'Otro subgrupo', 'Con cifra'])
+		expect(lines(wrapper).map(([name]) => name)).toEqual(['Nivel primario', 'Grupo uno', 'Con cero', 'Fuera de los grupos', 'Grupo tres', 'Otro subgrupo', 'Con cifra', 'Lo que sigue', 'Total', 'Consulta nueva'])
 		await drag(wrapper, 0)
 		await wrapper.setProps({ place: ['P', 'P6', 'B.1'] })
 		await flushPromises()
 		expect(wrapper.find('input[type="checkbox"]').element.checked).toBe(true)
-		expect(lines(wrapper)).toHaveLength(7)
+		expect(lines(wrapper)).toHaveLength(10)
 	})
 
 	it('says so when no row has a figure', async () => {
@@ -574,5 +579,82 @@ describe('Consult', () => {
 		const { wrapper } = await walk('P', 'P6', 'A.1')
 		expect(lines(wrapper).map(([name]) => name).filter((name) => name.includes('†'))).toEqual(['Personas en control †'])
 		expect(wrapper.find('header').text()).toContain('En las filas con †, el archivo del DEIS de 2026 no dice en qué columna va una cifra, y esa cifra queda en blanco.')
+	})
+
+	const added = (fila, niveles, more = {}) => ({ hoja: 'P6', seccion: 'A.1', fila, niveles, resta: false, columnas: [4], ...more })
+	const total = (n, niveles, values, more) => fila(n, niveles, values, { codigo: null, total: true, ...more })
+	const notes = (wrapper) => wrapper.findAll('.estadistica-seccion__suma').map((one) => one.text())
+	const withRows = (filas) => ({ ...SECCION, tablas: [{ columnas: COLUMNS, filas }] })
+
+	it('shows a total\'s figure, «–» when nobody filled what it adds, and says which cannot be read', async () => {
+		serve(withRows([
+			fila(1, ['Una'], [1, 2, 3]),
+			total(2, ['TOTAL'], [1, null], { ilegibles: [6] }),
+			total(3, ['SUBTOTAL'], []),
+		]))
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(lines(wrapper)).toEqual([['Una', '1', '2', '3'], ['Total ‡', '1', '–', ''], ['Subtotal ‡', '', '', '']])
+		expect(wrapper.find('header').text()).toContain('En los totales con ‡, el archivo del DEIS de 2026 no dice qué cifras se suman, y esa casilla queda en blanco.')
+		expect(notes(wrapper), 'each adds every row of its table').toEqual([])
+	})
+
+	it('says no reason when every total can be read', async () => {
+		serve(withRows([fila(1, ['Una'], [1]), total(2, ['TOTAL'], [1])]))
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(wrapper.find('header').text()).not.toContain('‡')
+	})
+
+	it('says which rows a total adds, those that follow each other by the first and the last', async () => {
+		const rows = ['Uno', 'Dos', 'Tres', 'Cuatro', 'Cinco'].map((name, i) => fila(i + 1, ['GRUPO', name], [1]))
+		const [one, two, three, four, five] = rows.map(({ fila, niveles }) => added(fila, niveles))
+		serve(withRows([
+			...rows.toSpliced(3, 0, fila(30, ['GRUPO', 'Cerrada'], [], { codigo: null, cerrada: true })),
+			total(6, ['TOTAL'], [3], { suma: [one, two, three] }),
+			total(7, ['TOTAL'], [4], { suma: [two, three, four, five] }),
+			total(8, ['SALDO'], [0], { suma: [{ ...one, resta: true }, two] }),
+			total(9, [], [1], { suma: [added(12, ['Otra'], { hoja: 'P7', seccion: 'B' }), added(20, ['Una más'], { hoja: 'P7', seccion: '15' }), one] }),
+			fila(10, ['Seis'], [1]),
+			total(11, ['TOTAL GENERAL'], [5], { suma: [two, three, four, five, added(10, ['Seis'])] }),
+			total(12, ['DE OTRA HOJA'], [5], { suma: [[12, 'Doce'], [13, 'Trece'], [14, 'Catorce'], [15, 'Quince'], [20, 'Veinte']].map(([n, name]) => added(n, [name], { hoja: 'P7', seccion: 'B' })) }),
+		]))
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(notes(wrapper)).toEqual([
+			'«Total» suma solo estas filas: «Grupo › Uno», «Grupo › Dos» y «Grupo › Tres».',
+			'«Total» suma solo estas filas: de «Grupo › Dos» a «Grupo › Cinco».',
+			'«Saldo» suma solo estas filas: «Grupo › Dos»; y resta «Grupo › Uno».',
+			'La fila 9 suma solo estas filas: «Otra» (hoja P7, sección B); «Una más» (hoja P7, sección de la fila 15); «Grupo › Uno».',
+			'«Total general» suma solo estas filas: de «Grupo › Dos» a «Grupo › Cinco» y «Seis».',
+			'«De otra hoja» suma solo estas filas: de «Doce» a «Quince» y «Veinte» (hoja P7, sección B).',
+		])
+	})
+
+	it('says in which columns a total adds fewer rows, those that follow each other by the first and the last', async () => {
+		const columnas = [['Total'], ['Hombres'], ['Mujeres'], ['0 a 4 años', 'Hombres'], ['0 a 4 años', 'Mujeres'], ['5 y más'], []].map((niveles, i) => ({ columna: i + 4, niveles }))
+		const every = [4, 5, 6, 7, 8, 9, 10]
+		const [one, two] = [[1, ['Una']], [2, ['Dos']]].map(([n, niveles]) => (columnas) => added(n, niveles, { columnas }))
+		const filas = [
+			fila(1, ['Una'], every),
+			fila(2, ['Dos'], every),
+			fila(3, ['TOTAL'], every, { codigo: null, total: true, suma: [one(every), two([4, 7, 8, 9, 10])] }),
+			fila(4, ['CASI TODO'], every, { codigo: null, total: true, suma: [one(every), two([4, 5, 7, 8, 9, 10])] }),
+			fila(5, ['MUCHAS'], every, { codigo: null, total: true, suma: [one(every), two([4, 9])] }),
+			fila(6, ['SIN CIFRA EN UNA'], every.slice(0, 6), { codigo: null, total: true, ilegibles: [10], suma: [one(every.slice(0, 6)), two(every.slice(1, 6))] }),
+			fila(7, ['CON OTRA'], every, { codigo: null, total: true, suma: [one(every), two([4, 5, 7, 8, 9, 10]), added(9, ['Lejana'], { seccion: 'B', columnas: every })] }),
+		]
+		serve({ ...SECCION, tablas: [{ columnas, filas }, { columnas, filas: [
+			fila(11, ['Tres'], every),
+			fila(12, ['Cuatro'], every),
+			fila(13, ['Cinco'], every),
+			fila(14, ['PARTE'], every, { codigo: null, total: true, suma: [added(11, ['Tres'], { columnas: every }), added(12, ['Cuatro'], { columnas: [4, 5, 7, 8, 9, 10] })] }),
+		] }] })
+		const { wrapper } = await walk('P', 'P6', 'A.1')
+		expect(notes(wrapper)).toEqual([
+			'«Total» suma menos filas en las columnas «Hombres» y «Mujeres».',
+			'«Casi todo» suma menos filas en la columna «Mujeres».',
+			'«Muchas» suma menos filas en las columnas de «Hombres» a «0 a 4 años › Mujeres» y sin título.',
+			'«Sin cifra en una» suma menos filas en la columna «Total».',
+			'«Con otra» suma solo estas filas: «Una» y «Dos»; «Lejana» (hoja P6, sección B); y menos en la columna «Mujeres».',
+			'«Parte» suma solo estas filas: «Tres» y «Cuatro»; y menos en la columna «Mujeres».',
+		])
 	})
 })

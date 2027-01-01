@@ -1773,7 +1773,7 @@
         "/ocs/v2.php/apps/estadistica/api/v1/rem/hojas": {
             "get": {
                 "operationId": "rem-hojas",
-                "summary": "The REM's hojas and secciones of a year, in the order of DEIS's form and with its own titles, by serie. seccion names a sección for GET rem/seccion: its letra, or the row where it starts when the form writes no letra or repeats it. con_cifras says whether the establishment has a figure in it at some month of the year, from a planilla or from DEIS, one whose column DEIS's file does not name included.",
+                "summary": "The REM's hojas and secciones of a year, in the order of DEIS's form and with its own titles, by serie. seccion names a sección for GET rem/seccion: its letra, or the row where it starts when the form writes no letra or repeats it. con_cifras says whether the establishment has a figure in it at some month of the year, from a planilla or from DEIS: one whose column DEIS's file does not name, or a total's, included.",
                 "description": "fechas are the months of any year (YYYY-MM), oldest first, with a figure of the establishment: in Serie P, its cuts; in the other four, the months any of them has one in.",
                 "tags": [
                     "rem"
@@ -1990,7 +1990,7 @@
             "get": {
                 "operationId": "rem-seccion",
                 "summary": "A sección as DEIS's form of that year draws it, with the establishment's figures at every date of the year: the planilla's in a month one covers, a blank of it included, else DEIS's (docs/adr/0010).",
-                "description": "fechas are the months the establishment reported in the serie (mes, YYYY-MM), oldest first, each with its origen: «planilla del establecimiento», saved that day (fecha_corte, YYYY-MM-DD), or «datos públicos DEIS», cut at the year's fecha de corte (YYYY-MM). fecha is the newest with a figure in this sección; null with none.\nWith de, seccion is the name the form of that year gives it, and the answer is the sección of the same hoja that has most of its códigos in the year's own form; with a tie, the one with the same letra, then the first. When none has any, the form did not have it: 422.\nA tabla's columnas carry the form's headings by levels, top first (niveles), and columna, the sheet's own number. A fila is its row in the sheet, with its text by levels; encabezado marks one that only heads the rows below it, and cerrada one DEIS closed: neither has figures. celdas are the columnas where DEIS's file has a column for the row's código: in any other the row has no figure to give. cifras has one list per fecha, with one figure per celda; null is a blank, sin informar, never 0. A total the form writes with no código has no celdas. sin_columna marks a fila for which DEIS's file leaves a column without a name: a figure there has no place in the form, and is in no cifras (docs/adr/0015).",
+                "description": "fechas are the months the establishment reported in the serie (mes, YYYY-MM), oldest first, each with its origen: «planilla del establecimiento», saved that day (fecha_corte, YYYY-MM-DD), or «datos públicos DEIS», cut at the year's fecha de corte (YYYY-MM). fecha is the newest with a figure in this sección; null with none.\nWith de, seccion is the name the form of that year gives it, and the answer is the sección of the same hoja that has most of its códigos in the year's own form; with a tie, the one with the same letra, then the first. When none has any, the form did not have it: 422.\nA tabla's columnas carry the form's headings by levels, top first (niveles), and columna, the sheet's own number. A fila is its row in the sheet, with its text by levels; encabezado marks one that only heads the rows below it, and cerrada one DEIS closed: neither has figures. celdas are the columnas where DEIS's file has a column for the row's código: in any other the row has no figure to give. cifras has one list per fecha, with one figure per celda; null is a blank, sin informar, never 0. sin_columna marks a fila for which DEIS's file leaves a column without a name: a figure there has no place in the form, and is in no cifras (docs/adr/0015).\ntotal marks a fila the form computes: DEIS gives it no código and publishes no figure of it. Its cifras are the form's own formula over the establishment's figures of that fecha; null when every cell it adds is blank. ilegibles are the columnas that stay without a figure because the formula needs a cell the app cannot read, or would leave out a sin_columna fila it adds elsewhere; a total with neither celdas nor ilegibles is one for which DEIS's file writes no formula. suma are the filas it adds, or takes away (resta), with the hoja and the sección they are in and the columnas where it does; empty when in every columna it adds each fila of its tabla with a celda there, and no other.",
                 "tags": [
                     "rem"
                 ],
@@ -2188,7 +2188,10 @@
                                                                                 "codigo",
                                                                                 "encabezado",
                                                                                 "cerrada",
+                                                                                "total",
                                                                                 "sin_columna",
+                                                                                "ilegibles",
+                                                                                "suma",
                                                                                 "celdas",
                                                                                 "cifras"
                                                                             ],
@@ -2213,8 +2216,60 @@
                                                                                 "cerrada": {
                                                                                     "type": "boolean"
                                                                                 },
+                                                                                "total": {
+                                                                                    "type": "boolean"
+                                                                                },
                                                                                 "sin_columna": {
                                                                                     "type": "boolean"
+                                                                                },
+                                                                                "ilegibles": {
+                                                                                    "type": "array",
+                                                                                    "items": {
+                                                                                        "type": "integer",
+                                                                                        "format": "int64"
+                                                                                    }
+                                                                                },
+                                                                                "suma": {
+                                                                                    "type": "array",
+                                                                                    "items": {
+                                                                                        "type": "object",
+                                                                                        "required": [
+                                                                                            "hoja",
+                                                                                            "seccion",
+                                                                                            "fila",
+                                                                                            "niveles",
+                                                                                            "resta",
+                                                                                            "columnas"
+                                                                                        ],
+                                                                                        "properties": {
+                                                                                            "hoja": {
+                                                                                                "type": "string"
+                                                                                            },
+                                                                                            "seccion": {
+                                                                                                "type": "string"
+                                                                                            },
+                                                                                            "fila": {
+                                                                                                "type": "integer",
+                                                                                                "format": "int64"
+                                                                                            },
+                                                                                            "niveles": {
+                                                                                                "type": "array",
+                                                                                                "items": {
+                                                                                                    "type": "string"
+                                                                                                }
+                                                                                            },
+                                                                                            "resta": {
+                                                                                                "type": "boolean"
+                                                                                            },
+                                                                                            "columnas": {
+                                                                                                "type": "array",
+                                                                                                "items": {
+                                                                                                    "type": "integer",
+                                                                                                    "format": "int64"
+                                                                                                }
+                                                                                            }
+                                                                                        }
+                                                                                    }
                                                                                 },
                                                                                 "celdas": {
                                                                                     "type": "array",

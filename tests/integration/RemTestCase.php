@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 APS Conecta
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Estadistica\Tests\Integration;
+
+use OCA\Estadistica\Controller\RemController;
+use OCA\Estadistica\Db\IngestState;
+use OCA\Estadistica\Rem\LocalRange;
+use OCA\Estadistica\Rem\RemImporter;
+use OCA\Estadistica\Service\EstablishmentConfig;
+use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
+use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
+use OCP\AppFramework\Http;
+use OCP\Server;
+
+/**
+ * What the tests of «Consultar el REM» share. The form is DEIS's own 2026
+ * diccionario and the rows are written by each test as DEIS publishes them,
+ * loaded the way the job loads them.
+ *
+ * 2017, 2025 and 2026 are these tests' own years: they skip themselves on an
+ * instance that holds one of them.
+ */
+abstract class RemTestCase extends IntegrationTestCase {
+	private const TABLES = ['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary', 'estadistica_planilla', 'estadistica_planilla_rem'];
+
+	private bool $isOurs = false;
+
+	protected function setUp(): void {
+		parent::setUp();
+		foreach (self::TABLES as $table) {
+			if ((int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*$table WHERE anio IN (2017, 2025, 2026)")->fetchOne() > 0) {
+				self::markTestSkipped("this instance holds 2017, 2025 or 2026 in $table");
+			}
+		}
+		$this->isOurs = true;
+		$this->provision(EstablishmentConfig::KEY_DEIS, '900001');
+	}
+
+	protected function tearDown(): void {
+		foreach ($this->isOurs ? self::TABLES : [] as $table) {
+			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio IN (2017, 2025, 2026)");
+		}
+		ZipFixture::cleanup();
+		XlsxFixture::cleanup();
+		parent::tearDown();
+	}
+
+	/** Serie P of 2026 as DEIS's zip brings it: its diccionario and $rows. */
+	final protected static function loadP(string ...$rows): void {
+		self::load(2026, 'P', (string)file_get_contents(XlsxFixture::official('P', 2026)), ...$rows);
+	}
+
+	final protected static function load(int $anio, string $serie, string $dictionary, string ...$rows): void {
+		$zip = ZipFixture::zip([
+			"Datos/Serie$serie$anio.csv" => ZipFixture::header() . implode($rows),
+			'Diccionarios/DICCIONARIO CODIGOS S' . $serie . '_' . ($anio % 100) . '_V1.0.xlsm' => $dictionary,
+		]);
+		Server::get(RemImporter::class)->import(new LocalRange($zip), $anio, $serie, IngestState::ORIGIN_FILE);
+	}
+
+	/** The row DEIS publishes for a month of 2026: $cols, COLnn → figure. */
+	final protected static function deis(int $mes, string $codigo, array $cols): string {
+		return ZipFixture::row(2026, $mes, '900001', $codigo, $cols);
+	}
+
+	final protected static function seccion(string $seccion, string $hoja = 'P6', string $serie = 'P', int $anio = 2026, ?int $de = null): array {
+		$response = Server::get(RemController::class)->seccion($anio, $serie, $hoja, $seccion, $de);
+		self::assertSame(Http::STATUS_OK, $response->getStatus(), json_encode($response->getData()) ?: '');
+
+		return $response->getData();
+	}
+
+	/** @return array<string, mixed> the sección's row in row $fila of the form */
+	final protected static function fila(array $seccion, int $fila): array {
+		return array_column(array_merge(...array_column($seccion['tablas'], 'filas')), null, 'fila')[$fila];
+	}
+
+	/** @return list<?float> the first $n figures of row $fila at the date $mes */
+	final protected static function figures(array $seccion, int $fila, string $mes, int $n = 3): array {
+		return array_slice(self::fila($seccion, $fila)['cifras'][array_search($mes, array_column($seccion['fechas'], 'mes'), true)], 0, $n);
+	}
+}

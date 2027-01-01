@@ -47,7 +47,7 @@ is blank; the address keeps the sección over a reload, Back and Forward; and wh
 And its slider (#289), over the forms of 2017 and 2026: dragged with the mouse, by its arrows and by Home, End and the
 arrows of the keyboard, it passes through every date, each in its year's own form; a drag is one step of the history;
 the table stays scrolled where it was, and dimmed while a year is on its way; and «Solo filas con datos» leaves the rows
-with a figure.
+with a figure. The form's own «Total» has the sum of the rows its formula names, and says which, in each form (#290).
 
 And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
 Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
@@ -1007,19 +1007,20 @@ def refuse(route):
 
 
 # Serie P of two years: DEIS's name for the diccionario, and (mes, código, its first figures). P6 A.1's main row has COL01
-# to COL03 and its COL04 blank; P1060020 is «Mujeres con Retiro de Implante Anticipado…», a row the form of 2026 does not have.
+# to COL03 and its COL04 blank; P1010100 has its COL01 and an age, as the «Total» of P1 A adds the ages; P1060020 is «Mujeres
+# con Retiro de Implante Anticipado…», a row the form of 2026 does not have.
 SERIE_P = {
     2017: (
         "DICCIONARIO CODIGOS SP_17_V1.0.xlsm",
         [
             (6, "P1060020", ["12"]),
-            (6, "P1010100", ["150"]),
-            (12, "P1010100", ["160"]),
+            (6, "P1010100", ["150", "150"]),
+            (12, "P1010100", ["160", "160"]),
         ],
     ),
     METAS_YEAR: (
         "DICCIONARIO CODIGOS SP_26_V1.2.xlsm",
-        [(6, "P6221000", ["1004", "301", "703"]), (6, "P1010100", ["200"])],
+        [(6, "P6221000", ["1004", "301", "703"]), (6, "P1010100", ["200", "200"])],
     ),
 }
 
@@ -1263,6 +1264,19 @@ def rem_dates(page, where):
         at = page.evaluate("() => location.hash")
         expect_that(at == address, f"{how}, the address is {at}, not {address}")
 
+    def totals(figure, sentence, when):
+        """The form's own «Total», which DEIS publishes no figure for, and under its table the rows it adds (#290)."""
+        cells = region.get_by_role("row", name=re.compile("^Total")).get_by_role("cell")
+        expect_that(
+            [cell.strip() for cell in cells.all_text_contents()] == [figure],
+            f"{when}, P1 A's «Total» shows {cells.all_text_contents()}, not {figure}",
+        )
+        notes = region.locator("table + .estadistica-seccion__suma").all_text_contents()
+        expect_that(
+            [note.strip() for note in notes] == [sentence],
+            f"{when}, under P1 A's table there is {notes}",
+        )
+
     # The answers for 2017 wait until they are let go, to look at the page meanwhile.
     held = []
     pattern = re.compile(r"/rem/(hojas|seccion)\?.*anio=2017")
@@ -1270,6 +1284,11 @@ def rem_dates(page, where):
     open_address(page, here)
     is_at(latest, here, "200", "opened")
     expect_that(removed.count() == 0, "the form of 2026 shows a row it does not have")
+    totals(
+        "200",
+        "«Total» suma solo estas filas: de «D . I . U T con Cobre» a «Otro».",
+        "in June of 2026",
+    )
     ticks = page.locator(".estadistica-fecha__ticks span").count()
     years = page.locator(".estadistica-fecha__years span").all_text_contents()
     expect_that(
@@ -1297,6 +1316,11 @@ def rem_dates(page, where):
     expect_that(
         removed.count() == 1 and cell.text_content().strip() == "12",
         "June of 2017 does not show the row 2026 does not have, with its 12",
+    )
+    totals(
+        "150",
+        "«Total» suma solo estas filas: de «D . I . U T de Cobre» a «Sólo preservativo › Hombres».",
+        "in June of 2017",
     )
     failures += says(
         page,
@@ -1346,17 +1370,21 @@ def rem_dates(page, where):
     # «Solo filas con datos», which stays on at another date.
     page.get_by_text("Solo filas con datos", exact=True).click()
     names = region.locator("tbody th")
-    expect(names).to_have_count(2, timeout=30_000)
+    # The «Total» has a figure too.
+    expect(names).to_have_count(3, timeout=30_000)
     slider.press("End")
     is_at(latest, f"{here}/2026-06", "200", "with only the rows with a figure")
-    expect(names).to_have_count(1, timeout=30_000)
+    expect(names).to_have_count(2, timeout=30_000)
     page.get_by_text("Solo filas con datos", exact=True).click()
 
-    # A figure DEIS's file gives no column: the answer says so, and the page why.
+    # A figure DEIS's file gives no column, and a total that needs one: the answer says so, and the page why.
     def unnamed(route):
         answer = route.fetch()
         body = answer.json()
-        body["ocs"]["data"]["tablas"][0]["filas"][0]["sin_columna"] = True
+        filas = body["ocs"]["data"]["tablas"][0]["filas"]
+        filas[0]["sin_columna"] = True
+        total = next(fila for fila in filas if fila["total"])
+        total.update(ilegibles=total["celdas"], celdas=[], cifras=[[]])
         route.fulfill(response=answer, json=body)
 
     page.route("**/rem/seccion?anio=2026&*", unnamed)
@@ -1366,6 +1394,17 @@ def rem_dates(page, where):
         where,
         "En las filas con †, el archivo del DEIS de 2026 no dice en qué columna va una cifra, y esa cifra queda en blanco.",
         "a row with a figure of no column",
+    )
+    failures += says(
+        page,
+        where,
+        "En los totales con ‡, el archivo del DEIS de 2026 no dice qué cifras se suman, y esa casilla queda en blanco.",
+        "a total that cannot be read",
+    )
+    blank = region.get_by_role("row", name="Total ‡").get_by_role("cell")
+    expect_that(
+        [cell.strip() for cell in blank.all_text_contents()] == [""],
+        f"the total that cannot be read shows {blank.all_text_contents()}",
     )
     page.unroute("**/rem/seccion?anio=2026&*")
 
@@ -3386,7 +3425,7 @@ def main():
         "ok    «Consultar el REM» opens P6 A.1 from its list and from its address with the seeded figures under the form's headings, by heading group or whole, the list and the table scrolling on their own, and says what the form does not have, in Chromium and Firefox"
     )
     print(
-        "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, in Chromium and Firefox"
+        "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"
     )
     print(
         "ok    «Formularios del DEIS» takes a pair from Files on an install without internet, refuses a mismatched one with the reason, replaces nothing, says why a request or the picker fails and fits a phone, in Chromium and Firefox"

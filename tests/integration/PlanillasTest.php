@@ -10,6 +10,7 @@ use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\BackgroundJob\PlanillaJob;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Catalog\DictionaryParser;
+use OCA\Estadistica\Controller\RemController;
 use OCA\Estadistica\Db\IngestState;
 use OCA\Estadistica\Exception\ForbiddenException;
 use OCA\Estadistica\Exception\RefusedException;
@@ -23,6 +24,7 @@ use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\TeamFolder;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
+use OCA\Estadistica\Xlsx\XlsxReader;
 use OCA\Notifications\Handler;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Utility\ITimeFactory;
@@ -710,6 +712,49 @@ final class PlanillasTest extends IntegrationTestCase {
 		self::assertSame([null, null, null, null, null], array_column($this->planillas()->status()['files'], 'error'));
 		foreach ($forms as $name => [, , $expected]) {
 			self::assertSame($expected, $this->reported($files[$name]), $name);
+		}
+	}
+
+	/** The form's own total rows, which hold no código, against the values the planilla itself shows for them (docs/adr/0010). */
+	public function testATotalOfTheFormIsTheOneThePlanillaShows(): void {
+		$years = "anio = 2027 AND serie = 'P'";
+		if ((int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*estadistica_dictionary WHERE $years")->fetchOne() > 0) {
+			self::markTestSkipped('this instance already holds Serie P of 2027; run the integration suite on a throwaway instance');
+		}
+		$planilla = $this->filled(self::official('form', 'SP_27_V1.0'), 'JUNIO', [
+			'P5' => [
+				'C12' => 7, 'D12' => 3, 'E12' => 4, 'F12' => 3, 'G12' => 4,
+				'C15' => 7, 'D15' => 3, 'E15' => 4, 'F15' => 3, 'G15' => 4,
+				'C17' => 7, 'D17' => 5, 'E17' => 2, 'G17' => 2, 'H17' => 5,
+				'C20' => 7, 'D20' => 5, 'E20' => 2, 'G20' => 2, 'H20' => 5,
+				'C21' => 14, 'D21' => 8, 'E21' => 6, 'F21' => 3, 'G21' => 6, 'H21' => 5,
+			],
+			'P1' => ['B44' => 5, 'B46' => 7, 'C46' => 2, 'B53' => 12, 'C53' => 2],
+		]);
+		try {
+			$this->hold('SP_27_V1.0');
+			$this->put('junio P.xlsm', $planilla, 1790000000);
+			$this->planillas()->scan();
+
+			foreach (['P5' => ['A', [15, 20, 21]], 'P1' => ['B', [53]]] as $hoja => [$seccion, $totals]) {
+				$shown = iterator_to_array(XlsxReader::open($planilla)->rows($hoja));
+				$answer = Server::get(RemController::class)->seccion(2027, 'P', $hoja, $seccion)->getData();
+				self::assertSame([['mes' => '2027-06', 'origen' => 'planilla del establecimiento', 'fecha_corte' => '2026-09-21']], $answer['fechas']);
+				$filas = array_column($answer['tablas'][0]['filas'], null, 'fila');
+				foreach ($totals as $row) {
+					self::assertNotSame([], $filas[$row]['celdas']);
+					// The form shows 0 where every cell it adds is empty: sin informar. Its columns are one to the left of the diccionario's.
+					self::assertSame(
+						array_map(static fn (int $column): ?float => (float)$shown[$row][$column - 1] ?: null, $filas[$row]['celdas']),
+						$filas[$row]['cifras'][0],
+						"$hoja row $row",
+					);
+				}
+			}
+		} finally {
+			foreach (['estadistica_code', 'estadistica_hoja', 'estadistica_dictionary'] as $table) {
+				$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE $years");
+			}
 		}
 	}
 

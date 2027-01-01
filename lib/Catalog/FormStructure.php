@@ -147,13 +147,23 @@ final class FormStructure {
 		return [...$filas, ...$headings];
 	}
 
+	/**
+	 * Whether the form computes the row: one with no código that has a formula or, when DEIS's file writes none, says
+	 * «Total».
+	 *
+	 * @param Fila $fila
+	 */
+	public static function isTotal(array $fila): bool {
+		return $fila['codigo'] === null && !$fila['cerrada'] && ($fila['totales'] !== [] || preg_match(self::TOTAL, (string)end($fila['niveles'])) === 1);
+	}
+
 	/** @param ReadTable $tabla */
 	private static function hasCodigos(array $tabla): bool {
 		return array_filter(array_column($tabla['filas'], 'codigo')) !== [];
 	}
 
 	/** @param Fila $fila */
-	private static function isHeading(array $fila): bool {
+	public static function isHeading(array $fila): bool {
 		return $fila['codigo'] === null && !$fila['cerrada'] && $fila['celdas'] === [] && $fila['totales'] === [];
 	}
 
