@@ -85,7 +85,7 @@ const ROW = {
 		{ niveles: ['MIGRANTES'], total: null, edades: [{ edad: 'Menor de 20 años', todos: 11, hombres: null, mujeres: null }, { edad: '20 y más años', todos: 12, hombres: null, mujeres: null }] },
 	],
 	otras: [13, 14],
-	otras_edades: [],
+	otras_edades: [], marcas: { cosas: [], faltan: [], edades: [] },
 }
 
 const envelope = (data) => ({ data: { ocs: { data } } })
@@ -301,6 +301,64 @@ describe('RowPage', () => {
 		answer()
 		await flushPromises()
 		expect(wrapper.find('h3').text()).toBe('Otra')
+	})
+
+	describe('what the question asked of it', () => {
+		const MARKED = [...PLACE, '2026-06', 'marcar', 'algo']
+		const note = (wrapper) => wrapper.find('.estadistica-fila__pedido').text().replace(/\s+/g, ' ')
+		const marked = (wrapper, cells) => wrapper.findAll(cells).map((one) => one.text().replace(/;? .*$/, ''))
+		const asking = (marcas, more = {}) => serve(() => ({ ...ROW, ...more, marcas: { cosas: [], faltan: [], edades: [], ...marcas } }))
+
+		it('has no note with nothing asked', async () => {
+			expect((await open()).find('.estadistica-fila__pedido').exists()).toBe(false)
+		})
+
+		it('says its figures on top, and has them in bold below', async () => {
+			asking({ cosas: [[7, 8]] })
+			const wrapper = await open(MARKED)
+			expect(note(wrapper)).toBe('Lo que preguntaste. 0 a 4 años: 100 hombres y 0 mujeres.')
+			expect(marked(wrapper, 'td.estadistica-edades__pedida')).toEqual(['100', '0'])
+			expect(wrapper.find('th.estadistica-edades__pedida').text()).toBe('0 a 4 años')
+
+			asking({ cosas: [[5, 13]] })
+			const other = await open(MARKED)
+			expect(note(other)).toBe('Lo que preguntaste. Total: 301 hombres. Gestantes: 5.')
+			expect(other.find('.estadistica-fila__total--pedido').text()).toContain('301')
+			expect(other.find('.estadistica-celdas__pedida').text()).toContain('Gestantes')
+		})
+
+		it('says both figures of what the form does not cross, and estimates nothing', async () => {
+			asking({ cosas: [[9, 10], [13]] })
+			expect(note(await open(MARKED))).toBe('El REM no cruza esos dos datos. Los cuenta en columnas separadas, y la app no estima lo que falta. 5 y más años: 201 hombres y 301 mujeres. Gestantes: 5.')
+			asking({ cosas: [[9], [13], [11]] })
+			expect(note(await open(MARKED))).toContain('El REM no cruza esos datos.')
+		})
+
+		it('says that the form has no such age, with the ones it has, and what it does not tell apart', async () => {
+			asking({ faltan: ['12 a 13 anos'], edades: ['0 a 4 años', '5 y más años'] })
+			expect(note(await open(MARKED))).toBe('Lo que preguntaste no está en esta fila. El formulario de 2026 no tiene en esta fila la edad «12 a 13 años». Las que tiene son: 0 a 4 años y 5 y más años.')
+			asking({ cosas: [[13]], faltan: ['12 anos', 'mujeres', '45.46'] })
+			expect(note(await open(MARKED))).toBe('Lo que preguntaste. Gestantes: 5. El formulario de 2026 no separa esta fila por edad. El formulario de 2026 no separa esta fila por sexo. El formulario de 2026 no tiene en esta fila una columna que pediste.')
+		})
+
+		it('says a blank is one, and one person in the singular', async () => {
+			asking({ cosas: [[7, 8]] }, { columnas: ROW.columnas.map((one) => one.columna === 7 ? column(7, one.niveles, [null, null, null, null]) : one.columna === 8 ? column(8, one.niveles, [null, null, null, 1]) : one) })
+			expect(note(await open(MARKED))).toBe('Lo que preguntaste. 0 a 4 años: hombres, sin informar; 1 mujer.')
+		})
+
+		it('has the figures of the newest of several years, whose rows are in bold', async () => {
+			asking({ cosas: [[7, 8]] })
+			const wrapper = await open([...PLACE, 'comparar', '2025,2026', '06', '2026', 'marcar', 'algo'])
+			expect(note(wrapper)).toBe('Lo que preguntaste. En junio de 2026, 0 a 4 años: 100 hombres y 0 mujeres.')
+			expect(wrapper.findAll('.estadistica-celdas__pedida th').map((one) => one.text())).toEqual(['0 a 4 años', '0 a 4 años'])
+		})
+
+		it('says why what an address marks is not understood', async () => {
+			serve(() => {
+				throw refusal('La app no entiende qué marcar en esa fila.')
+			})
+			expect((await open(MARKED)).text()).toContain('La app no entiende qué marcar en esa fila.')
+		})
 	})
 
 	describe('comparing years', () => {

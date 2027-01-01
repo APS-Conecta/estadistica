@@ -6,6 +6,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Consult from './Consult.vue'
 import trials from '../../../tests/fixtures/preguntas-rem.json'
+import { absentInWords, placeAsked, readInWords } from './asked.js'
 import { isAt, nameOf, placeOf } from './found.js'
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
@@ -32,6 +33,7 @@ function found(more = {}) {
 		fecha_corte: '2026-06',
 		fechas: FECHAS,
 		cifras: [40, 50, 1060, null],
+		pedidas: [],
 		antes: null,
 		despues: null,
 		...more,
@@ -45,10 +47,11 @@ const INDEX = { anio: 2026, series: [
 	{ serie: 'P', fechas: FECHAS, hojas: [{ hoja: 'P6', titulo: 'REM-P6. POBLACIÓN EN CONTROL', secciones: [{ seccion: 'A.1', letra: 'A.1', titulo: 'EN APS', con_cifras: true }] }] },
 ] }
 const SECCION = { anio: 2026, serie: 'P', hoja: 'P6', hoja_titulo: 'REM-P6. POBLACIÓN', seccion: 'A.1', letra: 'A.1', titulo: 'EN APS', fecha: '2026-06', fechas: [{ mes: '2026-06', origen: 'datos públicos DEIS', fecha_corte: '2026-06' }], tablas: [] }
-const FILA = { anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1', fila: 25, niveles: ['Depresión leve'], codigo: 'P6221600', cerrada: false, fechas: [{ mes: '2026-06', origen: 'datos públicos DEIS', fecha_corte: '2026-06' }], columnas: [], totales: [], grupos: [], otras: [], otras_edades: [] }
+const FILA = { anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1', fila: 25, niveles: ['Depresión leve'], codigo: 'P6221600', cerrada: false, fechas: [{ mes: '2026-06', origen: 'datos públicos DEIS', fecha_corte: '2026-06' }], columnas: [], totales: [], grupos: [], otras: [], otras_edades: [], marcas: { cosas: [], faltan: [], edades: [] } }
 
 const envelope = (data) => ({ data: { ocs: { data } } })
-const answer = (filas, more = {}) => envelope({ lugar: null, abre: false, filas, ...more })
+const NOTHING = { edades: [], sexo: null, anios: [], desde: null, hasta: null, mes: null, desde_enero: false, compara: false }
+const answer = (filas, more = {}) => envelope({ lugar: null, abre: false, pide: NOTHING, filas, ...more })
 const LIST = [found(), TOTAL]
 
 async function open(place = []) {
@@ -195,10 +198,109 @@ describe('the search of Consult', () => {
 			expect(trial, example.text()).toBeDefined()
 			expect([trial.ninguna, trial.falta], example.text()).toEqual([undefined, undefined])
 		}
-		await examples[3].trigger('click')
+		await examples[4].trigger('click')
 		await flushPromises()
 		expect(post.mock.calls[0][1]).toEqual({ pregunta: 'Embarazadas en control' })
 		expect(wrapper.find('input[type="search"]').element.value).toBe('Embarazadas en control')
+	})
+})
+
+describe('what a question sets of its row', () => {
+	beforeEach(() => {
+		get.mockReset()
+		post.mockReset()
+		get.mockImplementation(async (url) => envelope({ hojas: INDEX, seccion: SECCION, fila: FILA, evolucion: { fechas: FECHAS, filas: [] } }[url.split('/').at(-1)]))
+	})
+
+	const ROW = ['P', 'P6', 'A.1', 'fila', 'P6221600']
+	const status = (wrapper) => wrapper.find('[role="status"]').text()
+
+	it('opens it at its date with what to mark, asks for the marks, and says what it read while the row is open', async () => {
+		const pide = { ...NOTHING, edades: ['15 a 19 anos'], sexo: 'mujeres', anios: [2024], mes: 6 }
+		post.mockResolvedValue(answer([found({ pedidas: [[45, 46]] }), TOTAL], { abre: true, pide }))
+		const wrapper = await open()
+		await ask(wrapper, 'migrantes de 15 a 19 años')
+		expect(wrapper.emitted('open').at(-1)).toEqual([[...ROW, '2024-06', '2026', 'marcar', '15-a-19-anos,mujeres,45.46']])
+		await follow(wrapper)
+
+		expect(get.mock.calls.find(([url]) => url.endsWith('/rem/fila'))[1].params).toEqual({ anio: 2024, serie: 'P', hoja: 'P6', seccion: 'A.1', fila: 'P6221600', de: 2026, marcar: '15 a 19 anos,mujeres,45.46' })
+		expect(status(wrapper)).toContain('Leí en tu pregunta: 15 a 19 años, mujeres, junio, 2024.')
+		await wrapper.find('.estadistica-consult__otras button').trigger('click')
+		expect(wrapper.emitted('open').at(-1)[0].slice(-3), 'the other rows too').toEqual(['2026', 'marcar', '15-a-19-anos,mujeres'])
+		await wrapper.setProps({ place: ['P', 'P6', 'A.1'] })
+		expect(wrapper.text()).not.toContain('Leí en tu pregunta')
+	})
+
+	it('keeps the marks at another date and in years side by side, and leaves them in the sección', async () => {
+		const wrapper = await open([...ROW, '2026-06', 'marcar', 'mujeres'])
+		const press = async (name) => {
+			await wrapper.findAll('button').find((one) => one.text() === name).trigger('click')
+			return wrapper.emitted('open').at(-1)[0]
+		}
+		expect(await press('Comparar años')).toEqual([...ROW, 'comparar', '2024,2026', '06', '2026', 'marcar', 'mujeres'])
+		await follow(wrapper)
+		expect(await press('Una fecha')).toEqual([...ROW, '2026-06', 'marcar', 'mujeres'])
+		await wrapper.find('.estadistica-consult__volver').trigger('click')
+		expect(wrapper.emitted('open').at(-1)[0]).not.toContain('marcar')
+	})
+
+	it('says it over a list, whose rows open with it', async () => {
+		post.mockResolvedValue(answer(LIST, { pide: { ...NOTHING, anios: [2024], desde_enero: true } }))
+		const wrapper = await open()
+		await ask(wrapper, 'depresión 2024')
+		await follow(wrapper)
+		expect(status(wrapper)).toBe('Leí en tu pregunta: 2024.')
+		await wrapper.find('.estadistica-halladas tbody button').trigger('click')
+		expect(wrapper.emitted('open').at(-1)).toEqual([[...ROW, '2024-12', '2026']])
+	})
+
+	const place = (pide, more = {}) => placeAsked({ ...found(more), pide: { ...NOTHING, ...pide } }).slice(5).join('/')
+	const absent = (pide, more = {}) => absentInWords({ ...found(more), pide: { ...NOTHING, ...pide } })
+	const MONTHLY = { serie: 'A', hoja: 'A06', fechas: ['2025-11', '2025-12', '2026-01', '2026-02', '2026-03'], cifras: [1, 2, 3, 4, null], mes: '2026-02' }
+
+	it('goes to the newest date with a figure of the year and the month named', () => {
+		expect(place({})).toBe('2026-06')
+		expect(place({ anios: [2026] }), 'not December, which is blank').toBe('2026-06')
+		expect(place({ anios: [2024] })).toBe('2024-12/2026')
+		expect(place({ mes: 12 })).toBe('2024-12/2026')
+		expect(place({ anios: [2026], mes: 12 }), 'the one there is').toBe('2026-12')
+		expect(place({ anios: [2026], desde_enero: true }), 'a cut has no months to add').toBe('2026-06')
+		expect(place({ anios: [2026], desde_enero: true }, MONTHLY)).toBe('2026-02/desde-enero')
+		expect(place({ anios: [2026], mes: 1 }, MONTHLY)).toBe('2026-01')
+	})
+
+	it('compares the years there are, at the cut of the newest figure among them or the one named', () => {
+		expect(place({ anios: [2024, 2026], compara: true })).toBe('comparar/2024,2026/06/2026')
+		expect(place({ anios: [2024, 2026], compara: true, mes: 12 }), 'the one there is').toBe('comparar/2024,2026/12/2026')
+		expect(place({ compara: true })).toBe('comparar/2024,2026/06/2026')
+		expect(place({ desde: 2025, compara: true })).toBe('comparar/2026/06/2026')
+		expect(place({ hasta: 2025, compara: true })).toBe('comparar/2024/12/2026')
+		expect(place({ anios: [2025, 2026], compara: true, desde_enero: true }, MONTHLY)).toBe('comparar/2025,2026/02/2026/desde-enero')
+	})
+
+	it('says the years and the months the centre has no date of, and opens what there is', () => {
+		expect([place({ anios: [2027] }), absent({ anios: [2027] })]).toEqual(['2026-06', 'El centro no tiene cifras de la Serie P en 2027.'])
+		expect([place({ anios: [2026], mes: 3 }), absent({ anios: [2026], mes: 3 })]).toEqual(['2026-06', 'El centro no tiene cifras de la Serie P en marzo de 2026.'])
+		expect([place({ mes: 3 }), absent({ mes: 3 })]).toEqual(['2026-06', 'El centro no tiene cifras de la Serie P en marzo.'])
+		expect(absent({ anios: [2022, 2023, 2024, 2025, 2026], compara: true })).toBe('El centro no tiene cifras de la Serie P en 2022, 2023 y 2025.')
+		expect(absent({ desde: 2024, compara: true })).toBe('El centro no tiene cifras de la Serie P en 2025.')
+		expect(absent({ anios: [2025, 2026], compara: true }, MONTHLY)).toBe('El centro no tiene cifras de la Serie A en febrero de 2025.')
+		expect(absent({ anios: [2024, 2026], compara: true })).toBe('')
+		expect(absent({ compara: true })).toBe('')
+		expect([place({ anios: [2026] }, { fechas: [], cifras: [], mes: null }), absent({ anios: [2026] }, { fechas: [], cifras: [], mes: null })]).toEqual(['2026', 'El centro no tiene cifras de la Serie P en 2026.'])
+	})
+
+	it.each([
+		[{}, ''],
+		[{ edades: ['menor de 1 ano', '80 anos y mas', '1 mes a 2 anos'] }, 'menor de 1 año, 80 años y más, 1 mes a 2 años'],
+		[{ anios: [2019, 2020, 2021, 2024, 2026], compara: true }, '2019 a 2021, 2024 y 2026'],
+		[{ desde: 2019, compara: true }, 'desde 2019'],
+		[{ hasta: 2022, compara: true }, 'hasta 2022'],
+		[{ compara: true, desde_enero: true }, 'todos los años'],
+		[{ desde_enero: true }, 'desde enero'],
+		[{ mes: 6, desde_enero: true, anios: [2025] }, 'enero a junio, 2025'],
+	])('says what was read of %j', (pide, words) => {
+		expect(readInWords({ ...NOTHING, ...pide })).toBe(words && `Leí en tu pregunta: ${words}.`)
 	})
 })
 

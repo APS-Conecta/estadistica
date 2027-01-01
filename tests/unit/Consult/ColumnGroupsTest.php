@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Tests\Unit\Consult;
 
 use OCA\Estadistica\Consult\ColumnGroups;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /** What each column of a row is, by headings DEIS writes in its forms of 2017 to 2027. */
@@ -104,5 +105,57 @@ final class ColumnGroupsTest extends TestCase {
 	 */
 	public function testAColumnIsATotalAnAgeOrOneOfTheRest(array $headings, array $expected): void {
 		self::assertSame($expected, self::read(...$headings));
+	}
+
+	private const MENTAL = ['T O T A L › Ambos sexos', 'T O T A L › Hombres', 'T O T A L › Mujeres', 'RANGO ETARIO Y SEXO › 0 a 4 años › Hombres', 'RANGO ETARIO Y SEXO › 0 a 4 años › Mujeres', 'RANGO ETARIO Y SEXO › 15 a 19 años › Hombres', 'RANGO ETARIO Y SEXO › 15 a 19 años › Mujeres', 'RANGO ETARIO Y SEXO › 80 y más años › Hombres', 'RANGO ETARIO Y SEXO › 80 y más años › Mujeres', 'Gestantes', 'Madre de Hijo menor de 5 años', 'Migrantes › Hombres', 'Migrantes › Mujeres'];
+
+	private const GESTANTES = ['TOTAL', 'RANGO ETARIO › Menor de 14 años', 'RANGO ETARIO › 14 años', 'RANGO ETARIO › 15 - 19 años', 'Migrantes › Menor de 20 años', 'Migrantes › 20 y más años'];
+
+	private const DENTAL = ['TOTAL › Ambos Sexos', 'TOTAL › Hombres', 'TOTAL › Mujeres', 'RANGO ETARIO Y SEXO › 8-9 años › Hombres', 'RANGO ETARIO Y SEXO › 8-9 años › Mujeres', '12 años (incluido en el grupo de 10-14 años)', 'Migrantes'];
+
+	/** @return iterable<string, array{list<string>, array, string, list<string>, list<string>}> headings; ages, sex and other things; cosas, as «6 7»; faltan; and the ages there are */
+	public static function asked(): iterable {
+		$ages = ['0 a 4 años', '15 a 19 años', '80 y más años'];
+		yield 'an age' => [self::MENTAL, [['15 a 19 anos'], null, []], '6 7', [], []];
+		yield 'an age and a sex' => [self::MENTAL, [['15 a 19 anos'], 'mujeres', []], '7', [], []];
+		yield 'the last age' => [self::MENTAL, [['80 anos y mas'], null, []], '8 9', [], []];
+		yield 'the same days in other words' => [self::MENTAL, [['menor de 5 anos'], null, []], '4 5', [], []];
+		yield 'two ages' => [self::MENTAL, [['0 a 4 anos', '15 a 19 anos'], 'hombres', []], '4 6', [], []];
+		yield 'an age there is not' => [self::MENTAL, [['12 a 13 anos'], null, []], '', ['12 a 13 anos'], $ages];
+		yield 'an age that is two of the form' => [self::MENTAL, [['0 a 19 anos'], null, []], '', ['0 a 19 anos'], $ages];
+		yield 'one there is and one there is not' => [self::MENTAL, [['15 a 19 anos', '12 anos'], null, []], '6 7', ['12 anos'], $ages];
+		yield 'a sex' => [self::MENTAL, [[], 'mujeres', []], '3', [], []];
+		yield 'a thing' => [self::MENTAL, [[], null, [[12, 13]]], '12 13', [], []];
+		yield 'a thing by sex' => [self::MENTAL, [[], 'hombres', [[12, 13]]], '12', [], []];
+		yield 'an age and a thing in other columns' => [self::MENTAL, [['15 a 19 anos'], null, [[12, 13]]], '6 7 | 12 13', [], []];
+		yield 'the same of a sex' => [self::MENTAL, [['15 a 19 anos'], 'mujeres', [[12, 13]]], '7 | 13', [], []];
+		yield 'a thing with no sex' => [self::MENTAL, [[], 'mujeres', [[10]]], '10 | 3', [], []];
+		yield 'an age with a sex and a thing with none' => [self::MENTAL, [['15 a 19 anos'], 'mujeres', [[10]]], '7 | 10', [], []];
+		yield 'an age there is not and a thing' => [self::MENTAL, [['12 a 13 anos'], null, [[12, 13]]], '12 13', ['12 a 13 anos'], $ages];
+		yield 'an age in the words of the thing' => [self::MENTAL, [['menor de 5 anos'], null, [[11]]], '11', [], []];
+		yield 'an age of the migrants alone' => [self::GESTANTES, [['menor de 20 anos'], null, []], '', ['menor de 20 anos'], ['Menor de 14 años', '14 años', '15 - 19 años']];
+		yield 'the same, of them' => [self::GESTANTES, [['menor de 20 anos'], null, [[5, 6]]], '5', [], []];
+		yield 'an age counted in another' => [self::DENTAL, [['12 anos'], null, []], '6', [], []];
+		yield 'a row of no sex' => [self::GESTANTES, [[], 'hombres', []], '', ['hombres'], []];
+		yield 'a row of no age' => [['TOTAL', 'Migrantes'], [['15 a 19 anos'], null, []], '', ['15 a 19 anos'], []];
+		yield 'nothing' => [self::MENTAL, [[], null, []], '', [], []];
+	}
+
+	#[DataProvider('asked')]
+	public function testWhatIsAskedOfARowIsItsOwnColumns(array $columnas, array $asked, string $cosas, array $faltan, array $edades): void {
+		$columnas = array_map(static fn (string $one): array => explode(' › ', $one), array_filter(['', ...$columnas]));
+		$marks = ColumnGroups::marks($columnas, ...[...$asked, 'Personas en control']);
+
+		self::assertSame([$cosas, $faltan, $edades], [implode(' | ', array_map(static fn (array $one): string => implode(' ', $one), $marks['cosas'])), $marks['faltan'], $marks['edades']]);
+	}
+
+	/** «Familia con niños/as de 0 a 9 años», «MUJERES CON MAMOGRAFÍA»: the whole row is of them. */
+	public function testAnAgeOrASexTheRowItselfSaysIsNotAsked(): void {
+		$of = static fn (array $edades, ?string $sexo, string $own): array => ColumnGroups::marks([1 => ['TOTAL'], 2 => ['Migrantes']], $edades, $sexo, [], $own)['faltan'];
+
+		self::assertSame([], $of(['0 a 9 anos'], null, 'Familia con niños/as de 0 a 9 años con problemas'));
+		self::assertSame(['5 a 9 anos'], $of(['5 a 9 anos'], null, 'Familia con niños/as de 15 a 9 años'));
+		self::assertSame([], $of([], 'mujeres', 'MUJERES CON MAMOGRAFÍA VIGENTE'));
+		self::assertSame(['hombres'], $of([], 'hombres', 'MUJERES CON MAMOGRAFÍA VIGENTE'));
 	}
 }

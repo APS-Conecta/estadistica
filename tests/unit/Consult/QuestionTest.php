@@ -95,17 +95,126 @@ final class QuestionTest extends TestCase {
 		}
 		self::assertNull($place);
 		$row = $asked->codigo($index);
-		[$opens, $rows] = $row === null ? self::found($index, $trial['pregunta']) : [true, [self::rowName($index, $row)]];
+		$main = $asked->main($index);
+		[$opens, $rows] = $row === null && $main === null ? self::found($index, $trial['pregunta']) : [true, [self::rowName($index, $row ?? $main['fila'])]];
 
 		if (isset($trial['ninguna'])) {
 			self::assertSame([], $rows);
 		} elseif (isset($trial['abre'])) {
-			self::assertSame([true, $trial['abre']], [$opens, $rows[0] ?? null]);
+			self::assertSame([true, $trial['abre'], $trial['junto'] ?? null], [$opens, $rows[0] ?? null, isset($main['junto']) ? self::rowName($index, $main['junto']) : null]);
+			self::assertSame($trial['pedidas'] ?? [], $asked->columns($index, $main['fila'] ?? $row ?? $asked->hits($index)[0]['fila']));
 		} else {
 			self::assertFalse($opens, 'opens ' . ($rows[0] ?? ''));
 			self::assertSame($trial['lista'][0], $rows[0]);
 			self::assertSame([], array_diff($trial['lista'], array_slice($rows, 0, 10)));
 		}
+	}
+
+	#[DataProvider('trials')]
+	public function testATrialQuestionSetsWhatItSays(array $trial): void {
+		$nothing = ['edades' => [], 'sexo' => null, 'anios' => [], 'desde' => null, 'hasta' => null, 'mes' => null, 'desde_enero' => false, 'compara' => false];
+
+		self::assertSame(array_replace($nothing, $trial['pide'] ?? []), (new Question($trial['pregunta']))->setting->pide);
+	}
+
+	/** The list is walked over the forms of 2027: each row is there, once, with the whole text of the list, and a trial question opens it. */
+	public function testEachMainRowIsInTheFormAndHasATrialQuestionThatOpensIt(): void {
+		$list = json_decode((string)file_get_contents(__DIR__ . '/../../../seeds/filas-principales-rem.json'), true, flags: JSON_THROW_ON_ERROR);
+		self::assertSame(['en_control', 'mensuales'], array_keys($list));
+		$opened = array_column(array_column(iterator_to_array(self::trials(), false), 0), 'abre');
+		$names = [];
+		foreach ($list as $part => $entries) {
+			foreach ($entries as $entry) {
+				$where = "{$entry['hoja']} {$entry['seccion']}";
+				self::assertSame($part === 'en_control', $entry['hoja'][0] === 'P', $where);
+				foreach ([$entry, ...array_filter([$entry['junto'] ?? null])] as $n => $one) {
+					$seccion = RemForm::keyed(self::official(2027, $one['hoja'][0])[$one['hoja']])[$one['seccion']];
+					self::assertSame([isset($one['codigo']) ? null : $seccion['titulo']], [$one['titulo'] ?? null], $where);
+					$rows = array_filter(array_merge(...array_column($seccion['tablas'], 'filas')), static fn (array $fila): bool => $fila['codigo'] === ($one['codigo'] ?? null) && $fila['niveles'] === $one['niveles'] && ($fila['codigo'] !== null || $fila['totales'] !== []));
+					self::assertCount(1, $rows, $where);
+					if ($n === 0) {
+						self::assertContains("$where " . reset($rows)['fila'], $opened, 'no trial question opens it');
+					}
+				}
+				foreach ($entry['preguntas'] as $name) {
+					self::assertNotNull((new Question($name))->main(self::index()), $name);
+					self::assertArrayNotHasKey($name, $names, "$name is twice");
+					$names[$name] = true;
+				}
+			}
+		}
+	}
+
+	/** @return iterable<string, array{string, ?string}> */
+	public static function programmes(): iterable {
+		yield 'the programme alone' => ['salud mental', 'P6 A.1 13'];
+		yield 'a word of its sección' => ['hipertensión en salud cardiovascular', 'P4 A 16'];
+		yield 'a word of its columns' => ['migrantes en control en salud mental', 'P6 A.1 13'];
+		yield 'another programme that is one of its columns' => ['gestantes en control en salud mental', 'P6 A.1 13'];
+		yield 'something more precise' => ['depresión en salud mental', null];
+		yield 'two programmes' => ['hipertensión y diabetes en control', null];
+		yield 'another thing of it' => ['consultas de salud mental', null];
+		yield 'two things of it' => ['ingresos y egresos de salud mental', null];
+		yield 'what the form has no total of' => ['consultas odontológicas', null];
+		yield 'a word of its hoja alone' => ['atenciones de salud mental', null];
+		yield 'an age and nothing more' => ['mayores de 65 en control', null];
+		yield 'an age beside the programme' => ['menores de 15 años en control en salud mental', 'P6 A.1 13'];
+		yield 'no programme' => ['lactancia materna', null];
+	}
+
+	#[DataProvider('programmes')]
+	public function testAProgrammeOpensItsMainRowAndSomethingMorePreciseDoesNot(string $question, ?string $expected): void {
+		$main = (new Question($question))->main(self::index());
+
+		self::assertSame($expected, $main === null ? null : self::rowName(self::index(), $main['fila']));
+	}
+
+	/** A later form whose row is not the one of the list gives the list. */
+	public function testAMainRowTheFormInUseHasChangedIsNotGuessed(): void {
+		$official = self::official(2027, 'P');
+		$main = static function (string $question, string $hoja, callable $change) use ($official): ?array {
+			$forms = [$hoja => $official[$hoja]];
+			array_walk($forms[$hoja]['secciones'], $change);
+
+			return (new Question($question))->main(SearchIndex::of(static fn (): array => $forms, ['P' => [2028]]));
+		};
+		$rows = static fn (callable $change): callable => static function (array &$seccion) use ($change): void {
+			foreach ($seccion['tablas'] as &$tabla) {
+				array_walk($tabla['filas'], $change);
+			}
+		};
+
+		self::assertNotNull($main('salud mental', 'P6', $rows(static function (array &$fila): void {
+			$fila['fila'] += 100;
+		})), 'its number is nothing');
+		self::assertNull($main('salud mental', 'P6', $rows(static function (array &$fila): void {
+			$fila['niveles'] = $fila['codigo'] === 'P6221000' ? ['Número de personas derivadas'] : $fila['niveles'];
+		})), 'another text');
+		self::assertNull($main('salud mental', 'P6', $rows(static function (array &$fila): void {
+			$fila['codigo'] = $fila['codigo'] === 'P6221000' ? 'P6999999' : $fila['codigo'];
+		})), 'another código');
+		self::assertNotNull($main('gestantes', 'P1', static function (): void {
+		}));
+		self::assertNull($main('gestantes', 'P1', static function (array &$seccion): void {
+			$seccion['titulo'] = $seccion['letra'] === 'B' ? 'PUÉRPERAS EN CONTROL' : $seccion['titulo'];
+		}), 'the letra is of another sección');
+		self::assertNull($main('gestantes', 'P1', static function (array &$seccion): void {
+			if ($seccion['letra'] === 'B') {
+				$seccion['tablas'][] = $seccion['tablas'][0];
+			}
+		}), 'two rows could be it');
+	}
+
+	public function testWordsInColumnsAreOneThingWhenAColumnHasThemAll(): void {
+		$form = self::small(['UNA' => ['Epilepsia']]);
+		$form['P6']['secciones'][0]['tablas'][0]['columnas'] = [3 => ['Ambos sexos'], 4 => ['Trans', 'Masculino'], 5 => ['Trans', 'Femenino'], 6 => ['Gestantes']];
+		$index = self::indexOf([2027 => $form]);
+		$of = static fn (string $question): array => (new Question($question))->columns($index, 0);
+
+		self::assertSame([[4, 5]], $of('epilepsia trans'));
+		self::assertSame([[4]], $of('epilepsia trans masculino'));
+		self::assertSame([[6], [4, 5]], $of('embarazadas y trans con epilepsia'));
+		self::assertSame([], $of('epilepsia'));
 	}
 
 	public function testEachEquivalentWordIsInTheFormWhereItsEntrySays(): void {
