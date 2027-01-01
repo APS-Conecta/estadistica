@@ -88,14 +88,16 @@ final class RemRowTest extends RemTestCase {
 
 	/**
 	 * P1 A counts «55 y más años» up to 2020; from 2021 to 2024 it has fewer of the ages of 2026, and none of its own. In P4 C
-	 * every column is an age, and 2020 has none of the ones of 2024.
+	 * every column is an age, and 2020 has none of the ones of 2024. P9 A says «Adolescentes 10 a 14 años» up to 2024 and
+	 * «10 a 14 años» in 2026: the same age.
 	 */
 	public function testItSaysWhichYearsHadAgesTheFormInUseDoesNot(): void {
-		self::junes(array_fill_keys([2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], ['P1010100' => [1 => '9'], 'P4201500' => [1 => '9']]));
+		self::junes(array_fill_keys([2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], ['P1010100' => [1 => '9'], 'P4201500' => [1 => '9'], 'P9100100' => [1 => '9']]));
 
 		self::assertSame([2018, 2019, 2020], self::row(2026, 'P1', 'A', 'P1010100')['otras_edades']);
 		self::assertSame([2021, 2022, 2023, 2024, 2025, 2026], self::row(2020, 'P1', 'A', 'P1010100')['otras_edades']);
 		self::assertSame([2020], self::row(2024, 'P4', 'C', 'P4201500')['otras_edades'], 'the year it stops comparing at; none is followed past it');
+		self::assertSame([], self::row(2026, 'P9', 'A', 'P9100100')['otras_edades'], 'the same ages in other words');
 	}
 
 	public function testARowWithNoFigureAndOneWithOnlyZerosOpen(): void {
