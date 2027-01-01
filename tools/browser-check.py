@@ -142,7 +142,7 @@ METAS_ROWS = [
 VIEWS = [
     ("Resumen", "resumen", ".estadistica-resumen__meta"),
     ("Metas Sanitarias", "metas", ".estadistica-goals h2"),
-    ("Consultar el REM", "rem", ".estadistica-consult__hojas li"),
+    ("Consultar el REM", "rem", ".estadistica-consult__start li"),
     ("Planillas REM", "planillas", ".estadistica-forms__grid"),
     ("Configuración", "configuracion", ".estadistica-settings__table"),
 ]
@@ -337,6 +337,26 @@ def navigation_entry(page, name):
     return page.locator(".app-navigation").get_by_role("link", name=name, exact=True)
 
 
+def menu_opens(page, is_open):
+    """Waits until the app's menu is open or folded, its movement over: a picture half way shows neither."""
+    page.wait_for_function(
+        """(isOpen) => {
+        const menu = document.querySelector('.app-navigation')
+        return !menu.classList.contains('app-navigation--closed') === isOpen && !menu.getAnimations().length
+    }""",
+        arg=is_open,
+        timeout=10_000,
+    )
+
+
+def unfold_menu(page):
+    """The app's menu, opened by hand where it is folded."""
+    toggle = page.locator("button.app-navigation-toggle")
+    if toggle.get_attribute("aria-expanded") == "false":
+        toggle.click()
+        menu_opens(page, True)
+
+
 def title_clears_the_toggle(page, where):
     """The view's title sits beside NcAppNavigation's toggle, not under it."""
     toggle = page.locator("button.app-navigation-toggle").bounding_box()
@@ -483,6 +503,8 @@ def walk_the_navigation(page, fetched, browser):
                 f"{browser}: {name} opened from the navigation never showed {shown}"
             )
         page.screenshot(path=str(SHOTS / f"{browser}-{chunk}.png"))
+        # «Consultar el REM» folds it.
+        unfold_menu(page)
         if navigation_entry(page, name).get_attribute("aria-current") != "page":
             failures.append(
                 f"{browser}: the navigation does not mark {name} as the open view"
@@ -1109,6 +1131,15 @@ SERIE_A_MONTHS = {
     METAS_YEAR: ("DICCIONARIO CODIGOS SA_26_V1.2.xlsm", []),
 }
 
+# The months rem_fits adds of A05 N, which has as many columns as P6 A.1: its first row in five years, in DEIS's form of 2026.
+SERIE_A_N = {
+    anio: (
+        "DICCIONARIO CODIGOS SA_26_V1.2.xlsm",
+        [(mes, "05227400", ["1130", "376", "754", *map(str, AGES)]) for mes in (6, 10)],
+    )
+    for anio in range(METAS_YEAR - 4, METAS_YEAR + 1)
+}
+
 # What rem_search adds for its last step: a figure of any row in the form of 2026, and the form of 2027 with none.
 SERIE_A_FORMS = {
     METAS_YEAR: (
@@ -1334,6 +1365,24 @@ def rem_page(page, where):
     page.set_viewport_size({"width": 390, "height": 800})
     failures += letters(page, f"{where} P6 A.1 at 390 px")
     page.screenshot(path=str(SHOTS / f"{where}-rem-telefono.png"))
+    # On a phone two selects take the place of the list: a hoja opens on its first sección with a figure.
+    for label, option, address, name in (
+        ("Hoja", "P1 · Población", "P1/A", "^Sección A: "),
+        ("Sección", "B · Gestantes", "P1/B", "^Sección B: "),
+        ("Hoja", "P6 · Población", "P6/A.1", "^Sección A.1: "),
+    ):
+        choose(page, label, option)
+        page.get_by_role("heading", name=re.compile(name)).wait_for(timeout=30_000)
+        at = page.evaluate("() => location.hash")
+        expect_that(
+            at == f"#/rem/P/{address}",
+            f"at 390 px «{label}» goes to {at}, not {address}",
+        )
+    page.get_by_label("Sección", exact=True).click()
+    empty = page.get_by_role("option").filter(has_text=", sin informar")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-telefono-seccion.png"))
+    expect_that(empty.count() > 0, "«Sección» does not say which have no figure")
+    page.keyboard.press("Escape")
     page.set_viewport_size(size)
 
     ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/seccion")
@@ -2004,7 +2053,9 @@ def rem_row_years(page, where):
     table a year that does not compare, its shades in light and dark; at 1440, 1280 and 390 px."""
     load_serie_p(SERIE_P_YEARS)
     try:
-        return rem_row_years_walk(page, where)
+        failures = rem_row_years_walk(page, where)
+        with serie_a(SERIE_A_N, METAS_YEAR):
+            return failures + rem_fits(page, where)
     finally:
         forget_serie_p(SERIE_P_YEARS)
         load_serie_p({METAS_YEAR: SERIE_P[METAS_YEAR]})
@@ -2198,6 +2249,218 @@ def rem_row_years_walk(page, where):
         "without the year that does not have the row",
     )
     ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/fila")
+    page.set_viewport_size(size)
+    return failures
+
+
+# The windows «Consultar el REM» is measured in.
+WINDOWS = {1920: 1080, 1440: 900, 1366: 768, 1280: 800, 768: 1024, 390: 800}
+
+# What of the open view scrolls sideways, and what is not as high as a finger needs.
+SIDEWAYS = """() => [...document.querySelectorAll('.app-content, .app-content *')]
+    .filter((n) => n.scrollWidth > n.clientWidth && /auto|scroll/.test(getComputedStyle(n).overflowX))
+    .map((n) => `.${n.classList[0]} by ${n.scrollWidth - n.clientWidth} px`)"""
+LOW_CONTROLS = """() => {
+    const all = [...document.querySelectorAll('button.app-navigation-toggle, .app-content :is(a[href], button, input)')]
+        .map((n) => n.closest('.vs__dropdown-toggle, .checkbox-radio-switch') ?? n).filter((n) => n.getClientRects().length)
+    return [all.length, all.filter((n) => n.getBoundingClientRect().height < 44).map((n) => `${n.className} ${n.getBoundingClientRect().height}`)]
+}"""
+
+# A phone scrolled to the right end, each table to its last row: whether it moved, what around the tables left the screen,
+# and the tables whose headings or whose names did.
+SCROLLED = """() => {
+    const scrollerOf = (n) => n.scrollHeight > n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY) ? n : scrollerOf(n.parentElement)
+    const isIn = ({ left, right }) => left > -1 && right < innerWidth + 1
+    const textOf = (n) => { const range = document.createRange(); range.selectNodeContents(n); return range.getBoundingClientRect() }
+    const tables = [...document.querySelectorAll('.estadistica-seccion, .estadistica-celdas table')]
+    const page = scrollerOf(tables[0])
+    page.scrollTo(page.scrollWidth, 0)
+    const lost = [...page.querySelectorAll('*')].filter((n) => n.getClientRects().length && !n.closest('table, svg, .hidden-visually')
+        && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && !isIn(textOf(n))).map((n) => n.textContent.trim().slice(0, 40))
+    const loose = tables.flatMap((table) => {
+        const head = table.querySelector('thead')
+        const names = [...table.querySelectorAll('tbody tr')].map((row) => row.querySelector('th'))
+        page.scrollTop += names.at(-1).getBoundingClientRect().top - head.getBoundingClientRect().height - page.getBoundingClientRect().top - 2
+        const top = Math.max(table.getBoundingClientRect().top, page.getBoundingClientRect().top)
+        return [
+            Math.abs(head.querySelector('th').getBoundingClientRect().top - top) < 2 ? '' : 'headings',
+            names.every((name) => isIn(textOf(name))) ? '' : 'names',
+        ].filter(Boolean).map((what) => `${what} of ${table.ariaLabel ?? table.caption.textContent.trim()}`)
+    })
+    const moved = page.scrollLeft
+    page.scrollTo(0, 0)
+    return { moved, lost, loose }
+}"""
+
+
+def rem_fits(page, where):
+    """«Consultar el REM» at every width (#302), over SERIE_P_YEARS and SERIE_A_N: P6 A.1, A05 N and the page of a row, at a
+    date and by five years, at each of WINDOWS in light, and at 1280 and 390 px in dark too. Nothing scrolls sideways but, on a
+    phone, the tables, with their headings and their names in view; there every control is 44 px high and is reached by
+    the keyboard in the order it is read. And what the app's menu does (rem_menu)."""
+    failures = rem_menu(page, where)
+    size = page.viewport_size
+    five = ",".join(map(str, range(METAS_YEAR - 4, METAS_YEAR + 1)))
+    years = f"comparar/{five}/06/{METAS_YEAR}"
+    p6, row = "#/rem/P/P6/A.1", "#/rem/P/P6/A.1/fila/P6221000"
+    sections = ".estadistica-seccion tbody .estadistica-evolucion"
+    for place, address, shown in (
+        ("p6", f"{p6}/{METAS_YEAR}-06", sections),
+        ("p6-anios", f"{p6}/{years}", ".estadistica-seccion--anios tbody .estadistica-evolucion"),
+        ("a05", f"#/rem/A/A05/N/{METAS_YEAR}-06", sections),
+        ("a05-anios", f"#/rem/A/A05/N/{years}", ".estadistica-seccion--anios tbody .estadistica-evolucion"),
+        ("fila", f"{row}/{METAS_YEAR}-06", ".estadistica-edades__barra"),
+        ("fila-anios", f"{row}/{years}", ".estadistica-celdas__tono"),
+    ):  # fmt: skip
+        page.set_viewport_size({"width": 1920, "height": WINDOWS[1920]})
+        open_address(page, address)
+        page.locator(shown).first.wait_for(timeout=30_000)
+        for width, height in WINDOWS.items():
+            at = f"{where} {place} at {width} px"
+            page.set_viewport_size({"width": width, "height": height})
+            menu_opens(page, width > 1023)
+            failures += letters(page, at)
+            sideways = page.evaluate(SIDEWAYS)
+            if width > 390 and sideways:
+                failures.append(f"{at}: scrolls sideways: {sideways}")
+            if width < 1021:
+                controls, low = page.evaluate(LOW_CONTROLS)
+                if low or controls < 10:
+                    failures.append(
+                        f"{at}: of {controls} controls, lower than 44 px: {low}"
+                    )
+            if width == 390:
+                scrolled = page.evaluate(SCROLLED) if place != "fila" else {}
+                if any(scrolled.get(what) for what in ("lost", "loose")) or (
+                    scrolled and not scrolled["moved"]
+                ):
+                    failures.append(f"{at}, scrolled to its end: {scrolled}")
+            for theme in ("light", "dark") if width in (1280, 390) else ("light",):
+                page.emulate_media(color_scheme=theme)
+                name = f"{where}-rem-ancho-{place}-{width}"
+                name += "-oscuro" if theme == "dark" else ""
+                page.screenshot(path=str(SHOTS / f"{name}.png"))
+            page.emulate_media(color_scheme="light")
+
+    asked = ["Pregunta al REM", "Buscar"]
+    seen = ["Excel", "Imprimir", "Una fecha", "Comparar años", "Fecha anterior", "Fecha"]  # fmt: skip
+    for address, shown, expected in (
+        (
+            f"{p6}/{METAS_YEAR}-06",
+            sections,
+            [*asked, "Hoja", "Sección", *seen, "Columnas", "Solo filas con datos", "Qué dice el manual",
+             "Sección A.1: Población en control en APS al corte", "Número de personas en control en el programa"],
+        ),
+        (
+            f"{row}/{METAS_YEAR}-06",
+            ".estadistica-edades__barra",
+            [*asked, "P6, Sección A.1: Población en control en APS al corte", *seen, "Qué dice el manual",
+             "Número de personas en control en el programa", "Cantidad", "% del total", "30 de junio de 2017: no comparable"],
+        ),
+    ):  # fmt: skip
+        open_address(page, address)
+        page.locator(shown).first.wait_for(timeout=30_000)
+        page.locator("button.app-navigation-toggle").focus()
+        reached = []
+        while len(reached) < len(expected):
+            page.keyboard.press("Tab")
+            # Firefox stops at what scrolls too, which has no name.
+            name = page.evaluate(
+                """() => {
+                const n = document.activeElement
+                const label = n.ariaLabel || n.labels?.[0]?.textContent || (n.matches('a, button') ? n.textContent : '')
+                return n === document.body ? null : label.trim()
+            }"""
+            )
+            if name is None:
+                break
+            if name:
+                reached.append(name)
+        if reached != expected:
+            failures.append(
+                f"{where}: at 390 px the keyboard reaches {reached}, not {expected}"
+            )
+    page.set_viewport_size(size)
+    return failures
+
+
+def rem_menu(page, where):
+    """The app's menu in «Consultar el REM» (#302): up to 1400 px it starts folded, and it opens again for the other views; not when the
+    person had it folded, nor when they fold or open it by hand; a wider window changes nothing; and a phone keeps it folded."""
+    failures = []
+    size = page.viewport_size
+    toggle = page.locator("button.app-navigation-toggle")
+    title = page.locator(".estadistica-heading h2")
+
+    def is_at(name, is_open, how):
+        try:
+            expect(title).to_have_text(name, timeout=30_000)
+            menu_opens(page, is_open)
+        except (AssertionError, PlaywrightTimeout):
+            failures.append(
+                f"{where}: {how}, the menu of {name} is not {'open' if is_open else 'folded'}"
+            )
+
+    def press():
+        """The toggle, until NcAppNavigation says what it did."""
+        page.evaluate(
+            """() => {
+            window.toggled = new Promise((resolve) => window._nc_event_bus.subscribe('navigation-toggled', resolve))
+        }"""
+        )
+        toggle.click()
+        page.evaluate("() => window.toggled.then(() => null)")
+
+    def resize(width):
+        page.set_viewport_size({"width": width, "height": 800})
+
+    def leave():
+        change_hash(page, "#/metas")
+
+    def come():
+        change_hash(page, "#/rem")
+
+    rem, metas = "Consultar el REM", "Metas Sanitarias"
+    resize(1401)
+    open_address(page, "#/metas")
+    come()
+    is_at(rem, True, "at 1401 px")
+    resize(1400)
+    is_at(rem, True, "narrowed to 1400 px")
+    leave()
+    is_at(metas, True, "at 1400 px")
+    come()
+    is_at(rem, False, "at 1400 px")
+    resize(1920)
+    is_at(rem, False, "widened to 1920 px")
+    leave()
+    is_at(metas, True, "after the page folded it")
+    resize(1280)
+    come()
+    is_at(rem, False, "at 1280 px")
+    press()
+    is_at(rem, True, "opened by hand")
+    leave()
+    is_at(metas, True, "opened by hand")
+    come()
+    press()
+    press()
+    leave()
+    is_at(metas, False, "opened and folded by hand")
+    come()
+    is_at(rem, False, "folded before")
+    leave()
+    is_at(metas, False, "folded before")
+    open_address(page, "#/rem")
+    is_at(rem, False, "opened from its address")
+    resize(390)
+    leave()
+    is_at(metas, False, "on a phone")
+    come()
+    resize(1280)
+    is_at(rem, False, "turned from a phone's width")
+    leave()
+    is_at(metas, True, "turned from a phone's width")
     page.set_viewport_size(size)
     return failures
 
