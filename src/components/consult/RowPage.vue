@@ -33,7 +33,7 @@
 			<p v-for="total in totals" :key="total.key" class="estadistica-fila__total">
 				<strong>{{ total.text }}</strong>
 				{{ total.name }}
-				<small v-if="total.before">{{ total.before }}</small>
+				<small v-if="total.before" :title="total.beforeWhy">{{ total.before }}</small>
 				<small v-if="total.note">{{ total.note }}</small>
 			</p>
 		</div>
@@ -193,6 +193,7 @@ export default {
 					text: capitalized(inWords(cellOf(one, this.at))),
 					name: one.niveles.slice(one.niveles.length > 1 ? 1 : 0).map(normalText).join(', '),
 					before: this.before < 0 ? '' : `${inWords(cellOf(one, this.before))} ${this.isSince ? 'de' : 'en'} ${periodName(this.fechas[this.before], this.isSince)}`,
+					beforeWhy: cells[1]?.estado === 'no_se_suma' ? cells[1].why : undefined,
 					note: cells[0].estado === 'no_se_suma' ? cells[0].why : this.missingIn([columna]),
 					cells: this.years.length > 1 ? [...cells, { text: change(first === null || last === null ? null : last - first) }] : cells,
 				}

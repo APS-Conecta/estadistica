@@ -429,7 +429,7 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame(range(2019, 2026), array_column($answer['anios'], 'anio'), 'in order, each once');
 		self::assertSame(['anio' => 2026, 'serie' => 'P', 'hoja' => 'P6', 'seccion' => 'A.1', 'columna' => 4, 'mes' => 6], array_diff_key($answer, ['anios' => 0, 'filas' => 0]));
 		self::assertSame(
-			['fila' => 13, 'cifras' => [1900.0, 1200.0, 1300.0, 2100.0, 2000.0, 1700.0, 1440.0, 1004.0], 'estados' => array_fill(0, 8, 'cifra'), 'faltan' => array_fill(0, 8, []), 'no_suma' => null, 'cambio' => -896.0, 'antes' => null],
+			['fila' => 13, 'cifras' => [1900.0, 1200.0, 1300.0, 2100.0, 2000.0, 1700.0, 1440.0, 1004.0], 'estados' => array_fill(0, 8, 'cifra'), 'faltan' => array_fill(0, 8, []), 'no_suman' => array_fill(0, 8, null), 'cambio' => -896.0, 'antes' => null],
 			$answer['filas'][0],
 		);
 
@@ -517,15 +517,15 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame(['sin_informar'], $other['filas'][0]['estados']);
 	}
 
-	/** Serie A of a year with DEIS's own form of 2026: the figures of some of its rows by month. */
-	private static function loadA(int $anio, array $months): void {
+	/** Serie A of a year with DEIS's own form of 2026 or of $form: the figures of some of its rows by month. */
+	private static function loadA(int $anio, array $months, int $form = 2026): void {
 		$rows = [];
 		foreach ($months as $mes => $filas) {
 			foreach ($filas as $codigo => $cols) {
 				$rows[] = ZipFixture::row($anio, $mes, '900001', (string)$codigo, $cols);
 			}
 		}
-		self::load($anio, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), ...$rows);
+		self::load($anio, 'A', (string)file_get_contents(XlsxFixture::official('A', $form)), ...$rows);
 	}
 
 	/** A06 A.1 «TOTAL» adds the controls and consultas above it, by the form's own formula; column 4 is «Ambos sexos», and COL04 the boys of 0 to 4. */
@@ -537,7 +537,7 @@ final class RemPageTest extends RemTestCase {
 
 		$months = array_map(static fn (int $mes): float => $of($mes, false)['cifras'][0], range(1, 10));
 		self::assertSame([101.0, 110.0], [$months[0], $months[9]]);
-		self::assertSame([[1055.0], ['cifra'], [[]], null], array_values(array_intersect_key($of(10, true), ['cifras' => 0, 'estados' => 0, 'faltan' => 0, 'no_suma' => 0])));
+		self::assertSame([[1055.0], ['cifra'], [[]], [null]], array_values(array_intersect_key($of(10, true), ['cifras' => 0, 'estados' => 0, 'faltan' => 0, 'no_suman' => 0])));
 		self::assertSame(1055.0, array_sum($months));
 	}
 
@@ -550,16 +550,36 @@ final class RemPageTest extends RemTestCase {
 			[(int)strtotime('2026-03-02 12:00 UTC')],
 		);
 		$of = static fn (int $columna): array => self::comparacion('2025,2026', 3, 'A', 'A19b', 'A', $columna, desdeEnero: true);
-		$row = static fn (array $answer, int $i): array => array_intersect_key(array_values(array_filter($answer['filas'], static fn (array $fila): bool => $fila['estados'] !== ['cerrada', 'cerrada']))[$i], ['cifras' => 0, 'estados' => 0, 'faltan' => 0, 'no_suma' => 0, 'cambio' => 0]);
+		$row = static fn (array $answer, int $i): array => array_intersect_key(array_values(array_filter($answer['filas'], static fn (array $fila): bool => $fila['estados'] !== ['cerrada', 'cerrada']))[$i], ['cifras' => 0, 'estados' => 0, 'faltan' => 0, 'no_suman' => 0, 'cambio' => 0]);
 
 		self::assertSame(
-			['cifras' => [4.0, 5.0], 'estados' => ['cifra', 'cifra'], 'faltan' => [[2], [2]], 'no_suma' => null, 'cambio' => 1.0],
+			['cifras' => [4.0, 5.0], 'estados' => ['cifra', 'cifra'], 'faltan' => [[2], [2]], 'no_suman' => [null, null], 'cambio' => 1.0],
 			$row($of(3), 1),
 		);
-		self::assertSame(['cifras' => [null, null], 'estados' => ['sin_informar', 'sin_informar'], 'faltan' => [[], []], 'no_suma' => null, 'cambio' => null], $row($of(3), 2), 'with no figure in any month it stays blank');
-		self::assertSame(['cifras' => [null, null], 'estados' => ['no_se_suma', 'no_se_suma'], 'faltan' => [[], []], 'no_suma' => 'existencias', 'cambio' => null], $row($of(9), 1));
+		self::assertSame(['cifras' => [null, null], 'estados' => ['sin_informar', 'sin_informar'], 'faltan' => [[], []], 'no_suman' => [null, null], 'cambio' => null], $row($of(3), 2), 'with no figure in any month it stays blank');
+		self::assertSame(['cifras' => [null, null], 'estados' => ['no_se_suma', 'no_se_suma'], 'faltan' => [[], []], 'no_suman' => ['existencias', 'existencias'], 'cambio' => null], $row($of(9), 1));
 		self::assertSame(['datos públicos DEIS', 'datos públicos DEIS y planilla del establecimiento'], array_column($of(3)['anios'], 'origen'));
-		self::assertNull(self::comparacion('2025,2026', 3, 'A', 'A19b', 'A', 9)['filas'][1]['no_suma'], 'nor is anything said of one month');
+		self::assertSame([null, null], self::comparacion('2025,2026', 3, 'A', 'A19b', 'A', 9)['filas'][1]['no_suman'], 'nor is anything said of one month');
+	}
+
+	/** A07 A «TOTAL» adds the same códigos in DEIS's forms of 2025 and 2026, but 2025 writes some of them with another text; «Medicina Interna» is the same in both. */
+	public function testATotalIsAddedInTheYearsWhoseOwnFormLetsIt(): void {
+		self::loadA(2025, [1 => ['07020230' => [1 => '10']], 3 => ['07020230' => [1 => '20']]], 2025);
+		self::loadA(2026, [1 => ['07020230' => [1 => '1']], 2 => ['07020230' => [1 => '2']], 3 => ['07020230' => [1 => '3']]]);
+
+		$filas = array_column(self::comparacion('2025,2026', 3, 'A', 'A07', 'A', 3, desdeEnero: true)['filas'], null, 'fila');
+		self::assertSame(
+			['fila' => 67, 'cifras' => [null, 6.0], 'estados' => ['no_se_suma', 'cifra'], 'faltan' => [[], []], 'no_suman' => ['sin_revisar', null], 'cambio' => null, 'antes' => null],
+			$filas[67],
+		);
+		self::assertSame([[30.0, 6.0], [null, null]], [$filas[13]['cifras'], $filas[13]['no_suman']], 'a row that is the same in both');
+
+		$row = Server::get(RemController::class)->fila(2026, 'A', 'A07', 'A', '67')->getData();
+		self::assertSame(['2025-01', '2025-03', '2026-01', '2026-02', '2026-03'], array_column($row['fechas'], 'mes'));
+		self::assertSame(
+			[[10.0, 20.0, 1.0, 2.0, 3.0], null, ['sin_revisar', 'sin_revisar', null, null, null]],
+			[$row['columnas'][0]['cifras'], $row['columnas'][0]['no_suma'], $row['columnas'][0]['no_suman']],
+		);
 	}
 
 	/** Two rows of DEIS's P6 A.1 and A06 A.1: of a photograph nothing is added, and the page says it of each cell. */
@@ -584,7 +604,7 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame([5.0, 6.0], [$rows[0]['cifras'][0][0], $rows[0]['cifras'][1][0]], 'month by month');
 
 		$row = static fn (bool $desdeEnero): array => self::comparacion('2028', 2, 'D', 'D15', 'A', desdeEnero: $desdeEnero)['filas'][0];
-		self::assertSame([[null], ['no_se_suma'], 'nueva'], [$row(true)['cifras'], $row(true)['estados'], $row(true)['no_suma']]);
+		self::assertSame([[null], ['no_se_suma'], ['nueva']], [$row(true)['cifras'], $row(true)['estados'], $row(true)['no_suman']]);
 		self::assertSame([6.0], $row(false)['cifras']);
 	}
 

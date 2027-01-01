@@ -48,6 +48,7 @@ function column(columna, niveles, values, more = {}) {
 		cifras: values.map((value) => typeof value === 'string' ? null : value),
 		estados: values.map((value) => typeof value === 'string' ? value : value === null ? 'sin_informar' : 'cifra'),
 		no_suma: 'existencias',
+		no_suman: values.map(() => 'existencias'),
 		antes: null,
 		despues: null,
 		...more,

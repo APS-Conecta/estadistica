@@ -194,10 +194,10 @@ class RemController extends OCSController {
 	 *
 	 * With desde_enero, each year's figure is what its months from January to mes
 	 * add, and faltan are the months, from 1, in which the cell has none: they add
-	 * nothing. Where the months are not to be added, no_suma says why, as in
-	 * no_suman of GET rem/seccion, and the estado is no_se_suma. origen names
-	 * every one of its months'. Without it, no_suma is null and no month is
-	 * missing.
+	 * nothing. Where the months are not to be added, no_suman says why, one value
+	 * per year as in no_suman of GET rem/seccion, and the estado is no_se_suma: a
+	 * total's is the one of each year's own form. origen names every one of its
+	 * months'. Without it, no_suman has only nulls and no month is missing.
 	 *
 	 * cambio is the last year's figure less the first's; null when either has
 	 * none, and with one year alone. antes is the first year back from anio in
@@ -212,7 +212,7 @@ class RemController extends OCSController {
 	 * @param ?int $columna one of the columna GET rem/seccion gives; when omitted, the first of each tabla
 	 * @param ?int $de the year whose form gives seccion that name and columna that number; when omitted, the newest of anios
 	 * @param bool $desde_enero whether each year's figure is the sum of its months from January to mes
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, faltan: list<list<int>>, no_suma: ?string, cambio: ?float, antes: ?array{anio: int, motivo: string, niveles: list<string>}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, faltan: list<list<int>>, no_suman: list<?string>, cambio: ?float, antes: ?array{anio: int, motivo: string, niveles: list<string>}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The column in each of the years
 	 * 422: Understood and refused, as a year with no figure that month — {message: the Spanish sentence}
@@ -238,9 +238,11 @@ class RemController extends OCSController {
 	 * none for one DEIS closed (cerrada), and for one whose file gives no column
 	 * a name. Each has one of cifras and one of estados per fecha: cifra,
 	 * sin_informar, no_comparable, ilegible or sin_celda, as in GET
-	 * rem/comparacion. no_suma says why its months are not added from January, as
-	 * no_suman in GET rem/seccion; null where they may be. antes and despues say where each columna stops, as in GET
-	 * rem/evolucion.
+	 * rem/comparacion. no_suma says why its months are not added from January in
+	 * the form of anio, as no_suman in GET rem/seccion; null where they may be.
+	 * no_suman says the same of each fecha: a total's is the one of that year's
+	 * own form, and null too where the fecha is no_comparable. antes and despues
+	 * say where each columna stops, as in GET rem/evolucion.
 	 *
 	 * totales, grupos and otras say what each columna is, by its heading alone
 	 * (docs/adr/0015). totales are the first one, unless it is an age's, and the
@@ -259,7 +261,7 @@ class RemController extends OCSController {
 	 * @param string $seccion the sección's name, as GET rem/hojas gives it
 	 * @param string $fila the fila's codigo or, when it has none, its number, as GET rem/seccion gives them
 	 * @param ?int $de the year whose form gives seccion that name and fila that number; when omitted, anio
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>, totales: list<int>, grupos: list<array{niveles: list<string>, total: ?array{todos: ?int, hombres: ?int, mujeres: ?int}, edades: list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>}>, otras: list<int>, otras_edades: list<int>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, no_suman: list<?string>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>, totales: list<int>, grupos: list<array{niveles: list<string>, total: ?array{todos: ?int, hombres: ?int, mujeres: ?int}, edades: list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>}>, otras: list<int>, otras_edades: list<int>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The fila at every date
 	 * 422: Understood and refused, as a fila the year's form does not have — {message: the Spanish sentence}

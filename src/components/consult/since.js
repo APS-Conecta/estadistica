@@ -71,12 +71,12 @@ export function missingInWords(months) {
 /**
  * One cell from January to each of its dates, as GET rem/comparacion adds them: its figures, what each is, and the months with none.
  *
- * @param {{cifras: Array<?number>, estados: string[], no_suma: ?string}} cell one value per date
+ * @param {{cifras: Array<?number>, estados: string[], no_suman: Array<?string>}} cell one value per date
  * @param {string[]} fechas its dates
  */
-export function sinceJanuary({ cifras, estados, no_suma: reason }, fechas) {
+export function sinceJanuary({ cifras, estados, no_suman: reasons }, fechas) {
 	const sums = fechas.map((fecha, i) => {
-		if (reason !== null && ['cifra', 'sin_informar'].includes(estados[i])) {
+		if (reasons[i] !== null && ['cifra', 'sin_informar'].includes(estados[i])) {
 			return { cifra: null, estado: 'no_se_suma', missing: [] }
 		}
 		const months = monthsTo(fecha).map((mes) => ({ mes, cifra: cifras[fechas.indexOf(mes)] ?? null }))

@@ -290,7 +290,7 @@ export default {
 			if (!this.comparacion) {
 				return new Map(fila.celdas.map((columna, i) => {
 					const cifras = fila.cifras.map((row) => row[i] ?? null)
-					const one = { cifras, estados: cifras.map((value) => value === null ? 'sin_informar' : 'cifra'), no_suma: fila.no_suman[i] }
+					const one = { cifras, estados: cifras.map((value) => value === null ? 'sin_informar' : 'cifra'), no_suman: cifras.map(() => fila.no_suman[i]) }
 					return [columna, cellOf(this.fechas.length ? { ...one, ...sinceJanuary(one, this.fechas) } : one, this.at)]
 				}))
 			}

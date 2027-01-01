@@ -266,7 +266,7 @@
 					</p>
 					<p v-else class="estadistica-consult__hint">
 						Elige una fila para ver su detalle. El guion (–) significa «sin informar».
-						<template v-if="isSince && hasRow((one) => one.no_suman.some((reason) => reason !== null))">
+						<template v-if="isSince && (hasState('no_se_suma') || hasRow((one) => one.no_suman.some((reason) => reason !== null)))">
 							{{ NOT_ADDED_HINT }}
 						</template>
 						<template v-if="hasRow((one) => one.cerrada)">

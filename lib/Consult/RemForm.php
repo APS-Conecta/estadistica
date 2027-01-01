@@ -31,9 +31,9 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-import-type Celda from Comparison
  * @psalm-import-type Grupos from ColumnGroups
  * @psalm-import-type GrupoDeEdades from ColumnGroups
- * @psalm-type FilaEntera = array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, antes: ?Fin, despues: ?Fin}>, totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>, otras_edades: list<int>}
+ * @psalm-type FilaEntera = array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, no_suman: list<?string>, antes: ?Fin, despues: ?Fin}>, totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>, otras_edades: list<int>}
  * @psalm-type Evolucion = array{fechas: list<string>, filas: list<array{fila: int, cifras: list<?float>, antes: ?Fin, despues: ?Fin}>}
- * @psalm-type Comparacion = array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, faltan: list<list<int>>, no_suma: ?string, cambio: ?float, antes: ?Fin}>}
+ * @psalm-type Comparacion = array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, faltan: list<list<int>>, no_suman: list<?string>, cambio: ?float, antes: ?Fin}>}
  * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
  */
 class RemForm {
@@ -244,7 +244,7 @@ class RemForm {
 	 * rows compare as in evolucion(). With $de, $seccion and $columna are the
 	 * ones of the form of that year. Every figure is of one snapshot. With
 	 * $desdeEnero, each year's is what its months from January to $mes add, where
-	 * AddedMonths says they may be.
+	 * AddedMonths says that they may be in that year.
 	 *
 	 * @param non-empty-list<int> $anios
 	 * @return Comparacion
@@ -263,10 +263,11 @@ class RemForm {
 		$cells = array_map(static fn (array $row): array => [$row[1]], array_filter($rows, static fn (array $row): bool => !$row[0]['cerrada']));
 		$forms = fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie);
 		$followed = Comparison::follow($forms, $anio, $hoja, $seccion, $cells, $anios[0], $anio);
-		$reasons = $desdeEnero ? AddedMonths::of($forms, $anio, $serie, $hoja, $seccion, $cells) : [];
+		$compared = array_intersect_key($followed['anios'], array_flip($anios));
+		$reasons = $desdeEnero ? AddedMonths::ofYears($forms, $anio, $serie, $hoja, $seccion, $cells, $compared) : [];
 
 		$fechas = array_map(static fn (int $year): string => sprintf('%04d-%02d', $year, $mes), $anios);
-		[$meses, $sources, $read] = $this->executor->readOnly(function () use ($serie, $estab, $anios, $mes, $fechas, $followed, $desdeEnero): array {
+		[$meses, $sources, $read] = $this->executor->readOnly(function () use ($serie, $estab, $anios, $mes, $fechas, $compared, $desdeEnero): array {
 			$dates = $this->executor->dates($estab);
 			$missing = array_diff($fechas, self::fechas($dates, $serie));
 			if ($missing !== []) {
@@ -278,7 +279,7 @@ class RemForm {
 			return [
 				$meses,
 				array_map(fn (array $ofYear): array => self::joined($this->sources($serie, $estab, $dates[$serie] ?? [], $ofYear)), $meses),
-				$this->read($serie, $estab, self::firsts(array_intersect_key($followed['anios'], array_flip($anios))), array_merge(...$meses)),
+				$this->read($serie, $estab, self::firsts($compared), array_merge(...$meses)),
 			];
 		});
 
@@ -290,11 +291,11 @@ class RemForm {
 			'columna' => $columna,
 			'mes' => $mes,
 			'anios' => array_map(static fn (int $year, array $source): array => ['anio' => $year] + $source, $anios, $sources),
-			'filas' => array_map(static function (int $n, array $row) use ($meses, $read, $reasons, $followed): array {
-				$reason = $reasons[$n][$row[1]] ?? null;
-				$years = array_map(static fn (array $ofYear): array => $row[0]['cerrada']
+			'filas' => array_map(static function (int $n, array $row) use ($anios, $meses, $read, $reasons, $followed): array {
+				$noSuman = array_map(static fn (int $year): ?string => $reasons[$year][$n][$row[1]] ?? null, $anios);
+				$years = array_map(static fn (array $ofYear, ?string $reason): array => $row[0]['cerrada']
 					? [null, self::CLOSED, []]
-					: self::since(array_map(static fn (string $fecha): array => $read[$fecha][$n] ?? [null, self::NOT_COMPARABLE], $ofYear), $reason), $meses);
+					: self::since(array_map(static fn (string $fecha): array => $read[$fecha][$n] ?? [null, self::NOT_COMPARABLE], $ofYear), $reason), $meses, $noSuman);
 				$cifras = array_column($years, 0);
 				[$first, $last] = [$cifras[0], end($cifras)];
 
@@ -303,7 +304,7 @@ class RemForm {
 					'cifras' => $cifras,
 					'estados' => array_column($years, 1),
 					'faltan' => array_column($years, 2),
-					'no_suma' => $reason,
+					'no_suman' => $noSuman,
 					'cambio' => count($cifras) > 1 && $first !== null && $last !== null ? round($last - $first, self::DECIMALS) : null,
 					'antes' => array_values($followed['antes'][$n] ?? [])[0] ?? null,
 				];
@@ -345,13 +346,14 @@ class RemForm {
 
 		$dates = $this->executor->readOnly(fn (): array => $this->executor->dates($estab));
 		$fechas = self::fechas($dates, $serie);
-		$years = [$anio, ...array_map(static fn (string $mes): int => (int)substr($mes, 0, 4), $fechas)];
+		$dated = array_map(static fn (string $mes): int => (int)substr($mes, 0, 4), $fechas);
+		$years = [$anio, ...$dated];
 		$followed = Comparison::follow($forms, $anio, $hoja, $name, [$n => $columnas], min($years), max($years));
 		[$sources, $read] = $this->executor->readOnly(fn (): array => [
 			$this->sources($serie, $estab, $dates[$serie] ?? [], $fechas),
 			$this->read($serie, $estab, array_map(static fn (array $rows): array => $rows[$n] ?? [], $followed['anios']), $fechas),
 		]);
-		$reasons = AddedMonths::of($forms, $anio, $serie, $hoja, $name, [$n => $columnas])[$n] ?? [];
+		$reasons = AddedMonths::ofYears($forms, $anio, $serie, $hoja, $name, [$n => $columnas], array_intersect_key($followed['anios'], array_flip($years)));
 		$headings = self::headingsOf($row);
 		$others = array_keys(array_filter($followed['filas'], static fn (array $rows): bool => ColumnGroups::hasOtherAges(self::headingsOf($rows[$n]), $headings)));
 		sort($others);
@@ -366,7 +368,7 @@ class RemForm {
 			'codigo' => $form['codigo'],
 			'cerrada' => $form['cerrada'],
 			'fechas' => array_map(static fn (string $mes, array $source): array => ['mes' => $mes] + $source, $fechas, $sources),
-			'columnas' => array_map(static function (int $columna) use ($tabla, $fechas, $read, $reasons, $followed, $n): array {
+			'columnas' => array_map(static function (int $columna) use ($tabla, $anio, $fechas, $dated, $read, $reasons, $followed, $n): array {
 				$cells = array_map(static fn (string $mes): array => $read[$mes][$columna] ?? [null, self::NOT_COMPARABLE], $fechas);
 
 				return [
@@ -374,7 +376,8 @@ class RemForm {
 					'niveles' => $tabla['columnas'][$columna],
 					'cifras' => array_column($cells, 0),
 					'estados' => array_column($cells, 1),
-					'no_suma' => $reasons[$columna],
+					'no_suma' => $reasons[$anio][$n][$columna],
+					'no_suman' => array_map(static fn (int $year): ?string => $reasons[$year][$n][$columna] ?? null, $dated),
 					'antes' => $followed['antes'][$n][$columna] ?? null,
 					'despues' => $followed['despues'][$n][$columna] ?? null,
 				];

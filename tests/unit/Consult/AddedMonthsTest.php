@@ -65,6 +65,19 @@ final class AddedMonthsTest extends TestCase {
 		return AddedMonths::of($forms, $anio, $serie, $hoja, $seccion, self::cells(RemForm::keyed($forms($anio)[$hoja])[$seccion]));
 	}
 
+	/** @return array<int, list<?string>> the different reasons of each column */
+	private static function byColumn(array $reasons): array {
+		$columns = [];
+		foreach ($reasons as $row) {
+			foreach ($row as $columna => $reason) {
+				$columns[$columna][] = $reason;
+			}
+		}
+		ksort($columns);
+
+		return array_map(static fn (array $all): array => array_values(array_unique($all)), $columns);
+	}
+
 	private static function row(array $hojas, string $hoja, string $codigo): int {
 		foreach (array_merge(...array_column(array_merge(...array_column($hojas[$hoja]['secciones'], 'tablas')), 'filas')) as $fila) {
 			if ($fila['codigo'] === $codigo) {
@@ -152,6 +165,21 @@ final class AddedMonthsTest extends TestCase {
 		self::assertSame(array_fill(3, 4, 'personas') + [7 => 'personas', 8 => 'personas', 9 => null, 10 => null, 11 => 'capacidad'], self::of('A', 2027, 'A21', 'J')[self::row(self::official('A', 2027), 'A21', '21900249')]);
 	}
 
+	/** What the manual counts as people, or does not settle, and what it adds beside them. */
+	public function testAnExceptionOfTheListIsOfItsColumnsAlone(): void {
+		foreach ([2026, 2027] as $anio) {
+			$of = static fn (string $hoja, string $seccion): array => self::byColumn(self::of('A', $anio, $hoja, $seccion));
+			$read = [$of('A06', 'J'), $of('A26', 'H'), $of('A31', 'D')];
+
+			self::assertSame([3 => [null], 4 => ['personas']], $read[0], "A06 J of $anio");
+			self::assertSame([3 => [null]] + array_fill(4, 17, ['personas']), $read[1], "A26 H of $anio");
+			self::assertSame(array_fill(3, 12, [null]) + array_fill(15, 3, ['no_consta']) + array_fill(18, 4, [null]), $read[2], "A31 D of $anio");
+			foreach ([['A09', 'J'], ['A27', 'M']] as [$hoja, $seccion]) {
+				self::assertSame([['personas']], array_values(array_unique($of($hoja, $seccion), SORT_REGULAR)), "$hoja $seccion of $anio");
+			}
+		}
+	}
+
 	/** The form of 2027 taken for the one of 2028, with one row changed. */
 	public function testARowOfANewerFormIsNewUntilSomeoneReviewsIt(): void {
 		$form = self::official('A', 2027);
@@ -175,15 +203,22 @@ final class AddedMonthsTest extends TestCase {
 		}
 	}
 
-	/** A06 A.1 «TOTAL» is the row it was, but adds one the list has not. */
-	public function testATotalOfANewerFormIsNotAddedWhereItAddsANewRow(): void {
-		$form = self::official('A', 2027);
+	/** DEIS's form of $anio with another text in one row that A06 A.1 «TOTAL» adds. */
+	private static function withAnotherTerm(int $anio): array {
+		$form = self::official('A', $anio);
 		$n = self::row($form, 'A06', '06020208');
 		foreach ($form['A06']['secciones'] as &$seccion) {
 			foreach ($seccion['tablas'] as &$tabla) {
 				$tabla['filas'] = array_map(static fn (array $fila): array => $fila['fila'] === $n ? ['niveles' => ['OTRO', 'Texto']] + $fila : $fila, $tabla['filas']);
 			}
 		}
+
+		return $form;
+	}
+
+	/** A06 A.1 «TOTAL» is the row it was, but adds one the list has not. */
+	public function testATotalOfANewerFormIsNotAddedWhereItAddsANewRow(): void {
+		$form = self::withAnotherTerm(2027);
 		$total = 22;
 
 		self::assertNull(self::of('A', 2027, 'A06', 'A.1')[$total][4]);
@@ -193,6 +228,13 @@ final class AddedMonthsTest extends TestCase {
 		]);
 		$forms = static fn (int $year): array => $year === 2028 ? $form : self::official('A', $year);
 		self::assertSame([$total => [4 => AddedMonths::NOT_REVIEWED]], AddedMonths::of($forms, 2028, 'A', 'A06', 'A.1', [$total => [4]]), 'asked alone too');
+	}
+
+	/** The same in the form of 2026 taken for the one of 2025. */
+	public function testATotalOfAnOlderFormIsNotAddedWhereItAddsARowTheListDoesNotHave(): void {
+		$of = static fn (array $form): ?string => self::of('A', 2025, 'A06', 'A.1', [2025 => $form])[22][4];
+
+		self::assertSame([null, AddedMonths::NOT_REVIEWED], [$of(self::official('A', 2026)), $of(self::withAnotherTerm(2026))]);
 	}
 
 	/** The form of 2026 taken for the one of 2025: a row with another text is not the one the list read, and no new one either. */

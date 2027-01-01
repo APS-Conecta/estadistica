@@ -43,14 +43,14 @@
   P is of two days a year and adds nowhere.
 - **A cell is read by its código and its column in the nearest form of the list.** One of another year is the same cell
   only when `Comparison` says so (ADR-0015), and a listed form the app has not loaded says nothing.
-  - A total's months are added when those of everything its formula adds are. In a form newer than the list, the ones it
-    adds there count too.
+  - A total's months are added when those of everything its formula adds are. In a form of another year, older or newer, the
+    ones it adds there count too.
   - A row of a form newer than the list with a código or a text that form has for the first time is `nueva`. The page marks
     it «Nueva» and shows it month by month.
-- **«Desde enero» adds the figures there are,** of the year's months from January to the date shown, cell by cell. A month
-  with no figure adds nothing and is named. A cell with none in every month stays blank, never 0. A total adds what its own
-  formula gives each month. «% del total» is not offered over a total with a month missing. «Evolución» and a row's dates
-  stay month by month.
+- **«Desde enero» adds the figures there are,** of the year's months from January to the date shown, cell by cell. A
+  month with no figure adds nothing and is named. A cell with none in every month stays blank, never 0. A total adds
+  what its own formula gives each month, in the years whose own form lets it (`AddedMonths::ofYears()`). «% del total»
+  is not offered over a total with a month missing. «Evolución» and a row's dates stay month by month.
 
 ## Who reviewed it
 
@@ -70,4 +70,5 @@
 
 - A sección of an old year whose rows have changed since offers the sum for the rows that are the same, and says of the
   others that nobody has reviewed them.
-- Reading a sección of 2017 walks every form up to 2026: half a second for A06 A.1, as «Evolución» takes.
+- Reading a sección of 2017 walks every form up to 2026: a second for A06 A.1. The page of a total does so for each of its
+  years: a second and a half. Each form is read once and stays in memory until the answer, some 20 MB each of Serie A.

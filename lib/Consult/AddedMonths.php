@@ -31,8 +31,8 @@ final class AddedMonths {
 
 	/**
 	 * Why the months of each cell of a sección are not added; null where they
-	 * are. A total's are when those of every cell it adds are, in a form newer than
-	 * the list those it adds there too.
+	 * are. A total's are when those of every cell it adds are, in a form of another
+	 * year than the listed one those it adds there too.
 	 *
 	 * @param Closure(int): array<array-key, Hoja> $forms a year's hojas of $serie; none when it has no form
 	 * @param string $seccion its name in the form of $anio (RemForm::keyed())
@@ -40,6 +40,7 @@ final class AddedMonths {
 	 * @return array<int, array<int, ?string>> by row and column
 	 */
 	public static function of(Closure $forms, int $anio, string $serie, string $hoja, string $seccion, array $cells): array {
+		$forms = self::once($forms);
 		$list = json_decode((string)file_get_contents(self::LIST), true, flags: JSON_THROW_ON_ERROR)['formularios'];
 		$listed = max(min(array_keys($list)), min(max(array_keys($list)), $anio));
 		$followed = Comparison::follow($forms, $anio, $hoja, $seccion, $cells, min($anio, $listed), max($anio, $listed));
@@ -58,7 +59,7 @@ final class AddedMonths {
 			}
 		}
 
-		$totals = $anio > $listed ? array_filter($followed['anios'][$anio] ?? [], static fn (array $row): bool => end($row)['fila']['codigo'] === null) : [];
+		$totals = $anio !== $listed ? array_filter($followed['anios'][$anio] ?? [], static fn (array $row): bool => end($row)['fila']['codigo'] === null) : [];
 		foreach ($totals === [] ? [] : self::totalsWithANewTerm($totals, $forms, $anio, $serie) as $n => $row) {
 			foreach ($row as $columna => $reason) {
 				$reasons[$n][$columna] ??= $reason;
@@ -69,8 +70,56 @@ final class AddedMonths {
 	}
 
 	/**
-	 * The cells of these totals of a form newer than the list that add in it one
-	 * whose months are not added: the list read the same total without it.
+	 * of() for the cells of a sección in several years: a total's reason is the
+	 * one of each year's own form, which may add other rows; any other cell's is
+	 * the one of the form of $anio, where it is the same.
+	 *
+	 * @param Closure(int): array<array-key, Hoja> $forms
+	 * @param array<int, list<int>> $cells
+	 * @param array<int, array<int, array<int, Celda>>> $anios the years asked, of Comparison::follow()'s
+	 * @return array<int, array<int, array<int, ?string>>> by year and, of the form of $anio, row and column
+	 */
+	public static function ofYears(Closure $forms, int $anio, string $serie, string $hoja, string $seccion, array $cells, array $anios): array {
+		$forms = self::once($forms);
+		$own = self::of($forms, $anio, $serie, $hoja, $seccion, $cells);
+		$reasons = [];
+		foreach ($anios as $year => $rows) {
+			$totals = $year === $anio ? [] : array_filter($rows, static fn (array $row): bool => end($row)['fila']['codigo'] === null);
+			$there = [];
+			foreach ($totals as $row) {
+				$there[end($row)['fila']['fila']] = array_values(array_column($row, 'columna'));
+			}
+			$theirs = $there === [] ? [] : self::of($forms, $year, $serie, $hoja, RemForm::counterpart(RemForm::keyed($forms($anio)[$hoja])[$seccion], $forms($year)[$hoja]), $there);
+			foreach ($rows as $n => $row) {
+				foreach ($row as $columna => $cell) {
+					$reasons[$year][$n][$columna] = isset($totals[$n]) ? $theirs[$cell['fila']['fila']][$cell['columna']] : $own[$n][$columna];
+				}
+			}
+		}
+
+		return $reasons;
+	}
+
+	/**
+	 * $forms reading each year's once: a total is read from its own form and
+	 * from the one of every row it adds.
+	 * shortcut: all stay in memory, some 20 MB each of Serie A; keep only the hojas asked for when that is too much.
+	 *
+	 * @param Closure(int): array<array-key, Hoja> $forms
+	 * @return Closure(int): array<array-key, Hoja>
+	 */
+	private static function once(Closure $forms): Closure {
+		$read = [];
+
+		return static function (int $anio) use ($forms, &$read): array {
+			return $read[$anio] ??= $forms($anio);
+		};
+	}
+
+	/**
+	 * The cells of these totals of a form of another year than the listed one, older
+	 * or newer, that add in it one whose months are not added: the list read the same
+	 * total without it.
 	 *
 	 * @param array<int, array<int, Celda>> $totals
 	 * @param Closure(int): array<array-key, Hoja> $forms
@@ -78,14 +127,22 @@ final class AddedMonths {
 	 */
 	private static function totalsWithANewTerm(array $totals, Closure $forms, int $anio, string $serie): array {
 		$terms = array_map(static fn (array $row): array => array_map(static fn (array $cell): array => RemForm::termsOf(...$cell), $row), $totals);
-		$wanted = array_column(array_merge(...array_merge(...array_map(array_values(...), $terms))), 0, 0);
+		$wanted = [];
+		foreach (array_merge(...array_merge(...array_map(array_values(...), $terms))) as [$codigo, $n]) {
+			$wanted[$codigo][$n] = true;
+		}
 		$added = [];
 		foreach ($forms($anio) as $hoja => $form) {
 			foreach (RemForm::keyed($form) as $key => $seccion) {
-				$filas = array_filter(array_merge(...array_column($seccion['tablas'], 'filas')), static fn (array $fila): bool => isset($wanted[$fila['codigo'] ?? '']));
-				$reasons = $filas === [] ? [] : self::of($forms, $anio, $serie, (string)$hoja, (string)$key, array_map(array_values(...), array_column($filas, 'celdas', 'fila')));
-				foreach ($filas as $fila) {
-					$added[$fila['codigo']] = array_map(static fn (int $columna): bool => $reasons[$fila['fila']][$columna] === null, $fila['celdas']);
+				$asked = [];
+				foreach (array_merge(...array_column($seccion['tablas'], 'filas')) as $fila) {
+					if (isset($wanted[$fila['codigo'] ?? ''])) {
+						$asked[$fila['fila']] = [$fila['codigo'], array_intersect_key($fila['celdas'], $wanted[$fila['codigo']])];
+					}
+				}
+				$reasons = $asked === [] ? [] : self::of($forms, $anio, $serie, (string)$hoja, (string)$key, array_map(static fn (array $row): array => array_values($row[1]), $asked));
+				foreach ($asked as $fila => [$codigo, $celdas]) {
+					$added[$codigo] = array_map(static fn (int $columna): bool => $reasons[$fila][$columna] === null, $celdas);
 				}
 			}
 		}

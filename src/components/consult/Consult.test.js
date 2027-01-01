@@ -828,7 +828,7 @@ describe('Consult', () => {
 		cifras: years.map((one) => typeof one === 'number' ? one : null),
 		estados: years.map((one) => typeof one === 'number' ? 'cifra' : one),
 		faltan: years.map(() => []),
-		no_suma: null,
+		no_suman: years.map(() => null),
 		cambio,
 		antes,
 	})

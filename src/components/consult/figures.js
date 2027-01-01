@@ -19,7 +19,7 @@ export const WITHOUT_FIGURE = { sin_informar: '–', no_se_suma: '–', ilegible
  * @param {object} columna one of the columnas of GET rem/fila, or that with its sums (sinceJanuary)
  * @param {number} i the place of a date up to the year of its form
  */
-export function cellOf({ cifras, estados, antes, missing = [], no_suma: reason }, i) {
+export function cellOf({ cifras, estados, antes, missing = [], no_suman: reasons = [] }, i) {
 	const { [i]: value = null } = cifras
 	const { [i]: estado = 'sin_informar' } = estados
 	return {
@@ -27,7 +27,7 @@ export function cellOf({ cifras, estados, antes, missing = [], no_suma: reason }
 		estado,
 		missing: missing[i] ?? [],
 		text: estado === 'cifra' ? figure(value) : WITHOUT_FIGURE[estado],
-		why: estado === 'no_comparable' && antes ? stopInWords(antes, 'antes') : sumTitle({ estado, missing: missing[i] ?? [], reason }),
+		why: estado === 'no_comparable' && antes ? stopInWords(antes, 'antes') : sumTitle({ estado, missing: missing[i] ?? [], reason: reasons[i] }),
 	}
 }
 

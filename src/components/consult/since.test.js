@@ -46,7 +46,7 @@ const SECCION = {
 const ONLY_MONTHS = { ...SECCION, seccion: 'I', letra: 'I', titulo: 'NO SUMA', tablas: [{ columnas: COLUMNS, filas: [row(1, 'Camas', ['capacidad', 'capacidad'], [1, 8], [2, 8], [4, 8])] }] }
 
 /** A column of a row at MONTHS. */
-const column = (columna, niveles, reason, cifras) => ({ columna, niveles, cifras, estados: cifras.map((value) => value === null ? 'sin_informar' : 'cifra'), no_suma: reason, antes: null, despues: null })
+const column = (columna, niveles, reason, cifras) => ({ columna, niveles, cifras, estados: cifras.map((value) => value === null ? 'sin_informar' : 'cifra'), no_suma: reason, no_suman: cifras.map(() => reason), antes: null, despues: null })
 const ROW = {
 	anio: 2026,
 	serie: 'A',
@@ -68,22 +68,23 @@ const ROW = {
 	otras: [6],
 	otras_edades: [],
 }
-const compared = (more) => ({ fila: 1, cifras: [30, 7], estados: ['cifra', 'cifra'], faltan: [[2, 3], [3]], no_suma: null, cambio: -23, antes: null, ...more })
+const compared = (more) => ({ fila: 1, cifras: [30, 7], estados: ['cifra', 'cifra'], faltan: [[2, 3], [3]], no_suman: [null, null], cambio: -23, antes: null, ...more })
 const COMPARISON = { anio: 2026, serie: 'A', hoja: 'A21', seccion: 'H', columna: 3, mes: 4, anios: [{ anio: 2025, origen: DEIS, fecha_corte: '2025-04' }, { anio: 2026, origen: `${DEIS} y ${PLANILLA}`, fecha_corte: '2026-05-04' }], filas: [
 	compared(),
 	compared({ fila: 2, cifras: [5, 0.3], faltan: [[2, 3], [2, 3]], cambio: -4.7 }),
 	compared({ fila: 3, cifras: [null, null], estados: ['sin_informar', 'sin_informar'], faltan: [[], []], cambio: null }),
-	compared({ fila: 4, cifras: [null, null], estados: ['no_se_suma', 'no_se_suma'], faltan: [[], []], no_suma: 'nueva', cambio: null }),
+	compared({ fila: 4, cifras: [null, null], estados: ['no_se_suma', 'no_se_suma'], faltan: [[], []], no_suman: ['nueva', 'nueva'], cambio: null }),
 ] }
 
 const envelope = (data) => ({ data: { ocs: { data } } })
-function serve(fila = ROW) {
+function serve(fila = ROW, more = {}) {
 	return get.mockImplementation(async (url, { params = {} } = {}) => envelope({
 		hojas: INDEX,
 		seccion: params.seccion === 'I' ? ONLY_MONTHS : SECCION,
 		evolucion: { fechas: MONTHS, filas: [] },
 		comparacion: { ...COMPARISON, seccion: params.seccion },
 		fila,
+		...more,
 	}[url.split('/').at(-1)]))
 }
 const asked = (route) => get.mock.calls.filter(([url]) => url.endsWith(`/rem/${route}`)).map(([, { params }]) => params)
@@ -100,6 +101,7 @@ const pressed = (wrapper) => wrapper.findAll('[aria-label="Meses"] [aria-pressed
 const cells = (wrapper, table = 'table') => wrapper.find(table).findAll('tbody tr').map((tr) => tr.findAll('td:not(.estadistica-seccion__evolucion)').map((td) => td.text()))
 const titles = (wrapper, table = 'table') => wrapper.find(table).findAll('tbody tr').map((tr) => tr.findAll('td:not(.estadistica-seccion__evolucion)').map((td) => td.attributes('title')))
 const CAPACITY = 'Sus meses no se suman: es la capacidad disponible, no lo que se hizo en el mes.'
+const NOT_REVIEWED = 'Sus meses no se suman: la fila o la columna no es la misma en los formularios revisados para sumar meses.'
 const MARCH = 'Meses sin cifra, que no suman nada: marzo de 2026.'
 
 describe('the months added since January', () => {
@@ -195,5 +197,25 @@ describe('the months added since January', () => {
 		expect(cells(wrapper)).toEqual([['30', '700', '+670']])
 		expect(wrapper.find('.estadistica-fila__hint').text()).toContain('Meses sin cifra, que no suman nada: febrero de 2025, marzo de 2025 y marzo de 2026.')
 		expect(wrapper.find('header').text()).toContain('Datos públicos DEIS en 2025. Datos públicos DEIS y planilla del establecimiento en 2026.')
+	})
+
+	it('adds a total only in the years whose own form lets it, and says why of the others', async () => {
+		const total = { ...ROW, columnas: ROW.columnas.map((one) => one.columna === 3 ? { ...one, no_suman: ['sin_revisar', 'sin_revisar', null, null, null] } : one) }
+		const added = { ...SECCION, tablas: [{ columnas: [COLUMNS[0]], filas: [{ ...row(1, 'TOTAL', [null], [1], [2], [4]), celdas: [3] }] }] }
+		const comparacion = { ...COMPARISON, filas: [compared({ cifras: [null, 7], estados: ['no_se_suma', 'cifra'], faltan: [[], [3]], no_suman: ['sin_revisar', null], cambio: null })] }
+		serve(total, { seccion: added, comparacion })
+
+		const years = await open('H', 'comparar', '2025,2026', '04', '2026', '3', 'desde-enero')
+		expect(cells(years)).toEqual([['–no se suma', '7', '']])
+		expect(titles(years)).toEqual([[NOT_REVIEWED, MARCH, undefined]])
+		expect(years.text()).toContain('También va un guion donde los meses no se suman')
+
+		const page = await open('H', 'fila', '21501', 'comparar', '2025,2026', '04', '2026', 'desde-enero')
+		expect(cells(page)).toEqual([['–no se suma', '700', '']])
+		expect(titles(page)).toEqual([[NOT_REVIEWED, MARCH, undefined]])
+
+		const date = await open('H', 'fila', '21501', '2026-04', 'desde-enero')
+		expect(date.find('.estadistica-fila__total').text()).toBe(`700 Total no se suma de enero a abril de 2025${MARCH}`)
+		expect(date.find('.estadistica-fila__total small').attributes('title')).toBe(NOT_REVIEWED)
 	})
 })

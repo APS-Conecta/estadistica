@@ -139,7 +139,7 @@
 					"G": {"suma": true, "pagina": 179},
 					"H": {"suma": true, "pagina": 180},
 					"I": {"suma": true, "pagina": 180},
-					"J": {"suma": true, "pagina": 181},
+					"J": {"suma": true, "no_suman": {"personas": {"columnas": [4]}}, "pagina": 181},
 					"K": {"suma": true, "pagina": 182},
 					"K.1": {"suma": true, "no_suman": {"no_consta": {"columnas": [5]}}, "pagina": 183},
 					"L": {"suma": true, "pagina": 184}
@@ -195,7 +195,7 @@
 					"G.1": {"suma": true, "no_suman": {"lugares": {"codigos": ["09600324"]}}, "pagina": 261},
 					"H": {"suma": true, "pagina": 263},
 					"I": {"suma": true, "pagina": 266},
-					"J": {"suma": true, "pagina": 268},
+					"J": {"suma": false, "motivo": "personas", "pagina": 268},
 					"K": {"suma": true, "no_suman": {"personas": {"columnas": [6]}}, "pagina": 269}
 				},
 				"A11": {
@@ -352,7 +352,7 @@
 					"E": {"suma": true, "pagina": 457},
 					"F": {"suma": true, "no_suman": {"personas": {"columnas": [4]}}, "pagina": 458},
 					"G": {"suma": true, "pagina": 459},
-					"H": {"suma": true, "pagina": 460}
+					"H": {"suma": true, "no_suman": {"personas": {"columnas": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]}}, "pagina": 460}
 				},
 				"A27": {
 					"A": {"suma": true, "pagina": 467},
@@ -367,7 +367,7 @@
 					"J": {"suma": true, "pagina": 476},
 					"K": {"suma": true, "pagina": 477},
 					"L": {"suma": true, "pagina": 477},
-					"M": {"suma": true, "pagina": 478}
+					"M": {"suma": false, "motivo": "personas", "pagina": 478}
 				},
 				"A28": {
 					"A": {"suma": false, "motivo": "sin_codigos", "pagina": 480},
@@ -435,7 +435,7 @@
 					"A": {"suma": true, "no_suman": {"no_consta": {"columnas": [48, 49, 50]}}, "pagina": 551},
 					"B": {"suma": true, "pagina": 552},
 					"C": {"suma": true, "pagina": 553},
-					"D": {"suma": true, "pagina": 553},
+					"D": {"suma": true, "no_suman": {"no_consta": {"columnas": [15, 16, 17]}}, "pagina": 553},
 					"E": {"suma": true, "pagina": 554}
 				},
 				"A32": {
@@ -838,7 +838,7 @@
 					"G": {"suma": true, "pagina": 183},
 					"H": {"suma": true, "pagina": 184},
 					"I": {"suma": true, "pagina": 184},
-					"J": {"suma": true, "pagina": 185},
+					"J": {"suma": true, "no_suman": {"personas": {"columnas": [4]}}, "pagina": 185},
 					"K": {"suma": true, "pagina": 186},
 					"K.1": {"suma": true, "no_suman": {"no_consta": {"columnas": [5]}}, "pagina": 187},
 					"L": {"suma": true, "pagina": 188}
@@ -894,7 +894,7 @@
 					"G.1": {"suma": true, "no_suman": {"lugares": {"codigos": ["09600324"]}}, "pagina": 272},
 					"H": {"suma": true, "pagina": 274},
 					"I": {"suma": true, "pagina": 278},
-					"J": {"suma": true, "pagina": 280},
+					"J": {"suma": false, "motivo": "personas", "pagina": 280},
 					"K": {"suma": true, "no_suman": {"personas": {"columnas": [6]}}, "pagina": 281}
 				},
 				"A11": {
@@ -1051,7 +1051,7 @@
 					"E": {"suma": true, "pagina": 473},
 					"F": {"suma": true, "no_suman": {"personas": {"columnas": [5, 6, 7, 8, 9, 10]}}, "pagina": 474},
 					"G": {"suma": true, "pagina": 475},
-					"H": {"suma": true, "pagina": 476}
+					"H": {"suma": true, "no_suman": {"personas": {"columnas": [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]}}, "pagina": 476}
 				},
 				"A27": {
 					"A": {"suma": true, "pagina": 486},
@@ -1066,7 +1066,7 @@
 					"J": {"suma": true, "pagina": 496},
 					"K": {"suma": true, "pagina": 497},
 					"L": {"suma": true, "pagina": 497},
-					"M": {"suma": true, "pagina": 498}
+					"M": {"suma": false, "motivo": "personas", "pagina": 498}
 				},
 				"A28": {
 					"A": {"suma": false, "motivo": "sin_codigos", "pagina": 500},
@@ -1134,7 +1134,7 @@
 					"A": {"suma": true, "no_suman": {"no_consta": {"columnas": [48, 49, 50]}}, "pagina": 577},
 					"B": {"suma": true, "pagina": 578},
 					"C": {"suma": true, "pagina": 579},
-					"D": {"suma": true, "pagina": 579},
+					"D": {"suma": true, "no_suman": {"no_consta": {"columnas": [15, 16, 17]}}, "pagina": 579},
 					"E": {"suma": true, "pagina": 580}
 				},
 				"A32": {
