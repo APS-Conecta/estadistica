@@ -18,7 +18,8 @@ use OCP\IUserSession;
  * A versión de formulario loaded by hand (docs/adr/0012): the form and its
  * diccionario, picked in the caller's own Files, handed to FormVersions under
  * the name the form's file carries, so it is checked as the daily look's pair
- * is, and then read as that one is. An install without internet has no other way to get one.
+ * is, and then read as that one is. An install without internet has no other
+ * way to get one.
  */
 class HandLoad {
 	use OwnFiles;
