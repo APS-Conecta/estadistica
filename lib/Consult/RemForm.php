@@ -48,25 +48,25 @@ class RemForm {
 	private const DECIMALS = 6;
 
 	/** What a year of a row is in a comparison: its figure. */
-	private const FIGURE = 'cifra';
+	public const FIGURE = 'cifra';
 
 	/** Nobody filled its cell. */
-	private const BLANK = 'sin_informar';
+	public const BLANK = 'sin_informar';
 
 	/** The row or the column is not the same one that year (Comparison). */
-	private const NOT_COMPARABLE = 'no_comparable';
+	public const NOT_COMPARABLE = 'no_comparable';
 
 	/** DEIS closed the row in the form in use. */
 	private const CLOSED = 'cerrada';
 
 	/** That year's file does not let the app know its figure: a column without a name, or a total's formula. */
-	private const UNREADABLE = 'ilegible';
+	public const UNREADABLE = 'ilegible';
 
 	/** That year's file has no column there for the row's código, or no formula for the total. */
-	private const NO_CELL = 'sin_celda';
+	public const NO_CELL = 'sin_celda';
 
 	/** Since January, its months are not to be added (AddedMonths). */
-	private const NOT_ADDED = 'no_se_suma';
+	public const NOT_ADDED = 'no_se_suma';
 
 	public function __construct(
 		private Catalog $catalog,
@@ -360,10 +360,7 @@ class RemForm {
 		$fechas = array_map(static fn (int $year): string => sprintf('%04d-%02d', $year, $mes), $anios);
 		[$meses, $sources, $read] = $this->executor->readOnly(function () use ($serie, $estab, $anios, $mes, $fechas, $compared, $desdeEnero): array {
 			$dates = $this->executor->dates($estab);
-			$missing = array_diff($fechas, self::fechas($dates, $serie));
-			if ($missing !== []) {
-				throw new RefusedException(sprintf('El centro no tiene cifras de la Serie %s en el mes %d de %d.', $serie, $mes, $anios[array_key_first($missing)]));
-			}
+			self::assertDates($fechas, self::fechas($dates, $serie), $serie);
 
 			$meses = array_map(static fn (int $year): array => array_map(static fn (int $month): string => sprintf('%04d-%02d', $year, $month), range($desdeEnero ? 1 : $mes, $mes)), $anios);
 
@@ -388,7 +385,6 @@ class RemForm {
 					? [null, self::CLOSED, []]
 					: self::since(array_map(static fn (string $fecha): array => $read[$fecha][$n] ?? [null, self::NOT_COMPARABLE], $ofYear), $reason), $meses, $noSuman);
 				$cifras = array_column($years, 0);
-				[$first, $last] = [$cifras[0], end($cifras)];
 
 				return [
 					'fila' => $n,
@@ -396,11 +392,33 @@ class RemForm {
 					'estados' => array_column($years, 1),
 					'faltan' => array_column($years, 2),
 					'no_suman' => $noSuman,
-					'cambio' => count($cifras) > 1 && $first !== null && $last !== null ? round($last - $first, self::DECIMALS) : null,
+					'cambio' => self::change($cifras),
 					'antes' => array_values($followed['antes'][$n] ?? [])[0] ?? null,
 				];
 			}, array_keys($rows), $rows),
 		];
+	}
+
+	/**
+	 * @param list<string> $asked
+	 * @param list<string> $fechas the dates of $serie
+	 * @throws RefusedException one of $asked is none of them
+	 */
+	public static function assertDates(array $asked, array $fechas, string $serie): void {
+		foreach (array_diff($asked, $fechas) as $mes) {
+			throw new RefusedException(sprintf('El centro no tiene cifras de la Serie %s en el mes %d de %d.', $serie, ...array_reverse(array_map(intval(...), explode('-', $mes)))));
+		}
+	}
+
+	/**
+	 * The last figure less the first; null when either is none, and with one alone.
+	 *
+	 * @param non-empty-list<?float> $cifras
+	 */
+	public static function change(array $cifras): ?float {
+		[$first, $last] = [$cifras[0], end($cifras)];
+
+		return count($cifras) > 1 && $first !== null && $last !== null ? round($last - $first, self::DECIMALS) : null;
 	}
 
 	/**
@@ -688,7 +706,7 @@ class RemForm {
 	 * @param ?string $reason why they are not added (AddedMonths)
 	 * @return array{?float, string, list<int>} its figure, what it is and the months, from 1, that left it without theirs
 	 */
-	private static function since(array $months, ?string $reason): array {
+	public static function since(array $months, ?string $reason): array {
 		$last = end($months);
 		$figures = array_filter(array_column($months, 0), 'is_float');
 
@@ -706,7 +724,7 @@ class RemForm {
 	 * @param list<array{origen: ?string, fecha_corte: ?string}> $sources one per month
 	 * @return array{origen: ?string, fecha_corte: ?string}
 	 */
-	private static function joined(array $sources): array {
+	public static function joined(array $sources): array {
 		$known = array_filter($sources, static fn (array $source): bool => $source['origen'] !== null);
 
 		return $known === [] ? $sources[0] : ['origen' => implode(' y ', array_unique(array_column($known, 'origen'))), 'fecha_corte' => end($known)['fecha_corte']];

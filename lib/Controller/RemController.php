@@ -11,12 +11,14 @@ use APS\Common\RefusesOcs;
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Consult\RemForm;
 use OCA\Estadistica\Consult\RemSearch;
+use OCA\Estadistica\Consult\RemWorkbook;
 use OCA\Estadistica\Exception\RefusedException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\OpenAPI;
 use OCP\AppFramework\Http\Attribute\UserRateLimit;
+use OCP\AppFramework\Http\DataDownloadResponse;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
@@ -36,6 +38,7 @@ class RemController extends OCSController {
 		IRequest $request,
 		private RemForm $form,
 		private RemSearch $search,
+		private RemWorkbook $workbook,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -363,6 +366,47 @@ class RemController extends OCSController {
 	public function buscar(#[SensitiveParameter] string $pregunta): DataResponse {
 		try {
 			return new DataResponse($this->search->answer($pregunta));
+		} catch (RefusedException $e) {
+			return $this->refuse($e->getMessage());
+		}
+	}
+
+	/**
+	 * What the page has on screen as an Excel file: a sección as GET rem/seccion or
+	 * GET rem/comparacion gives it, or a fila as GET rem/fila does, with the same
+	 * figures. It holds values alone, in one sheet. Over the table go the title, the
+	 * centre, the date or the years, where the figures come from and the day each
+	 * planilla was saved; then the form's own headings and filas, whole and in its
+	 * order; and under it, what its totals add. A figure is a number; a cell sin
+	 * informar, or that the form has not, is blank; and no_comparable, no_se_suma and
+	 * ilegible are in words.
+	 *
+	 * The file's name has the hoja, the sección and the date.
+	 *
+	 * @param int $anio the year, whose form gives seccion that name, fila that number and columnas those numbers
+	 * @param int $mes the month: 6 or 12 in Serie P
+	 * @param string $serie A, BM, BS, D or P
+	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
+	 * @param string $seccion the sección's name, as GET rem/hojas gives it
+	 * @param string $fila the fila's codigo or, when it has none, its number, as GET rem/seccion gives them: every columna of it, and its total at every date; when omitted, the sección
+	 * @param string $comparar the years to set side by side at that month, separated by commas, as anios of GET rem/comparacion; when omitted, that month of anio alone
+	 * @param string $columnas the columnas of the sección to show, by the number GET rem/seccion gives them, separated by commas; when omitted, all. With comparar, the one to compare; when omitted, the first of each tabla
+	 * @param bool $desde_enero whether each figure is the sum of its months from January to mes
+	 * @param bool $con_datos whether to leave out the filas of the sección with no figure in what is shown
+	 * @return DataDownloadResponse<Http::STATUS_OK, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The file
+	 * 422: Understood and refused, as a columna the sección does not have — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/excel')]
+	public function excel(int $anio, int $mes, string $serie, string $hoja, string $seccion, string $fila = '', string $comparar = '', string $columnas = '', bool $desde_enero = false, bool $con_datos = false): DataDownloadResponse|DataResponse {
+		$numbers = static fn (string $list): array => $list === '' ? [] : array_map(intval(...), explode(',', $list));
+		try {
+			['name' => $name, 'content' => $content] = $this->workbook->of($anio, $mes, $serie, $hoja, $seccion, $fila, $numbers($comparar), $numbers($columnas), $desde_enero, $con_datos);
+
+			return new DataDownloadResponse($content, $name, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 		} catch (RefusedException $e) {
 			return $this->refuse($e->getMessage());
 		}

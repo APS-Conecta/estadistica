@@ -4089,6 +4089,207 @@
                     }
                 }
             }
+        },
+        "/ocs/v2.php/apps/estadistica/api/v1/rem/excel": {
+            "get": {
+                "operationId": "rem-excel",
+                "summary": "What the page has on screen as an Excel file: a sección as GET rem/seccion or GET rem/comparacion gives it, or a fila as GET rem/fila does, with the same figures. It holds values alone, in one sheet. Over the table go the title, the centre, the date or the years, where the figures come from and the day each planilla was saved; then the form's own headings and filas, whole and in its order; and under it, what its totals add. A figure is a number; a cell sin informar, or that the form has not, is blank; and no_comparable, no_se_suma and ilegible are in words.",
+                "description": "The file's name has the hoja, the sección and the date.",
+                "tags": [
+                    "rem"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "anio",
+                        "in": "query",
+                        "description": "the year, whose form gives seccion that name, fila that number and columnas those numbers",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "mes",
+                        "in": "query",
+                        "description": "the month: 6 or 12 in Serie P",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "serie",
+                        "in": "query",
+                        "description": "A, BM, BS, D or P",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "hoja",
+                        "in": "query",
+                        "description": "the hoja's name, as GET rem/hojas gives it",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seccion",
+                        "in": "query",
+                        "description": "the sección's name, as GET rem/hojas gives it",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "fila",
+                        "in": "query",
+                        "description": "the fila's codigo or, when it has none, its number, as GET rem/seccion gives them: every columna of it, and its total at every date; when omitted, the sección",
+                        "schema": {
+                            "type": "string",
+                            "default": ""
+                        }
+                    },
+                    {
+                        "name": "comparar",
+                        "in": "query",
+                        "description": "the years to set side by side at that month, separated by commas, as anios of GET rem/comparacion; when omitted, that month of anio alone",
+                        "schema": {
+                            "type": "string",
+                            "default": ""
+                        }
+                    },
+                    {
+                        "name": "columnas",
+                        "in": "query",
+                        "description": "the columnas of the sección to show, by the number GET rem/seccion gives them, separated by commas; when omitted, all. With comparar, the one to compare; when omitted, the first of each tabla",
+                        "schema": {
+                            "type": "string",
+                            "default": ""
+                        }
+                    },
+                    {
+                        "name": "desde_enero",
+                        "in": "query",
+                        "description": "whether each figure is the sum of its months from January to mes",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    },
+                    {
+                        "name": "con_datos",
+                        "in": "query",
+                        "description": "whether to leave out the filas of the sección with no figure in what is shown",
+                        "schema": {
+                            "type": "boolean",
+                            "default": false
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The file",
+                        "content": {
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Understood and refused, as a columna the sección does not have — {message: the Spanish sentence}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "tags": [

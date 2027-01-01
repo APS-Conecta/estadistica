@@ -15,4 +15,11 @@ describe('ocsMessageFrom', () => {
 		await expect(ocsMessageFrom(refused, 'otra cosa')).resolves.toBe('No existe el grupo.')
 		await expect(ocsMessageFrom(new Error('Network Error'), 'Sin conexión.')).resolves.toBe('Sin conexión.')
 	})
+
+	it('reads it in the answer to a request for a file, which comes as a Blob', async () => {
+		const refused = (text) => ({ response: { data: new Blob([text]) } })
+
+		await expect(ocsMessageFrom(refused('{"ocs":{"data":{"message":"Ese mes no existe."}}}'), 'otra cosa')).resolves.toBe('Ese mes no existe.')
+		await expect(ocsMessageFrom(refused('<html>'), 'Sin conexión.')).resolves.toBe('Sin conexión.')
+	})
 })

@@ -53,6 +53,8 @@ clearly better than the rest or the sección it names; no match and a failure sa
 And «Qué dice el manual» (#298): asked for when it is opened, by the keyboard, in a sección and in its rows' pages.
 And its print (#301): a sección and a row, at a date and by years, each on paper with its centre, dates and source and what
 its controls chose in words, every row and column of the screen whole in the PDF's own text, and dark on white.
+And its «Excel» (#300): a sección and a row, at a date, by years and since January, each saved under its own name with the
+rows of the screen in its order, its figures as numbers; and a download that fails is said.
 
 And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
 Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
@@ -104,6 +106,7 @@ import zipfile
 import zlib
 from contextlib import contextmanager
 from pathlib import Path
+from xml.etree import ElementTree
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect, sync_playwright
@@ -4221,6 +4224,192 @@ def on_paper(page, where, name, words, rows=0):
     return failures
 
 
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def sheet_rows(path):
+    """The rows of a workbook the app made: a number as a float, a text as it is, None for a blank; each up to its last cell."""
+    with zipfile.ZipFile(path) as book:
+        sheet = ElementTree.fromstring(book.read("xl/worksheets/sheet1.xml"))
+    main = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    rows = []
+    for row in sheet.iter(f"{main}row"):
+        cells = []
+        for cell in row:
+            column = 0
+            for letter in cell.get("r").rstrip("0123456789"):
+                column = column * 26 + ord(letter) - 64
+            cells += [None] * (column - 1 - len(cells))
+            number = cell.find(f"{main}v")
+            cells.append(
+                "".join(cell.itertext()) if number is None else float(number.text)
+            )
+        rows.append(cells)
+    return rows
+
+
+def rem_excel(page, where):
+    """«Excel» of «Consultar el REM» (#300) over SERIE_P_YEARS and SERIE_A_MONTHS: P6 A.1 by its first columns, by all of
+    them, with the rows with figures alone and by years; A06 A.1 since January; and the page of P6 A.1's main row at a date
+    and by years. Each file has the rows of the screen in its order, and stays among the screenshots. And one that fails."""
+    load_serie_p(SERIE_P_YEARS)
+    try:
+        with serie_a(SERIE_A_MONTHS, METAS_YEAR):
+            return rem_excel_walk(page, where)
+    finally:
+        forget_serie_p(SERIE_P_YEARS)
+        load_serie_p({METAS_YEAR: SERIE_P[METAS_YEAR]})
+
+
+def rem_excel_walk(page, where):
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 800})
+    button = page.get_by_role("button", name="Excel", exact=True)
+    main = "#/rem/P/P6/A.1/fila/P6221000"
+    june = f"30 de junio de {METAS_YEAR}"
+
+    def expect_that(is_so, what):
+        if not is_so:
+            failures.append(f"{where}: {what}")
+
+    def saved(name, kind):
+        """The rows of the file a press on «Excel» saves, kept among the screenshots as `kind`."""
+        with (
+            page.expect_response("**/rem/excel?*") as answer,
+            page.expect_download(timeout=30_000) as download,
+        ):
+            button.click()
+        headers = answer.value.headers
+        sent = headers.get("content-type"), headers.get("x-content-type-options")
+        expect_that(sent == (XLSX, "nosniff"), f"{name} comes as {sent}")
+        called = download.value.suggested_filename
+        expect_that(called == name, f"the file is {called}, not {name}")
+        path = SHOTS / f"{where}-rem-excel-{kind}.xlsx"
+        download.value.save_as(path)
+        return sheet_rows(path)
+
+    def table_of(rows, corner):
+        """The rows from the one that starts with `corner` to the next blank one."""
+        start = next(n for n, row in enumerate(rows) if row[:1] == [corner])
+        end = next((n for n in range(start, len(rows)) if not rows[n]), len(rows))
+        return rows[start:end]
+
+    def as_shown(value):
+        """A cell of the file as the page writes it, but for the sign of a change."""
+        if isinstance(value, float):
+            text = f"{abs(value):,.1f}".translate(str.maketrans(",.", ".,"))
+            return text.removesuffix(",0")
+        return value or ""
+
+    def same_rows(name, kind):
+        """The rows of the file are the ones of the table on screen, one by one."""
+        shown = page.locator(".estadistica-seccion tbody").evaluate(
+            "(body, figures) => [...body.rows].map((row) => [row.cells[0], ...row.querySelectorAll(figures)].map((cell) => cell.innerText))",
+            FIGURES,
+        )
+        # A cell with no figure is «–» on screen, and blank in a closed row; in the file it is blank, and a row ends before those.
+        shown = [[" ".join(cell.split()).casefold() for cell in row] for row in shown]
+        shown = [[row[0], *(cell.lstrip("+−–") for cell in row[1:])] for row in shown]
+        for row in shown:
+            while row[-1] == "":
+                row.pop()
+        rows = saved(name, kind)
+        filled = [
+            [row[0].casefold(), *map(as_shown, row[1:])]
+            for row in table_of(rows, "Fila")[1:]
+            if row[0] is not None
+        ]
+        if filled != shown:
+            at = next(
+                (
+                    n
+                    for n, (a, b) in enumerate(zip(filled, shown, strict=False))
+                    if a != b
+                ),
+                min(len(filled), len(shown)),
+            )
+            failures.append(
+                f"{where}: {name} has {len(filled)} rows and the screen {len(shown)}; row {at} is {filled[at : at + 1]}, not {shown[at : at + 1]}"
+            )
+        return rows
+
+    def opens(address, selector=".estadistica-seccion tbody tr"):
+        open_address(page, address)
+        page.locator(selector).first.wait_for(timeout=30_000)
+
+    name = f"REM-P6-A.1-{METAS_YEAR}-06.xlsx"
+    opens(f"#/rem/P/P6/A.1/{METAS_YEAR}-06")
+    rows = same_rows(name, "p6")
+    figures = ["Número de personas en control en el programa", 1004.0, 301.0, 703.0]
+    expect_that(figures in rows, "P6 A.1's main row has not its figures as numbers")
+    expect_that([june] in rows, f"P6 A.1's file does not say {june}")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-excel.png"))
+    choose(page, "Columnas", "Todas las columnas (48)")
+    rows = same_rows(name, "p6-todas")
+    expect_that(len(table_of(rows, "Fila")[0]) == 49, "the file has not the 48 columns")
+    page.get_by_text("Solo filas con datos", exact=True).click()
+    same_rows(name, "p6-con-datos")
+
+    years = f"{METAS_YEAR - 2},{METAS_YEAR - 1},{METAS_YEAR}"
+    opens(f"#/rem/P/P6/A.1/comparar/{years}/06/{METAS_YEAR}")
+    dashed = years.replace(",", "-")
+    same_rows(f"REM-P6-A.1-{dashed}-mes-06.xlsx", "p6-anios")
+    opens(f"#/rem/A/A06/A.1/{METAS_YEAR - 1}-10/desde-enero")
+    rows = same_rows(
+        f"REM-A06-A.1-{METAS_YEAR - 1}-10-desde-enero.xlsx", "a06-desde-enero"
+    )
+    expect_that(
+        any(row[:3] == ["TOTAL", 1055.0, 1055.0] for row in rows),
+        "A06 A.1 since January does not add up to 1055",
+    )
+
+    opens(f"{main}/{METAS_YEAR}-06", ".estadistica-edades")
+    rows = saved(f"REM-P6-A.1-fila-13-{METAS_YEAR}-06.xlsx", "fila")
+    both = ["TOTAL", "Ambos sexos", None]
+    expect_that(
+        table_of(rows, "Columna")[1] == [*both, 1004.0, 1440.0],
+        f"the row's file has {table_of(rows, 'Columna')[1]}",
+    )
+    expect_that(
+        [f"30 de junio de {METAS_YEAR - 1}", 1440.0]
+        in [row[:2] for row in table_of(rows, "En cada corte")],
+        "the row's file has not its dates",
+    )
+    opens(f"{main}/comparar/{years}/06/{METAS_YEAR}", ".estadistica-edades")
+    rows = saved(f"REM-P6-A.1-fila-13-{dashed}-mes-06.xlsx", "fila-anios")
+    expect_that(
+        table_of(rows, "Columna")[1] == [*both, 1777.0, 1440.0, 1004.0, -773.0],
+        f"the row's file by years has {table_of(rows, 'Columna')[1]}",
+    )
+
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/excel")
+    page.route("**/rem/excel?*", lambda route: route.abort())
+    button.click()
+    failures += says(
+        page,
+        where,
+        "No se pudo crear el archivo de Excel. Revisa la conexión e inténtalo de nuevo.",
+        "an «Excel» that fails",
+    )
+    expect(button).to_be_enabled()
+    page.unroute("**/rem/excel?*")
+    for width in (1280, 390):
+        for theme in ("light", "dark"):
+            page.set_viewport_size({"width": width, "height": 800})
+            page.emulate_media(color_scheme=theme)
+            failures += letters(page, f"{where} «Excel» at {width} px, {theme}")
+            box = button.bounding_box()
+            expect_that(
+                box["x"] >= 0 and box["x"] + box["width"] <= width,
+                f"at {width} px «Excel» is cut: {box}",
+            )
+            page.screenshot(path=str(SHOTS / f"{where}-rem-excel-{width}-{theme}.png"))
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size(size)
+    return failures
+
+
 def rem_print(page, where):
     """«Imprimir» of «Consultar el REM» (#301) over SERIE_P_YEARS and SERIE_A_WIDEST: P6 A.1 by its first columns, by
     all of them with the manual open, with the rows with figures alone and by years; A08 A.2, the widest of Serie A, and A11
@@ -5136,6 +5325,7 @@ def main():
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
+            failures += rem_excel(page, "chromium")
             failures += rem_print(page, "chromium")
             failures += rem_print_in_dark(browser, "chromium")
 
@@ -5230,6 +5420,7 @@ def main():
             failures += permisos_page(page, "firefox", token)
             failures += report_page(page, "firefox", token)
             failures += report_in_dark(firefox, "firefox")
+            failures += rem_excel(page, "firefox")
             failures += rem_print(page, "firefox")
             failures += rem_print_in_dark(firefox, "firefox")
             failures += addresses(page, "firefox")
@@ -5327,6 +5518,9 @@ def main():
     )
     print(
         "ok    «Imprimir» puts a sección and a row on paper at a date and by years, with their centre, dates, source and choices in words, every row whole under its headings, P6 A.1's 48 columns and A08 A.2's 49 on a page on its side, in letters that can be read, black on white from the dark theme too, in Chromium and Firefox"
+    )
+    print(
+        "ok    «Excel» saves a sección and a row of it at a date, by years and since January, each under its own name with the rows of the screen in its order and its figures as numbers, and says when there is no file, in Chromium and Firefox"
     )
     print(
         "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"

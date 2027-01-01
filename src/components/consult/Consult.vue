@@ -40,7 +40,9 @@
 
 	Under the table, and under a row, the foot says its place in the form, its dates and
 	where their figures come from. «Planilla» opens the centre's file, when what is on
-	screen is of one alone and the server gives its link.
+	screen is of one alone and the server gives its link. «Excel» saves what is on
+	screen as a file the server makes of the same answers (GET rem/excel): the page
+	sends what is open and what its controls chose, and no figure.
 
 	«Qué dice el manual» opens what DEIS's manual says of the sección, in it and in
 	its rows' pages: GET rem/manual, asked for when it is opened.
@@ -194,6 +196,13 @@
 						</template>
 					</div>
 					<div v-if="!refused && (!row || fila)" class="estadistica-consult__acciones estadistica-off-paper">
+						<NcButton variant="tertiary" :disabled="isSaving" @click="save">
+							<template #icon>
+								<Spinner v-if="isSaving" inButton />
+								<NcIconSvgWrapper v-else :path="mdiDownload" />
+							</template>
+							Excel
+						</NcButton>
 						<NcButton variant="tertiary" @click="print">
 							<template #icon>
 								<NcIconSvgWrapper :path="mdiPrinterOutline" />
@@ -212,6 +221,9 @@
 						</NcButton>
 					</div>
 				</header>
+				<NcNoteCard v-if="unsaved" class="estadistica-off-paper" type="error">
+					{{ unsaved }}
+				</NcNoteCard>
 				<div class="estadistica-consult__controls estadistica-off-paper">
 					<div
 						v-if="dates.length"
@@ -406,10 +418,10 @@ import RowPage from './RowPage.vue'
 import SearchBox from './SearchBox.vue'
 import SeccionTable from './SeccionTable.vue'
 import YearsControls from './YearsControls.vue'
-import { ocsGet, ocsMessageFrom, ocsPost, warnError } from '../../api.js'
+import { ocsGet, ocsMessageFrom, ocsPost, ocsSave, warnError } from '../../api.js'
 import { Spinner } from '../../aps/spinner.js'
 import { hojaTitle, normalText } from '../../form-text.js'
-import { mdiArrowLeft, mdiOpenInNew, mdiPrinterOutline } from '../../icons.js'
+import { mdiArrowLeft, mdiDownload, mdiOpenInNew, mdiPrinterOutline } from '../../icons.js'
 import { cutName, dateName, originText } from '../../query.js'
 import { capitalized, inSentences } from '../../status.js'
 import { absentInWords, COMPARE, MARK, placeAsked, readInWords, SINCE } from './asked.js'
@@ -472,6 +484,7 @@ export default {
 		return {
 			EXAMPLES,
 			mdiArrowLeft,
+			mdiDownload,
 			mdiOpenInNew,
 			mdiPrinterOutline,
 			NEW_ROW_TITLE,
@@ -508,6 +521,9 @@ export default {
 			refused: null,
 			/** Whether the year of the date asked for is still on its way: the table shows the date before. */
 			isWaiting: false,
+			/** Whether the Excel file is on its way, and why the last one asked for here did not come. */
+			isSaving: false,
+			unsaved: '',
 			/** How many times a sección was asked for: an answer of an earlier asking is dropped. */
 			asked: 0,
 			/** The id of the one of groups the person chose, in every year that has it. */
@@ -950,6 +966,34 @@ export default {
 			}
 		},
 
+		/** Saves what is on screen as an Excel file; why there is none is said only of the place it was asked in. */
+		async save() {
+			const { seccion: { anio, serie, hoja, seccion }, fila, comparacion, group, asked } = this
+			const columnas = comparacion ? comparacion.columna : group && group.id !== ALL && group.columns.map(({ columna }) => columna).join(',')
+			const params = {
+				anio,
+				mes: Number(this.shown.slice(5)),
+				serie,
+				hoja,
+				seccion,
+				desde_enero: this.isSince,
+				...(this.sources && { comparar: this.sources.map((one) => one.anio).join(',') }),
+				...(fila ? { fila: fila.codigo ?? String(fila.fila) } : { con_datos: this.onlyFilled, ...(columnas && { columnas: String(columnas) }) }),
+			}
+			Object.assign(this, { isSaving: true, unsaved: '' })
+			try {
+				await ocsSave('rem/excel', params)
+			} catch (error) {
+				warnError('could not save the Excel file', error)
+				const text = await ocsMessageFrom(error, 'No se pudo crear el archivo de Excel. Revisa la conexión e inténtalo de nuevo.')
+				if (asked === this.asked) {
+					this.unsaved = text
+				}
+			} finally {
+				this.isSaving = false
+			}
+		},
+
 		print() {
 			window.print()
 		},
@@ -1080,7 +1124,7 @@ export default {
 				this.lastRow = row
 				this.fila = null
 			}
-			Object.assign(this, { refused: null, isWaiting: true })
+			Object.assign(this, { refused: null, unsaved: '', isWaiting: true })
 			try {
 				const asked = this.address.length > 0 && this.askSeccion(anio)
 				// The sección says whether its months are added; its refusal is told once, below.
@@ -1470,6 +1514,29 @@ export default {
 
 .estadistica-consult__header p {
 	color: var(--color-text-maxcontrast);
+}
+
+/* Beside the list, the heading takes the whole width under the buttons: in a low window, one line more of it
+   leaves the table too little height to keep its headings in place. */
+@media screen and (min-width: 1021px) {
+	.estadistica-consult__header {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		row-gap: 0;
+		justify-items: start;
+	}
+
+	.estadistica-consult__titulo {
+		display: contents;
+	}
+
+	.estadistica-consult__titulo > :not(:first-child) {
+		grid-column: 1 / -1;
+	}
+
+	.estadistica-consult__acciones {
+		grid-area: 1 / 2;
+	}
 }
 
 .estadistica-consult__controls > .estadistica-consult__columnas {
