@@ -1512,8 +1512,12 @@ def rem_years_walk(page, where):
     size = page.viewport_size
     page.set_viewport_size({"width": 1280, "height": 720})
     region = page.locator(".estadistica-consult__scroll")
+    # The form of 2017 writes it with no accent.
     main = region.get_by_role(
-        "row", name="Número de personas en control en el programa"
+        "row",
+        name=re.compile(
+            "^N[uú]mero de personas en control en el programa", re.IGNORECASE
+        ),
     )
     strip = page.get_by_role("group", name="Años que se comparan")
     here = "#/rem/P/P6/A.1"
@@ -1659,6 +1663,7 @@ def rem_years_walk(page, where):
         f"on a phone the years do not scroll with the row names fixed: {fixed}",
     )
     failures += letters(page, f"{where} P6 A.1 by years at 390 px")
+    region.scroll_into_view_if_needed()
     page.screenshot(path=str(SHOTS / f"{where}-rem-anios-telefono.png"))
     page.set_viewport_size(size)
     return failures
