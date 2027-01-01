@@ -2106,6 +2106,24 @@ def rem_row_years_walk(page, where):
         page.get_by_role("rowheader", name="55 y más años").count() == 0,
         "an age only the form of 2020 has is a line of its own",
     )
+
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/fila")
+    open_address(page, "#/rem/P/P1/A/fila/P1060020/comparar/2017,2026/06/2017")
+    failures += says(
+        page,
+        where,
+        "Esa fila no está en la sección del formulario de 2026.",
+        "a row the newest year does not have",
+    )
+    strip.get_by_role("button", name="2026", exact=True).click()
+    shows(
+        totals,
+        "Total",
+        ["12"],
+        "#/rem/P/P1/A/fila/P1060020/comparar/2017/06/2017",
+        "without the year that does not have the row",
+    )
+    ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/fila")
     page.set_viewport_size(size)
     return failures
 

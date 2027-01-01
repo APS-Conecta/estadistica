@@ -232,7 +232,8 @@ class RemController extends OCSController {
 	 * hombres and one for mujeres, and no two of them overlap. Its total is the
 	 * columna those ages are parts of, by sex where the form has it; null when
 	 * it has none. otras are all the rest. otras_edades are the years whose form
-	 * has the same fila with an age this form has not.
+	 * has the same fila with an age this form has not, up to the first where none
+	 * of its columnas compares.
 	 *
 	 * @param int $anio the year
 	 * @param string $serie A, BM, BS, D or P
