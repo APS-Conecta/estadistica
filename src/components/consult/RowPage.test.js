@@ -128,6 +128,16 @@ describe('RowPage', () => {
 		expect(wrapper.emitted('open').map(([place]) => place)).toEqual(['P6221000', '21', '30'].map((name) => ['P', 'P6', 'A.1', 'fila', name, '2026-06']))
 	})
 
+	it('opens a row at the date on screen while the one chosen is still loading', async () => {
+		const wrapper = await open(['P', 'P6', 'A.1', '2026-06'])
+		const answer = get.getMockImplementation()
+		get.mockImplementation((url, asked) => url.endsWith('/seccion') && asked.params.anio === 2024 ? new Promise(() => {}) : answer(url, asked))
+		await wrapper.setProps({ place: ['P', 'P6', 'A.1', '2024-06', '2026'] })
+		await flushPromises()
+		await wrapper.findAll('.estadistica-seccion__fila').find((one) => one.text() === 'Total').trigger('click')
+		expect(wrapper.emitted('open').at(-1)).toEqual([['P', 'P6', 'A.1', 'fila', '30', '2026-06']])
+	})
+
 	it('has the whole width, and goes back to its sección at the same date and to the row pressed there', async () => {
 		const wrapper = await open([...PLACE, '2025-06', '2026'])
 		expect(asked('fila')[0]).toEqual({ anio: 2025, serie: 'P', hoja: 'P6', seccion: 'A.1', fila: 'P6221000', de: 2026 })
@@ -204,20 +214,42 @@ describe('RowPage', () => {
 		expect(wrapper.emitted('open')).toEqual([[['P', 'P6', 'A.1', 'fila', 'P6221000', '2024-12', '2026']]])
 	})
 
+	/** ROW with the same values in every column. */
+	const as = (values) => ({ ...ROW, columnas: ROW.columnas.map(({ columna, niveles }) => column(columna, niveles, values)) })
+
 	it('opens a row with no figure, and one with only zeros', async () => {
-		const as = (value) => ({ ...ROW, columnas: ROW.columnas.map(({ columna, niveles }) => column(columna, niveles, CUTS.map(() => value))) })
-		serve(() => as(null))
+		serve(() => as(CUTS.map(() => null)))
 		const blank = await open()
 		expect(blank.find('.estadistica-fila__total').text()).toMatch(/^Sin informar/)
 		expect(blank.find('.estadistica-fechas').text()).toContain('El centro no tiene cifras en esta fila.')
 		expect(blank.findAll('.estadistica-fechas__barra')).toHaveLength(0)
 		expect(lengths(blank, 'barra')).toEqual([])
 
-		serve(() => as(0))
+		serve(() => as(CUTS.map(() => 0)))
 		const zeros = await open()
 		expect(zeros.find('.estadistica-fila__total').text()).toMatch(/^0/)
 		expect(zeros.find('.estadistica-fechas').text()).toContain('Todas las cifras informadas son 0.')
 		expect(lengths(zeros, 'barra')).toEqual([0, 0, 0, 0, 0, 0])
+	})
+
+	it('says of the dates that compare alone that they have no figure, or only zeros', async () => {
+		serve(() => as(['no_comparable', 'no_comparable', 'no_comparable', 'ilegible']))
+		const unread = await open()
+		expect(unread.find('.estadistica-fechas').text()).toContain('Aquí no hay cifras en las fechas que se comparan.')
+		expect(dates(unread).map((one) => one.attributes('aria-label').split(': ')[1])).toEqual(['no comparable', 'no comparable', 'no comparable', 'el archivo del DEIS no permite saberlo'])
+		expect(unread.find('.estadistica-fechas__anios').text()).toBe('202420252026')
+		expect(unread.findAll('.estadistica-fechas__barra')).toHaveLength(0)
+		expect(unread.find('.estadistica-fechas').text()).toContain('En gris, las fechas que no se comparan.')
+
+		serve(() => as(['no_comparable', 0, 0, 0]))
+		expect((await open()).find('.estadistica-fechas').text()).toContain('Todas las cifras de las fechas que se comparan son 0.')
+	})
+
+	it('does not say that a row has no figure when only the column drawn has none', async () => {
+		serve(() => ({ ...ROW, totales: [], columnas: [column(4, ['Consultas'], CUTS.map(() => null)), column(13, ['Gestantes'], [null, null, null, 5])], grupos: [], otras: [4, 13] }))
+		const text = (await open()).find('.estadistica-fechas').text()
+		expect(text).toContain('Aquí no hay cifras en las fechas que se comparan.')
+		expect(text).not.toContain('en esta fila')
 	})
 
 	it('draws the first column over the dates where the form has no total, and says which it is', async () => {

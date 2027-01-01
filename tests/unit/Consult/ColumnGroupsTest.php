@@ -79,6 +79,19 @@ final class ColumnGroupsTest extends TestCase {
 				['TOTAL › Ambos sexos', 'TOTAL › Hombres', 'TOTAL › Mujeres', 'Pueblos Originarios › Hombres', 'Pueblos Originarios › Mujeres', 'TRANS › Masculino', 'TRANS › Femenino'],
 				['1 2 3', [], '4 5 6 7'],
 			],
+			'another total by sex, of some of the people counted' => [
+				['TOTAL › Ambos Sexos', 'TOTAL › Hombres', 'TOTAL › Mujeres', '0 - 4 años › Hombres', '0 - 4 años › Mujeres', '5 - 9 años › Hombres', '5 - 9 años › Mujeres', 'VICTIMARIO/A › Familiar', 'Total › Hombre', 'Total › Mujer'],
+				['1 2 3', [' [/2/3] /4/5 /6/7'], '8 9 10'],
+			],
+			'the sexes written again before other ages' => [
+				[
+					'Ambos sexos', 'Hombres', 'Mujeres',
+					'Con entrega anticoncepción emergencia › 10 - 14 años › Hombres', 'Con entrega anticoncepción emergencia › 10 - 14 años › Mujeres', 'Con entrega anticoncepción emergencia › 15 - 19 años › Hombres', 'Con entrega anticoncepción emergencia › 15 - 19 años › Mujeres',
+					'Ambos sexos', 'Hombres', 'Mujeres',
+					'Sin entrega anticoncepción emergencia › 10 - 14 años › Hombres', 'Sin entrega anticoncepción emergencia › 10 - 14 años › Mujeres', 'Sin entrega anticoncepción emergencia › 15 - 19 años › Hombres', 'Sin entrega anticoncepción emergencia › 15 - 19 años › Mujeres',
+				],
+				['1 2 3', ['Con entrega anticoncepción emergencia [] /4/5 /6/7', 'Sin entrega anticoncepción emergencia [] /11/12 /13/14'], '8 9 10'],
+			],
 			'one column' => [['N° de personas'], ['1', [], '']],
 			'none' => [[], ['', [], '']],
 		];
