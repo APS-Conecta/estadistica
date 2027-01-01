@@ -497,6 +497,8 @@ def admin_fits_a_phone(page):
 def walk_the_navigation(page, fetched, browser):
     """Every view from the navigation, as a person clicks through, then «Ajustes de Estadística»."""
     failures = []
+    # «Consultar el REM», where the steps before may leave the page, keeps it folded.
+    unfold_menu(page)
     for name, chunk, shown in VIEWS:
         navigation_entry(page, name).click()
         try:
