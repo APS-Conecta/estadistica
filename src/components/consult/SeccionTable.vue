@@ -21,7 +21,14 @@
 	one the app cannot read.
 -->
 <template>
-	<table class="estadistica-seccion" :class="{ 'estadistica-seccion--anios': comparacion }">
+	<table
+		class="estadistica-seccion"
+		:class="{
+			'estadistica-seccion--anios': comparacion,
+			'estadistica-seccion--wide': shown.length > COLUMNS_ON_A_PAGE,
+			'estadistica-seccion--many': !comparacion && shown.length > COLUMNS_WITH_LEVEL_HEADINGS,
+		}"
+		:style="{ '--columnas': shown.length, '--caracteres': characters }">
 		<caption class="hidden-visually">
 			{{ name }}
 		</caption>
@@ -36,14 +43,14 @@
 					:scope="cell.colspan > 1 ? 'colgroup' : 'col'"
 					:colspan="cell.colspan"
 					:rowspan="cell.rowspan">
-					{{ cell.text }}
+					<span>{{ cell.text }}</span>
 				</th>
 				<th
 					v-if="level === 0"
 					class="estadistica-seccion__evolucion"
 					scope="col"
 					:rowspan="head.length">
-					Evolución
+					<span>Evolución</span>
 				</th>
 			</tr>
 		</thead>
@@ -62,7 +69,7 @@
 						class="estadistica-seccion__fila"
 						:data-fila="row.name"
 						@click="$emit('open', row.name)">
-						{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}{{ row.isUnread ? ' ‡' : '' }}
+						{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}{{ row.isUnread ? ' ‡' : '' }}<span v-if="row.kind === 'closed'" class="hidden-visually"> (cerrada)</span>
 					</NcButton>
 					<template v-else>
 						{{ row.text }}
@@ -111,7 +118,7 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import EvolucionLine from './EvolucionLine.vue'
 import { normalText } from '../../form-text.js'
-import { cellOf, change } from './figures.js'
+import { cellOf, change, COLUMNS_ON_A_PAGE } from './figures.js'
 import { isNew, missingInWords, NEW_ROW_TITLE, sinceJanuary } from './since.js'
 import { isUnread, sumInWords } from './totals.js'
 
@@ -121,6 +128,9 @@ import { isUnread, sumInWords } from './totals.js'
  * @param text
  */
 const isTotal = (text) => /^(sub-?)?total\b/i.test(text)
+
+/** With more columns of the form than these, its last headings are printed from top to bottom. */
+const COLUMNS_WITH_LEVEL_HEADINGS = 10
 
 /** The place of the change among the columns of a comparison, beside the years. */
 const CHANGE = 'cambio'
@@ -186,7 +196,7 @@ export default {
 	emits: ['open'],
 
 	data() {
-		return { NEW_ROW_TITLE }
+		return { COLUMNS_ON_A_PAGE, COLUMNS_WITH_LEVEL_HEADINGS, NEW_ROW_TITLE }
 	},
 
 	computed: {
@@ -268,6 +278,13 @@ export default {
 				}
 			}
 			return this.onlyFilled ? filled(rows) : rows
+		},
+
+		/** The widest text of each column, all together, in figures: a point is half of one. On paper the letter is as small as they need. */
+		characters() {
+			const width = (text) => [...text].reduce((sum, character) => sum + (character === '.' ? 0.5 : 1), 0)
+			const longest = ({ columna }) => Math.max(2, ...this.rows.map(({ cells }) => width(cells?.get(columna)?.text ?? '')))
+			return this.shown.reduce((sum, column) => sum + longest(column), 0)
 		},
 
 		/** The months that no sum shown has, in words. */
@@ -439,5 +456,88 @@ export default {
 .estadistica-seccion .estadistica-seccion__closed .estadistica-seccion__name {
 	background-color: var(--color-background-dark);
 	color: var(--color-text-maxcontrast);
+}
+
+@media print {
+	.estadistica-seccion {
+		--evolucion: 90px;
+	}
+
+	.estadistica-seccion thead,
+	.estadistica-seccion .estadistica-seccion__name {
+		position: static;
+	}
+
+	.estadistica-seccion tr {
+		break-inside: avoid;
+	}
+
+	.estadistica-seccion__heading {
+		break-after: avoid;
+	}
+
+	.estadistica-seccion--wide {
+		--evolucion: 5em;
+		width: 100%;
+		/* What fits beside 45 em of names, headings and padding, and a line for each column: a figure is at most 0.6 em wide. */
+		font-size: min(13px, calc((990px - 1px * var(--columnas)) / (45 + 0.6 * var(--caracteres))));
+	}
+
+	.estadistica-seccion--wide th,
+	.estadistica-seccion--wide td {
+		padding: 0.2em 0.3em;
+		font-size: inherit !important;
+	}
+
+	.estadistica-seccion--wide thead th {
+		line-height: 1.15;
+	}
+
+	.estadistica-seccion--wide .estadistica-seccion__name {
+		min-width: 11em;
+		max-width: 20em;
+		padding-inline-start: calc(var(--nivel, 0) * 1em);
+	}
+
+	.estadistica-seccion--many {
+		--evolucion: 3em;
+	}
+
+	.estadistica-seccion--many th,
+	.estadistica-seccion--many td {
+		padding-inline: 0.12em;
+	}
+
+	.estadistica-seccion--many .estadistica-seccion__name {
+		min-width: 8em;
+	}
+
+	.estadistica-seccion--many .estadistica-seccion__evolucion {
+		min-width: 0;
+		padding-inline-end: 4px;
+	}
+
+	.estadistica-seccion--many thead th[scope='col'] > span {
+		writing-mode: vertical-rl;
+		max-height: 12em;
+	}
+
+	/* The long ones, beside several levels: with no height of its own, Chromium's first print takes them for wider and shrinks the page. */
+	.estadistica-seccion--many thead th[scope='col']:not([rowspan='1']) > span {
+		height: 12em;
+	}
+
+	.estadistica-seccion--many td {
+		border-inline-start: 1px solid var(--color-border);
+	}
+
+	/* Static: a name is drawn, and read from the PDF, before its figures. */
+	.estadistica-seccion__fila {
+		position: static;
+	}
+
+	.estadistica-seccion__fila :deep(.button-vue__text) {
+		margin-inline-start: 0;
+	}
 }
 </style>

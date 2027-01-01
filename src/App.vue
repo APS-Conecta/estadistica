@@ -54,6 +54,7 @@
 					<!-- Without an establishment there are no figures to look for: the card above says what is missing. -->
 					<RemConsult
 						v-if="view === 'rem' && establishment.configured"
+						:centreName="establishmentName(establishment)"
 						:place="place"
 						@open="show(['rem', ...$event].join('/'))"
 						@move="replace(['rem', ...$event].join('/'))" />
@@ -84,6 +85,7 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import { ocsGet, safeError, warnError } from './api.js'
 import { mdiBullseyeArrow, mdiChartBox, mdiCogOutline, mdiFileTableOutline, mdiTableSearch } from './icons.js'
+import { establishmentName } from './status.js'
 
 // A tab whose chunk cannot be fetched shows this in its place, not an empty page.
 // inheritAttrs: false — the loader's error and the tab's props stay off the card.
@@ -188,6 +190,8 @@ export default {
 	},
 
 	methods: {
+		establishmentName,
+
 		/** The counts of the menu and the Resumen; without an answer they show none, and «Planillas REM» says why. */
 		async readPlanillas() {
 			const asking = ++this.askedPlanillas
@@ -353,8 +357,22 @@ export default {
 	margin: 12mm;
 }
 
+/* A table of many columns, on the same paper on its side. */
+@page estadistica-wide {
+	size: letter landscape;
+	margin: 8mm;
+}
+
+/* What a view says on paper alone: what its controls, which stay off it, had chosen. */
+@media screen {
+	.app-estadistica .estadistica-on-paper {
+		display: none;
+	}
+}
+
 @media print {
 	#header,
+	.app-estadistica .estadistica-off-paper,
 	.app-estadistica .app-navigation,
 	.app-estadistica .app-navigation-toggle,
 	.app-estadistica .app-sidebar,
@@ -378,6 +396,26 @@ export default {
 
 	.app-estadistica .estadistica-app {
 		padding: 0;
+	}
+
+	.app-estadistica .estadistica-app--window {
+		display: block;
+		height: auto;
+		min-height: 0;
+	}
+
+	/* Of the whole body: what comes after a part with a page of its own starts another one. */
+	body:has(.estadistica-seccion--wide, .estadistica-fila--wide) {
+		page: estadistica-wide;
+	}
+
+	/* Black on white, whatever the theme on screen: paper has no dark theme. */
+	:is(.estadistica-report, .estadistica-consult),
+	:is(.estadistica-report, .estadistica-consult) * {
+		color: CanvasText !important;
+		color-scheme: light;
+		/* From the colours of the screen, a print would start half way. */
+		transition: none !important;
 	}
 }
 </style>

@@ -160,4 +160,24 @@ export default {
 	background-color: color-mix(in srgb, var(--color-primary-element) calc(5% + 30% * var(--tono)), var(--color-main-background));
 	color: var(--color-main-text);
 }
+
+@media print {
+	.estadistica-celdas {
+		overflow: visible;
+	}
+
+	.estadistica-celdas tr {
+		break-inside: avoid;
+	}
+
+	.estadistica-celdas th:first-child {
+		position: static;
+	}
+
+	.estadistica-celdas th,
+	.estadistica-celdas td {
+		padding-inline: 3px;
+		font-size: var(--font-size-small, 13px);
+	}
+}
 </style>

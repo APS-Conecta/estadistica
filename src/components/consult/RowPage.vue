@@ -21,10 +21,10 @@
 	<p v-if="bare">
 		{{ bare }}
 	</p>
-	<div v-if="!bare && note" class="estadistica-fila__pedido">
+	<div v-if="!bare && note" class="estadistica-fila__pedido estadistica-off-paper">
 		<strong>{{ note.title }}</strong> {{ note.text }}
 	</div>
-	<div v-if="!bare" class="estadistica-fila" :class="{ 'estadistica-fila--sin-edades': !fila.grupos.length, 'estadistica-fila--anios': years.length }">
+	<div v-if="!bare" class="estadistica-fila" :class="{ 'estadistica-fila--sin-edades': !fila.grupos.length, 'estadistica-fila--anios': years.length, 'estadistica-fila--wide': years.length > COLUMNS_ON_A_PAGE }">
 		<CellsTable
 			v-if="fila.totales.length && years.length"
 			class="estadistica-fila__totales"
@@ -84,7 +84,7 @@
 			<p class="estadistica-fila__hint">
 				El guion (–) significa «sin informar».
 				<template v-if="hasState('no_se_suma')">
-					{{ NOT_ADDED_HINT }}
+					<span class="estadistica-off-paper">{{ NOT_ADDED_HINT }}</span>
 				</template>
 				<template v-if="years.length">
 					{{ missing }}
@@ -107,7 +107,7 @@ import DateColumns from './DateColumns.vue'
 import { normalText } from '../../form-text.js'
 import { capitalized } from '../../status.js'
 import { ageInWords } from './asked.js'
-import { cellOf, change, inWords } from './figures.js'
+import { cellOf, change, COLUMNS_ON_A_PAGE, inWords } from './figures.js'
 import { missingInWords, NOT_ADDED_HINT, periodName, sinceJanuary } from './since.js'
 import { greyInWords } from './stops.js'
 
@@ -146,7 +146,7 @@ export default {
 	emits: ['go'],
 
 	data() {
-		return { NOT_ADDED_HINT }
+		return { COLUMNS_ON_A_PAGE, NOT_ADDED_HINT }
 	},
 
 	computed: {

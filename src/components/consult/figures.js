@@ -10,6 +10,9 @@ export const figure = (value) => value === null ? '–' : value.toLocaleString('
 /** @param {?number} value from the first year to the last; null when there is no change to tell */
 export const change = (value) => value === null ? '' : value.toLocaleString('es-CL', { maximumFractionDigits: 6, signDisplay: 'exceptZero' }).replace('-', '−')
 
+/** With more columns of figures than these, a table is printed on a page on its side. */
+export const COLUMNS_ON_A_PAGE = 5
+
 /** What a table writes in a cell with no figure, by its estado; nothing in the others. */
 export const WITHOUT_FIGURE = { sin_informar: '–', no_se_suma: '–', ilegible: '‡' }
 

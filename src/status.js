@@ -119,6 +119,24 @@ export function shortfallOf(meta) {
 export const capitalized = (text) => `${text[0].toUpperCase()}${text.slice(1)}`
 
 /**
+ * «Centro de Salud Familiar Uno. Enero de 2027.»: the texts there are, a sentence each.
+ *
+ * @param {Array<?string>} texts
+ */
+export const inSentences = (texts) => texts.filter(Boolean).map((text) => text.replace(/\.?$/, '.')).join(' ')
+
+/**
+ * The establishment's name or, where the DEIS register has none, its type and its code; '' while it is not configured.
+ *
+ * @param {object} establishment the initial state's
+ * @param establishment.configured
+ * @param establishment.name
+ * @param establishment.type
+ * @param establishment.deisCode
+ */
+export const establishmentName = ({ configured, name, type, deisCode }) => name ?? (configured ? `${type || 'Establecimiento'} ${deisCode}` : '')
+
+/**
  * «I. Recuperación del Desarrollo Psicomotor».
  *
  * @param meta one of GET resumen's metas
