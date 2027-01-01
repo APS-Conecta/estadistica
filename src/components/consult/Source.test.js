@@ -147,6 +147,9 @@ describe('where the figures come from', () => {
 	it('says it in the page of a row by years, and since January', async () => {
 		expect(foot(await open('A', 'fila', '01010101', 'comparar', '2025,2026', '02', '2026'))).toBe(`${SECCION}, fila 11, código 01010101. Febrero de cada año. Datos públicos DEIS en 2025. Planilla del establecimiento en 2026. Otras fechas con planilla del establecimiento: enero de 2026. Las demás, datos públicos DEIS.`)
 		expect(foot(await open('A', 'fila', '01010101', '2026-02', 'desde-enero'))).toMatch(/en enero y febrero\. Las demás fechas, datos públicos DEIS\.$/)
+
+		saved = { ...SAVED, '2026-03': '2026-04-02' }
+		expect(foot(await open('A', 'fila', '01010101', 'comparar', '2025,2026', '03', '2026', 'desde-enero'))).toBe(`${SECCION}, fila 11, código 01010101. Enero a marzo de cada año. Datos públicos DEIS en 2025. Planilla del establecimiento en 2026. Las demás fechas, datos públicos DEIS.`)
 	})
 
 	it('says that a total is one of the form, and names the rows it adds', async () => {

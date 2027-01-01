@@ -746,8 +746,11 @@ export default {
 		/** What is said under the table or the row: its place in the form, its dates and its sources. */
 		foot() {
 			const { seccion, fila } = this
-			const told = this.sources ? this.sources.map(({ anio }) => `${anio}${this.shown.slice(4)}`) : this.dated.map(({ mes }) => mes)
-			return [placeInWords(seccion, fila), this.origins, told.length && fila?.columnas.length && othersInWords(fila.fechas, told, seccion.serie)].filter(Boolean).join(' ')
+			const told = this.sources
+				? this.sources.map(({ anio }) => `${anio}${this.shown.slice(4)}`).flatMap((mes) => fila && this.isSince ? datesSince(fila.fechas, mes) : { mes })
+				: this.dated
+			const others = (this.sources || told.length) && fila?.columnas.length && othersInWords(fila.fechas, told.map(({ mes }) => mes), seccion.serie)
+			return [placeInWords(seccion, fila), this.origins, others].filter(Boolean).join(' ')
 		},
 
 		/** What the row open adds when it is one of the form's own totals; '' for any other. */

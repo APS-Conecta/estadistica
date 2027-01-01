@@ -2445,6 +2445,79 @@ def rem_manual(page, where):
     return failures
 
 
+@contextmanager
+def planillas_read(token, serie, codigo, months):
+    """A file in ADMIN's Files, and a planilla read of `serie` for each of `months`, inside the block: its file (None for the
+    one in ADMIN's Files), date, day saved and figures of `codigo` by column. A file holds one month."""
+    name = "planilla-de-prueba.xlsm"
+    form = Path(__file__).parent.parent / "tests/fixtures/deis-2027/SP_27_V1.0.xlsm"
+    own = f"(SELECT max(fileid) FROM oc_filecache WHERE path = 'files/{name}')"
+    files = [file_id or own for file_id, *_ in months]
+    in_files("PUT", name, token, form.read_bytes())
+    try:
+        for file_id, (_, date, day, figures) in zip(files, months, strict=True):
+            month = f"{file_id}, '{serie}', {date.replace('-', ', ')}, {LOCAL}"
+            psql(
+                "INSERT INTO oc_estadistica_planilla (file_id, serie, anio, mes, estab, name, mtime, context, checked_at)"
+                f" VALUES ({month}, '{name}', extract(epoch FROM timestamp '{day} 12:00')::bigint, 'test', 0);"
+                f"INSERT INTO oc_estadistica_planilla_rem (file_id, serie, anio, mes, estab, codigo, {', '.join(figures)})"
+                f" VALUES ({month}, '{codigo}', {', '.join(map(str, figures.values()))});"
+            )
+        yield
+    finally:
+        for table in ("planilla_rem", "planilla"):
+            psql(
+                f"DELETE FROM oc_estadistica_{table} WHERE file_id IN ({', '.join(files)});"
+            )
+        in_files("DELETE", name, token)
+
+
+def rem_source_since(page, where, token):
+    """Where a sum «Desde enero» comes from (#299), over SERIE_A_MONTHS with March of the year before from a planilla: that month
+    alone opens its file; the sum to October names its months and offers no file; and the page of a row by years calls
+    no month inside its sums another date."""
+    failures = []
+    foot = page.locator(".estadistica-consult__fuente")
+    button = page.get_by_role("link", name="Planilla", exact=True)
+    year = METAS_YEAR - 1
+    here = "#/rem/A/A06/A.1"
+    march = [(None, f"{year}-03", f"{year}-04-03", {"col04": 7})]
+    with (
+        serie_a(SERIE_A_MONTHS, METAS_YEAR),
+        planillas_read(token, "A", "06020201", march),
+    ):
+        # A fresh load, as the page keeps its answers.
+        open_address(page, f"{here}/{year}-03")
+        for address, text, links in (
+            (
+                f"{here}/{year}-03",
+                f"Marzo de {year}. Planilla del establecimiento, guardada el 3 de abril de {year}.",
+                1,
+            ),
+            (
+                f"{here}/{year}-10/desde-enero",
+                f"Enero a octubre de {year}. Datos públicos DEIS en enero, febrero, abril, mayo, junio, julio, agosto, septiembre y octubre. Planilla del establecimiento en marzo.",
+                0,
+            ),
+            (
+                f"{here}/fila/22/comparar/{year - 1},{year}/04/{year}/desde-enero",
+                "fila 22. Enero a abril de cada año.",
+                0,
+            ),
+        ):
+            change_hash(page, address)
+            try:
+                expect(foot).to_contain_text(text, timeout=30_000)
+                expect(button).to_have_count(links)
+                expect(foot).not_to_contain_text("Otras fechas con planilla")
+            except AssertionError as error:
+                failures.append(
+                    f"{where}: {address}: {' '.join(str(error).split())[:600]}"
+                )
+        page.screenshot(path=str(SHOTS / f"{where}-rem-fuente-desde-enero.png"))
+    return failures
+
+
 def rem_source(page, where, token):
     """Where each figure comes from (#299), over SERIE_P: P1 A in June of 2026 from a file in ADMIN's Files and in December from
     one that nobody reaches, and 2017 from DEIS. «Planilla» opens the first alone; at 1280 and 390 px, in light and dark."""
@@ -2453,9 +2526,6 @@ def rem_source(page, where, token):
     page.set_viewport_size({"width": 1280, "height": 800})
     foot = page.locator(".estadistica-consult__fuente")
     button = page.get_by_role("link", name="Planilla", exact=True)
-    name = "planilla-de-prueba.xlsm"
-    form = Path(__file__).parent.parent / "tests/fixtures/deis-2027/SP_27_V1.0.xlsm"
-    own = f"(SELECT max(fileid) FROM oc_filecache WHERE path = 'files/{name}')"
 
     def shows(what, text, how):
         try:
@@ -2469,19 +2539,16 @@ def rem_source(page, where, token):
 
     here = f"Formulario de {METAS_YEAR}: Serie P, hoja P1, sección A"
     june = f"30 de junio de {METAS_YEAR}. Planilla del establecimiento, guardada el 3 de julio de {METAS_YEAR}."
-    in_files("PUT", name, token, form.read_bytes())
-    try:
-        for file_id, mes, day, figure in (
-            (own, 6, f"{METAS_YEAR}-07-03", 210),
-            ("-299", 12, f"{METAS_YEAR + 1}-01-04", 220),
-        ):
-            psql(
-                "INSERT INTO oc_estadistica_planilla (file_id, name, mtime, context, serie, anio, mes, estab, checked_at)"
-                f" VALUES ({file_id}, '{name}', extract(epoch FROM timestamp '{day} 12:00')::bigint, 'test', 'P', {METAS_YEAR}, {mes}, {LOCAL}, 0);"
-                "INSERT INTO oc_estadistica_planilla_rem (file_id, serie, anio, mes, estab, codigo, col01, col02)"
-                f" VALUES ({file_id}, 'P', {METAS_YEAR}, {mes}, {LOCAL}, 'P1010100', {figure}, {figure});"
-            )
-
+    months = [
+        (None, f"{METAS_YEAR}-06", f"{METAS_YEAR}-07-03", {"col01": 210, "col02": 210}),
+        (
+            "-299",
+            f"{METAS_YEAR}-12",
+            f"{METAS_YEAR + 1}-01-04",
+            {"col01": 220, "col02": 220},
+        ),
+    ]
+    with planillas_read(token, "P", "P1010100", months):
         open_address(page, f"#/rem/P/P1/A/{METAS_YEAR}-06")
         shows(foot, f"{here}. {june}", "a month with a planilla")
         expect_that(
@@ -2551,12 +2618,6 @@ def rem_source(page, where, token):
         )
         expect_that(button.count() == 0, "«Planilla» is there for two years")
         ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/fila")
-    finally:
-        for table in ("planilla_rem", "planilla"):
-            psql(
-                f"DELETE FROM oc_estadistica_{table} WHERE file_id = -299 OR file_id = {own};"
-            )
-        in_files("DELETE", name, token)
     page.set_viewport_size(size)
     return failures
 
@@ -4669,6 +4730,7 @@ def main():
             failures += rem_asked(page, "chromium")
             failures += rem_manual(page, "chromium")
             failures += rem_source(page, "chromium", token)
+            failures += rem_source_since(page, "chromium", token)
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -4758,6 +4820,7 @@ def main():
             failures += rem_asked(page, "firefox")
             failures += rem_manual(page, "firefox")
             failures += rem_source(page, "firefox", token)
+            failures += rem_source_since(page, "firefox", token)
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)

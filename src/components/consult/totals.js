@@ -64,7 +64,7 @@ function rowsInWords(suma, order, hoja, seccion) {
 }
 
 /**
- * What a total adds and takes away, when that is not every row of its table in every column; '' otherwise.
+ * What a total adds and takes away; without isNamed, '' when that is every row of its table in every column.
  *
  * @param {object} fila
  * @param {{columnas: object[], filas: object[]}} tabla its table
