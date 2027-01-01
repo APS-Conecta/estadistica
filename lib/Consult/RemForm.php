@@ -540,7 +540,7 @@ class RemForm {
 	 * @param array{filas: list<array>, ...} $tabla
 	 * @return list<Term>
 	 */
-	private static function termsOf(array $fila, array $tabla, int $columna): array {
+	public static function termsOf(array $fila, array $tabla, int $columna): array {
 		if ($fila['codigo'] === null) {
 			return self::totales($tabla)[array_search($fila, $tabla['filas'], true)][$columna] ?? [];
 		}
