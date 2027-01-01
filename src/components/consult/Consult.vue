@@ -151,7 +151,7 @@
 						<template v-if="hasRow((fila) => fila.cerrada)">
 							En gris, las filas que el formulario tiene cerradas.
 						</template>
-						<template v-if="evolucion">
+						<template v-if="evolucion?.fechas.length">
 							La evolución sigue la primera columna de la tabla en todas las fechas: {{ span }}. Cada línea tiene su propia escala, que parte en 0, y se corta en las fechas sin cifra o cuando la fila o la columna no es la misma en el formulario de ese año.
 						</template>
 						<template v-else-if="isLineless">
