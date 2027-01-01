@@ -1,14 +1,14 @@
 {
 	"en_control": [
 		{"preguntas": ["salud mental"], "hoja": "P6", "seccion": "A.1", "codigo": "P6221000", "niveles": ["Número de personas en control en el programa"]},
-		{"preguntas": ["salud cardiovascular", "PSCV"], "hoja": "P4", "seccion": "A", "codigo": "P4150100", "niveles": ["NUMERO DE PERSONAS EN PSCV"]},
+		{"preguntas": ["salud cardiovascular", "programa cardiovascular", "PSCV"], "hoja": "P4", "seccion": "A", "codigo": "P4150100", "niveles": ["NUMERO DE PERSONAS EN PSCV"]},
 		{"preguntas": ["hipertensión"], "hoja": "P4", "seccion": "A", "codigo": "P4150601", "niveles": ["Personas bajo control según patología y factores de riesgo (existencia)", "Hipertensión Arterial"]},
 		{"preguntas": ["diabetes"], "hoja": "P4", "seccion": "A", "codigo": "P4150602", "niveles": ["Personas bajo control según patología y factores de riesgo (existencia)", "Diabetes Mellitus tipo 2"]},
 		{"preguntas": ["dislipidemia"], "hoja": "P4", "seccion": "A", "codigo": "P4150603", "niveles": ["Personas bajo control según patología y factores de riesgo (existencia)", "Dislipidemia"]},
 		{"preguntas": ["gestantes", "embarazo"], "hoja": "P1", "seccion": "B", "titulo": "GESTANTES EN CONTROL CON EVALUACIÓN RIESGO BIOPSICOSOCIAL", "niveles": ["Total"]},
 		{"preguntas": ["regulación de fertilidad"], "hoja": "P1", "seccion": "A", "titulo": "POBLACIÓN EN CONTROL SEGÚN MÉTODO DE REGULACIÓN DE FERTILIDAD", "niveles": ["Total"]},
 		{"preguntas": ["climaterio"], "hoja": "P1", "seccion": "F", "codigo": "P1030301", "niveles": ["Población en Control"]},
-		{"preguntas": ["niños y niñas", "infancia"], "hoja": "P2", "seccion": "A", "codigo": "P2060000", "niveles": ["TOTAL DE NIÑOS/AS EN CONTROL"], "junto": {"hoja": "P2", "seccion": "A.1", "codigo": "P2400150", "niveles": ["TOTAL DE NIÑOS EN CONTROL"]}},
+		{"preguntas": ["niños y niñas", "infancia"], "hoja": "P2", "seccion": "A", "codigo": "P2060000", "niveles": ["TOTAL DE NIÑOS/AS EN CONTROL"], "junto": {"hoja": "P2", "seccion": "A.1", "codigo": "P2400150", "niveles": ["TOTAL DE NIÑOS EN CONTROL"], "edad": "5 a 9 años"}},
 		{"preguntas": ["NANEAS"], "hoja": "P2", "seccion": "H", "codigo": "P2501878", "niveles": ["POBLACIÓN NANEAS BAJO CONTROL"]},
 		{"preguntas": ["adolescentes"], "hoja": "P9", "seccion": "A", "codigo": "P9100100", "niveles": ["Total adolescentes en control"]},
 		{"preguntas": ["personas mayores"], "hoja": "P5", "seccion": "A", "titulo": "POBLACIÓN EN CONTROL POR CONDICIÓN DE FUNCIONALIDAD", "niveles": ["TOTAL PERSONAS MAYORES EN CONTROL"]},

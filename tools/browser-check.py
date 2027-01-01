@@ -2337,10 +2337,15 @@ def rem_search(page, where):
 
 
 def rem_asked(page, where):
-    """What a question sets of its main row (#297) over SERIE_P_YEARS and SERIE_A_MONTHS: its ages marked and said, two things
-    the form does not cross, an age it has not, years side by side and a year from January; at 1280 and 390 px, in light and
-    dark."""
-    load_serie_p(SERIE_P_YEARS)
+    """What a question sets of its main row (#297) over SERIE_P_YEARS and SERIE_A_MONTHS: words that only say «by age», its ages
+    marked and said, two things the form does not cross, an age it has in another row and one it has not, years side by side
+    and a year from January; at 1280 and 390 px, in light and dark."""
+    dictionary, rows = SERIE_P_YEARS[METAS_YEAR]
+    # P2 A.1's first row: everyone by sex, and 5 to 9 years, each with its two sexes.
+    ages = ["45", "20", "25", "1", "2", "3", "4", "5", "6", "7", "8", "4", "5"]
+    load_serie_p(
+        SERIE_P_YEARS | {METAS_YEAR: (dictionary, [*rows, (6, "P2400150", ages)])}
+    )
     try:
         failures = rem_asked_walk(page, where)
         with serie_a(SERIE_A_MONTHS, METAS_YEAR):
@@ -2390,6 +2395,21 @@ def rem_asked_walk(page, where):
     page.reload()
 
     ask(
+        "¿Cómo está mi población bajo control en salud mental en todos los grupos de edad?",
+        f"{row}/{METAS_YEAR}-06",
+        "",
+    )
+    try:
+        expect(page.locator(".estadistica-fila__total").first).to_contain_text(
+            "1.004", timeout=30_000
+        )
+    except AssertionError as error:
+        failures.append(f"{where}: every age: {' '.join(str(error).split())[:300]}")
+    said = ".estadistica-consult__leido p, .estadistica-fila__pedido"
+    if page.locator(f"{said}, .estadistica-edades__pedida").count():
+        failures.append(f"{where}: «grupos de edad» is read as something asked")
+
+    ask(
         "Migrantes de 15 a 19 años en control en salud mental",
         f"{row}/{METAS_YEAR}-06/marcar/15-a-19-anos,\\d+\\.\\d+",
         "Leí en tu pregunta: 15 a 19 años.",
@@ -2422,6 +2442,12 @@ def rem_asked_walk(page, where):
         f"{row}/{METAS_YEAR}-06/marcar/15-a-19-anos,mujeres",
         "15 a 19 años, mujeres.",
         "Lo que preguntaste. 15 a 19 años: 72 mujeres.",
+    )
+    ask(
+        "niños de 7 años en control",
+        f"#/rem/P/P2/A\\.1/fila/P2400150/{METAS_YEAR}-06/marcar/7-anos",
+        "Leí en tu pregunta: 7 años.",
+        "Lo que preguntaste. 7 a 7 años 11 meses: 5 hombres y 6 mujeres.",
     )
     ask(
         "Población de 12 a 13 años en salud mental",

@@ -38,9 +38,14 @@ final class ColumnGroups {
 
 	private const UNIT = ' ?(?:(dia|mes|ano)(?:es|s)?)?';
 
+	private const ANY_AGE = '(?:(<|menor(?:es)?|menos|menor o igual|hasta|>|mayor(?:es)?)(?: de| a)? ?)?(\d+)' . self::UNIT
+		. '(?:(?:-| a | y )(\d+)' . self::UNIT . '(?: (\d+)' . self::UNIT . ')?|( [yo] mas)' . self::UNIT . ')?';
+
 	/** An age and nothing more: «15 - 19 años», «80 y más», «Menor de 1 año», «De 1 mes a 2 meses 29 días», «Niños de 2 a 5 años». */
-	private const AGE = '/^(?:(?:de|ninos|ninas|as|adolescentes) )*(?:(<|menor(?:es)?|menos|menor o igual|hasta|>|mayor(?:es)?)(?: de| a)? ?)?(\d+)' . self::UNIT
-		. '(?:(?:-| a | y )(\d+)' . self::UNIT . '(?: (\d+)' . self::UNIT . ')?|( [yo] mas)' . self::UNIT . ')?$/';
+	private const AGE = '/^(?:(?:de|ninos|ninas|as|adolescentes) )*' . self::ANY_AGE . '$/';
+
+	/** An age among other words. */
+	private const AGE_IN_TEXT = '/(?<![a-z0-9-])' . self::ANY_AGE . '(?![a-z0-9-])/';
 
 	/**
 	 * totales are the row's first column, unless it is an age's, with the others
@@ -115,7 +120,7 @@ final class ColumnGroups {
 	 *
 	 * An age alone is one of those of the row's first column: «Menor de 20 años»
 	 * under «Migrantes» is theirs. An age or a sex in $own, or an age in one of
-	 * $otras, is already said there.
+	 * $otras, is already said there, in those words or in others of the same days.
 	 *
 	 * @param array<int, list<string>> $columnas as in of()
 	 * @param list<string> $edades as Setting writes them: «15 a 19 anos»
@@ -133,15 +138,18 @@ final class ColumnGroups {
 		}
 		$rowsOwn = array_filter($aged, static fn (array $one): bool => $one['resto'] === $resto);
 		$inOthers = array_merge(...$otras);
-		$said = self::asRange($own . ' ' . implode(' ', array_merge(...array_values(array_intersect_key(array_diff_key($columnas, $aged), array_flip($inOthers))))));
+		$said = self::words($own . ' ' . implode(' ', array_merge(...array_values(array_intersect_key(array_diff_key($columnas, $aged), array_flip($inOthers))))));
+		preg_match_all(self::AGE_IN_TEXT, $said, $saidAges);
+		$saidDays = array_filter(array_map(static fn (string $one): ?array => self::age($one, '', false), $saidAges[0]));
 
 		$faltan = [];
 		$ofAges = [];
 		foreach ($edades as $edad) {
-			if (str_contains($said, self::asRange($edad))) {
+			$dias = self::age(self::words($edad), self::words($edad), false);
+			if (in_array($dias, $saidDays, true)) {
 				continue;
 			}
-			$is = static fn (array $one): bool => $one['dias'] === self::age(self::words($edad), self::words($edad), false);
+			$is = static fn (array $one): bool => $one['dias'] === $dias;
 			$found = array_keys(array_intersect_key(array_filter($aged, $is), array_flip($inOthers)) ?: array_filter($rowsOwn, $is));
 			if ($found === []) {
 				$faltan[] = $edad;
@@ -154,7 +162,7 @@ final class ColumnGroups {
 			$bySex = array_map(static fn (array $cosa): array => array_values(array_intersect($cosa, $ofSex)), $cosas);
 			$total = array_values(array_intersect(self::totales($headings), $ofSex));
 			$cosas = array_filter($bySex) === [] && $total !== [] ? [...$cosas, $total] : array_map(static fn (array $one, array $cosa): array => $one ?: $cosa, $bySex, $cosas);
-		} elseif ($sexo !== null && !str_contains($said, $sexo === 'hombres' ? ' hombre' : ' mujer')) {
+		} elseif ($sexo !== null && !str_contains(" $said", $sexo === 'hombres' ? ' hombre' : ' mujer')) {
 			$faltan[] = $sexo;
 		}
 		$all = $cosas === [] ? [] : array_values(array_intersect(...$cosas));
@@ -166,14 +174,9 @@ final class ColumnGroups {
 		];
 	}
 
-	/** Whether a text is an age, in words that marks() can look for. */
+	/** Whether a text is an age and nothing more, with its unit. */
 	public static function isAge(string $text): bool {
 		return self::age(self::words($text), self::words($text), false) !== null;
-	}
-
-	/** A text with its ages written one way, to look for one in it: « menor de 5 anos », « 15-19 anos ». */
-	private static function asRange(string $text): string {
-		return ' ' . preg_replace(['/(?<=\d) a (?=\d)/', '/\b(menor|mayor)es\b/'], ['-', '$1'], self::words($text)) . ' ';
 	}
 
 	/**

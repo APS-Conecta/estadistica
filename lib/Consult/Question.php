@@ -16,7 +16,8 @@ use SensitiveParameter;
  * age, a sex, years) is Setting's; what is left finds rows.
  *
  * One that names a programme of the list of main rows has the row of it
- * (main()), before any other is looked for.
+ * (main()), or the one beside it that has the age asked, before any other is
+ * looked for.
  *
  * Every word of the question is looked for in each row: in its text, in the
  * headings above it, in its sección's title, in its hoja's and in its columns',
@@ -55,12 +56,18 @@ final class Question {
 	private const STOCK = '/\b(en|bajo) control\b|\bpoblacion\b/';
 	private const FLOW = '/\b(controles|ingresos?|egresos?|consultas?)\b/';
 
-	/** Words of every hoja: they are worth their place, and alone find no row. */
-	private const GENERAL = 'control existencia numero persona poblacion programa subtotal total';
+	/** Words of every hoja, or for people in general: they are worth their place, and alone find no row. */
+	private const GENERAL = 'cantidad control existencia numero paciente persona poblacion programa subtotal total usuario';
 
-	/** Words that ask, join or say when, whose age or which sex: none is looked for. */
-	private const FILLER = 'a al ante as bajo cambiado cambio como comparar compara con cual cuales cuando cuanta cuantas cuanto cuantos de del desde donde e edad edades el en entre es esta este esto evolucion fue fueron ha hace hacemos hasta hay hemos hicieron hicimos hizo hoja hombre hombres hubo la las lo los mas me mi mis mujer mujeres no nos nuestra nuestras nuestro nuestros o para por porcentaje que realizamos realizaron rem se seccion segun ser serie sexo si sin sobre son su sus tenemos tiene tienen todas todo todos tuvimos un una unas uno unos y ya '
+	/** Words that ask, join or say when or now, whose age or which sex: none is looked for. */
+	private const FILLER = 'a al ante as actual actualmente bajo cambiado cambio como comparar compara con cual cuales cuando cuanta cuantas cuanto cuantos dame de del desde donde e edad edades el en entre es esta este esto evolucion fue fueron ha hace hacemos hasta hay hemos hicieron hicimos hizo hoja hombre hombres hoy hubo la las lo los mas me mi mis mostrar muestrame mujer mujeres necesito no nos nuestra nuestras nuestro nuestros o para por porcentaje que quiero quisiera realizamos realizaron rem saber se seccion segun ser serie sexo si sin sobre son su sus tenemos tiene tienen todas todo todos tuvimos ultima ultimas ultimo ultimos un una unas uno unos y ya '
 		. 'ano anos dia dias mes meses semestre enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre';
+
+	/** Words that only say «by age»: «grupos de edad», «rango etario». */
+	private const BY_AGE = '/\b(?:(?:grupo|rango|tramo) (?:de edad|etario)|(?:grupos|rangos|tramos) (?:de edad|etarios))\b/';
+
+	/** Our own centre, when no word of its own follows: «en nuestro centro», and not «en el centro privativo de libertad». */
+	private const OUR_CENTRE = '/\b(?:de|del|el|en|este|mi|nuestro) (?:centro|cesfam|establecimiento)\b(?=[^a-z0-9]*(?:$|(?:\d+|%s)\b))/';
 
 	private const LIST = __DIR__ . '/../../seeds/palabras-rem.json';
 
@@ -87,9 +94,9 @@ final class Question {
 		$this->text = trim((string)preg_replace('/[^a-z0-9]+/', ' ', Text::fold($question)));
 		$this->saysNo = self::saysNo($question);
 		$this->setting = new Setting($question);
-		$said = self::words($question);
+		$said = self::asked($question);
 		$this->numbers = array_fill_keys(array_filter($said, self::isNumber(...)), true);
-		$words = array_values(array_unique(self::words($this->setting->rest)));
+		$words = array_values(array_unique(self::asked($this->setting->rest)));
 		// «Mayores de 65 en control» names people by their age alone.
 		if (array_diff_key(array_flip($words), self::general()) === []) {
 			$words = array_values(array_unique($said));
@@ -110,6 +117,16 @@ final class Question {
 		}
 		$general = self::general();
 		$this->needed = array_values(array_filter($this->asked, static fn (array $ways): bool => !isset($general[$ways[0]]))) ?: $this->asked;
+	}
+
+	/**
+	 * The words of a question to look for, without those of BY_AGE and
+	 * OUR_CENTRE.
+	 *
+	 * @return list<string>
+	 */
+	private static function asked(#[SensitiveParameter] string $question): array {
+		return self::words((string)preg_replace([self::BY_AGE, sprintf(self::OUR_CENTRE, str_replace(' ', '|', self::FILLER))], ' ', Text::fold($question)));
 	}
 
 	/**
@@ -217,7 +234,8 @@ final class Question {
 	 * beside it. The question asks for the same of controles, ingresos, egresos
 	 * and consultas as the list's entry, and the words it has besides are all in
 	 * the row, above it or in its columns: «depresión en salud mental» is another
-	 * thing. Null when no entry is so, or two are, or the form in use has not the
+	 * thing. An age the row has no column of may be another row's (ofItsAges()).
+	 * Null when no entry is so, or two are, or the form in use has not the
 	 * row as the list has it.
 	 *
 	 * @param Indice $index
@@ -236,11 +254,42 @@ final class Question {
 			$besides = array_filter($this->needed, static fn (array $ways): bool => !in_array($ways, $asked->needed, true));
 			$places = array_diff_key(self::places($index, $row), ['hoja' => '']);
 			if (array_filter($besides, static fn (array $ways): bool => !self::isSaid($ways, implode($places))) === []) {
-				$found[$row] = $beside === null ? null : self::rowOf($beside, $index);
+				$found[$row] = [$beside === null ? null : self::rowOf($beside, $index), $beside['edad'] ?? ''];
 			}
 		}
 
-		return count($found) === 1 ? ['fila' => (int)array_key_first($found), 'junto' => reset($found)] : null;
+		return count($found) === 1 ? $this->ofItsAges($index, (int)array_key_first($found), ...reset($found)) : null;
+	}
+
+	/**
+	 * The main row and the one beside it or, when it has no column of an age
+	 * asked, the row that has them all, with the main one beside it: the one of
+	 * the list, by its columns or the age its entry states, or else the only row
+	 * of the same sección whose text is that age.
+	 *
+	 * @param Indice $index
+	 * @param ?int $beside the row of the list, which states $edad
+	 * @return array{fila: int, junto: ?int}
+	 */
+	private function ofItsAges(array $index, int $row, ?int $beside, string $edad): array {
+		$edades = $this->setting->pide['edades'];
+		$has = fn (int $i, string $own): bool => ColumnGroups::marks($index['tablas'][$index['filas'][$i]['tabla']]['columnas'], $edades, null, $this->columns($index, $i), $own)['faltan'] === [];
+		$seccion = static fn (int $i): int => $index['tablas'][$index['filas'][$i]['tabla']]['seccion'];
+		if ($has($row, implode(' ', [...$index['filas'][$row]['niveles'], $index['secciones'][$seccion($row)]['titulo']]))) {
+			return ['fila' => $row, 'junto' => $beside];
+		}
+		if ($beside !== null && $has($beside, $edad)) {
+			return ['fila' => $beside, 'junto' => $row];
+		}
+		$found = [];
+		foreach ($index['filas'] as $i => ['niveles' => $niveles]) {
+			$text = (string)end($niveles);
+			if ($seccion($i) === $seccion($row) && ColumnGroups::isAge($text) && ColumnGroups::marks([], $edades, null, [], $text)['faltan'] === []) {
+				$found[] = $i;
+			}
+		}
+
+		return count($found) === 1 ? ['fila' => $found[0], 'junto' => $row] : ['fila' => $row, 'junto' => $beside];
 	}
 
 	/** @return list<array{asked: self, fila: array, junto: ?array}> one for each name of a programme */

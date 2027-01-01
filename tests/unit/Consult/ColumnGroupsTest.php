@@ -155,6 +155,11 @@ final class ColumnGroupsTest extends TestCase {
 
 		self::assertSame([], $of(['0 a 9 anos'], null, 'Familia con niños/as de 0 a 9 años con problemas'));
 		self::assertSame(['5 a 9 anos'], $of(['5 a 9 anos'], null, 'Familia con niños/as de 15 a 9 años'));
+		self::assertSame([], $of(['menor de 15 anos'], null, 'Menos de 15 años'), 'in other words');
+		$title = 'PARA NIÑOS AS DE 5 AÑOS A 9 AÑOS 11 MESES';
+		self::assertSame([], $of(['5 a 9 anos'], null, $title), 'the same days');
+		self::assertSame(['7 anos', '9 anos', '11 meses'], $of(['7 anos', '9 anos', '11 meses'], null, $title), 'a part of it is another age');
+		self::assertSame(['59 meses'], $of(['59 meses'], null, 'PARA NIÑOS MENOR DE UN MES- 59 MESES'), 'the end of an age is not one');
 		self::assertSame([], $of([], 'mujeres', 'MUJERES CON MAMOGRAFÍA VIGENTE'));
 		self::assertSame(['hombres'], $of([], 'hombres', 'MUJERES CON MAMOGRAFÍA VIGENTE'));
 	}

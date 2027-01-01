@@ -296,8 +296,9 @@ class RemController extends OCSController {
 	 * lugar is the sección to open when the question names a hoja or a sección
 	 * and nothing else; filas is empty then. Else filas are those that fit, best
 	 * first, up to ten: none when nothing does. With abre, the first is the main
-	 * fila of the programme the question names, or clearly better than the rest,
-	 * or the question is its codigo, and up to four others follow.
+	 * fila of the programme the question names or, when it has no columna of an
+	 * age asked, the fila that has it; or clearly better than the rest; or the
+	 * question is its codigo. Up to four others follow.
 	 *
 	 * pide is what the question sets besides: edades and sexo, as marcar of GET
 	 * rem/fila takes them; the years named, or the first (desde) or the last

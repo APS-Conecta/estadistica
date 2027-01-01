@@ -33,6 +33,12 @@ final class SettingTest extends TestCase {
 		yield 'one age at the end' => ['salud mental 12 años', $of('12 anos')];
 		yield 'up to an age' => ['niños hasta 9 años en control', $of('hasta 9 anos')];
 		yield 'two ages' => ['de 10 a 14 años y de 15 a 19 años', ['edades' => ['10 a 14 anos', '15 a 19 anos']]];
+		yield 'over an age to another is one age' => ['personas mayores de 65 a 69 años en control', $of('65 a 69 anos')];
+		yield 'the same after «adultos»' => ['adultos mayores de 65 a 69 años', $of('65 a 69 anos')];
+		yield 'under an age to another is one age' => ['menores de 5 a 9 años', $of('5 a 9 anos')];
+		yield 'over an age to another with both units' => ['mujeres mayores de 65 años a 69 años', $of('65 a 69 anos') + ['sexo' => 'mujeres']];
+		yield 'over an age to another with a dash' => ['mayores de 65-69 años', $of('65 a 69 anos')];
+		yield 'over an age alone' => ['mujeres mayores de 65 años en control en salud mental', $of('mayor de 65 anos') + ['sexo' => 'mujeres']];
 		yield 'an age upside down' => ['de 19 a 15 años', []];
 		yield 'a time is no age' => ['controles de los últimos 12 meses, hace 2 años', []];
 		yield 'the last years are no age' => ['salud mental en los últimos 5 años', []];
@@ -81,6 +87,8 @@ final class SettingTest extends TestCase {
 		$words = static fn (string $question): array => preg_split('/[^a-z0-9]+/', (new Setting($question))->rest, flags: PREG_SPLIT_NO_EMPTY) ?: [];
 
 		self::assertSame(['depresion', 'en', 'control'], $words('Depresión, menores de 15 años en control'));
+		self::assertSame(['mujeres', 'en', 'control'], $words('mujeres mayores de 65 a 69 años en control'));
+		self::assertSame(['adultos', 'mayores', 'en', 'control'], $words('adultos mayores de 65 a 69 años en control'), 'the name of a programme stays');
 		self::assertSame(['de', 'salud', 'mental'], $words('evolución de salud mental'));
 	}
 }
