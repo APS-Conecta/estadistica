@@ -1,6 +1,6 @@
 <template>
 	<NcContent appName="estadistica">
-		<NcAppNavigation aria-label="Estadística">
+		<NcAppNavigation ref="menu" aria-label="Estadística">
 			<template #list>
 				<NcAppNavigationItem
 					v-for="item in VIEWS.filter((view) => !view.unlisted)"
@@ -72,8 +72,10 @@
 
 <script>
 import { getCurrentUser } from '@nextcloud/auth'
+import { emit, subscribe } from '@nextcloud/event-bus'
 import { loadState } from '@nextcloud/initial-state'
 import { generateUrl } from '@nextcloud/router'
+import { useIsMobile } from '@nextcloud/vue/composables/useIsMobile'
 import { defineAsyncComponent, h } from 'vue'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppNavigation from '@nextcloud/vue/components/NcAppNavigation'
@@ -121,6 +123,9 @@ const VIEWS = [
 /** The view of whoever administers Estadística, last in the navigation. */
 const SETTINGS = { id: 'configuracion', nombre: 'Configuración', icon: mdiCogOutline }
 
+/** Up to this width the menu starts folded in «Consultar el REM», in px. */
+const FOLDED_UP_TO = 1400
+
 /**
  * A view's address.
  *
@@ -150,6 +155,10 @@ export default {
 		SanitaryGoals,
 	},
 
+	setup() {
+		return { isMobile: useIsMobile() }
+	},
+
 	data() {
 		const shared = {
 			VIEWS: loadState('estadistica', 'administers', false) ? [...VIEWS, SETTINGS] : VIEWS,
@@ -163,6 +172,8 @@ export default {
 			askedPlanillas: 0,
 			/** The refused planillas, which the menu counts. */
 			refused: 0,
+			/** Whether «Consultar el REM» folded the menu, and nobody has opened it since. */
+			isFolded: false,
 			settingsUrl: getCurrentUser()?.isAdmin ? generateUrl('/settings/admin/estadistica') : null,
 		}
 		try {
@@ -181,6 +192,16 @@ export default {
 		current() {
 			return this.VIEWS.find((item) => item.id === this.view)
 		},
+
+		/** Whether the open view folds the menu; on a phone NcAppNavigation does, in every view. */
+		foldsMenu() {
+			return this.view === 'rem' && !this.isMobile
+		},
+	},
+
+	watch: {
+		// After NcAppNavigation's own change, which opens the menu of a window that stops being a phone's.
+		foldsMenu: { handler: 'foldMenu', flush: 'post' },
 	},
 
 	created() {
@@ -189,8 +210,28 @@ export default {
 		this.readPlanillas()
 	},
 
+	mounted() {
+		subscribe('navigation-toggled', ({ open }) => {
+			this.isFolded &&= !open
+		})
+		this.foldMenu()
+	},
+
 	methods: {
 		establishmentName,
+
+		/** Folds the menu where the view needs its width, and opens it again after, when it was this that folded it. */
+		foldMenu() {
+			if (!this.foldsMenu) {
+				if (this.isFolded && !this.isMobile) {
+					emit('toggle-navigation', { open: true })
+				}
+				this.isFolded = false
+			} else if (window.innerWidth <= FOLDED_UP_TO && !this.$refs.menu.$el.classList.contains('app-navigation--closed')) {
+				this.isFolded = true
+				emit('toggle-navigation', { open: false })
+			}
+		},
 
 		/** The counts of the menu and the Resumen; without an answer they show none, and «Planillas REM» says why. */
 		async readPlanillas() {
@@ -306,6 +347,42 @@ export default {
 /* «Consultar el REM» is never longer than the window: its parts scroll inside it. */
 .app-estadistica .estadistica-app--window {
 	height: calc(100% - var(--default-clickable-area) - var(--app-navigation-padding));
+}
+
+/* On a phone it is one scroll, down and sideways, where a wide table keeps its headings and its names in sight: what
+   is not a table stays in its place, and what holds one is as wide as it. */
+@media screen and (max-width: 1020px) {
+	.app-estadistica .estadistica-app--window {
+		/* The width in sight beside the margins, which are not this box's: a padding would part the headings and the names from its edges. */
+		--in-sight: calc(100cqi - 48px);
+		container-type: inline-size;
+		padding: 0 0 24px;
+		overflow: auto;
+	}
+
+	.app-estadistica .estadistica-app--window .estadistica-pinned {
+		position: sticky;
+		inset-inline-start: 24px;
+		box-sizing: border-box;
+		width: var(--in-sight);
+	}
+
+	.app-estadistica .estadistica-app--window .estadistica-holds-table {
+		width: max-content;
+		min-width: 100%;
+	}
+
+	/* As high as a finger needs. */
+	.app-estadistica:has(.estadistica-app--window) {
+		--default-clickable-area: 44px;
+	}
+}
+
+/* What leaves a narrow window for the figures. */
+@media screen and (max-width: 1180px) {
+	.app-estadistica .estadistica-wide-only {
+		display: none;
+	}
 }
 
 .app-estadistica .estadistica-app > :has(> .loading-icon:only-child) {

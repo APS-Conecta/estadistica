@@ -48,6 +48,7 @@
 				<th
 					v-if="level === 0"
 					class="estadistica-seccion__evolucion"
+					:class="{ 'estadistica-wide-only': comparacion }"
 					scope="col"
 					:rowspan="head.length">
 					<span>Evolución</span>
@@ -71,9 +72,7 @@
 						@click="$emit('open', row.name)">
 						{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}{{ row.isUnread ? ' ‡' : '' }}<span v-if="row.kind === 'closed'" class="hidden-visually"> (cerrada)</span>
 					</NcButton>
-					<template v-else>
-						{{ row.text }}
-					</template>
+					<span v-else class="estadistica-seccion__titulo">{{ row.text }}</span>
 					<span v-if="row.isNew" class="estadistica-seccion__nueva" :title="NEW_ROW_TITLE">Nueva</span>
 				</th>
 				<template v-if="row.kind !== 'heading'">
@@ -87,7 +86,7 @@
 							{{ row.cells.get(column.columna)?.text }}<span v-if="row.cells.get(column.columna)?.estado === 'no_se_suma'" class="hidden-visually"> no se suma</span>
 						</template>
 					</td>
-					<td class="estadistica-seccion__evolucion">
+					<td class="estadistica-seccion__evolucion" :class="{ 'estadistica-wide-only': comparacion }">
 						<EvolucionLine
 							v-if="lines.has(row.key)"
 							:fila="lines.get(row.key)"
@@ -104,11 +103,11 @@
 			</tr>
 		</tbody>
 	</table>
-	<p v-if="missing" class="estadistica-seccion__suma">
+	<p v-if="missing" class="estadistica-seccion__suma estadistica-pinned">
 		{{ missing }}
 	</p>
 	<template v-for="row in rows" :key="row.key">
-		<p v-if="row.sum" class="estadistica-seccion__suma">
+		<p v-if="row.sum" class="estadistica-seccion__suma estadistica-pinned">
 			{{ row.sum }}
 		</p>
 	</template>
@@ -375,13 +374,6 @@ export default {
 	max-width: none;
 }
 
-/* It fits beside three columns at 1280 px. */
-@media (max-width: 1365px) {
-	.estadistica-seccion {
-		--evolucion: 134px;
-	}
-}
-
 .estadistica-seccion--anios {
 	--evolucion: 120px;
 }
@@ -454,6 +446,49 @@ export default {
 /* A heading spans the row: its text, not its cell, stays in view. */
 .estadistica-seccion__heading th.estadistica-seccion__name {
 	max-width: none;
+}
+
+@media screen {
+	/* The line gives way to the figures, down to half of itself. */
+	.estadistica-seccion .estadistica-seccion__evolucion {
+		width: calc(var(--evolucion) + 16px);
+		min-width: 111px;
+	}
+
+	.estadistica-seccion .estadistica-seccion__evolucion > * {
+		width: 100%;
+		max-width: var(--evolucion);
+	}
+
+	.estadistica-seccion__titulo {
+		display: inline-block;
+		position: sticky;
+		inset-inline-start: calc(8px + var(--nivel, 0) * 14px);
+	}
+}
+
+@media screen and (max-width: 1020px) {
+	.estadistica-seccion {
+		width: var(--in-sight);
+		margin-inline: 24px;
+	}
+
+	.estadistica-seccion .estadistica-seccion__name {
+		min-width: 122px;
+		max-width: 150px;
+	}
+
+	.estadistica-seccion__heading th.estadistica-seccion__name {
+		max-width: none;
+	}
+
+	.estadistica-seccion__titulo {
+		max-width: var(--in-sight);
+	}
+
+	.estadistica-seccion .estadistica-seccion__name .estadistica-seccion__fila {
+		min-height: var(--default-clickable-area);
+	}
 }
 
 .estadistica-seccion__closed > *,

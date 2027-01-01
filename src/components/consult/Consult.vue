@@ -55,16 +55,16 @@
 	<template v-if="index">
 		<SearchBox
 			v-model:text="question"
-			class="estadistica-off-paper"
+			class="estadistica-pinned estadistica-off-paper"
 			:isAsking="isAsking"
 			@ask="ask" />
-		<div class="estadistica-consult__leido estadistica-off-paper" role="status">
+		<div class="estadistica-consult__leido estadistica-pinned estadistica-off-paper" role="status">
 			<span class="hidden-visually">{{ foundWords }}</span>
 			<p v-if="readWords">
 				{{ readWords }}
 			</p>
 		</div>
-		<NcNoteCard v-if="unanswered" class="estadistica-off-paper" :type="unanswered.type">
+		<NcNoteCard v-if="unanswered" class="estadistica-pinned estadistica-off-paper" :type="unanswered.type">
 			{{ unanswered.text }}
 		</NcNoteCard>
 	</template>
@@ -77,7 +77,14 @@
 		<Spinner label="Cargando el REM…" />
 	</div>
 
-	<section v-else class="estadistica-consult">
+	<section v-else class="estadistica-consult estadistica-holds-table">
+		<PlaceSelects
+			v-show="!row"
+			class="estadistica-pinned estadistica-off-paper"
+			:series="index.series"
+			:hoja="named.hoja"
+			:isOpen="isOpen"
+			@open="openSeccion" />
 		<div
 			v-show="!row"
 			class="estadistica-consult__list estadistica-off-paper"
@@ -118,7 +125,7 @@
 								wide
 								:class="{ 'estadistica-consult__seccion--vacia': !part.con_cifras }"
 								:aria-current="isOpen(one.hoja, part.seccion) ? 'true' : undefined"
-								@click="$emit('open', [serie, one.hoja, part.seccion, ...when])">
+								@click="openSeccion(serie, one.hoja, part.seccion)">
 								<strong v-if="part.letra">{{ part.letra }}</strong>
 								<span>{{ normalText(part.titulo) }}<span v-if="!part.con_cifras" class="hidden-visually">, sin informar</span></span>
 							</NcButton>
@@ -128,13 +135,14 @@
 			</ul>
 		</div>
 
-		<div class="estadistica-consult__content" :class="{ 'estadistica-consult__content--manual': manualAsked }">
+		<div class="estadistica-consult__content estadistica-holds-table" :class="{ 'estadistica-consult__content--manual': manualAsked }">
 			<FoundRows
 				v-if="listed && isSearch"
+				class="estadistica-pinned"
 				:question="listed.question"
 				:filas="listed.filas"
 				@open="openFound" />
-			<div v-else-if="!address.length" class="estadistica-consult__start">
+			<div v-else-if="!address.length" class="estadistica-consult__start estadistica-pinned">
 				<h3>¿Qué quieres saber del REM?</h3>
 				<p>Escribe tu pregunta arriba, o elige una hoja por su número y título.</p>
 				<h4>Prueba con una de estas</h4>
@@ -146,11 +154,11 @@
 					</li>
 				</ul>
 			</div>
-			<div v-else-if="!seccion && !refused" class="estadistica-consult__wait">
+			<div v-else-if="!seccion && !refused" class="estadistica-consult__wait estadistica-pinned">
 				<Spinner label="Cargando la sección…" />
 			</div>
 			<template v-else>
-				<header v-if="seccion" class="estadistica-consult__header">
+				<header v-if="seccion" class="estadistica-consult__header estadistica-pinned">
 					<div class="estadistica-consult__titulo">
 						<template v-if="row">
 							<NcButton
@@ -221,10 +229,10 @@
 						</NcButton>
 					</div>
 				</header>
-				<NcNoteCard v-if="unsaved" class="estadistica-off-paper" type="error">
+				<NcNoteCard v-if="unsaved" class="estadistica-pinned estadistica-off-paper" type="error">
 					{{ unsaved }}
 				</NcNoteCard>
-				<div class="estadistica-consult__controls estadistica-off-paper">
+				<div class="estadistica-consult__controls estadistica-pinned estadistica-off-paper">
 					<div
 						v-if="dates.length"
 						class="estadistica-consult__vista"
@@ -302,17 +310,18 @@
 				</div>
 				<ManualText
 					v-if="manualAsked"
+					class="estadistica-pinned"
 					:manual="manual"
 					:anio="seccion.anio"
 					:failed="manualFailed" />
-				<NcNoteCard v-if="refused" :type="refused.type">
+				<NcNoteCard v-if="refused" class="estadistica-pinned" :type="refused.type">
 					{{ refused.text }}
 				</NcNoteCard>
 				<!-- Focusable: a person without a mouse scrolls it with the arrows. Unseen while a date has no table, it keeps
 				     where it was scrolled to. -->
 				<div
 					v-if="row && fila && !refused"
-					class="estadistica-consult__scroll"
+					class="estadistica-consult__scroll estadistica-holds-table"
 					:class="{ 'estadistica-consult__scroll--waiting': isWaiting }"
 					role="region"
 					:aria-label="rowName.own"
@@ -324,7 +333,7 @@
 						:anios="compared"
 						:isSince="isSince"
 						@go="compared.length ? toggleYear(Number($event.slice(0, 4))) : $emit('open', placeAt($event))" />
-					<section v-if="others.length" class="estadistica-consult__otras estadistica-off-paper">
+					<section v-if="others.length" class="estadistica-consult__otras estadistica-pinned estadistica-off-paper">
 						<h4>Otras filas que calzan</h4>
 						<ul>
 							<li v-for="one in others" :key="placeOf(one).join('/')">
@@ -335,20 +344,20 @@
 							</li>
 						</ul>
 					</section>
-					<p v-if="total" class="estadistica-consult__hint estadistica-consult__total">
+					<p v-if="total" class="estadistica-consult__hint estadistica-consult__total estadistica-pinned">
 						{{ total }}
 					</p>
-					<p class="estadistica-consult__hint estadistica-consult__fuente">
+					<p class="estadistica-consult__hint estadistica-consult__fuente estadistica-pinned">
 						{{ foot }}
 					</p>
 				</div>
-				<div v-else-if="row && !refused" class="estadistica-consult__wait">
+				<div v-else-if="row && !refused" class="estadistica-consult__wait estadistica-pinned">
 					<Spinner label="Cargando la fila…" />
 				</div>
 				<div
 					v-else-if="seccion && !row"
 					ref="rows"
-					class="estadistica-consult__scroll"
+					class="estadistica-consult__scroll estadistica-holds-table"
 					:class="{ 'estadistica-consult__scroll--waiting': isWaiting, 'estadistica-consult__scroll--unseen': refused }"
 					role="region"
 					:aria-label="title"
@@ -371,10 +380,10 @@
 						:heading="columnas.length ? [] : tabla.columnas[0]?.niveles"
 						:onlyFilled="onlyFilled"
 						@open="openRow" />
-					<p v-if="!seccion.tablas.length">
+					<p v-if="!seccion.tablas.length" class="estadistica-pinned">
 						El formulario no tiene filas con código en esta sección.
 					</p>
-					<p v-else class="estadistica-consult__hint">
+					<p v-else class="estadistica-consult__hint estadistica-pinned">
 						<span class="estadistica-off-paper">Elige una fila para ver su detalle.</span> El guion (–) significa «sin informar».
 						<template v-if="isSince && (hasState('no_se_suma') || hasRow((one) => one.no_suman.some((reason) => reason !== null)))">
 							<span class="estadistica-off-paper">{{ NOT_ADDED_HINT }}</span>
@@ -388,14 +397,14 @@
 						<template v-if="comparacion && hasRow((one) => one.suma.length)">
 							{{ formulaInWords(seccion.anio) }}
 						</template>
-						<template v-if="evolucion?.fechas.length">
+						<span v-if="evolucion?.fechas.length" :class="{ 'estadistica-wide-only': comparacion }">
 							La evolución sigue {{ comparacion ? 'la columna que se compara' : 'la primera columna de la tabla' }} en todas las fechas: {{ span }}. Cada línea tiene su propia escala, que parte en 0, y se corta en las fechas sin cifra o cuando la fila o la columna no es la misma en el formulario de ese año.
-						</template>
-						<template v-else-if="isLineless">
+						</span>
+						<span v-else-if="isLineless" :class="{ 'estadistica-wide-only': comparacion }">
 							No se pudo leer la evolución.
-						</template>
+						</span>
 					</p>
-					<p class="estadistica-consult__hint estadistica-consult__fuente">
+					<p class="estadistica-consult__hint estadistica-consult__fuente estadistica-pinned">
 						{{ foot }}
 					</p>
 				</div>
@@ -414,6 +423,7 @@ import NcSelect from '@nextcloud/vue/components/NcSelect'
 import DateSlider from './DateSlider.vue'
 import FoundRows from './FoundRows.vue'
 import ManualText from './ManualText.vue'
+import PlaceSelects from './PlaceSelects.vue'
 import RowPage from './RowPage.vue'
 import SearchBox from './SearchBox.vue'
 import SeccionTable from './SeccionTable.vue'
@@ -468,7 +478,7 @@ function once(answers, key, ask) {
 export default {
 	name: 'RemConsult',
 
-	components: { DateSlider, FoundRows, ManualText, NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper, NcNoteCard, NcSelect, RowPage, SearchBox, SeccionTable, Spinner, YearsControls },
+	components: { DateSlider, FoundRows, ManualText, NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper, NcNoteCard, NcSelect, PlaceSelects, RowPage, SearchBox, SeccionTable, Spinner, YearsControls },
 
 	props: {
 		/** Our centre's name, for the paper. */
@@ -1219,6 +1229,18 @@ export default {
 		},
 
 		/**
+		 * Opens a sección of the year's form, at the date or the years shown.
+		 *
+		 * @param {string} serie
+		 * @param {string} hoja
+		 * @param {string} seccion
+		 */
+		openSeccion(serie, hoja, seccion) {
+			this.serie = serie
+			this.$emit('open', [serie, hoja, seccion, ...this.when])
+		},
+
+		/**
 		 * Opens a row at the date shown, or in the years compared, named by the form shown: a number is of no other. A serie with no
 		 * date has its year alone, and a year with none of its serie's dates, twice.
 		 *
@@ -1573,25 +1595,25 @@ export default {
 	}
 }
 
-@media (max-width: 1020px) {
+/* On a phone the page is one scroll (App.vue), and two selects take the place of the list. */
+@media screen and (max-width: 1020px) {
 	.estadistica-consult {
+		flex: 1 0 auto;
 		flex-direction: column;
 	}
 
 	.estadistica-consult__list {
-		flex: 0 0 40%;
-		padding-inline-end: 0;
-		border-inline-end: 0;
-		border-bottom: 1px solid var(--color-border);
+		display: none;
 	}
 
-	/* The controls leave a phone too little height for the table: what is beside the list scrolls, and the table inside it. */
 	.estadistica-consult__content {
-		overflow-y: auto;
+		flex: 1 0 auto;
+		overflow: visible;
 	}
 
-	.estadistica-consult__scroll {
-		flex: 1 0 280px;
+	.estadistica-consult__content > .estadistica-consult__scroll {
+		flex: none;
+		overflow: visible;
 	}
 }
 

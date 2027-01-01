@@ -30,7 +30,7 @@
 						<th scope="col" class="estadistica-halladas__cifra">
 							Última cifra
 						</th>
-						<th scope="col" class="estadistica-halladas__evolucion">
+						<th scope="col" class="estadistica-halladas__evolucion estadistica-wide-only">
 							Evolución
 						</th>
 					</tr>
@@ -58,7 +58,7 @@
 							</template>
 							<small>{{ fila.columna.map(normalText).join(', ') }}</small>
 						</td>
-						<td class="estadistica-halladas__evolucion">
+						<td class="estadistica-halladas__evolucion estadistica-wide-only">
 							<EvolucionLine
 								v-if="fila.mes"
 								:fila="fila"
@@ -210,13 +210,13 @@ export default {
 	width: 100%;
 }
 
-@media (max-width: 600px) {
-	.estadistica-halladas .estadistica-halladas__cifra {
-		width: 110px;
+@media screen and (max-width: 1020px) {
+	.estadistica-halladas {
+		overflow: visible;
 	}
 
-	.estadistica-halladas .estadistica-halladas__evolucion {
-		display: none;
+	.estadistica-halladas .estadistica-halladas__cifra {
+		width: 110px;
 	}
 }
 </style>

@@ -263,7 +263,7 @@ describe('what is open, as an Excel file', () => {
 		await flushPromises()
 		expect(asked()[0].params).toMatchObject({ columnas: '3,4', con_datos: true })
 
-		await wrapper.findComponent({ name: 'NcSelect' }).vm.$emit('update:modelValue', { id: 'todas' })
+		await wrapper.findComponent('.estadistica-consult__columnas').vm.$emit('update:modelValue', { id: 'todas' })
 		await excel(wrapper).trigger('click')
 		expect(asked()[1].params.columnas).toBeUndefined()
 	})
