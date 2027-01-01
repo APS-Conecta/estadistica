@@ -715,7 +715,7 @@ describe('Consult', () => {
 		})
 		expect(wrapper.find('svg.estadistica-evolucion').attributes('role')).toBe('img')
 		expect([1, 2, 3].map((n) => drawn(wrapper, n)), 'a row with no figure at any date, one with no line, and a closed one').toEqual([null, null, null])
-		expect(wrapper.text()).toContain('La evolución sigue la primera columna de la tabla en todas las fechas: 30 de junio de 2017 a 30 de junio de 2026.')
+		expect(wrapper.text()).toContain('La evolución sigue la primera columna de la tabla en todas las fechas: 30 de junio de 2017 a 30 de junio de 2026. Cada línea tiene su propia escala, que parte en 0, y se corta en las fechas sin cifra y cuando la fila o la columna no existía o tenía otro texto, o la app no tiene el formulario.')
 	})
 
 	it('leaves a gap in the line at a date with no figure, and a dot where no other date is beside it', async () => {
@@ -1079,7 +1079,7 @@ describe('Consult', () => {
 		const grey = wrapper.findAll('.estadistica-seccion__gris')
 		expect(grey.map((one) => one.attributes('title'))).toEqual(Array(2).fill('No se compara con 2020 ni antes: en el formulario de 2020 la fila dice «Factores de riesgo › Otra».'))
 		expect(grey[0].find('.hidden-visually').text()).toBe('no comparable')
-		expect(wrapper.text()).toContain('En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto.')
+		expect(wrapper.text()).toContain('En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto, o la app no tiene el formulario.')
 		expect(wrapper.find('header').text()).toContain('Donde dice ‡, el archivo del DEIS de ese año no permite saber la cifra.')
 
 		await wrapper.find('input[type="checkbox"]').setValue(true)

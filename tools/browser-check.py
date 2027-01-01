@@ -1730,7 +1730,7 @@ def rem_years_walk(page, where):
     failures += says(
         page,
         where,
-        "En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto.",
+        "En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto, o la app no tiene el formulario.",
         "the note under the table",
         exact=False,
     )
@@ -1978,6 +1978,26 @@ def rem_row_walk(page, where):
         f"{row}/2025-06/2026",
         "reloaded",
     )
+
+    # 2017 as a year whose figure DEIS's file does not let the app know.
+    def unreadable(route):
+        answer = route.fetch()
+        body = answer.json()
+        for columna in body["ocs"]["data"]["columnas"]:
+            columna["estados"][0] = "ilegible"
+        route.fulfill(response=answer, json=body)
+
+    page.route("**/rem/fila?*", unreadable)
+    page.reload()
+    failures += says(
+        page,
+        where,
+        "El más alto de las fechas que se pueden leer: 1.440, al 30 de junio de 2025. El archivo del DEIS no permite saber la cifra de 2017.",
+        "the sentence of the dates with one that cannot be read",
+        exact=False,
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-ilegible.png"))
+    page.unroute("**/rem/fila?*")
     page.go_back()
     shows(newest, f"{row}/2026-06", "Back from the date")
     back.click()

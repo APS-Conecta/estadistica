@@ -27,5 +27,8 @@ export const stopInWords = (stop, side) => `No se compara con ${stop.anio} ni ${
  */
 export const limitInWords = (stop, side) => `Se compara ${side} ${stop.anio + (side === 'desde' ? 1 : -1)}: ${REASONS[stop.motivo](stop)}.`
 
-/** @param {number} anio the newest year compared, whose form is the one in use */
-export const greyInWords = (anio) => `En gris, un año que no se compara: en él, o en uno entre ese y ${anio}, la fila o la columna no existía o tenía otro texto.`
+/** What may have happened in a year that does not compare. */
+export const WHY_NOT = 'la fila o la columna no existía o tenía otro texto, o la app no tiene el formulario'
+
+/** @param {number} anio the year whose form is the one in use */
+export const greyInWords = (anio) => `En gris, un año que no se compara: en él, o en uno entre ese y ${anio}, ${WHY_NOT}.`

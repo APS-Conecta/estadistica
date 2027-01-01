@@ -133,7 +133,7 @@
   structure.
 - **ADR-0004's rule that a código takes its label from the nearest later year holds for the metas' labels only.**
 - **The upgrade queues every stored diccionario to be read again,** as migration 19 did. A held versión de formulario is
-  read again the first time it is asked for.
+  read again at the next daily look, or the first time it is asked for.
 
 ## Consequences
 

@@ -8,6 +8,7 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Form;
 
 use OCA\Estadistica\AppInfo\Application;
+use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Rem\DeisRepository;
 use OCA\Estadistica\Rem\HttpRange;
@@ -23,7 +24,8 @@ use Throwable;
  * The daily look for new versiones de formulario on DEIS's REM page, run by
  * RemJob with the DEIS check (docs/adr/0012). For each version the page links
  * that this install does not hold, it takes the form and the diccionario of
- * the same name and folder, and hands both to FormVersions.
+ * the same name and folder, and hands both to FormVersions. Then Catalog reads
+ * what is held and not read yet, so the search has it.
  *
  * A version already held costs no request. One that cannot be used is
  * remembered with the ETags of its two files and the app version that judged
@@ -66,6 +68,7 @@ class FormCheck {
 		private LoggerInterface $logger,
 		private IAppManager $appManager,
 		private ITimeFactory $time,
+		private Catalog $catalog,
 	) {
 	}
 
@@ -95,6 +98,7 @@ class FormCheck {
 
 		$this->appConfig->setValueArray(Application::APP_ID, self::KEY_FAILURES, $failures);
 		$this->appConfig->setValueString(Application::APP_ID, self::KEY_ERROR, '');
+		$this->catalog->readHeldVersions();
 	}
 
 	/**

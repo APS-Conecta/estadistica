@@ -541,6 +541,22 @@ class Catalog {
 	}
 
 	/**
+	 * readHeldVersion() of every year and serie with a version held, so that the
+	 * search has its rows (forms()) before anyone opens that year. One that
+	 * cannot be read is logged, and stops no other.
+	 */
+	public function readHeldVersions(): void {
+		foreach ($this->versions->held() as $name) {
+			['anio' => $anio, 'serie' => $serie] = FormVersions::identity($name);
+			try {
+				$this->readHeldVersion($anio, $serie);
+			} catch (Throwable $e) {
+				$this->logger->warning('Reading the held REM {anio} Serie {serie} form failed', ['anio' => $anio, 'serie' => $serie, 'exception' => $e]);
+			}
+		}
+	}
+
+	/**
 	 * Stores, as (año, serie)'s labels, those of the diccionario of the newest
 	 * versión de formulario held for it, while the yearly zip has given none
 	 * (codes is 0). The workbook is parsed only when that version is not the one

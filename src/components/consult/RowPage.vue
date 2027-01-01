@@ -94,7 +94,7 @@
 					{{ missing }}
 				</template>
 				<template v-if="hasState('no_comparable')">
-					{{ years.length ? greyInWords(fila.anio) : 'En gris: en esa fecha la fila o la columna no existía, o tenía otro texto.' }}
+					{{ greyInWords(fila.anio) }}
 				</template>
 				<template v-if="hasState('ilegible')">
 					Donde dice ‡, el archivo del DEIS de ese año no permite saber la cifra.

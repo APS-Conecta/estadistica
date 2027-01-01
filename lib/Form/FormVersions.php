@@ -145,14 +145,23 @@ class FormVersions {
 		}, self::SERIES);
 	}
 
+	/** @return list<string> the name of every version held */
+	public function held(): array {
+		$names = [];
+		foreach ($this->appData->getDirectoryListing() as $folder) {
+			$name = substr($folder->getName(), strlen(self::FOLDER_PREFIX));
+			if (str_starts_with($folder->getName(), self::FOLDER_PREFIX) && $this->holds($name)) {
+				$names[] = $name;
+			}
+		}
+
+		return $names;
+	}
+
 	/** The newest version held of $serie, of $anio alone when given, or null. */
 	public function newest(string $serie, ?int $anio = null): ?string {
 		$newest = null;
-		foreach ($this->appData->getDirectoryListing() as $folder) {
-			$name = substr($folder->getName(), strlen(self::FOLDER_PREFIX));
-			if (!str_starts_with($folder->getName(), self::FOLDER_PREFIX) || !$this->holds($name)) {
-				continue;
-			}
+		foreach ($this->held() as $name) {
 			$identity = self::identity($name);
 			if ($identity['serie'] === $serie && ($anio === null || $identity['anio'] === $anio)
 				&& ($newest === null || self::newer($name, $newest))) {

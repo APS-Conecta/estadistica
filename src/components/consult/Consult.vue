@@ -398,7 +398,7 @@
 							{{ formulaInWords(seccion.anio) }}
 						</template>
 						<span v-if="evolucion?.fechas.length" :class="{ 'estadistica-wide-only': comparacion }">
-							La evolución sigue {{ comparacion ? 'la columna que se compara' : 'la primera columna de la tabla' }} en todas las fechas: {{ span }}. Cada línea tiene su propia escala, que parte en 0, y se corta en las fechas sin cifra o cuando la fila o la columna no es la misma en el formulario de ese año.
+							La evolución sigue {{ comparacion ? 'la columna que se compara' : 'la primera columna de la tabla' }} en todas las fechas: {{ span }}. Cada línea tiene su propia escala, que parte en 0, y se corta en las fechas sin cifra y cuando {{ WHY_NOT }}.
 						</span>
 						<span v-else-if="isLineless" :class="{ 'estadistica-wide-only': comparacion }">
 							No se pudo leer la evolución.
@@ -438,7 +438,7 @@ import { absentInWords, COMPARE, MARK, placeAsked, readInWords, SINCE } from './
 import { isAt, nameOf, placeOf, rowNameOf, seccionOf } from './found.js'
 import { canAdd, datesSince, isNew, NEW_ROW_TITLE, NOT_ADDED_HINT, periodName, sourceSince } from './since.js'
 import { originsInWords, othersInWords, placeInWords, PLANILLA } from './sources.js'
-import { greyInWords } from './stops.js'
+import { greyInWords, WHY_NOT } from './stops.js'
 import { formulaInWords, isUnread, totalInWords } from './totals.js'
 
 /** With more columns than these, a sección opens on its first group: as many fit beside the row names at 1280 px, «Evolución» aside. */
@@ -499,6 +499,7 @@ export default {
 			mdiPrinterOutline,
 			NEW_ROW_TITLE,
 			NOT_ADDED_HINT,
+			WHY_NOT,
 			SINCE,
 			/** GET rem/hojas, of the year shown. */
 			index: null,

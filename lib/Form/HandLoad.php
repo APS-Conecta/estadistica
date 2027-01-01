@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Form;
 
+use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Service\OwnFiles;
 use OCP\Files\IRootFolder;
@@ -17,7 +18,8 @@ use OCP\IUserSession;
  * A versión de formulario loaded by hand (docs/adr/0012): the form and its
  * diccionario, picked in the caller's own Files, handed to FormVersions under
  * the name the form's file carries, so it is checked as the daily look's pair
- * is. An install without internet has no other way to get one.
+ * is, and then read as that one is. An install without internet has no other
+ * way to get one.
  */
 class HandLoad {
 	use OwnFiles;
@@ -27,6 +29,7 @@ class HandLoad {
 		private IUserSession $userSession,
 		private ITempManager $tempManager,
 		private FormVersions $versions,
+		private Catalog $catalog,
 	) {
 	}
 
@@ -48,7 +51,10 @@ class HandLoad {
 				$this->copy($source, $path);
 			}
 
-			return ['name' => $name[1], 'added' => $this->versions->add($name[1], ...$paths)];
+			$added = $this->versions->add($name[1], ...$paths);
+			$this->catalog->readHeldVersions();
+
+			return ['name' => $name[1], 'added' => $added];
 		} finally {
 			array_map('unlink', array_filter($paths, 'is_file'));
 		}

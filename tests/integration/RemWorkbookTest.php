@@ -22,6 +22,8 @@ use OCP\Server;
  * aps-common's reader: a number is a float here, text a string, a blank null.
  */
 final class RemWorkbookTest extends RemTestCase {
+	private const GREY = 'Donde dice «no comparable»: en esa fecha, o en un año entre ella y 2026, la fila o la columna no existía o tenía otro texto, o la app no tiene el formulario.';
+
 	private static function answer(int $anio, int $mes, string $serie, string $hoja, string $seccion, mixed ...$more): DataDownloadResponse|DataResponse {
 		return Server::get(RemController::class)->excel($anio, $mes, $serie, $hoja, $seccion, ...$more);
 	}
@@ -124,7 +126,7 @@ final class RemWorkbookTest extends RemTestCase {
 			['Junio de 2024, 2025 y 2026', 'Fuente (2024): datos públicos DEIS, con cifras hasta junio de 2024.', 'Fuente (2025): datos públicos DEIS, con cifras hasta junio de 2025.', 'Fuente (2026): datos públicos DEIS, con cifras hasta junio de 2026.'],
 			array_slice(self::top($lines), 2, 4),
 		);
-		self::assertContains('Donde dice «no comparable», la fila o la columna no existía o tenía otro texto en esa fecha, o en un año entre ella y 2026.', self::top($lines));
+		self::assertContains(self::GREY, self::top($lines));
 		self::assertSame([
 			['Fila', 'Hombres', 'Hombres', 'Hombres', 'Cambio 2024 a 2026'],
 			[null, '2024', '2025', '2026'],
@@ -133,6 +135,16 @@ final class RemWorkbookTest extends RemTestCase {
 			['TOTAL', 10.0, 3.5, 5.0, -5.0],
 		], self::table($lines, 'Fila'));
 		self::assertSame([['Fila', 'Mujeres'], [null, '2026'], ['Fila'], ['Otra'], ['TOTAL']], self::table(self::lines(2026, 6, 'D', 'D15', 'A', comparar: '2026', columnas: '4'), 'Fila'), 'one year has no change');
+	}
+
+	/** P6 A.1 is the same in 2017 and 2026, and the app has no form of a year between. */
+	public function testAYearBehindAFormTheAppHasNotIsExplained(): void {
+		self::junes([2017 => [self::MAIN => [1 => '900']], 2026 => [self::MAIN => [1 => '1004']]]);
+
+		$lines = self::lines(2026, 6, 'P', 'P6', 'A.1', comparar: '2017,2026');
+
+		self::assertContains(['Número de personas en control en el programa', 'no comparable', 1004.0], self::table($lines, 'Fila'));
+		self::assertContains(self::GREY, self::top($lines));
 	}
 
 	/** A19b A: a month with no figure, a column whose months are not added, and a planilla of one of the months. */
