@@ -18,13 +18,13 @@
 	estimate, and an age it has not, with the ages it has.
 -->
 <template>
-	<p v-if="bare">
+	<p v-if="bare" class="estadistica-pinned">
 		{{ bare }}
 	</p>
-	<div v-if="!bare && note" class="estadistica-fila__pedido estadistica-off-paper">
+	<div v-if="!bare && note" class="estadistica-fila__pedido estadistica-pinned estadistica-off-paper">
 		<strong>{{ note.title }}</strong> {{ note.text }}
 	</div>
-	<div v-if="!bare" class="estadistica-fila" :class="{ 'estadistica-fila--sin-edades': !fila.grupos.length, 'estadistica-fila--anios': years.length, 'estadistica-fila--wide': years.length > COLUMNS_ON_A_PAGE }">
+	<div v-if="!bare" class="estadistica-fila estadistica-holds-table" :class="{ 'estadistica-fila--sin-edades': !fila.grupos.length, 'estadistica-fila--anios': years.length, 'estadistica-fila--wide': years.length > COLUMNS_ON_A_PAGE }">
 		<CellsTable
 			v-if="fila.totales.length && years.length"
 			class="estadistica-fila__totales"
@@ -36,7 +36,7 @@
 			</template>
 			<span v-else class="hidden-visually">Columna</span>
 		</CellsTable>
-		<div v-else-if="fila.totales.length" class="estadistica-fila__totales estadistica-fila__cifras">
+		<div v-else-if="fila.totales.length" class="estadistica-fila__totales estadistica-fila__cifras estadistica-pinned">
 			<p v-for="total in totals"
 				:key="total.key"
 				class="estadistica-fila__total"
@@ -47,33 +47,37 @@
 				<small v-if="total.note">{{ total.note }}</small>
 			</p>
 		</div>
-		<DateColumns
-			class="estadistica-fila__fechas"
-			:columna="lead"
-			:name="fila.totales.length ? '' : nameOf(lead)"
-			:fechas="fechas"
-			:at="at"
-			:years="years"
-			:serie="fila.serie"
-			:isBlank="isBlank"
-			@go="$emit('go', $event)" />
-		<div v-if="fila.grupos.length || otherAges" class="estadistica-fila__edades">
-			<p v-if="otherAges">
-				{{ otherAges }}
-			</p>
-			<AgeBars
-				v-for="(grupo, i) in fila.grupos"
-				:key="i"
-				:grupo="grupo"
-				:columnas="columnas"
+		<!-- In the order they are read: at one date, the ages come right after the totals. -->
+		<template v-for="part in years.length ? ['fechas', 'edades'] : ['edades', 'fechas']" :key="part">
+			<DateColumns
+				v-if="part === 'fechas'"
+				class="estadistica-fila__fechas estadistica-pinned"
+				:columna="lead"
+				:name="fila.totales.length ? '' : nameOf(lead)"
 				:fechas="fechas"
 				:at="at"
-				:before="before"
 				:years="years"
-				:isSince="isSince"
-				:marked="marked" />
-		</div>
-		<section v-if="fila.otras.length || years.length || hasState('no_se_suma')" class="estadistica-fila__otras">
+				:serie="fila.serie"
+				:isBlank="isBlank"
+				@go="$emit('go', $event)" />
+			<div v-else-if="fila.grupos.length || otherAges" class="estadistica-fila__edades estadistica-holds-table">
+				<p v-if="otherAges" class="estadistica-pinned">
+					{{ otherAges }}
+				</p>
+				<AgeBars
+					v-for="(grupo, i) in fila.grupos"
+					:key="i"
+					:grupo="grupo"
+					:columnas="columnas"
+					:fechas="fechas"
+					:at="at"
+					:before="before"
+					:years="years"
+					:isSince="isSince"
+					:marked="marked" />
+			</div>
+		</template>
+		<section v-if="fila.otras.length || years.length || hasState('no_se_suma')" class="estadistica-fila__otras estadistica-holds-table">
 			<CellsTable
 				v-if="fila.otras.length"
 				name="En esta misma fila"
@@ -81,7 +85,7 @@
 				:rows="others">
 				<h4>En esta misma fila</h4>
 			</CellsTable>
-			<p class="estadistica-fila__hint">
+			<p class="estadistica-fila__hint estadistica-pinned">
 				El guion (–) significa «sin informar».
 				<template v-if="hasState('no_se_suma')">
 					<span class="estadistica-off-paper">{{ NOT_ADDED_HINT }}</span>
@@ -453,12 +457,6 @@ export default {
 
 	.estadistica-fila > * {
 		grid-area: auto;
-	}
-
-	/* At one date the ages come right after the totals. */
-	.estadistica-fila:not(.estadistica-fila--anios) .estadistica-fila__fechas,
-	.estadistica-fila__otras {
-		order: 1;
 	}
 }
 </style>

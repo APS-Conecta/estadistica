@@ -2253,8 +2253,9 @@ def rem_row_years_walk(page, where):
     return failures
 
 
-# The windows «Consultar el REM» is measured in.
-WINDOWS = {1920: 1080, 1440: 900, 1366: 768, 1280: 800, 768: 1024, 390: 800}
+# The windows «Consultar el REM» is measured in, by width. The first two find the menu folded by the page; out of a phone's
+# width, NcAppNavigation opens it in the last two.
+WINDOWS = {1366: 768, 1280: 800, 768: 1024, 390: 800, 1440: 900, 1920: 1080}
 
 # What of the open view scrolls sideways, and what is not as high as a finger needs.
 SIDEWAYS = """() => [...document.querySelectorAll('.app-content, .app-content *')]
@@ -2270,13 +2271,21 @@ LOW_CONTROLS = """() => {
 # and the tables whose headings or whose names did.
 SCROLLED = """() => {
     const scrollerOf = (n) => n.scrollHeight > n.clientHeight && /auto|scroll/.test(getComputedStyle(n).overflowY) ? n : scrollerOf(n.parentElement)
-    const isIn = ({ left, right }) => left > -1 && right < innerWidth + 1
-    const textOf = (n) => { const range = document.createRange(); range.selectNodeContents(n); return range.getBoundingClientRect() }
+    // The texts under a node that are not wholly in the window; one cut short with an ellipsis takes the width of its box.
+    const lostIn = (node) => {
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), range = document.createRange(), lost = []
+        while (walker.nextNode()) {
+            const text = walker.currentNode, box = text.parentElement
+            range.selectNodeContents(text)
+            const { left, right, width } = (getComputedStyle(box).textOverflow === 'ellipsis' ? box : range).getBoundingClientRect()
+            if (width && text.data.trim() && !box.closest('svg, .hidden-visually') && (left < -1 || right > innerWidth + 1)) lost.push(text)
+        }
+        return lost
+    }
     const tables = [...document.querySelectorAll('.estadistica-seccion, .estadistica-celdas table')]
     const page = scrollerOf(tables[0])
     page.scrollTo(page.scrollWidth, 0)
-    const lost = [...page.querySelectorAll('*')].filter((n) => n.getClientRects().length && !n.closest('table, svg, .hidden-visually')
-        && [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim()) && !isIn(textOf(n))).map((n) => n.textContent.trim().slice(0, 40))
+    const lost = lostIn(page).filter((text) => !text.parentElement.closest('table')).map((text) => text.data.trim().slice(0, 40))
     const loose = tables.flatMap((table) => {
         const head = table.querySelector('thead')
         const names = [...table.querySelectorAll('tbody tr')].map((row) => row.querySelector('th'))
@@ -2284,7 +2293,7 @@ SCROLLED = """() => {
         const top = Math.max(table.getBoundingClientRect().top, page.getBoundingClientRect().top)
         return [
             Math.abs(head.querySelector('th').getBoundingClientRect().top - top) < 2 ? '' : 'headings',
-            names.every((name) => isIn(textOf(name))) ? '' : 'names',
+            names.every((name) => !lostIn(name).length) ? '' : 'names',
         ].filter(Boolean).map((what) => `${what} of ${table.ariaLabel ?? table.caption.textContent.trim()}`)
     })
     const moved = page.scrollLeft
@@ -2312,13 +2321,13 @@ def rem_fits(page, where):
         ("fila", f"{row}/{METAS_YEAR}-06", ".estadistica-edades__barra"),
         ("fila-anios", f"{row}/{years}", ".estadistica-celdas__tono"),
     ):  # fmt: skip
-        page.set_viewport_size({"width": 1920, "height": WINDOWS[1920]})
+        page.set_viewport_size({"width": 1366, "height": WINDOWS[1366]})
         open_address(page, address)
         page.locator(shown).first.wait_for(timeout=30_000)
         for width, height in WINDOWS.items():
             at = f"{where} {place} at {width} px"
             page.set_viewport_size({"width": width, "height": height})
-            menu_opens(page, width > 1023)
+            menu_opens(page, width > 1400)
             failures += letters(page, at)
             sideways = page.evaluate(SIDEWAYS)
             if width > 390 and sideways:
@@ -2358,6 +2367,7 @@ def rem_fits(page, where):
              "Número de personas en control en el programa", "Cantidad", "% del total", "30 de junio de 2017: no comparable"],
         ),
     ):  # fmt: skip
+        page.set_viewport_size({"width": 390, "height": WINDOWS[390]})
         open_address(page, address)
         page.locator(shown).first.wait_for(timeout=30_000)
         page.locator("button.app-navigation-toggle").focus()
@@ -2368,7 +2378,7 @@ def rem_fits(page, where):
             name = page.evaluate(
                 """() => {
                 const n = document.activeElement
-                const label = n.ariaLabel || n.labels?.[0]?.textContent || (n.matches('a, button') ? n.textContent : '')
+                const label = n.ariaLabel || n.labels?.[0]?.textContent || document.getElementById(n.getAttribute('aria-labelledby'))?.textContent || (n.matches('a, button') ? n.textContent : '')
                 return n === document.body ? null : label.trim()
             }"""
             )

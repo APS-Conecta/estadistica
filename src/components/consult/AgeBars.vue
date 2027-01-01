@@ -15,8 +15,8 @@
 	for hombres and one for mujeres, or one alone when the form has no sex.
 -->
 <template>
-	<section class="estadistica-edades" :class="{ 'estadistica-edades--porcentaje': isShare }" :style="isShare ? undefined : { '--numero': `max(46px, ${figure(longest).length}ch + 14px)` }">
-		<div class="estadistica-edades__header">
+	<section class="estadistica-edades estadistica-holds-table" :class="{ 'estadistica-edades--porcentaje': isShare }" :style="isShare ? undefined : { '--numero': `max(46px, ${figure(longest).length}ch + 14px)` }">
+		<div class="estadistica-edades__header estadistica-pinned">
 			<h4>{{ title }}</h4>
 			<div
 				v-if="canShare"
@@ -33,7 +33,7 @@
 				</NcButton>
 			</div>
 		</div>
-		<div v-if="years.length" class="estadistica-edades__tablas">
+		<div v-if="years.length" class="estadistica-edades__tablas estadistica-holds-table">
 			<CellsTable
 				v-for="side in sides"
 				:key="side"
@@ -47,7 +47,7 @@
 				<span v-else class="hidden-visually">Edad</span>
 			</CellsTable>
 		</div>
-		<table v-else :aria-label="title || 'Edades'">
+		<table v-else class="estadistica-pinned" :aria-label="title || 'Edades'">
 			<thead v-if="isPyramid">
 				<tr>
 					<th scope="col">
@@ -81,7 +81,7 @@
 				</tr>
 			</tbody>
 		</table>
-		<p class="estadistica-edades__hint">
+		<p class="estadistica-edades__hint estadistica-pinned">
 			<span v-if="years.length">En cada tabla, mientras más intenso es el color, más alta es la cifra.</span>
 			<span v-else><i class="estadistica-edades__muestra" />{{ capitalized(periodName(fechas[at], isSince)) }}</span>
 			<span v-if="!years.length && hasBefore"><i class="estadistica-edades__muestra estadistica-edades__muestra--antes" />{{ capitalized(periodName(fechas[before], isSince)) }}, un año antes</span>
@@ -413,6 +413,16 @@ export default {
 	height: 16px;
 	background-color: var(--antes);
 	vertical-align: middle;
+}
+
+@media screen and (max-width: 1020px) {
+	.estadistica-edades__tablas {
+		flex-flow: column;
+	}
+
+	.estadistica-edades__tablas > * {
+		flex: none;
+	}
 }
 
 @media (prefers-reduced-motion: no-preference) {

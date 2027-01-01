@@ -237,6 +237,14 @@ export default {
 	line-height: 1;
 }
 
+/* Wider than its date where there are many: it leans inwards at either end, as the numbers do. */
+@media screen {
+	.estadistica-fechas__marca {
+		inset-inline: 50% auto;
+		transform: translateX(calc(-100% * var(--lugar)));
+	}
+}
+
 .estadistica-fechas__anios {
 	display: flex;
 	color: var(--color-text-maxcontrast);

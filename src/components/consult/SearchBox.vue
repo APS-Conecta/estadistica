@@ -67,4 +67,15 @@ export default {
 	flex: 1;
 	min-width: 0;
 }
+
+@media (max-width: 1020px) {
+	.estadistica-buscar {
+		padding-top: 16px;
+	}
+
+	/* The field is the target, and NcTextField keeps its own smaller than its box. */
+	.estadistica-buscar :deep(.input-field__main-wrapper) {
+		height: calc(var(--default-clickable-area) + 2 * var(--border-width-input-focused, 2px));
+	}
+}
 </style>

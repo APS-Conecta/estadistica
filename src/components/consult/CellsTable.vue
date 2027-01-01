@@ -12,7 +12,7 @@
 -->
 <template>
 	<div
-		class="estadistica-celdas"
+		class="estadistica-celdas estadistica-holds-table"
 		:role="isLong ? 'region' : undefined"
 		:aria-label="isLong ? name : undefined"
 		:tabindex="isLong ? 0 : undefined">
@@ -159,6 +159,29 @@ export default {
 .estadistica-celdas .estadistica-celdas__tono {
 	background-color: color-mix(in srgb, var(--color-primary-element) calc(5% + 30% * var(--tono)), var(--color-main-background));
 	color: var(--color-main-text);
+}
+
+/* On a phone the page is its scroll (App.vue), so the headings stay in view too. */
+@media screen and (max-width: 1020px) {
+	.estadistica-celdas {
+		padding-inline: 24px;
+		overflow: visible;
+	}
+
+	.estadistica-celdas table {
+		width: var(--in-sight);
+	}
+
+	.estadistica-celdas thead th {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background-color: var(--color-main-background);
+	}
+
+	.estadistica-celdas thead th:first-child {
+		z-index: 2;
+	}
 }
 
 @media print {

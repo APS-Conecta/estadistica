@@ -246,7 +246,12 @@ export default {
 @media (max-width: 1020px) {
 	.estadistica-fecha strong {
 		flex-basis: 100%;
-		order: -1;
+	}
+
+	/* As high as a finger needs, over the marks. */
+	.estadistica-fecha input {
+		height: var(--default-clickable-area);
+		margin-bottom: calc((var(--thumb) - var(--default-clickable-area)) / 2);
 	}
 }
 </style>

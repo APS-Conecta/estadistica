@@ -4,7 +4,6 @@
 
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import NcSelect from '@nextcloud/vue/components/NcSelect'
 import Consult from './Consult.vue'
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
@@ -92,7 +91,7 @@ const heads = (wrapper) => wrapper.findAll('thead tr').map((tr) => tr.findAll('t
 const lines = (wrapper) => wrapper.findAll('tbody tr').map((tr) => tr.findAll('th, td:not(.estadistica-seccion__evolucion)').map((cell) => cell.text()))
 /** Opens the «Columnas» control, or closes it. NcSelect lists its options at the end of the page. */
 async function toggle(wrapper) {
-	await wrapper.find('.vs__selected-options').trigger('mousedown')
+	await wrapper.find('.estadistica-consult__columnas .vs__selected-options').trigger('mousedown')
 	await flushPromises()
 	return [...document.querySelectorAll('[role="option"]')]
 }
@@ -104,7 +103,7 @@ async function choices(wrapper) {
 async function choose(wrapper, option) {
 	(await toggle(wrapper)).find((one) => one.textContent === option).click()
 	await flushPromises()
-	expect(wrapper.find('.vs__selected').text(), 'the choice stays in view').toBe(option)
+	expect(wrapper.find('.estadistica-consult__columnas .vs__selected').text(), 'the choice stays in view').toBe(option)
 }
 
 describe('Consult', () => {
@@ -119,7 +118,7 @@ describe('Consult', () => {
 		expect(wrapper.text()).toContain('elige una hoja por su número y título')
 		expect(wrapper.find('[aria-pressed="true"]').text(), 'the first serie with a form').toBe('D')
 		await wrapper.find('[aria-label="Serie P"]').trigger('click')
-		const hojas = () => wrapper.findAll('[aria-expanded]')
+		const hojas = () => wrapper.findAll('.estadistica-consult__hoja')
 		expect(hojas().map((one) => one.text())).toEqual(['P6Población en control', 'P7Familias'])
 
 		await hojas()[0].trigger('click')
@@ -159,7 +158,7 @@ describe('Consult', () => {
 		const wrapper = await open(['P', 'P6', 'A.1'])
 		expect(wrapper.find('.estadistica-consult__columnas label').text()).toBe('Columnas')
 		expect(wrapper.find('.estadistica-consult__columnas label').attributes('for')).toBe(wrapper.find('.estadistica-consult__columnas input').attributes('id'))
-		expect(wrapper.find('.vs__selected').text()).toBe('Total')
+		expect(wrapper.find('.estadistica-consult__columnas .vs__selected').text()).toBe('Total')
 		expect(wrapper.find('.vs__clear').isVisible(), 'a choice cannot be cleared').toBe(false)
 		expect(await choices(wrapper)).toEqual(['Total', 'Rango etario', 'Todas las columnas (7)'])
 
@@ -180,7 +179,7 @@ describe('Consult', () => {
 	])('offers no choice of columns when %s', async (why, tabla) => {
 		serve({ ...SECCION, tablas: [{ ...SECCION.tablas[0], ...tabla }] })
 		const wrapper = await open(['P', 'P6', 'A.1'])
-		expect(wrapper.findComponent(NcSelect).exists()).toBe(false)
+		expect(wrapper.find('.estadistica-consult__columnas').exists()).toBe(false)
 		expect(lines(wrapper)[0]).toHaveLength(tabla.columnas.length + 1)
 	})
 
@@ -194,7 +193,7 @@ describe('Consult', () => {
 	it('shows both tables of a sección that has two, whole', async () => {
 		serve({ ...SECCION, tablas: [SECCION.tablas[0], { columnas: COLUMNS.slice(0, 1), filas: [fila(30, ['Otra'], [9])] }] })
 		const wrapper = await open(['P', 'P6', 'A.1'])
-		expect(wrapper.findComponent(NcSelect).exists()).toBe(false)
+		expect(wrapper.find('.estadistica-consult__columnas').exists()).toBe(false)
 		expect(lines(wrapper)[0]).toHaveLength(8)
 		expect(lines(wrapper).at(-1)).toEqual(['Otra', '9'])
 	})
@@ -530,10 +529,10 @@ describe('Consult', () => {
 		const { wrapper } = await walk('P', 'P6', 'A.1')
 		await choose(wrapper, 'Rango etario')
 		await drag(wrapper, 2)
-		expect(wrapper.find('.vs__selected').text()).toBe('Rango etario')
+		expect(wrapper.find('.estadistica-consult__columnas .vs__selected').text()).toBe('Rango etario')
 		await choose(wrapper, 'Todas las columnas (8)')
 		await drag(wrapper, 3)
-		expect(wrapper.find('.vs__selected').text()).toBe('Todas las columnas (7)')
+		expect(wrapper.find('.estadistica-consult__columnas .vs__selected').text()).toBe('Todas las columnas (7)')
 	})
 
 	it('leaves out, when asked, the rows with no figure and the headings with no row left, at any date and sección', async () => {
