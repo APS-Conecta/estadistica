@@ -17,19 +17,21 @@ const INDEX = {
 	] }],
 }
 const FILA = { fila: 13, niveles: ['Personas en control'], codigo: 'P1', encabezado: false, cerrada: false, total: false, sin_columna: false, ilegibles: [], suma: [], celdas: [4], no_suman: ['existencias'], cifras: [[1004]] }
-const seccion = ({ anio, seccion }) => ({
-	anio,
-	serie: 'P',
-	hoja: 'P6',
-	hoja_titulo: 'REM-P6. POBLACIÓN EN CONTROL',
-	seccion,
-	letra: seccion,
-	titulo: 'EN APS AL CORTE',
-	con_manual: anio > 2025 && seccion !== 'B.1',
-	fecha: `${anio}-06`,
-	fechas: [{ mes: `${anio}-06`, origen: 'datos públicos DEIS', fecha_corte: `${anio}-06` }],
-	tablas: [{ columnas: [{ columna: 4, niveles: ['T O T A L'] }], filas: [FILA] }],
-})
+function seccion({ anio, seccion }) {
+	return {
+		anio,
+		serie: 'P',
+		hoja: 'P6',
+		hoja_titulo: 'REM-P6. POBLACIÓN EN CONTROL',
+		seccion,
+		letra: seccion,
+		titulo: 'EN APS AL CORTE',
+		con_manual: anio > 2025 && seccion !== 'B.1',
+		fecha: `${anio}-06`,
+		fechas: [{ mes: `${anio}-06`, origen: 'datos públicos DEIS', fecha_corte: `${anio}-06` }],
+		tablas: [{ columnas: [{ columna: 4, niveles: ['T O T A L'] }], filas: [FILA] }],
+	}
+}
 const fila = ({ anio }) => ({ anio, serie: 'P', hoja: 'P6', seccion: 'A.1', fila: 13, niveles: FILA.niveles, codigo: 'P1', cerrada: true, fechas: [], columnas: [], totales: [], grupos: [], otras: [], otras_edades: [], marcas: { cosas: [], faltan: [], edades: [] } })
 const MANUAL = { titulo: 'Manual Serie REM P 2027, versión 1.0', anio: 2027, pagina: 116, texto: ['Definiciones operacionales:', 'Registrar <b>personas</b>.'], sigue: null }
 

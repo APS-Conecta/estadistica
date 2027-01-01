@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 APS Conecta
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Writes seeds/manual-rem.json: what DEIS's manuals say of each sección of the REM (docs/adr/0016).
@@ -78,16 +77,19 @@ GAP = 1.6
 COLUMN = 25
 WIDE = 0.62
 
-HEADER = re.compile(r"MANUAL REM 20\d\d", re.I)
+HEADER = re.compile(r"MANUAL REM 20\d\d", re.IGNORECASE)
 HOJA = re.compile(
-    r"(?:SECCIONES (?:DEL )?)?REM\s*-?\s*([ABDP]M?[-.\s]*\d*\s*(?:AR|[AB])?)\b", re.I
+    r"(?:SECCIONES (?:DEL )?)?REM\s*-?\s*([ABDP]M?[-.\s]*\d*\s*(?:AR|[AB])?)\b",
+    re.IGNORECASE,
 )
 SECCION = re.compile(
-    r"Secci[oó]n\b\s*([A-Z]{1,2}(?:\s*[.:]?\s*\d+)*)\s*[:.\-–]*\s+(.*)", re.I
+    r"Secci[oó]n\b\s*([A-Z]{1,2}(?:\s*[.:]?\s*\d+)*)\s*[:.\-–]*\s+(.*)", re.IGNORECASE
 )
-OPERATIONAL = re.compile(r"Definici[oó]n(es)? (conceptuales y )?operacional(es)?\W*", re.I)
-CONCEPTUAL = re.compile(r"Definici[oó]n(es)? conceptual(es)?\W*", re.I)
-RULES = re.compile(r"Reglas? de consistencia\b.*", re.I)
+OPERATIONAL = re.compile(
+    r"Definici[oó]n(es)? (conceptuales y )?operacional(es)?\W*", re.IGNORECASE
+)
+CONCEPTUAL = re.compile(r"Definici[oó]n(es)? conceptual(es)?\W*", re.IGNORECASE)
+RULES = re.compile(r"Reglas? de consistencia\b.*", re.IGNORECASE)
 PARTS = (OPERATIONAL, CONCEPTUAL, RULES)
 TABLE = re.compile(r"Tabla\b")
 ITEM = re.compile(r"[•▪\-–*]\s|o\s(?=[A-ZÁÉÍÓÚ])|[A-Za-z]?\.?\d{1,2}[.):]\s|[a-z]\)\s")
@@ -147,7 +149,7 @@ def lines(pdf):
     for page in pypdf.PdfReader(io.BytesIO(pdf)).pages:
         drawn = [[]]
 
-        def visit(text, cm, tm, font, size):
+        def visit(text, cm, tm, font, size, drawn=drawn):
             x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
             y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
             name = str((font or {}).get("/BaseFont", ""))
@@ -191,9 +193,7 @@ def secciones(pdf):
             if line.is_bold and line.size >= SMALL_TITLE and not is_open
             else None
         )
-        if not named and (
-            not is_title or line.is_part(*PARTS)
-        ):
+        if not named and (not is_title or line.is_part(*PARTS)):
             if seccion:
                 seccion["lines"].append(line)
         elif named:
@@ -201,7 +201,6 @@ def secciones(pdf):
                 "hoja": hoja,
                 "letra": folded(named[1]),
                 "titulo": named[2],
-                "pagina": line.page,
                 "lines": [],
             }
             yield seccion
@@ -215,9 +214,7 @@ def secciones(pdf):
 
 def part(found):
     """The lines that say what the sección registers, their heading the first."""
-    starts = [
-        n for n, line in enumerate(found) if line.is_part(*PARTS)
-    ]
+    starts = [n for n, line in enumerate(found) if line.is_part(*PARTS)]
     parts = [found[a:b] for a, b in zip(starts, [*starts[1:], None])]
     for kind in (OPERATIONAL, CONCEPTUAL):
         for lines_of in parts:

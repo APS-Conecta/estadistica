@@ -23,7 +23,7 @@
 #     a Spanish 400, and the commitment queues the Resumen's rebuild, which
 #     the background work stores (docs/adr/0009)
 #   - no route of preguntas, tableros, fuentes or consultas answers (404), and
-#     openapi.json names indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/fila, rem/hojas and rem/seccion alone
+#     openapi.json names indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/fila, rem/hojas, rem/manual and rem/seccion alone
 #   - «Consultar el REM»: its routes are open to any user and refuse in
 #     Spanish an install with no establishment and a serie the REM does not have;
 #     a question is answered, one too long is refused, and neither is in the
@@ -596,9 +596,9 @@ for route in 'GET preguntas' 'GET preguntas/1' 'GET tableros' 'GET tableros/1' '
 		"$route is 404" \
 		"$route is NOT 404"
 done
-is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas rem/buscar rem/comparacion rem/evolucion rem/fila rem/hojas rem/seccion resumen' \
+is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas rem/buscar rem/comparacion rem/evolucion rem/fila rem/hojas rem/manual rem/seccion resumen' \
 	"openapi.json names indicadores, resumen, planillas and those of «Consultar el REM» alone" \
-	"openapi.json names other routes than indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/fila, rem/hojas and rem/seccion"
+	"openapi.json names other routes than indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/fila, rem/hojas, rem/manual and rem/seccion"
 
 # --- the icon ----------------------------------------------------------------
 icon="$(web_as admin "$ADMIN_TOKEN" -o /dev/null -w '%{http_code} %{content_type} %{size_download}' \

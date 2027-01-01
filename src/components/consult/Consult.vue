@@ -38,6 +38,9 @@
 	the rows that fit take the place of the sección, at #/rem/buscar. No address
 	has the question: its text and its answer last while the page is open.
 
+	«Qué dice el manual» opens what DEIS's manual says of the sección, in it and in
+	its rows' pages: GET rem/manual, asked for when it is opened.
+
 	What the question sets of the row is said under the box and is in the row's
 	address as any other choice: its date, its years or desde-enero and, after
 	them, marcar/<what to mark in its columns>, which stays while that row is open.
@@ -249,7 +252,20 @@
 					<NcCheckboxRadioSwitch v-if="seccion && !row" v-model="onlyFilled">
 						Solo filas con datos
 					</NcCheckboxRadioSwitch>
+					<NcButton
+						v-if="seccion?.con_manual"
+						class="estadistica-consult__manual"
+						variant="tertiary"
+						:aria-expanded="isManualOpen ? 'true' : 'false'"
+						@click="isManualOpen = !isManualOpen">
+						{{ isManualOpen ? 'Ocultar el manual' : 'Qué dice el manual' }}
+					</NcButton>
 				</div>
+				<ManualText
+					v-if="manualAsked"
+					:manual="manual"
+					:anio="seccion.anio"
+					:failed="manualFailed" />
 				<NcNoteCard v-if="refused" :type="refused.type">
 					{{ refused.text }}
 				</NcNoteCard>
@@ -348,6 +364,7 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import DateSlider from './DateSlider.vue'
 import FoundRows from './FoundRows.vue'
+import ManualText from './ManualText.vue'
 import RowPage from './RowPage.vue'
 import SearchBox from './SearchBox.vue'
 import SeccionTable from './SeccionTable.vue'
@@ -401,7 +418,7 @@ function once(answers, key, ask) {
 export default {
 	name: 'RemConsult',
 
-	components: { DateSlider, FoundRows, NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper, NcNoteCard, NcSelect, RowPage, SearchBox, SeccionTable, Spinner, YearsControls },
+	components: { DateSlider, FoundRows, ManualText, NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper, NcNoteCard, NcSelect, RowPage, SearchBox, SeccionTable, Spinner, YearsControls },
 
 	props: {
 		/** What the address names, in its order; empty when it names no sección. */
@@ -457,6 +474,10 @@ export default {
 			/** GET rem/evolucion of the sección shown, in its first column shown; and whether it could not be read. */
 			evolucion: null,
 			isLineless: false,
+			/** Whether what the manual says of the sección is open; GET rem/manual, and why it could not be read. */
+			isManualOpen: false,
+			manual: null,
+			manualFailed: '',
 		}
 	},
 
@@ -692,6 +713,15 @@ export default {
 			return JSON.stringify({ anio, serie, hoja, seccion, columna: this.comparacion ? this.comparacion.columna ?? undefined : this.group?.columns[0].columna })
 		},
 
+		/** What to ask GET rem/manual, as text; '' while it is closed, and for a sección with none. */
+		manualAsked() {
+			if (!this.isManualOpen || !this.seccion?.con_manual) {
+				return ''
+			}
+			const { anio, serie, hoja, seccion } = this.seccion
+			return JSON.stringify({ anio, serie, hoja, seccion })
+		},
+
 		/** The first and the last date of evolucion. */
 		span() {
 			const { fechas } = this.evolucion
@@ -702,6 +732,7 @@ export default {
 	watch: {
 		place: 'follow',
 		line: 'askEvolucion',
+		manualAsked: 'askManual',
 
 		/**
 		 * The focus goes where the person was pressing: to the way back in a row, and to that row in its sección.
@@ -720,11 +751,12 @@ export default {
 	},
 
 	created() {
-		/** The year's answers, by year: GET rem/hojas, and GET rem/seccion of the sección open. Each is asked for once, and so is each of its columns' GET rem/evolucion and each of its GET rem/comparacion. */
+		/** The year's answers, by year: GET rem/hojas, and GET rem/seccion of the sección open. Each is asked for once, and so is each of its columns' GET rem/evolucion, each of its GET rem/comparacion and its GET rem/manual. */
 		this.indexes = new Map()
 		this.secciones = new Map()
 		this.evoluciones = new Map()
 		this.comparaciones = new Map()
+		this.manuales = new Map()
 		/** GET rem/fila, by row and year. */
 		this.filas = new Map()
 		/** How many questions were asked: an answer of an earlier one is dropped. */
@@ -907,6 +939,26 @@ export default {
 			}
 		},
 
+		/** @param {string} place what to ask, or '' for nothing; an answer that comes when it is another one is dropped */
+		async askManual(place) {
+			Object.assign(this, { manual: null, manualFailed: '' })
+			if (!place) {
+				return
+			}
+			try {
+				const answer = await once(this.manuales, place, () => ocsGet('rem/manual', JSON.parse(place)))
+				if (place === this.manualAsked) {
+					this.manual = answer
+				}
+			} catch (error) {
+				warnError('could not read the manual', error)
+				const text = await ocsMessageFrom(error, 'No se pudo leer el manual. Revisa la conexión e inténtalo de nuevo.')
+				if (place === this.manualAsked) {
+					this.manualFailed = text
+				}
+			}
+		},
+
 		/** Shows what the address names, in the list and beside it. A date of the sección already open leaves in place all it can. */
 		async follow() {
 			if (!this.index) {
@@ -921,8 +973,9 @@ export default {
 				this.secciones = new Map()
 				this.evoluciones = new Map()
 				this.comparaciones = new Map()
+				this.manuales = new Map()
 				this.filas = new Map()
-				Object.assign(this, { seccion: null, comparacion: null, fila: null, chosen: '' })
+				Object.assign(this, { seccion: null, comparacion: null, fila: null, chosen: '', isManualOpen: false })
 			}
 			const row = this.row
 			if (row !== this.lastRow) {
@@ -1285,6 +1338,10 @@ export default {
 .estadistica-consult__fecha {
 	flex: 1 1 480px;
 	min-width: 0;
+}
+
+.estadistica-consult__manual {
+	margin-inline-start: auto;
 }
 
 .estadistica-consult__header p {

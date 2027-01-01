@@ -156,7 +156,7 @@ final class ManualTest extends TestCase {
 
 		$same = self::of(2029, 'P', 'P6', 'A.1', [2029 => $form]);
 		self::assertSame([2027, 116], [$same['anio'], $same['pagina']]);
-		self::assertSame(116, self::of(2029, 'P', 'P6', 'A.1', $with(['titulo' => "Población  en control en APS al corte"]))['pagina'] ?? null, 'capitals, accents and spaces are not the title');
+		self::assertSame(116, self::of(2029, 'P', 'P6', 'A.1', $with(['titulo' => 'Población  en control en APS al corte']))['pagina'] ?? null, 'capitals, accents and spaces are not the title');
 		self::assertNull(self::of(2029, 'P', 'P6', 'A.1', $with(['titulo' => 'POBLACIÓN EN CONTROL EN OTRA PARTE'])));
 		self::assertNull(self::of(2029, 'P', 'P6', 'Z.9', $with(['letra' => 'Z.9'])));
 		self::assertNull(self::of(2029, 'P', 'P6', 'A.1', [2029 => $form, 2027 => []]), 'with no form of 2027 to compare');
