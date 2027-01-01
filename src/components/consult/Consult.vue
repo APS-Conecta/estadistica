@@ -118,7 +118,7 @@
 			</ul>
 		</div>
 
-		<div class="estadistica-consult__content">
+		<div class="estadistica-consult__content" :class="{ 'estadistica-consult__content--manual': manualAsked }">
 			<FoundRows
 				v-if="listed && isSearch"
 				:question="listed.question"
@@ -1365,6 +1365,15 @@ export default {
 
 .estadistica-consult__scroll--unseen {
 	visibility: hidden;
+}
+
+/* The manual leaves a low window too little height for the table: what is beside the list scrolls, and the table inside it. */
+.estadistica-consult__content--manual {
+	overflow-y: auto;
+}
+
+.estadistica-consult__content--manual > .estadistica-consult__scroll {
+	flex: 1 0 280px;
 }
 
 @media (prefers-reduced-motion: no-preference) {

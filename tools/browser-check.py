@@ -2402,6 +2402,7 @@ def rem_manual(page, where):
                 left >= 200,
                 f"at {width} px the manual leaves the table {left} px of height",
             )
+            text.scroll_into_view_if_needed()
             page.screenshot(path=str(SHOTS / f"{where}-rem-manual-{width}-{theme}.png"))
     page.emulate_media(color_scheme="light")
     page.set_viewport_size({"width": 1280, "height": 800})
