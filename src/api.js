@@ -28,6 +28,21 @@ export async function ocsGet(path, params = {}) {
 }
 
 /**
+ * Saves the file a route answers with, under the name the server gives it.
+ *
+ * @param path
+ * @param params
+ */
+export async function ocsSave(path, params) {
+	const { data, headers } = await axios.get(ocsUrl(path), { params, responseType: 'blob' })
+	const href = URL.createObjectURL(data)
+	const [, download] = headers['content-disposition'].match(/filename="?([^";]+)/)
+	Object.assign(document.createElement('a'), { href, download }).click()
+	// Safari reads it after the click.
+	setTimeout(() => URL.revokeObjectURL(href), 60_000)
+}
+
+/**
  *
  * @param path
  * @param body
@@ -39,13 +54,22 @@ export async function ocsPost(path, body) {
 
 /**
  * messageFrom, one envelope deeper: an OCS refusal carries its Spanish
- * sentence at ocs.data.message (ApiController::refuse).
+ * sentence at ocs.data.message (ApiController::refuse), in a Blob when a file
+ * was asked for.
  *
  * @param error
  * @param fallback
  */
-export function ocsMessageFrom(error, fallback) {
-	return messageFrom({ response: { data: error?.response?.data?.ocs?.data } }, fallback)
+export async function ocsMessageFrom(error, fallback) {
+	let body = error?.response?.data
+	if (body instanceof Blob) {
+		try {
+			body = JSON.parse(await body.text())
+		} catch {
+			return fallback
+		}
+	}
+	return messageFrom({ response: { data: body?.ocs?.data } }, fallback)
 }
 
 export { messageFrom, safeError, warnError }

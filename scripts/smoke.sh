@@ -23,11 +23,12 @@
 #     a Spanish 400, and the commitment queues the Resumen's rebuild, which
 #     the background work stores (docs/adr/0009)
 #   - no route of preguntas, tableros, fuentes or consultas answers (404), and
-#     openapi.json names indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/fila, rem/hojas, rem/manual and rem/seccion alone
+#     openapi.json names indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/excel, rem/fila, rem/hojas, rem/manual and rem/seccion alone
 #   - «Consultar el REM»: its routes are open to any user and refuse in
 #     Spanish an install with no establishment and a serie the REM does not have;
 #     a question is answered, one too long is refused, and neither is in the
-#     database, in Nextcloud's log or in Apache's (#296)
+#     database, in Nextcloud's log or in Apache's (#296); «Excel» is a workbook
+#     to save under its own name, whose type no browser guesses (#300)
 #   - the icon serves, the .htaccess holes stay shut, the bundles and the tabs'
 #     chunks build and serve, and openapi.json regenerates without drift once
 #     the OCS surface exists, from a composer.phar that must be the pinned build
@@ -429,7 +430,7 @@ expect "$BODY" '"serie":"BS"' \
 
 # «Consultar el REM»: open to every account, and with no establishment it says what is missing.
 REM="$BASE/ocs/v2.php/apps/$APP/api/v1/rem"
-for route in 'hojas' 'seccion?anio=2026&serie=P&hoja=P6&seccion=A.1' 'fila?anio=2026&serie=P&hoja=P6&seccion=A.1&fila=P6221000'; do
+for route in 'hojas' 'seccion?anio=2026&serie=P&hoja=P6&seccion=A.1' 'fila?anio=2026&serie=P&hoja=P6&seccion=A.1&fila=P6221000' 'excel?anio=2026&mes=6&serie=P&hoja=P6&seccion=A.1'; do
 	fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$REM/$route"
 	is "$CODE" '422' \
 		"rem/${route%%\?*} refuses an install with no establishment (422)" \
@@ -543,6 +544,15 @@ expect "$BODY" 'Esa serie no existe' \
 	"the 422 is the Spanish sentence" \
 	"the 422 does NOT carry the Spanish sentence"
 
+# «Excel» (#300): what the page saves comes as a workbook, under its name.
+excel="$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -o /dev/null -D - "$REM/excel?anio=2026&mes=6&serie=P&hoja=P6&seccion=A.1" | tr -d '\r')"
+for header in ' 200 ' 'Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' \
+	'Content-Disposition: attachment; filename=REM-P6-A.1-2026-06.xlsx' 'X-Content-Type-Options: nosniff'; do
+	expect "$excel" "$header" \
+		"rem/excel answers «$header»" \
+		"rem/excel does NOT answer «$header»"
+done
+
 # A question stays in the request (#296): with the log at its most, none of its words is kept anywhere. The mark is no
 # other text of this run.
 MARK="xqztpregunta$(date +%s%N)"
@@ -596,9 +606,9 @@ for route in 'GET preguntas' 'GET preguntas/1' 'GET tableros' 'GET tableros/1' '
 		"$route is 404" \
 		"$route is NOT 404"
 done
-is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas rem/buscar rem/comparacion rem/evolucion rem/fila rem/hojas rem/manual rem/seccion resumen' \
+is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas rem/buscar rem/comparacion rem/evolucion rem/excel rem/fila rem/hojas rem/manual rem/seccion resumen' \
 	"openapi.json names indicadores, resumen, planillas and those of «Consultar el REM» alone" \
-	"openapi.json names other routes than indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/fila, rem/hojas, rem/manual and rem/seccion"
+	"openapi.json names other routes than indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/excel, rem/fila, rem/hojas, rem/manual and rem/seccion"
 
 # --- the icon ----------------------------------------------------------------
 icon="$(web_as admin "$ADMIN_TOKEN" -o /dev/null -w '%{http_code} %{content_type} %{size_download}' \

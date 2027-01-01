@@ -210,3 +210,115 @@ describe('what is open, on paper', () => {
 		expect(print(await open('Z', '2026-02'))).toBeUndefined()
 	})
 })
+
+describe('what is open, as an Excel file', () => {
+	const TABLE = { anio: 2026, serie: 'A', hoja: 'A01', seccion: 'A' }
+	const excel = (wrapper) => wrapper.findAll('button').find((one) => one.text().endsWith('Excel'))
+	const asked = () => get.mock.calls.filter(([url]) => url.endsWith('/rem/excel')).map(([, options]) => options)
+	let reply
+
+	beforeEach(() => {
+		saved = {}
+		serve()
+		const read = get.getMockImplementation()
+		reply = async () => ({ data: new Blob(['xlsx']), headers: { 'content-disposition': 'attachment; filename=REM-A01-A-2026-02.xlsx' } })
+		get.mockClear()
+		get.mockImplementation((url, options) => url.endsWith('/rem/excel') ? reply() : read(url, options))
+		URL.createObjectURL = vi.fn(() => 'blob:file')
+		URL.revokeObjectURL = vi.fn()
+		vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+	})
+	afterEach(() => {
+		vi.restoreAllMocks()
+		delete URL.createObjectURL
+		delete URL.revokeObjectURL
+	})
+
+	it('asks for the table or the row on screen with what its controls chose, and no figure', async () => {
+		for (const [place, params] of [
+			[['A', '2026-02'], { ...TABLE, mes: 2, con_datos: false }],
+			[['A', '2026-03', 'desde-enero'], { ...TABLE, mes: 3, desde_enero: true, con_datos: false }],
+			[['A', 'comparar', '2025,2026', '02', '2026'], { ...TABLE, mes: 2, comparar: '2025,2026', columnas: '3', con_datos: false }],
+			[['A', 'fila', '01010101', '2026-02'], { ...TABLE, mes: 2, fila: '01010101' }],
+			[['A', 'fila', '15', 'comparar', '2025,2026', '02', '2026'], { ...TABLE, mes: 2, fila: '15', comparar: '2025,2026' }],
+		]) {
+			get.mockClear()
+			await excel(await open(...place)).trigger('click')
+			expect(asked()).toEqual([{ params: { desde_enero: false, ...params }, responseType: 'blob' }])
+		}
+	})
+
+	it('asks for the group of columns and the rows with figures the table shows', async () => {
+		const read = get.getMockImplementation()
+		get.mockImplementation(async (url, options) => {
+			const answer = await read(url, options)
+			if (url.endsWith('/rem/seccion')) {
+				answer.data.ocs.data.tablas[0].columnas = [3, 4, 5, 6, 7, 8].map((columna) => ({ columna, niveles: [columna < 5 ? 'TOTAL' : 'EDAD', `Columna ${columna}`] }))
+			}
+			return answer
+		})
+		const wrapper = await open('A', '2026-02')
+		await wrapper.findComponent({ name: 'NcCheckboxRadioSwitch' }).vm.$emit('update:modelValue', true)
+		await excel(wrapper).trigger('click')
+		await flushPromises()
+		expect(asked()[0].params).toMatchObject({ columnas: '3,4', con_datos: true })
+
+		await wrapper.findComponent({ name: 'NcSelect' }).vm.$emit('update:modelValue', { id: 'todas' })
+		await excel(wrapper).trigger('click')
+		expect(asked()[1].params.columnas).toBeUndefined()
+	})
+
+	it('saves the file under its name, and waits for it with the button off', async () => {
+		let arrive
+		const file = await reply()
+		reply = () => new Promise((resolve) => {
+			arrive = () => resolve(file)
+		})
+		const wrapper = await open('A', '2026-02')
+		await excel(wrapper).trigger('click')
+		expect(excel(wrapper).attributes('disabled')).toBeDefined()
+
+		arrive()
+		await flushPromises()
+		const [link] = HTMLAnchorElement.prototype.click.mock.contexts
+		expect([link.download, link.href]).toEqual(['REM-A01-A-2026-02.xlsx', 'blob:file'])
+		expect(excel(wrapper).attributes('disabled')).toBeUndefined()
+	})
+
+	it('says why there is no file, until another place opens', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {})
+		const refusal = new Blob([JSON.stringify({ ocs: { data: { message: 'Esa sección no tiene esa columna.' } } })])
+		for (const [error, text] of [
+			[{ response: { status: 422, data: refusal } }, 'Esa sección no tiene esa columna.'],
+			[{}, 'No se pudo crear el archivo de Excel. Revisa la conexión e inténtalo de nuevo.'],
+		]) {
+			reply = async () => {
+				throw Object.assign(new Error(), error)
+			}
+			const wrapper = await open('A', '2026-02')
+			await excel(wrapper).trigger('click')
+			await vi.waitFor(() => expect(wrapper.text()).toContain(text))
+			expect(excel(wrapper).attributes('disabled')).toBeUndefined()
+
+			await wrapper.setProps({ place: ['A', 'A01', 'A', '2026-03'] })
+			await flushPromises()
+			expect(wrapper.text()).not.toContain(text)
+		}
+	})
+
+	it('does not say it of a place left before the answer came', async () => {
+		vi.spyOn(console, 'warn').mockImplementation(() => {})
+		let fail
+		reply = () => new Promise((resolve, reject) => {
+			fail = reject
+		})
+		const wrapper = await open('A', '2026-02')
+		await excel(wrapper).trigger('click')
+		await wrapper.setProps({ place: ['A', 'A01', 'A', '2026-03'] })
+		await flushPromises()
+		fail(new Error())
+		await flushPromises()
+		expect(wrapper.text()).not.toContain('No se pudo crear')
+		expect(excel(wrapper).attributes('disabled')).toBeUndefined()
+	})
+})

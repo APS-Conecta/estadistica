@@ -10,6 +10,7 @@ namespace OCA\Estadistica\Tests\Integration;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Consult\RemForm;
 use OCA\Estadistica\Consult\RemSearch;
+use OCA\Estadistica\Consult\RemWorkbook;
 use OCA\Estadistica\Controller\RemController;
 use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
@@ -34,7 +35,7 @@ final class RemSearchTest extends RemTestCase {
 
 	/** The controller over another cache: the server's own keeps nothing in PHP's command line. */
 	private static function over(ICacheFactory $caches): RemController {
-		return new RemController(Server::get(IRequest::class), Server::get(RemForm::class), new RemSearch(Server::get(RemForm::class), Server::get(Catalog::class), $caches, Server::get(IAppManager::class)));
+		return new RemController(Server::get(IRequest::class), Server::get(RemForm::class), new RemSearch(Server::get(RemForm::class), Server::get(Catalog::class), $caches, Server::get(IAppManager::class)), Server::get(RemWorkbook::class));
 	}
 
 	/** «P6 A.1 25» */

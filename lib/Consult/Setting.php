@@ -36,7 +36,8 @@ final class Setting {
 		. '|(?<!\bhace |\bultimos |\ben |\bdurante )(?<upTo>hasta )?(?<years>\d{1,3}) (?<yearsUnit>anos?)'
 		. ')\b(?! de (?:' . self::MONTH . ')\b)/';
 
-	private const MONTH = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre';
+	/** The twelve, in their order. */
+	public const MONTH = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre';
 
 	private const YEAR = '20[1-9]\d';
 
