@@ -19,6 +19,10 @@
 	comparar/<years>/<month>, always the year of the form that gives the sección
 	its name, and last the column, by its number in that form. Each choice is a
 	history entry.
+
+	A row of the sección opens its own page, on the whole width, with the same
+	slider. Its address has fila/<row> before the date: the row's código or, for
+	one with none, its number in the form that names the sección.
 -->
 <template>
 	<NcNoteCard v-if="failed" type="error">
@@ -30,7 +34,11 @@
 	</div>
 
 	<section v-else class="estadistica-consult">
-		<div class="estadistica-consult__list" role="group" aria-label="Hojas del REM">
+		<div
+			v-show="!row"
+			class="estadistica-consult__list"
+			role="group"
+			aria-label="Hojas del REM">
 			<div class="estadistica-consult__series" role="group" aria-label="Serie">
 				<NcButton
 					v-for="one in index.series"
@@ -85,8 +93,25 @@
 			</div>
 			<template v-else>
 				<header v-if="seccion" class="estadistica-consult__header">
-					<p>{{ seccion.hoja }} · {{ hojaTitle(seccion.hoja_titulo) }}</p>
-					<h3>{{ title }}</h3>
+					<template v-if="row">
+						<NcButton
+							ref="back"
+							class="estadistica-consult__volver"
+							variant="tertiary"
+							@click="$emit('open', placeAt(mes, []))">
+							<template #icon>
+								<NcIconSvgWrapper :path="mdiArrowLeft" />
+							</template>
+							{{ seccion.hoja }}, {{ title }}
+						</NcButton>
+						<h3 v-if="fila && !refused">
+							<span v-if="rowName.above" class="estadistica-consult__encima">{{ rowName.above }}: </span>{{ rowName.own }}
+						</h3>
+					</template>
+					<template v-else>
+						<p>{{ seccion.hoja }} · {{ hojaTitle(seccion.hoja_titulo) }}</p>
+						<h3>{{ title }}</h3>
+					</template>
 					<template v-if="!refused && comparacion">
 						<p>{{ capitalized(cutName(seccion.serie, shown.slice(5))) }} de cada año. {{ origins }}</p>
 						<p v-if="!hasState('cifra')">
@@ -101,19 +126,19 @@
 							{{ capitalized(dateName(seccion.serie, shown)) }}. {{ capitalized(originText(seccion.fechas[at].origen, seccion.fechas[at].fecha_corte)) }}.
 						</p>
 						<p v-else>
-							El centro no informó esta sección en {{ seccion.fecha ? dateName(seccion.serie, shown) : seccion.anio }}.
+							El centro no informó {{ row ? 'la sección de esta fila' : 'esta sección' }} en {{ seccion.fecha ? dateName(seccion.serie, shown) : seccion.anio }}.
 						</p>
-						<p v-if="hasRow((fila) => fila.sin_columna)">
-							En las filas con †, el archivo del DEIS de {{ seccion.anio }} no dice en qué columna va una cifra, y esa cifra queda en blanco.
+						<p v-if="hasRow((one) => one.sin_columna)">
+							{{ row ? 'En esta fila' : 'En las filas con †' }}, el archivo del DEIS de {{ seccion.anio }} no dice en qué columna va una cifra, y esa cifra queda en blanco.
 						</p>
 						<p v-if="hasRow(isUnread)">
-							En los totales con ‡, el archivo del DEIS de {{ seccion.anio }} no dice qué cifras se suman, y esa casilla queda en blanco.
+							{{ row ? 'En este total' : 'En los totales con ‡' }}, el archivo del DEIS de {{ seccion.anio }} no dice qué cifras se suman, y esa casilla queda en blanco.
 						</p>
 					</template>
 				</header>
 				<div class="estadistica-consult__controls">
 					<div
-						v-if="dates.length"
+						v-if="dates.length && !row"
 						class="estadistica-consult__vista"
 						role="group"
 						aria-label="Qué fechas ver">
@@ -153,14 +178,14 @@
 						:modelValue="columna"
 						@update:modelValue="compareColumn($event.id)" />
 					<NcSelect
-						v-else-if="!comparing && groups.length"
+						v-else-if="!comparing && !row && groups.length"
 						class="estadistica-consult__columnas"
 						inputLabel="Columnas"
 						:options="groups"
 						:clearable="false"
 						:modelValue="group"
 						@update:modelValue="chosen = $event.id" />
-					<NcCheckboxRadioSwitch v-if="seccion" v-model="onlyFilled">
+					<NcCheckboxRadioSwitch v-if="seccion && !row" v-model="onlyFilled">
 						Solo filas con datos
 					</NcCheckboxRadioSwitch>
 				</div>
@@ -170,7 +195,21 @@
 				<!-- Focusable: a person without a mouse scrolls it with the arrows. Unseen while a date has no table, it keeps
 				     where it was scrolled to. -->
 				<div
-					v-if="seccion"
+					v-if="row && fila && !refused"
+					class="estadistica-consult__scroll"
+					:class="{ 'estadistica-consult__scroll--waiting': isWaiting }"
+					role="region"
+					:aria-label="rowName.own"
+					:aria-busy="isWaiting ? 'true' : 'false'"
+					tabindex="0">
+					<RowPage :fila="fila" :mes="shown" @go="$emit('open', placeAt($event))" />
+				</div>
+				<div v-else-if="row && !refused" class="estadistica-consult__wait">
+					<Spinner label="Cargando la fila…" />
+				</div>
+				<div
+					v-else-if="seccion && !row"
+					ref="rows"
 					class="estadistica-consult__scroll"
 					:class="{ 'estadistica-consult__scroll--waiting': isWaiting, 'estadistica-consult__scroll--unseen': refused }"
 					role="region"
@@ -191,19 +230,20 @@
 						:evolucion="evolucion"
 						:comparacion="comparacion"
 						:heading="columnas.length ? [] : tabla.columnas[0]?.niveles"
-						:onlyFilled="onlyFilled" />
+						:onlyFilled="onlyFilled"
+						@open="openRow" />
 					<p v-if="!seccion.tablas.length">
 						El formulario no tiene filas con código en esta sección.
 					</p>
 					<p v-else class="estadistica-consult__hint">
-						El guion (–) significa «sin informar».
-						<template v-if="hasRow((fila) => fila.cerrada)">
+						Elige una fila para ver su detalle. El guion (–) significa «sin informar».
+						<template v-if="hasRow((one) => one.cerrada)">
 							En gris, las filas que el formulario tiene cerradas.
 						</template>
 						<template v-if="hasState('no_comparable')">
 							En gris, un año que no se compara: en él, o en uno entre ese y {{ seccion.anio }}, la fila o la columna no existía o tenía otro texto.
 						</template>
-						<template v-if="comparacion && hasRow((fila) => fila.suma.length)">
+						<template v-if="comparacion && hasRow((one) => one.suma.length)">
 							Lo que suma cada total es del formulario de {{ seccion.anio }}; cada año usa la fórmula de su propio formulario.
 						</template>
 						<template v-if="evolucion?.fechas.length">
@@ -222,14 +262,17 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import DateSlider from './DateSlider.vue'
+import RowPage from './RowPage.vue'
 import SeccionTable from './SeccionTable.vue'
 import YearsControls from './YearsControls.vue'
 import { ocsGet, ocsMessageFrom, warnError } from '../../api.js'
 import { Spinner } from '../../aps/spinner.js'
 import { hojaTitle, normalText } from '../../form-text.js'
+import { mdiArrowLeft } from '../../icons.js'
 import { cutName, dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
 import { isUnread } from './totals.js'
@@ -242,6 +285,9 @@ const NO_DATE = /^(\d{4})?$/
 
 /** What an address has in the place of its date when it compares years. */
 const COMPARE = 'comparar'
+
+/** What an address has after its sección when it opens a row, before the row's name. */
+const ROW = 'fila'
 
 /** The id of the choice that shows every column. */
 const ALL = 'todas'
@@ -265,7 +311,7 @@ function once(answers, key, ask) {
 export default {
 	name: 'RemConsult',
 
-	components: { DateSlider, NcButton, NcCheckboxRadioSwitch, NcNoteCard, NcSelect, SeccionTable, Spinner, YearsControls },
+	components: { DateSlider, NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper, NcNoteCard, NcSelect, RowPage, SeccionTable, Spinner, YearsControls },
 
 	props: {
 		/** What the address names, in its order; empty when it names no sección. */
@@ -277,6 +323,7 @@ export default {
 
 	data() {
 		return {
+			mdiArrowLeft,
 			/** GET rem/hojas, of the year shown. */
 			index: null,
 			/** The newest year with a figure of ours: the list opens in it, and it names the sección of an address with no year. */
@@ -290,6 +337,8 @@ export default {
 			shown: '',
 			/** GET rem/comparacion, of the years the address compares; null while the table shows one date. */
 			comparacion: null,
+			/** GET rem/fila, of the row the address names, in the form of the year shown; null while the sección is open. */
+			fila: null,
 			/** Why there is no table to show: {text, type}. */
 			refused: null,
 			/** Whether the year of the date asked for is still on its way: the table shows the date before. */
@@ -325,11 +374,23 @@ export default {
 				const anio = this.comparing.anios.at(-1)
 				return { serie, hoja, seccion, fecha: '', anio, de: Number(rest[3]) || anio }
 			}
-			const [fecha = '', de] = rest[0] === COMPARE ? [] : rest
+			const [fecha = '', de] = rest[0] === COMPARE ? [] : rest.slice(this.row ? 2 : 0)
 			const year = Number(fecha.slice(0, 4)) || this.newest
 			const years = NO_DATE.test(fecha) ? this.datesOf(serie).map((date) => Number(date.slice(0, 4))) : []
 			const anio = years.findLast((one) => one <= year) ?? years[0] ?? year
 			return { serie, hoja, seccion, fecha, anio, de: Number(de) || year }
+		},
+
+		/** The row the address opens, by its código or its number in the form of the year `de`; '' while it names none. */
+		row() {
+			return this.place[3] === ROW ? this.place[4] ?? '' : ''
+		},
+
+		/** The row's own text and the headings above it; one that says only «Total» takes them as its own. */
+		rowName() {
+			const path = this.fila.niveles.map(normalText)
+			const own = path.pop() ?? `Fila ${this.fila.fila}`
+			return /^total$/i.test(own) ? { above: '', own: [...path, own].join(': ') } : { above: path.join(': '), own }
 		},
 
 		/**
@@ -443,7 +504,7 @@ export default {
 
 		/** What to ask GET rem/evolucion, as text: it changes with the form or the first column shown, not with each date of a year. */
 		line() {
-			if (!this.seccion?.tablas.length || !this.dates.length) {
+			if (this.row || !this.seccion?.tablas.length || !this.dates.length) {
 				return ''
 			}
 			const { anio, serie, hoja, seccion } = this.seccion
@@ -460,6 +521,21 @@ export default {
 	watch: {
 		place: 'follow',
 		line: 'askEvolucion',
+
+		/**
+		 * The focus goes where the person was pressing: to the way back in a row, and to that row in its sección.
+		 *
+		 * @param name
+		 * @param before
+		 */
+		async row(name, before) {
+			await this.$nextTick()
+			if (name) {
+				this.$refs.back?.$el.focus()
+			} else {
+				[...this.$refs.rows?.querySelectorAll('[data-fila]') ?? []].find(({ dataset }) => dataset.fila === before)?.focus()
+			}
+		},
 	},
 
 	created() {
@@ -468,6 +544,10 @@ export default {
 		this.secciones = new Map()
 		this.evoluciones = new Map()
 		this.comparaciones = new Map()
+		/** GET rem/fila, by row and year. */
+		this.filas = new Map()
+		/** The row of the place shown before. */
+		this.lastRow = ''
 		/** The sección open, as its place names it, and the place a movement of the slider leaves and reaches. */
 		this.opening = ''
 		this.leaving = null
@@ -516,12 +596,12 @@ export default {
 		},
 
 		/**
-		 * Whether some row of the sección is so.
+		 * Whether some row of the sección is so; with one open, whether that one is.
 		 *
 		 * @param {Function} isSo of a fila
 		 */
 		hasRow(isSo) {
-			return this.seccion.tablas.some(({ filas }) => filas.some(isSo))
+			return this.seccion.tablas.some(({ filas }) => filas.some((one) => (!this.row || one.fila === this.fila?.fila) && isSo(one)))
 		},
 
 		/**
@@ -543,6 +623,12 @@ export default {
 		askSeccion(anio) {
 			const { serie, hoja, seccion, de } = this.named
 			return once(this.secciones, anio, () => ocsGet('rem/seccion', { anio, serie, hoja, seccion, ...(de !== anio && { de }) }))
+		},
+
+		askFila(anio) {
+			const { serie, hoja, seccion, de } = this.named
+			const fila = this.row
+			return once(this.filas, `${fila}/${anio}`, () => ocsGet('rem/fila', { anio, serie, hoja, seccion, fila, ...(de !== anio && { de }) }))
 		},
 
 		askComparacion() {
@@ -586,12 +672,19 @@ export default {
 				this.secciones = new Map()
 				this.evoluciones = new Map()
 				this.comparaciones = new Map()
-				Object.assign(this, { seccion: null, comparacion: null, chosen: '' })
+				this.filas = new Map()
+				Object.assign(this, { seccion: null, comparacion: null, fila: null, chosen: '' })
+			}
+			const row = this.row
+			if (row !== this.lastRow) {
+				this.lastRow = row
+				this.fila = null
 			}
 			Object.assign(this, { refused: null, isWaiting: true })
 			try {
 				const asked = this.place.length > 0 && this.askSeccion(anio)
 				const compared = this.comparing && this.askComparacion()
+				const opened = row && this.askFila(anio)
 				const index = await this.askIndex(anio)
 				if (asking !== this.asked) {
 					return
@@ -607,12 +700,14 @@ export default {
 					return
 				}
 				let comparacion = null
+				let fila = null
 				try {
 					comparacion = await compared
+					fila = await opened || null
 				} finally {
 					// A column this form does not have: the others are still there to choose.
 					if (asking === this.asked) {
-						Object.assign(this, { seccion: answer, comparacion })
+						Object.assign(this, { seccion: answer, comparacion, fila })
 						this.shown = this.mes
 					}
 				}
@@ -647,18 +742,32 @@ export default {
 				if (year) {
 					this.askIndex(year)
 					this.askSeccion(year)
+					if (this.row) {
+						this.askFila(year)
+					}
 				}
 			}
 		},
 
 		/**
-		 * The address of the sección at a date.
+		 * The address of the sección, or of the row open, at a date.
 		 *
 		 * @param {string} mes one of dates
+		 * @param {string[]} row what names the row; empty for the sección
 		 */
-		placeAt(mes) {
+		placeAt(mes, row = this.row ? [ROW, this.row] : []) {
 			const { serie, hoja, seccion, de } = this.named
-			return [serie, hoja, seccion, mes, ...(mes.startsWith(de) ? [] : [String(de)])]
+			return [serie, hoja, seccion, ...row, mes, ...(mes.startsWith(de) ? [] : [String(de)])]
+		},
+
+		/**
+		 * Opens a row at the date shown, named by the form shown: a number is of no other. A serie with no date has its year alone.
+		 *
+		 * @param {string} name its código, or its number
+		 */
+		openRow(name) {
+			const { serie, hoja, seccion, anio } = this.seccion
+			this.$emit('open', [serie, hoja, seccion, ROW, name, this.at < 0 ? String(anio) : this.shown])
 		},
 
 		/**
@@ -813,6 +922,22 @@ export default {
 	gap: 12px;
 	min-width: 0;
 	min-height: 0;
+}
+
+/* A long title takes the lines it needs: NcButton keeps its text in one and cuts it. */
+.estadistica-consult__volver {
+	height: auto;
+	margin-bottom: 4px;
+}
+
+.estadistica-consult__volver :deep(.button-vue__text) {
+	text-align: start;
+	white-space: normal;
+}
+
+.estadistica-consult__encima {
+	color: var(--color-text-maxcontrast);
+	font-weight: normal;
 }
 
 .estadistica-consult__controls {

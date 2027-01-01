@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 APS Conecta
 // SPDX-License-Identifier: AGPL-3.0-or-later
-/** Where a row stops comparing with other years, in words: the antes and the despues of GET rem/evolucion and GET rem/comparacion. */
+/** Where a row stops comparing with other years, in words: the antes and the despues of GET rem/evolucion, GET rem/comparacion and GET rem/fila. */
 import { normalText } from '../../form-text.js'
 
 /** What that year did, by its motivo. */
@@ -18,3 +18,11 @@ const REASONS = {
  * @param {string} side «antes» or «después»
  */
 export const stopInWords = (stop, side) => `No se compara con ${stop.anio} ni ${side}: ${REASONS[stop.motivo](stop)}.`
+
+/**
+ * The same, by the last year that does compare on that side.
+ *
+ * @param {{anio: number, motivo: string, niveles: string[]}} stop
+ * @param {string} side «desde» for an antes, or «hasta» for a despues
+ */
+export const limitInWords = (stop, side) => `Se compara ${side} ${stop.anio + (side === 'desde' ? 1 : -1)}: ${REASONS[stop.motivo](stop)}.`

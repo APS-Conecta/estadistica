@@ -211,4 +211,47 @@ class RemController extends OCSController {
 			return $this->refuse($e->getMessage());
 		}
 	}
+
+	/**
+	 * One fila as the form of that year draws it, with each of its columnas at
+	 * every date of the serie: the fechas GET rem/hojas gives it, oldest first,
+	 * each with its origen and its fecha_corte as in GET rem/seccion; null when
+	 * the serie has no figure then.
+	 *
+	 * columnas are those where the form has a cell for the fila, in its order;
+	 * none for one DEIS closed (cerrada), and for one whose file gives no column
+	 * a name. Each has one of cifras and one of estados per fecha: cifra,
+	 * sin_informar, no_comparable, ilegible or sin_celda, as in GET
+	 * rem/comparacion. antes and despues say where each columna stops, as in GET
+	 * rem/evolucion.
+	 *
+	 * totales, grupos and otras say what each columna is, by its heading alone
+	 * (docs/adr/0015). totales are the first one, unless it is an age's, and the
+	 * same total by sex. grupos are the ages under one heading of the form
+	 * (niveles), in its order: each with one columna (todos) or with one for
+	 * hombres and one for mujeres, and no two of them overlap. Its total is the
+	 * columna those ages are parts of, by sex where the form has it; null when
+	 * it has none. otras are all the rest.
+	 *
+	 * @param int $anio the year
+	 * @param string $serie A, BM, BS, D or P
+	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
+	 * @param string $seccion the sección's name, as GET rem/hojas gives it
+	 * @param string $fila the fila's codigo or, when it has none, its number, as GET rem/seccion gives them
+	 * @param ?int $de the year whose form gives seccion that name and fila that number; when omitted, anio
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>, totales: list<int>, grupos: list<array{niveles: list<string>, total: ?array{todos: ?int, hombres: ?int, mujeres: ?int}, edades: list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>}>, otras: list<int>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The fila at every date
+	 * 422: Understood and refused, as a fila the year's form does not have — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/fila')]
+	public function fila(int $anio, string $serie, string $hoja, string $seccion, string $fila, ?int $de = null): DataResponse {
+		try {
+			return new DataResponse($this->form->fila($anio, $serie, $hoja, $seccion, $fila, $de));
+		} catch (RefusedException $e) {
+			return $this->refuse($e->getMessage());
+		}
+	}
 }

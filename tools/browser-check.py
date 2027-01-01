@@ -1034,6 +1034,22 @@ SERIE_P_BESIDE = {
 }
 
 
+# The ages of P6 A.1's main row, COL04 on: hombres and mujeres of each, in turns. In 2026 they add up to its totals.
+AGES = [6, 4, 41, 23, 52, 61, 30, 72, 18, 49, 15, 50, 14, 47, 13, 52, 17]
+AGES += [55, 16, 50, 15, 54, 14, 52, 15, 49, 13, 35, 10, 24, 7, 15, 5, 11]
+# What rem_row puts in the place of the two newest years while it runs: that row with its ages, and in 2025 twice as many.
+SERIE_P_ROW = {
+    METAS_YEAR - 1: (
+        "DICCIONARIO CODIGOS SP_25_V1.0.xlsm",
+        [(6, "P6221000", ["1440", "", "", *[str(2 * age) for age in AGES]])],
+    ),
+    METAS_YEAR: (
+        "DICCIONARIO CODIGOS SP_26_V1.2.xlsm",
+        [(6, "P6221000", ["1004", "301", "703", *map(str, AGES), "9"])],
+    ),
+}
+
+
 def load_serie_p(years):
     """Serie P of `years`, SERIE_P or the like, each loaded as the job loads it, from a zip of DEIS's own diccionario and the rows."""
     fixtures = Path(__file__).parent.parent / "tests" / "fixtures" / "diccionarios"
@@ -1666,6 +1682,189 @@ def rem_years_walk(page, where):
     region.scroll_into_view_if_needed()
     page.screenshot(path=str(SHOTS / f"{where}-rem-anios-telefono.png"))
     page.set_viewport_size(size)
+    return failures
+
+
+def rem_row(page, where):
+    """A row's page in «Consultar el REM» (#293) over SERIE_P_ROW: P6 A.1's main row from its sección and back, its
+    numbers, its bars, its dates and what it leaves in the history; at 1440 and 390 px."""
+    load_serie_p(SERIE_P_ROW)
+    try:
+        return rem_row_walk(page, where)
+    finally:
+        forget_serie_p(SERIE_P_ROW)
+        load_serie_p({METAS_YEAR: SERIE_P[METAS_YEAR]})
+
+
+def rem_row_walk(page, where):
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1440, "height": 900})
+    name = "Número de personas en control en el programa"
+    here = "#/rem/P/P6/A.1"
+    row = f"{here}/fila/P6221000"
+    ages = page.get_by_role("table", name="Rango etario y sexo")
+    bars = page.locator(".estadistica-edades__barra")
+
+    def expect_that(is_so, what):
+        if not is_so:
+            failures.append(f"{where}: {what}")
+
+    def shows(totals, address, how):
+        """The row's totals, each with its name and the year before, and the address."""
+        try:
+            expect(page.locator(".estadistica-fila__total")).to_have_text(
+                totals, timeout=30_000
+            )
+        except AssertionError as error:
+            failures.append(
+                f"{where}: {how}, the row does not show {totals}: {str(error).splitlines()[0]}"
+            )
+        at = page.evaluate("() => location.hash")
+        expect_that(at == address, f"{how}, the address is {at}, not {address}")
+
+    # As the list does not know of a year loaded since, the page starts again.
+    open_address(page, here)
+    page.reload()
+    page.get_by_role("button", name=name, exact=True).press("Enter")
+    page.get_by_role("heading", name=name, exact=True).wait_for(timeout=30_000)
+    newest = [
+        re.compile(r"1\.004\s*Ambos sexos\s*1\.440 en junio de 2025"),
+        re.compile(r"301\s*Hombres\s*sin informar en junio de 2025"),
+        re.compile(r"703\s*Mujeres\s*sin informar en junio de 2025"),
+    ]
+    shows(newest, f"{row}/2026-06", "opened from its sección")
+    back = page.get_by_role("button", name=re.compile("^P6, Sección A.1: "))
+    expect_that(
+        back.evaluate("(n) => n === document.activeElement"),
+        "a row opened with the keyboard does not give the focus to the way back",
+    )
+    expect_that(
+        not page.get_by_role("group", name="Hojas del REM").is_visible(),
+        "the list stays beside the row",
+    )
+    numbers = [
+        int(re.match(r"[\d.]+", text).group().replace(".", ""))
+        for text in ages.get_by_role("cell").all_inner_texts()
+    ]
+    expect_that(numbers == AGES, f"the pyramid's numbers are {numbers}")
+    expect_that(
+        ages.get_by_role(
+            "row",
+            name=re.compile("^6 ?; un año antes, 12 0 a 4 años 4 ?; un año antes, 8$"),
+        ).count()
+        == 1,
+        "the first ages are not read with their sexes' numbers and the year before",
+    )
+
+    # One scale for every date: of 144 in 2025, the longest, 72 is the half.
+    widths = "(all) => all.map((n) => n.getBoundingClientRect().width)"
+    longest = page.locator(".estadistica-edades__antes").evaluate_all(widths)[7]
+    half = bars.evaluate_all(widths)[7]
+    expect_that(
+        longest > 50 and abs(half / longest - 0.5) < 0.01,
+        f"72 is drawn {half} px long beside 144 at {longest} px",
+    )
+    motion = "(n) => [getComputedStyle(n).transitionProperty, getComputedStyle(n).transitionDuration]"
+    moves = bars.first.evaluate(motion)
+    page.emulate_media(reduced_motion="reduce")
+    still = bars.first.evaluate(motion)
+    page.emulate_media(reduced_motion="no-preference")
+    expect_that(
+        "width" in moves[0]
+        and "0.4s" in moves[1]
+        and set(still[1].split(", ")) == {"0s"},
+        f"the bars glide as {moves}, and as {still} with less motion asked for",
+    )
+    expect_that(
+        page.evaluate(
+            "() => { const n = document.querySelector('.estadistica-consult__scroll'); return n.scrollWidth <= n.clientWidth }"
+        ),
+        "at 1440 px the row scrolls sideways",
+    )
+    failures += letters(page, f"{where} a row at 1440 px")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-fila.png"))
+
+    page.get_by_role("button", name="% del total", exact=True).click()
+    try:
+        expect(ages.get_by_role("cell").first).to_have_text(
+            re.compile("^2,0 %"), timeout=30_000
+        )
+    except AssertionError as error:
+        failures.append(
+            f"{where}: 6 of 301 hombres is no «2,0 %»: {str(error).splitlines()[0]}"
+        )
+
+    # A press on a date: the row in the form of its year, which has no total of hombres to divide by.
+    page.get_by_role("button", name="30 de junio de 2025: 1.440", exact=True).click()
+    shows(
+        [
+            re.compile(r"^\s*1\.440\s*Ambos sexos\s*$"),
+            re.compile(r"^\s*Sin informar\s*Hombres\s*$"),
+            re.compile(r"^\s*Sin informar\s*Mujeres\s*$"),
+        ],
+        f"{row}/2025-06/2026",
+        "at a date pressed",
+    )
+    expect_that(
+        page.get_by_role("group", name="Ver como").count() == 0,
+        "a percentage is offered of a total nobody filled",
+    )
+    failures += says(
+        page,
+        where,
+        "El más alto: 1.440, al 30 de junio de 2025.",
+        "the sentence of the dates",
+        exact=False,
+    )
+    expect_that(
+        page.get_by_role(
+            "button", name="30 de junio de 2017: no comparable", exact=True
+        )
+        .locator("i")
+        .count()
+        == 0,
+        "a date that does not compare is drawn",
+    )
+    page.reload()
+    shows(
+        [re.compile(r"1\.440"), re.compile("Hombres"), re.compile("Mujeres")],
+        f"{row}/2025-06/2026",
+        "reloaded",
+    )
+    page.go_back()
+    shows(newest, f"{row}/2026-06", "Back from the date")
+    back.click()
+    try:
+        expect(page.get_by_role("button", name=name, exact=True)).to_be_focused(
+            timeout=30_000
+        )
+    except AssertionError:
+        failures.append(f"{where}: back in the sección, the row has no focus")
+    at = page.evaluate("() => location.hash")
+    expect_that(at == f"{here}/2026-06", f"back in the sección, the address is {at}")
+
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/fila")
+    open_address(page, "#/rem/P/P1/A/fila/P1060020/2026-06/2017")
+    failures += says(
+        page,
+        where,
+        "Esa fila no está en la sección del formulario de 2026.",
+        "a row the year shown does not have",
+    )
+    expect_that(
+        page.get_by_role("button", name=re.compile("^P1, Sección A: ")).is_visible(),
+        "a row the year shown does not have loses its sección",
+    )
+
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_address(page, f"{row}/2026-06")
+    shows(newest, f"{row}/2026-06", "on a phone")
+    failures += letters(page, f"{where} a row at 390 px")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-fila-telefono.png"))
+    page.set_viewport_size(size)
+    # Not before: the page asks for the year beside on its own, and that form has no such row either.
+    ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/fila")
     return failures
 
 
@@ -3476,6 +3675,7 @@ def main():
             failures += rem_page(page, "chromium")
             failures += rem_dates(page, "chromium")
             failures += rem_years(page, "chromium")
+            failures += rem_row(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -3558,6 +3758,7 @@ def main():
             failures += rem_page(page, "firefox")
             failures += rem_dates(page, "firefox")
             failures += rem_years(page, "firefox")
+            failures += rem_row(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
@@ -3649,6 +3850,9 @@ def main():
     )
     print(
         "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"
+    )
+    print(
+        "ok    a row of it opens its own page with its totals, its ages as a pyramid on one scale for every date, each number readable, its dates as columns that move it, and nothing gliding with less motion asked for, in Chromium and Firefox"
     )
     print(
         "ok    «Formularios del DEIS» takes a pair from Files on an install without internet, refuses a mismatched one with the reason, replaces nothing, says why a request or the picker fails and fits a phone, in Chromium and Firefox"

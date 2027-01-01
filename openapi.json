@@ -2951,6 +2951,441 @@
                     }
                 }
             }
+        },
+        "/ocs/v2.php/apps/estadistica/api/v1/rem/fila": {
+            "get": {
+                "operationId": "rem-fila",
+                "summary": "One fila as the form of that year draws it, with each of its columnas at every date of the serie: the fechas GET rem/hojas gives it, oldest first, each with its origen and its fecha_corte as in GET rem/seccion; null when the serie has no figure then.",
+                "description": "columnas are those where the form has a cell for the fila, in its order; none for one DEIS closed (cerrada), and for one whose file gives no column a name. Each has one of cifras and one of estados per fecha: cifra, sin_informar, no_comparable, ilegible or sin_celda, as in GET rem/comparacion. antes and despues say where each columna stops, as in GET rem/evolucion.\ntotales, grupos and otras say what each columna is, by its heading alone (docs/adr/0015). totales are the first one, unless it is an age's, and the same total by sex. grupos are the ages under one heading of the form (niveles), in its order: each with one columna (todos) or with one for hombres and one for mujeres, and no two of them overlap. Its total is the columna those ages are parts of, by sex where the form has it; null when it has none. otras are all the rest.",
+                "tags": [
+                    "rem"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "anio",
+                        "in": "query",
+                        "description": "the year",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "serie",
+                        "in": "query",
+                        "description": "A, BM, BS, D or P",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "hoja",
+                        "in": "query",
+                        "description": "the hoja's name, as GET rem/hojas gives it",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seccion",
+                        "in": "query",
+                        "description": "the sección's name, as GET rem/hojas gives it",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "fila",
+                        "in": "query",
+                        "description": "the fila's codigo or, when it has none, its number, as GET rem/seccion gives them",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "de",
+                        "in": "query",
+                        "description": "the year whose form gives seccion that name and fila that number; when omitted, anio",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The fila at every date",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "anio",
+                                                        "serie",
+                                                        "hoja",
+                                                        "seccion",
+                                                        "fila",
+                                                        "niveles",
+                                                        "codigo",
+                                                        "cerrada",
+                                                        "fechas",
+                                                        "columnas",
+                                                        "totales",
+                                                        "grupos",
+                                                        "otras"
+                                                    ],
+                                                    "properties": {
+                                                        "anio": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        },
+                                                        "serie": {
+                                                            "type": "string"
+                                                        },
+                                                        "hoja": {
+                                                            "type": "string"
+                                                        },
+                                                        "seccion": {
+                                                            "type": "string"
+                                                        },
+                                                        "fila": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        },
+                                                        "niveles": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "codigo": {
+                                                            "type": "string",
+                                                            "nullable": true
+                                                        },
+                                                        "cerrada": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "fechas": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "mes",
+                                                                    "origen",
+                                                                    "fecha_corte"
+                                                                ],
+                                                                "properties": {
+                                                                    "mes": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "origen": {
+                                                                        "type": "string",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "fecha_corte": {
+                                                                        "type": "string",
+                                                                        "nullable": true
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        "columnas": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "columna",
+                                                                    "niveles",
+                                                                    "cifras",
+                                                                    "estados",
+                                                                    "antes",
+                                                                    "despues"
+                                                                ],
+                                                                "properties": {
+                                                                    "columna": {
+                                                                        "type": "integer",
+                                                                        "format": "int64"
+                                                                    },
+                                                                    "niveles": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "cifras": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "number",
+                                                                            "format": "double",
+                                                                            "nullable": true
+                                                                        }
+                                                                    },
+                                                                    "estados": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "antes": {
+                                                                        "type": "object",
+                                                                        "nullable": true,
+                                                                        "required": [
+                                                                            "anio",
+                                                                            "motivo",
+                                                                            "niveles"
+                                                                        ],
+                                                                        "properties": {
+                                                                            "anio": {
+                                                                                "type": "integer",
+                                                                                "format": "int64"
+                                                                            },
+                                                                            "motivo": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "niveles": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "string"
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    "despues": {
+                                                                        "type": "object",
+                                                                        "nullable": true,
+                                                                        "required": [
+                                                                            "anio",
+                                                                            "motivo",
+                                                                            "niveles"
+                                                                        ],
+                                                                        "properties": {
+                                                                            "anio": {
+                                                                                "type": "integer",
+                                                                                "format": "int64"
+                                                                            },
+                                                                            "motivo": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "niveles": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "string"
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        "totales": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "integer",
+                                                                "format": "int64"
+                                                            }
+                                                        },
+                                                        "grupos": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "niveles",
+                                                                    "total",
+                                                                    "edades"
+                                                                ],
+                                                                "properties": {
+                                                                    "niveles": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "total": {
+                                                                        "type": "object",
+                                                                        "nullable": true,
+                                                                        "required": [
+                                                                            "todos",
+                                                                            "hombres",
+                                                                            "mujeres"
+                                                                        ],
+                                                                        "properties": {
+                                                                            "todos": {
+                                                                                "type": "integer",
+                                                                                "format": "int64",
+                                                                                "nullable": true
+                                                                            },
+                                                                            "hombres": {
+                                                                                "type": "integer",
+                                                                                "format": "int64",
+                                                                                "nullable": true
+                                                                            },
+                                                                            "mujeres": {
+                                                                                "type": "integer",
+                                                                                "format": "int64",
+                                                                                "nullable": true
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    "edades": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "object",
+                                                                            "required": [
+                                                                                "edad",
+                                                                                "todos",
+                                                                                "hombres",
+                                                                                "mujeres"
+                                                                            ],
+                                                                            "properties": {
+                                                                                "edad": {
+                                                                                    "type": "string"
+                                                                                },
+                                                                                "todos": {
+                                                                                    "type": "integer",
+                                                                                    "format": "int64",
+                                                                                    "nullable": true
+                                                                                },
+                                                                                "hombres": {
+                                                                                    "type": "integer",
+                                                                                    "format": "int64",
+                                                                                    "nullable": true
+                                                                                },
+                                                                                "mujeres": {
+                                                                                    "type": "integer",
+                                                                                    "format": "int64",
+                                                                                    "nullable": true
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                        "otras": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "integer",
+                                                                "format": "int64"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Understood and refused, as a fila the year's form does not have — {message: the Spanish sentence}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "tags": [

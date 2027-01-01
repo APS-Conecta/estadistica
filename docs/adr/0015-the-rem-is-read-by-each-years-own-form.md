@@ -3,7 +3,8 @@
 - **Status:** accepted (2026-12-31, APS-Conecta/estadistica#285); amends ADR-0004; what a faulty diccionario
   leaves blank added the same day (APS-Conecta/estadistica#286), and so was the sección of another year
   (APS-Conecta/estadistica#289); when a row and a column are the same in two years added 2027-01-01
-  (APS-Conecta/estadistica#291), and the years a person chooses to compare the same day (APS-Conecta/estadistica#292)
+  (APS-Conecta/estadistica#291), and the same day the years a person chooses to compare (APS-Conecta/estadistica#292)
+  and what each column of a row is (APS-Conecta/estadistica#293)
 - **Affects:** `lib/Catalog/`, `lib/Consult/`, `lib/Xlsx/XlsxReader.php`, `lib/Migration/Version000023Date20261231180000.php`
 
 ## Context
@@ -99,6 +100,26 @@
     of them, so a year between two chosen ones counts, chosen or not. It says what each year of a row is: its figure,
     `sin_informar`, `no_comparable`, `cerrada` in the form in use, `ilegible` (that year's file does not let the app know
     the figure), or `sin_celda` (that year's file has no column there for the row). Every figure is of one snapshot.
+  - `GET rem/fila` gives one row in each of its columns over every date of the serie, with the same words. A row is named
+    by its código, in the year shown; a total, which has none, by its number in the form of a year, and it is then the
+    row that compares with that one.
+- **What a column of a row is comes from its heading alone,** by fixed rules (`ColumnGroups`), and the page draws it so. A
+  column no rule knows is one of the rest, and a group has the form's own heading or none.
+  - **An age** is a heading, at any level, that says a range of days, months or years and nothing else, but «De» or
+    «Niños/as» before it: «15 a 19 años», «80 y más», «Menor de 1 año». «Madre de hijo menor de 5 años» is not one. A
+    number without its unit is one only under a heading that says «edad» or «etario», or after an age; so «Peso al nacer ›
+    500 a 999» is not.
+  - **A sex** is a last level that says «Hombres» or «Mujeres». Under «Migrantes» or «Trans» it is of some of the people
+    the row counts, and is one of the rest.
+  - **The ages of one heading are drawn together only when they are parts of one whole.** Each is read as the days it goes
+    from and up to (a month, 30; a year, 12 months). If two overlap, as «55 a 60» and «60 a 64», none is drawn and all are
+    of the rest. A column under another heading that overlaps one before it is counted there already («60 años», beside «60
+    a 64 años»): it alone is of the rest. So is an age with a text more, «(incluido en el grupo de 10-14 años)».
+  - With hombres and mujeres in every age it is a pyramid, and with neither, bars. With one sex missing in some age, it is
+    neither.
+  - **A total** is the first column, unless it is an age's, with the others of that total and the same one by sex. A group
+    of ages has one when a «Total» or «Ambos sexos» is under the same headings, those that only say «edad» or «sexo»
+    aside. «% del total» is of it, or of the same sex's, at that date. Without one, none is offered.
 - **A figure with no column is said, not dropped in silence.** DEIS's file numbers a código's columns from 1. A row whose
   numbers skip one, or that has none, and a row with a figure past its last one, are marked (`sin_columna` in
   `GET rem/seccion`): the figure is in no cell, and its sección does not read as «sin informar».
