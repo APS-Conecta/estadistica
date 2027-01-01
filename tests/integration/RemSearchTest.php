@@ -70,7 +70,9 @@ final class RemSearchTest extends RemTestCase {
 			} elseif (isset($trial['ninguna'])) {
 				self::assertSame([null, false, []], [$lugar, $opens, $rows], $trial['pregunta']);
 			} elseif (isset($trial['abre'])) {
-				self::assertSame([null, true, $trial['abre']], [$lugar, $opens, $rows[0]], $trial['pregunta']);
+				self::assertSame([null, true, $trial['abre'], $trial['junto'] ?? $rows[1] ?? null], [$lugar, $opens, $rows[0], $rows[1] ?? null], $trial['pregunta']);
+				self::assertSame([$trial['pedidas'] ?? [], $trial['pide'] ?? []], [$filas[0]['pedidas'], array_intersect_key($answers[0]['pide'], $trial['pide'] ?? [])], $trial['pregunta']);
+				self::assertSame($rows, array_unique($rows), 'no row is twice');
 				self::assertLessThanOrEqual(5, count($rows), $trial['pregunta']);
 			} else {
 				self::assertSame([null, false, $trial['lista'][0], []], [$lugar, $opens, $rows[0], array_diff($trial['lista'], $rows)], $trial['pregunta']);
@@ -96,7 +98,7 @@ final class RemSearchTest extends RemTestCase {
 		self::assertSame([null, null, null, null, []], [$blank['mes'], $blank['cifra'], $blank['origen'], $blank['fecha_corte'], $blank['cifras']], 'a blank is no 0');
 	}
 
-	/** «PAP» left Serie P with the form of 2025. */
+	/** «PAP» left Serie P with the form of 2025: its main row is the one of the form in use, and the rows of 2024 go with it. */
 	public function testARowOnlyAnEarlierFormHadSaysItsLastYear(): void {
 		self::junes([2023 => [], 2024 => []]);
 		$dictionary = (string)file_get_contents(XlsxFixture::official('P', 2027));
@@ -104,6 +106,8 @@ final class RemSearchTest extends RemTestCase {
 
 		$filas = self::answer('pap vigente')['filas'];
 
+		self::assertSame(['P12 A1 24', 2027, null], [self::rowName($filas[0]), $filas[0]['anio'], $filas[0]['hasta']]);
+		$filas = array_slice($filas, 1);
 		self::assertNotSame([], $filas);
 		foreach ($filas as $fila) {
 			self::assertSame(['P12', 2024, 2024], [$fila['hoja'], $fila['anio'], $fila['hasta']]);

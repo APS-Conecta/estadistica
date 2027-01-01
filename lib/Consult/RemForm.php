@@ -32,7 +32,8 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-import-type Celda from Comparison
  * @psalm-import-type Grupos from ColumnGroups
  * @psalm-import-type GrupoDeEdades from ColumnGroups
- * @psalm-type FilaEntera = array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, no_suman: list<?string>, antes: ?Fin, despues: ?Fin}>, totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>, otras_edades: list<int>}
+ * @psalm-import-type Marcas from ColumnGroups
+ * @psalm-type FilaEntera = array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, no_suman: list<?string>, antes: ?Fin, despues: ?Fin}>, totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>, otras_edades: list<int>, marcas: Marcas}
  * @psalm-type Evolucion = array{fechas: list<string>, filas: list<array{fila: int, cifras: list<?float>, antes: ?Fin, despues: ?Fin}>}
  * @psalm-type Comparacion = array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, faltan: list<list<int>>, no_suman: list<?string>, cambio: ?float, antes: ?Fin}>}
  * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
@@ -391,12 +392,12 @@ class RemForm {
 	 * $seccion are the ones of the form of that year. otras_edades are the years
 	 * whose form has the same row with an age this one has not, by the days it
 	 * goes from and up to and not by its text, up to the first where none of its
-	 * columns compares.
+	 * columns compares. marcas are marks() of $marcar.
 	 *
 	 * @return FilaEntera
 	 * @throws RefusedException
 	 */
-	public function fila(int $anio, string $serie, string $hoja, string $seccion, string $fila, ?int $de = null): array {
+	public function fila(int $anio, string $serie, string $hoja, string $seccion, string $fila, ?int $de = null, string $marcar = ''): array {
 		$estab = $this->estab();
 		[$hojas, $name, $found, $own] = $this->opened($anio, $serie, $hoja, $seccion, $de);
 		$forms = fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie);
@@ -452,7 +453,43 @@ class RemForm {
 					'despues' => $followed['despues'][$n][$columna] ?? null,
 				];
 			}, $columnas),
-		] + ColumnGroups::of($headings) + ['otras_edades' => $others];
+		] + ColumnGroups::of($headings) + ['otras_edades' => $others, 'marcas' => self::marks($marcar, $headings, implode(' ', [...$form['niveles'], $found['titulo']]), static fn (int $columna): ?int => $own === null ? $columna : Comparison::columnIn($columna, $own, $found))];
+	}
+
+	/**
+	 * ColumnGroups::marks() of what $marcar asks, separated by commas: an age,
+	 * hombres or mujeres, or the columns of one thing by their number, separated
+	 * by dots. A thing with no column in this form is in faltan too.
+	 *
+	 * @param array<int, list<string>> $headings
+	 * @param Closure(int): ?int $here the column of this form that is one of the form that names the row
+	 * @return Marcas
+	 * @throws RefusedException
+	 */
+	private static function marks(string $marcar, array $headings, string $own, Closure $here): array {
+		$edades = [];
+		$sexo = null;
+		$otras = [];
+		$faltan = [];
+		foreach ($marcar === '' ? [] : explode(',', $marcar) as $one) {
+			if (in_array($one, ['hombres', 'mujeres'], true)) {
+				$sexo = $one;
+			} elseif (preg_match('/^\d{1,9}(\.\d{1,9})*$/', $one) === 1) {
+				$columnas = array_values(array_intersect(array_map(static fn (string $n): ?int => $here((int)$n), explode('.', $one)), array_keys($headings)));
+				if ($columnas === []) {
+					$faltan[] = $one;
+				} else {
+					$otras[] = $columnas;
+				}
+			} elseif (ColumnGroups::isAge($one)) {
+				$edades[] = $one;
+			} else {
+				throw new RefusedException('La app no entiende qué marcar en esa fila.');
+			}
+		}
+		$marks = ColumnGroups::marks($headings, $edades, $sexo, $otras, $own);
+
+		return array_replace($marks, ['faltan' => [...$marks['faltan'], ...$faltan]]);
 	}
 
 	/**

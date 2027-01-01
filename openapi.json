@@ -2992,7 +2992,7 @@
             "get": {
                 "operationId": "rem-fila",
                 "summary": "One fila as the form of that year draws it, with each of its columnas at every date of the serie: the fechas GET rem/hojas gives it, oldest first, each with its origen and its fecha_corte as in GET rem/seccion; null when the serie has no figure then.",
-                "description": "columnas are those where the form has a cell for the fila, in its order; none for one DEIS closed (cerrada), and for one whose file gives no column a name. Each has one of cifras and one of estados per fecha: cifra, sin_informar, no_comparable, ilegible or sin_celda, as in GET rem/comparacion. no_suma says why its months are not added from January in the form of anio, as no_suman in GET rem/seccion; null where they may be. no_suman says the same of each fecha: a total's is the one of that year's own form, and null too where the fecha is no_comparable. antes and despues say where each columna stops, as in GET rem/evolucion.\ntotales, grupos and otras say what each columna is, by its heading alone (docs/adr/0015). totales are the first one, unless it is an age's, and the same total by sex. grupos are the ages under one heading of the form (niveles), in its order: each with one columna (todos) or with one for hombres and one for mujeres, and no two of them overlap. Its total is the columna those ages are parts of, by sex where the form has it; null when it has none. otras are all the rest. otras_edades are the years whose form has the same fila with an age this form has not, by the days it goes from and up to and not by its text, up to the first where none of its columnas compares.",
+                "description": "columnas are those where the form has a cell for the fila, in its order; none for one DEIS closed (cerrada), and for one whose file gives no column a name. Each has one of cifras and one of estados per fecha: cifra, sin_informar, no_comparable, ilegible or sin_celda, as in GET rem/comparacion. no_suma says why its months are not added from January in the form of anio, as no_suman in GET rem/seccion; null where they may be. no_suman says the same of each fecha: a total's is the one of that year's own form, and null too where the fecha is no_comparable. antes and despues say where each columna stops, as in GET rem/evolucion.\ntotales, grupos and otras say what each columna is, by its heading alone (docs/adr/0015). totales are the first one, unless it is an age's, and the same total by sex. grupos are the ages under one heading of the form (niveles), in its order: each with one columna (todos) or with one for hombres and one for mujeres, and no two of them overlap. Its total is the columna those ages are parts of, by sex where the form has it; null when it has none. otras are all the rest. otras_edades are the years whose form has the same fila with an age this form has not, by the days it goes from and up to and not by its text, up to the first where none of its columnas compares.\nmarcas are the columnas that give what marcar asks for. cosas has one list, of those that are all of it at once; when the form has none, one list for each thing asked, for it does not cross them. faltan are the things asked the fila has no columna of, as marcar writes them, and edades the ages it has when one of them is an age: an age is never approximated, split or added up.",
                 "tags": [
                     "rem"
                 ],
@@ -3054,12 +3054,21 @@
                     {
                         "name": "de",
                         "in": "query",
-                        "description": "the year whose form gives seccion that name and fila that number; when omitted, anio",
+                        "description": "the year whose form gives seccion that name, and fila and the columnas of marcar those numbers; when omitted, anio",
                         "schema": {
                             "type": "integer",
                             "format": "int64",
                             "nullable": true,
                             "default": null
+                        }
+                    },
+                    {
+                        "name": "marcar",
+                        "in": "query",
+                        "description": "what to look for in its columnas, separated by commas: ages («15 a 19 anos», «80 anos y mas», «menor de 5 anos»), hombres or mujeres, and the columnas of another thing by their number, separated by dots",
+                        "schema": {
+                            "type": "string",
+                            "default": ""
                         }
                     },
                     {
@@ -3110,7 +3119,8 @@
                                                         "totales",
                                                         "grupos",
                                                         "otras",
-                                                        "otras_edades"
+                                                        "otras_edades",
+                                                        "marcas"
                                                     ],
                                                     "properties": {
                                                         "anio": {
@@ -3365,6 +3375,38 @@
                                                                 "type": "integer",
                                                                 "format": "int64"
                                                             }
+                                                        },
+                                                        "marcas": {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "cosas",
+                                                                "faltan",
+                                                                "edades"
+                                                            ],
+                                                            "properties": {
+                                                                "cosas": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "integer",
+                                                                            "format": "int64"
+                                                                        }
+                                                                    }
+                                                                },
+                                                                "faltan": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "string"
+                                                                    }
+                                                                },
+                                                                "edades": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "string"
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -3448,7 +3490,7 @@
             "post": {
                 "operationId": "rem-buscar",
                 "summary": "The filas that fit a question in plain words, by fixed rules (docs/adr/0016): the same question gives the same answer. Its text is neither stored, logged nor given back.",
-                "description": "lugar is the sección to open when the question names a hoja or a sección and nothing else; filas is empty then. Else filas are those that fit, best first, up to ten: none when nothing does. With abre, the first is clearly better than the rest, or the question is its codigo, and up to four others follow.\nanio is the year whose form gives the fila that seccion, that number and those niveles. hasta is the same year when no later form has the fila; null for one of the form in use. columna is the heading of the fila's first columna, and mes, cifra, origen and fecha_corte its newest figure of the establishment; null with none. cifras, antes and despues are that columna's, as in GET rem/evolucion, with one figure per fecha; cifras is empty with none.",
+                "description": "lugar is the sección to open when the question names a hoja or a sección and nothing else; filas is empty then. Else filas are those that fit, best first, up to ten: none when nothing does. With abre, the first is the main fila of the programme the question names or, when it has no columna of an age asked, the fila that has it; or clearly better than the rest; or the question is its codigo. Up to four others follow.\npide is what the question sets besides: edades and sexo, as marcar of GET rem/fila takes them; the years named, or the first (desde) or the last (hasta) of an open end; the month; whether the months go from January (desde_enero), and whether years are compared (compara). Nothing in it says that the form has the age or the establishment a figure of the year. pedidas are the columnas with the words of the question that the fila has nowhere else, those of each thing together: marcar takes them too.\nanio is the year whose form gives the fila that seccion, that number and those niveles. hasta is the same year when no later form has the fila; null for one of the form in use. columna is the heading of the fila's first columna, and mes, cifra, origen and fecha_corte its newest figure of the establishment; null with none. cifras, antes and despues are that columna's, as in GET rem/evolucion, with one figure per fecha; cifras is empty with none.",
                 "tags": [
                     "rem"
                 ],
@@ -3517,7 +3559,8 @@
                                                     "required": [
                                                         "lugar",
                                                         "abre",
-                                                        "filas"
+                                                        "filas",
+                                                        "pide"
                                                     ],
                                                     "properties": {
                                                         "lugar": {
@@ -3564,6 +3607,7 @@
                                                                     "codigo",
                                                                     "hasta",
                                                                     "columna",
+                                                                    "pedidas",
                                                                     "mes",
                                                                     "cifra",
                                                                     "origen",
@@ -3616,6 +3660,16 @@
                                                                         "type": "array",
                                                                         "items": {
                                                                             "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "pedidas": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "array",
+                                                                            "items": {
+                                                                                "type": "integer",
+                                                                                "format": "int64"
+                                                                            }
                                                                         }
                                                                     },
                                                                     "mes": {
@@ -3697,6 +3751,59 @@
                                                                             }
                                                                         }
                                                                     }
+                                                                }
+                                                            }
+                                                        },
+                                                        "pide": {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "edades",
+                                                                "sexo",
+                                                                "anios",
+                                                                "desde",
+                                                                "hasta",
+                                                                "mes",
+                                                                "desde_enero",
+                                                                "compara"
+                                                            ],
+                                                            "properties": {
+                                                                "edades": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "string"
+                                                                    }
+                                                                },
+                                                                "sexo": {
+                                                                    "type": "string",
+                                                                    "nullable": true
+                                                                },
+                                                                "anios": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "integer",
+                                                                        "format": "int64"
+                                                                    }
+                                                                },
+                                                                "desde": {
+                                                                    "type": "integer",
+                                                                    "format": "int64",
+                                                                    "nullable": true
+                                                                },
+                                                                "hasta": {
+                                                                    "type": "integer",
+                                                                    "format": "int64",
+                                                                    "nullable": true
+                                                                },
+                                                                "mes": {
+                                                                    "type": "integer",
+                                                                    "format": "int64",
+                                                                    "nullable": true
+                                                                },
+                                                                "desde_enero": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "compara": {
+                                                                    "type": "boolean"
                                                                 }
                                                             }
                                                         }

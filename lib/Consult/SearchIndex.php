@@ -26,7 +26,7 @@ use OCA\Estadistica\Service\Sources;
  * @psalm-type Indice = array{
  *     hojas: list<array{serie: string, hoja: string, titulo: string, palabras: string}>,
  *     secciones: list<array{hoja: int, seccion: string, letra: string, titulo: string, palabras: string}>,
- *     tablas: list<array{seccion: int, palabras: string}>,
+ *     tablas: list<array{seccion: int, columnas: array<int, list<string>>, palabras: string}>,
  *     filas: list<array{tabla: int, anio: int, anterior: bool, fila: int, codigo: ?string, niveles: list<string>, columna: int, titulos: list<string>, palabras: string, encabezados: string}>,
  *     lugares: array<array-key, array{serie: string, hoja: string, anio: int, secciones: array<array-key, array{string, int}>}>
  * }
@@ -92,7 +92,7 @@ final class SearchIndex {
 					];
 				}
 				if ($filas !== []) {
-					$index['tablas'][] = ['seccion' => array_key_last($index['secciones']), 'palabras' => self::spaced(implode(' ', array_merge(...array_values($tabla['columnas']))))];
+					$index['tablas'][] = ['seccion' => array_key_last($index['secciones']), 'columnas' => $tabla['columnas'], 'palabras' => self::spaced(implode(' ', array_merge(...array_values($tabla['columnas']))))];
 					array_push($index['filas'], ...$filas);
 				}
 			}

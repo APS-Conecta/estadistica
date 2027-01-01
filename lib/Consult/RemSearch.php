@@ -23,8 +23,9 @@ use SensitiveParameter;
  *
  * @psalm-import-type Indice from SearchIndex
  * @psalm-import-type Fin from Comparison
- * @psalm-type Hallada = array{anio: int, serie: string, hoja: string, seccion: string, letra: string, titulo: string, fila: int, niveles: list<string>, codigo: ?string, hasta: ?int, columna: list<string>, mes: ?string, cifra: ?float, origen: ?string, fecha_corte: ?string, fechas: list<string>, cifras: list<?float>, antes: ?Fin, despues: ?Fin}
- * @psalm-type Respuesta = array{lugar: ?array{anio: int, serie: string, hoja: string, seccion: string}, abre: bool, filas: list<Hallada>}
+ * @psalm-import-type Pedido from Setting
+ * @psalm-type Hallada = array{anio: int, serie: string, hoja: string, seccion: string, letra: string, titulo: string, fila: int, niveles: list<string>, codigo: ?string, hasta: ?int, columna: list<string>, pedidas: list<list<int>>, mes: ?string, cifra: ?float, origen: ?string, fecha_corte: ?string, fechas: list<string>, cifras: list<?float>, antes: ?Fin, despues: ?Fin}
+ * @psalm-type Respuesta = array{lugar: ?array{anio: int, serie: string, hoja: string, seccion: string}, abre: bool, filas: list<Hallada>, pide: Pedido}
  */
 class RemSearch {
 	/** The most rows of a list. */
@@ -56,21 +57,25 @@ class RemSearch {
 		$asked = new Question($question);
 		$place = $asked->place($index);
 		if ($place !== null) {
-			return ['lugar' => $place['seccion'] === null ? $this->form->opening($place['anio'], $place['serie'], $place['hoja']) : $place, 'abre' => false, 'filas' => []];
+			return ['lugar' => $place['seccion'] === null ? $this->form->opening($place['anio'], $place['serie'], $place['hoja']) : $place, 'abre' => false, 'filas' => [], 'pide' => $asked->setting->pide];
 		}
 		$row = $asked->codigo($index);
 		$hits = $row === null ? $asked->hits($index) : [];
-		$opens = $row !== null || $asked->isClear($hits);
+		$main = $row === null ? $asked->main($index) : null;
+		$opens = $row !== null || $main !== null || $asked->isClear($hits);
+		$found = $row === null ? array_values(array_unique([...array_filter($main ?? [], is_int(...)), ...array_column($hits, 'fila')])) : [$row];
+		$found = array_slice($found, 0, $opens ? self::OPENED : self::ROWS);
 
-		return ['lugar' => null, 'abre' => $opens, 'filas' => $this->rows($index, $row === null ? array_slice(array_column($hits, 'fila'), 0, $opens ? self::OPENED : self::ROWS) : [$row])];
+		return ['lugar' => null, 'abre' => $opens, 'filas' => $this->rows($index, $found, array_map(static fn (int $i): array => $asked->columns($index, $i), $found)), 'pide' => $asked->setting->pide];
 	}
 
 	/**
 	 * @param Indice $index
 	 * @param list<int> $found their places in it
+	 * @param list<list<list<int>>> $asked the pedidas of each
 	 * @return list<Hallada>
 	 */
-	private function rows(array $index, array $found): array {
+	private function rows(array $index, array $found, array $asked): array {
 		$rows = array_map(static function (int $i) use ($index): array {
 			$fila = $index['filas'][$i];
 			$seccion = $index['secciones'][$index['tablas'][$fila['tabla']]['seccion']];
@@ -79,7 +84,7 @@ class RemSearch {
 			return ['serie' => $hoja['serie'], 'hoja' => $hoja['hoja'], 'seccion' => $seccion['seccion'], 'letra' => $seccion['letra'], 'titulo' => $seccion['titulo']] + $fila;
 		}, $found);
 
-		return array_map(static fn (array $row, array $newest): array => [
+		return array_map(static fn (array $row, array $pedidas, array $newest): array => [
 			'anio' => $row['anio'],
 			'serie' => $row['serie'],
 			'hoja' => $row['hoja'],
@@ -91,8 +96,9 @@ class RemSearch {
 			'codigo' => $row['codigo'],
 			'hasta' => $row['anterior'] ? $row['anio'] : null,
 			'columna' => $row['titulos'],
+			'pedidas' => $pedidas,
 			...$newest,
-		], $rows, $this->form->newest($rows));
+		], $rows, $asked, $this->form->newest($rows));
 	}
 
 	/**

@@ -29,7 +29,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				<tr v-for="row in rows" :key="row.key">
+				<tr v-for="row in rows" :key="row.key" :class="{ 'estadistica-celdas__pedida': row.isMarked }">
 					<th scope="row">
 						{{ row.name }}
 					</th>
@@ -61,7 +61,7 @@ export default {
 		name: { type: String, required: true },
 		/** The heading of each column of figures. */
 		heads: { type: Array, required: true },
-		/** {key, name, cells}, with one of cells a head: {value, estado, text, why}, as cellOf (figures.js) gives it. */
+		/** {key, name, cells, isMarked}, with one of cells a head: {value, estado, text, why}, as cellOf (figures.js) gives it; isMarked when the question asked for it. */
 		rows: { type: Array, required: true },
 		isShaded: { type: Boolean, default: false },
 	},
@@ -128,6 +128,15 @@ export default {
 .estadistica-celdas :deep(h5) {
 	font-size: inherit;
 	font-weight: 600;
+}
+
+.estadistica-celdas .estadistica-celdas__pedida > * {
+	font-weight: bold;
+}
+
+.estadistica-celdas .estadistica-celdas__pedida > th {
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
 }
 
 /* Eight years fit in half a page. */

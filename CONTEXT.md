@@ -112,7 +112,9 @@ columna is, its heading alone says (docs/adr/0015).
 **Pregunta**, in «Consultar el REM» — what a person writes to find a fila, in their own words, or a hoja, a sección or a
 código. Fixed rules look for its words in the forms, never an AI: the fila clearly better than the rest opens, with
 «Otras filas que calzan»; else there is a list. A fila only an earlier form had is found with its last year. Another name
-of what the form says («embarazadas», gestantes) is a **palabra equivalente**, in a data file (docs/adr/0016). No pregunta
+of what the form says («embarazadas», gestantes) is a **palabra equivalente**, in a data file (docs/adr/0016). One
+that names a programme («salud mental») opens its **fila principal**, of another data file. The ages, the sex and the years
+it has are said back on the page and mark the fila's own columns: what the form does not cross is not estimated. No pregunta
 is stored.
 
 **Desde enero**, in «Consultar el REM» — what the months of the year add up to the date shown, in the four views, instead of

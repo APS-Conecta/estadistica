@@ -35,7 +35,7 @@
 				:key="side"
 				:name="`${title || 'Edades'}${isPyramid ? `, ${side}` : ''}, por año`"
 				:heads="years.map((i) => fechas[i].slice(0, 4))"
-				:rows="grupo.edades.map((edad) => ({ key: edad.edad, name: normalText(edad.edad), cells: years.map((i) => yearOf(edad, side, i)) }))"
+				:rows="grupo.edades.map((edad) => ({ key: edad.edad, name: normalText(edad.edad), isMarked: marked.has(edad[side]), cells: years.map((i) => yearOf(edad, side, i)) }))"
 				isShaded>
 				<h5 v-if="isPyramid">
 					{{ capitalized(side) }}
@@ -60,10 +60,13 @@
 			<tbody>
 				<tr v-for="row in rows" :key="row.edad">
 					<template v-for="cell in row.cells" :key="cell.key">
-						<th v-if="cell.key === 'edad'" scope="row" class="estadistica-edades__edad">
+						<th v-if="cell.key === 'edad'"
+							scope="row"
+							class="estadistica-edades__edad"
+							:class="{ 'estadistica-edades__pedida': row.isMarked }">
 							{{ normalText(row.edad) }}
 						</th>
-						<td v-else :class="`estadistica-edades__${cell.key}`" :title="cell.now.why">
+						<td v-else :class="[`estadistica-edades__${cell.key}`, { 'estadistica-edades__pedida': cell.isMarked }]" :title="cell.now.why">
 							<div :style="{ '--largo-mayor': Math.max(cell.now.length, cell.before?.length ?? 0) }">
 								<span v-if="cell.before?.value > 0" class="estadistica-edades__antes" :style="{ '--largo': cell.before.length }" />
 								<span v-if="cell.now.value !== null" class="estadistica-edades__barra" :style="{ '--largo': cell.now.length }" />
@@ -112,6 +115,8 @@ export default {
 		years: { type: Array, default: () => [] },
 		/** Whether the figures of columnas are sums since January, with their months missing. */
 		isSince: { type: Boolean, default: false },
+		/** The columns the question asked for. */
+		marked: { type: Set, default: () => new Set() },
 	},
 
 	data() {
@@ -161,9 +166,10 @@ export default {
 			const order = this.isPyramid ? ['hombres', 'edad', 'mujeres'] : ['edad', 'todos']
 			return this.grupo.edades.map((edad) => ({
 				edad: edad.edad,
+				isMarked: this.sides.some((side) => this.marked.has(edad[side])),
 				cells: order.map((key) => key === 'edad'
 					? { key }
-					: { key, now: this.barOf(edad, key, this.at), before: this.before < 0 ? null : this.barOf(edad, key, this.before) }),
+					: { key, isMarked: this.marked.has(edad[key]), now: this.barOf(edad, key, this.at), before: this.before < 0 ? null : this.barOf(edad, key, this.before) }),
 			}))
 		},
 
@@ -316,6 +322,17 @@ export default {
 .estadistica-edades tbody .estadistica-edades__edad {
 	line-height: 1.3;
 	text-align: center;
+}
+
+/* After the weight of every other cell. */
+.estadistica-edades > table .estadistica-edades__pedida {
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
+	font-weight: bold;
+}
+
+.estadistica-edades__pedida .estadistica-edades__numero {
+	font-weight: bold;
 }
 
 /* Bars with no sex: the ages at the left. */

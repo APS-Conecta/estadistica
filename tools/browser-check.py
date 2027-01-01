@@ -2238,7 +2238,7 @@ def rem_search(page, where):
     failures += letters(page, f"{where} the search's first screen")
     page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-inicio.png"))
 
-    question = "personas en control en el programa de salud mental"
+    question = "personas en control en el programa"
     ask(question)
     shows(titles, f"con «{question}»", "the list")
     is_at("#/rem/buscar", "with a list")
@@ -2265,8 +2265,8 @@ def rem_search(page, where):
     is_at("#/rem/buscar", "Back from a row")
     shows(titles, f"con «{question}»", "Back from a row")
 
-    ask("población en control con método de regulación de fertilidad")
-    shows(titles, "regulación de fertilidad", "a second question")
+    ask("depresión en control")
+    shows(titles, "depresión en control", "a second question")
     ask("dislipidemia en control")
     is_at("#/rem/P/P4/A/fila/P4150603/2026", "a row clearly better than the rest")
     shows(
@@ -2333,6 +2333,173 @@ def rem_search(page, where):
     page.set_viewport_size(size)
     for one in beside:
         ASKED_REFUSALS.remove(one)
+    return failures
+
+
+def rem_asked(page, where):
+    """What a question sets of its main row (#297) over SERIE_P_YEARS and SERIE_A_MONTHS: words that only say «by age», its ages
+    marked and said, two things the form does not cross, an age it has in another row and one it has not, years side by side
+    and a year from January; at 1280 and 390 px, in light and dark."""
+    dictionary, rows = SERIE_P_YEARS[METAS_YEAR]
+    # P2 A.1's first row: everyone by sex, and 5 to 9 years, each with its two sexes.
+    ages = ["45", "20", "25", "1", "2", "3", "4", "5", "6", "7", "8", "4", "5"]
+    load_serie_p(
+        SERIE_P_YEARS | {METAS_YEAR: (dictionary, [*rows, (6, "P2400150", ages)])}
+    )
+    try:
+        failures = rem_asked_walk(page, where)
+        with serie_a(SERIE_A_MONTHS, METAS_YEAR):
+            return failures + rem_asked_since(page, where)
+    finally:
+        forget_serie_p(SERIE_P_YEARS)
+        load_serie_p({METAS_YEAR: SERIE_P[METAS_YEAR]})
+
+
+def rem_asker(page, where, failures):
+    """Asks a question, and checks the address it opens (a pattern), what the page says it read and the row's note."""
+
+    def ask(question, address, read, *notes):
+        page.get_by_role("searchbox", name="Pregunta al REM").fill(question)
+        page.get_by_role("button", name="Buscar", exact=True).click()
+        try:
+            page.wait_for_function(
+                "(address) => new RegExp(`^${address}$`).test(location.hash)",
+                arg=address,
+                timeout=30_000,
+            )
+            expect(page.locator(".estadistica-consult__leido")).to_contain_text(
+                read, timeout=30_000
+            )
+            for note in notes:
+                expect(page.locator(".estadistica-fila__pedido")).to_contain_text(
+                    note, timeout=30_000
+                )
+        except (PlaywrightTimeout, AssertionError) as error:
+            at = page.evaluate("() => location.hash")
+            failures.append(
+                f"{where}: «{question}» at {at}: {' '.join(str(error).split())[:300]}"
+            )
+
+    return ask
+
+
+def rem_asked_walk(page, where):
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 800})
+    row = "#/rem/P/P6/A\\.1/fila/P6221000"
+    ask = rem_asker(page, where, failures)
+    marked = page.locator("td.estadistica-edades__pedida")
+    # As the list does not know of a year loaded since, the page starts again.
+    open_address(page, "#/rem")
+    page.reload()
+
+    ask(
+        "¿Cómo está mi población bajo control en salud mental en todos los grupos de edad?",
+        f"{row}/{METAS_YEAR}-06",
+        "",
+    )
+    try:
+        expect(page.locator(".estadistica-fila__total").first).to_contain_text(
+            "1.004", timeout=30_000
+        )
+    except AssertionError as error:
+        failures.append(f"{where}: every age: {' '.join(str(error).split())[:300]}")
+    said = ".estadistica-consult__leido p, .estadistica-fila__pedido"
+    if page.locator(f"{said}, .estadistica-edades__pedida").count():
+        failures.append(f"{where}: «grupos de edad» is read as something asked")
+
+    ask(
+        "Migrantes de 15 a 19 años en control en salud mental",
+        f"{row}/{METAS_YEAR}-06/marcar/15-a-19-anos,\\d+\\.\\d+",
+        "Leí en tu pregunta: 15 a 19 años.",
+        "El REM no cruza esos dos datos.",
+        "la app no estima lo que falta",
+        "15 a 19 años: 30 hombres y 72 mujeres.",
+        "Migrantes: hombres, sin informar; mujeres, sin informar.",
+    )
+    if marked.count() != 2:
+        failures.append(f"{where}: {marked.count()} bars are marked, not two")
+    if not page.locator("th.estadistica-edades__pedida").is_visible():
+        failures.append(f"{where}: the age asked is not marked")
+    for width in (1280, 390):
+        for theme in ("light", "dark"):
+            page.set_viewport_size({"width": width, "height": 800})
+            page.emulate_media(color_scheme=theme)
+            failures += letters(page, f"{where} what was asked at {width} px, {theme}")
+            page.screenshot(
+                path=str(SHOTS / f"{where}-rem-pregunta-{width}-{theme}.png")
+            )
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.reload()
+    failures += says(
+        page, where, "El REM no cruza esos dos datos.", "the address of what was asked"
+    )
+
+    ask(
+        "mujeres de 15 a 19 años en control en salud mental",
+        f"{row}/{METAS_YEAR}-06/marcar/15-a-19-anos,mujeres",
+        "15 a 19 años, mujeres.",
+        "Lo que preguntaste. 15 a 19 años: 72 mujeres.",
+    )
+    ask(
+        "niños de 7 años en control",
+        f"#/rem/P/P2/A\\.1/fila/P2400150/{METAS_YEAR}-06/marcar/7-anos",
+        "Leí en tu pregunta: 7 años.",
+        "Lo que preguntaste. 7 a 7 años 11 meses: 5 hombres y 6 mujeres.",
+    )
+    ask(
+        "Población de 12 a 13 años en salud mental",
+        f"{row}/{METAS_YEAR}-06/marcar/12-a-13-anos",
+        "12 a 13 años.",
+        "no tiene en esta fila la edad «12 a 13 años»",
+        "0 a 4 años, 5 a 9 años",
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-pregunta-sin-edad.png"))
+    years = ",".join(map(str, range(2019, METAS_YEAR + 1)))
+    ask(
+        f"Población en control en salud mental entre 2019 y {METAS_YEAR}",
+        f"{row}/comparar/{years}/06/{METAS_YEAR}",
+        f"2019 a {METAS_YEAR}.",
+    )
+    heads = page.get_by_role("table", name="Total por año").locator("thead th")
+    try:
+        expect(heads).to_have_count(METAS_YEAR - 2019 + 3, timeout=30_000)
+    except AssertionError as error:
+        failures.append(f"{where}: the years asked: {str(error).splitlines()[0]}")
+    ask(
+        "salud mental 2018",
+        f"{row}/{METAS_YEAR}-06",
+        "El centro no tiene cifras de la Serie P en 2018.",
+    )
+    page.set_viewport_size(size)
+    return failures
+
+
+def rem_asked_since(page, where):
+    """A06 A.1's «TOTAL» is 101 to 110 in January to October of the year before METAS_YEAR."""
+    failures = []
+    anio = METAS_YEAR - 1
+    open_address(page, "#/rem")
+    page.reload()
+    rem_asker(page, where, failures)(
+        f"¿Cuántos controles de salud mental hicimos en {anio}?",
+        f"#/rem/A/A06/A\\.1/fila/\\d+/{anio}-10/{METAS_YEAR}/desde-enero",
+        f"Leí en tu pregunta: {anio}.",
+    )
+    try:
+        expect(page.locator(".estadistica-fila__total").first).to_contain_text(
+            "1.055", timeout=30_000
+        )
+        expect(
+            page.get_by_role("button", name="Desde enero", exact=True)
+        ).to_have_attribute("aria-pressed", "true")
+    except AssertionError as error:
+        failures.append(
+            f"{where}: a year from January: {' '.join(str(error).split())[:300]}"
+        )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-pregunta-desde-enero.png"))
     return failures
 
 
@@ -4276,6 +4443,7 @@ def main():
             failures += rem_row_years(page, "chromium")
             failures += rem_since(page, "chromium")
             failures += rem_search(page, "chromium")
+            failures += rem_asked(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -4362,6 +4530,7 @@ def main():
             failures += rem_row_years(page, "firefox")
             failures += rem_since(page, "firefox")
             failures += rem_search(page, "firefox")
+            failures += rem_asked(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)

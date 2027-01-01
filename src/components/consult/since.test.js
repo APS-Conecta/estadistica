@@ -67,6 +67,7 @@ const ROW = {
 	grupos: [{ niveles: ['EDAD'], total: { todos: 3, hombres: null, mujeres: null }, edades: [{ edad: '0 a 4 años', todos: 4, hombres: null, mujeres: null }, { edad: '5 y más años', todos: 5, hombres: null, mujeres: null }] }],
 	otras: [6],
 	otras_edades: [],
+	marcas: { cosas: [], faltan: [], edades: [] },
 }
 const compared = (more) => ({ fila: 1, cifras: [30, 7], estados: ['cifra', 'cifra'], faltan: [[2, 3], [3]], no_suman: [null, null], cambio: -23, antes: null, ...more })
 const COMPARISON = { anio: 2026, serie: 'A', hoja: 'A21', seccion: 'H', columna: 3, mes: 4, anios: [{ anio: 2025, origen: DEIS, fecha_corte: '2025-04' }, { anio: 2026, origen: `${DEIS} y ${PLANILLA}`, fecha_corte: '2026-05-04' }], filas: [
