@@ -38,6 +38,10 @@
 	the rows that fit take the place of the sección, at #/rem/buscar. No address
 	has the question: its text and its answer last while the page is open.
 
+	Under the table, and under a row, the foot says its place in the form, its dates and
+	where their figures come from. «Planilla» opens the centre's file, when what is on
+	screen is of one alone and the server gives its link.
+
 	«Qué dice el manual» opens what DEIS's manual says of the sección, in it and in
 	its rows' pages: GET rem/manual, asked for when it is opened.
 
@@ -141,49 +145,57 @@
 			</div>
 			<template v-else>
 				<header v-if="seccion" class="estadistica-consult__header">
-					<template v-if="row">
-						<NcButton
-							ref="back"
-							class="estadistica-consult__volver"
-							variant="tertiary"
-							@click="$emit('open', comparing || !dates.includes(mes) ? sectionPlace([], ...tail) : placeAt(mes, []))">
-							<template #icon>
-								<NcIconSvgWrapper :path="mdiArrowLeft" />
-							</template>
-							{{ seccion.hoja }}, {{ title }}
-						</NcButton>
-						<h3 v-if="fila && !refused">
-							<span v-if="rowName.above" class="estadistica-consult__encima">{{ rowName.above }}: </span>{{ rowName.own }}
-							<span v-if="isNew(fila.columnas.map((one) => one.no_suma))" class="estadistica-consult__nueva" :title="NEW_ROW_TITLE">Nueva</span>
-						</h3>
-					</template>
-					<template v-else>
-						<p>{{ seccion.hoja }} · {{ hojaTitle(seccion.hoja_titulo) }}</p>
-						<h3>{{ title }}</h3>
-					</template>
-					<template v-if="!refused && sources">
-						<p>{{ capitalized(cut) }} de cada año. {{ origins }}</p>
-						<p v-if="comparacion && !hasState('cifra')">
-							El centro no informó esta sección en esos años.
-						</p>
-						<p v-if="hasState('ilegible')">
-							Donde dice ‡, el archivo del DEIS de ese año no permite saber la cifra.
-						</p>
-					</template>
-					<template v-else-if="!refused">
-						<p v-if="seccion.fecha && at >= 0">
-							{{ capitalized(isSince ? periodName(shown, true) : dateName(seccion.serie, shown)) }}. {{ capitalized(originText(source.origen, source.fecha_corte)) }}.
-						</p>
-						<p v-else>
-							El centro no informó {{ row ? 'la sección de esta fila' : 'esta sección' }} en {{ seccion.fecha ? dateName(seccion.serie, shown) : seccion.anio }}.
-						</p>
-						<p v-if="hasRow((one) => one.sin_columna)">
-							{{ row ? 'En esta fila' : 'En las filas con †' }}, el archivo del DEIS de {{ seccion.anio }} no dice en qué columna va una cifra, y esa cifra queda en blanco.
-						</p>
-						<p v-if="hasRow(isUnread)">
-							{{ row ? 'En este total' : 'En los totales con ‡' }}, el archivo del DEIS de {{ seccion.anio }} no dice qué cifras se suman, y esa casilla queda en blanco.
-						</p>
-					</template>
+					<div class="estadistica-consult__titulo">
+						<template v-if="row">
+							<NcButton
+								ref="back"
+								class="estadistica-consult__volver"
+								variant="tertiary"
+								@click="$emit('open', comparing || !dates.includes(mes) ? sectionPlace([], ...tail) : placeAt(mes, []))">
+								<template #icon>
+									<NcIconSvgWrapper :path="mdiArrowLeft" />
+								</template>
+								{{ seccion.hoja }}, {{ title }}
+							</NcButton>
+							<h3 v-if="fila && !refused">
+								<span v-if="rowName.above" class="estadistica-consult__encima">{{ rowName.above }}: </span>{{ rowName.own }}
+								<span v-if="isNew(fila.columnas.map((one) => one.no_suma))" class="estadistica-consult__nueva" :title="NEW_ROW_TITLE">Nueva</span>
+							</h3>
+						</template>
+						<template v-else>
+							<p>{{ seccion.hoja }} · {{ hojaTitle(seccion.hoja_titulo) }}</p>
+							<h3>{{ title }}</h3>
+						</template>
+						<template v-if="!refused && sources">
+							<p v-if="comparacion && !hasState('cifra')">
+								El centro no informó esta sección en esos años.
+							</p>
+							<p v-if="hasState('ilegible')">
+								Donde dice ‡, el archivo del DEIS de ese año no permite saber la cifra.
+							</p>
+						</template>
+						<template v-else-if="!refused">
+							<p v-if="!seccion.fecha || at < 0">
+								El centro no informó {{ row ? 'la sección de esta fila' : 'esta sección' }} en {{ seccion.fecha ? dateName(seccion.serie, shown) : seccion.anio }}.
+							</p>
+							<p v-if="hasRow((one) => one.sin_columna)">
+								{{ row ? 'En esta fila' : 'En las filas con †' }}, el archivo del DEIS de {{ seccion.anio }} no dice en qué columna va una cifra, y esa cifra queda en blanco.
+							</p>
+							<p v-if="hasRow(isUnread)">
+								{{ row ? 'En este total' : 'En los totales con ‡' }}, el archivo del DEIS de {{ seccion.anio }} no dice qué cifras se suman, y esa casilla queda en blanco.
+							</p>
+						</template>
+					</div>
+					<NcButton
+						v-if="!refused && enlace"
+						variant="tertiary"
+						:href="enlace"
+						target="_blank">
+						<template #icon>
+							<NcIconSvgWrapper :path="mdiOpenInNew" />
+						</template>
+						Planilla
+					</NcButton>
 				</header>
 				<div class="estadistica-consult__controls">
 					<div
@@ -296,6 +308,12 @@
 							</li>
 						</ul>
 					</section>
+					<p v-if="total" class="estadistica-consult__hint estadistica-consult__total">
+						{{ total }}
+					</p>
+					<p class="estadistica-consult__hint estadistica-consult__fuente">
+						{{ foot }}
+					</p>
 				</div>
 				<div v-else-if="row && !refused" class="estadistica-consult__wait">
 					<Spinner label="Cargando la fila…" />
@@ -341,7 +359,7 @@
 							{{ greyInWords(seccion.anio) }}
 						</template>
 						<template v-if="comparacion && hasRow((one) => one.suma.length)">
-							Lo que suma cada total es del formulario de {{ seccion.anio }}; cada año usa la fórmula de su propio formulario.
+							{{ formulaInWords(seccion.anio) }}
 						</template>
 						<template v-if="evolucion?.fechas.length">
 							La evolución sigue {{ comparacion ? 'la columna que se compara' : 'la primera columna de la tabla' }} en todas las fechas: {{ span }}. Cada línea tiene su propia escala, que parte en 0, y se corta en las fechas sin cifra o cuando la fila o la columna no es la misma en el formulario de ese año.
@@ -350,6 +368,9 @@
 							No se pudo leer la evolución.
 						</template>
 					</p>
+					<p class="estadistica-consult__hint estadistica-consult__fuente">
+						{{ foot }}
+					</p>
 				</div>
 			</template>
 		</div>
@@ -357,6 +378,7 @@
 </template>
 
 <script>
+import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
@@ -372,14 +394,15 @@ import YearsControls from './YearsControls.vue'
 import { ocsGet, ocsMessageFrom, ocsPost, warnError } from '../../api.js'
 import { Spinner } from '../../aps/spinner.js'
 import { hojaTitle, normalText } from '../../form-text.js'
-import { mdiArrowLeft } from '../../icons.js'
+import { mdiArrowLeft, mdiOpenInNew } from '../../icons.js'
 import { cutName, dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
 import { absentInWords, COMPARE, MARK, placeAsked, readInWords, SINCE } from './asked.js'
 import { isAt, nameOf, placeOf, rowNameOf, seccionOf } from './found.js'
-import { canAdd, isNew, NEW_ROW_TITLE, NOT_ADDED_HINT, periodName, sourceSince } from './since.js'
+import { canAdd, datesSince, isNew, NEW_ROW_TITLE, NOT_ADDED_HINT, periodName, sourceSince } from './since.js'
+import { originsInWords, othersInWords, placeInWords, PLANILLA } from './sources.js'
 import { greyInWords } from './stops.js'
-import { isUnread } from './totals.js'
+import { formulaInWords, isUnread, totalInWords } from './totals.js'
 
 /** With more columns than these, a sección opens on its first group: as many fit beside the row names at 1280 px, «Evolución» aside. */
 const COLUMNS_THAT_FIT = 5
@@ -432,6 +455,7 @@ export default {
 		return {
 			EXAMPLES,
 			mdiArrowLeft,
+			mdiOpenInNew,
 			NEW_ROW_TITLE,
 			NOT_ADDED_HINT,
 			SINCE,
@@ -621,9 +645,18 @@ export default {
 			return this.seccion.fechas.findIndex(({ mes }) => mes === this.shown)
 		},
 
-		/** Where the figures of the date shown come from. */
-		source() {
-			return this.isSince ? sourceSince(this.seccion.fechas, this.shown) : this.seccion.fechas[this.at]
+		/** The dates whose figures are on screen, with their sources: the one shown or, since January, those it adds; none by years. */
+		dated() {
+			if (this.sources || this.at < 0) {
+				return []
+			}
+			return this.isSince ? datesSince(this.seccion.fechas, this.shown) : [this.seccion.fechas[this.at]]
+		},
+
+		/** The address of the planilla those figures are of, when it is one and the person may open it; a sum of several has no one file. */
+		enlace() {
+			const [one, another] = this.dated
+			return one?.enlace && !another ? generateUrl(one.enlace) : ''
 		},
 
 		/**
@@ -695,13 +728,34 @@ export default {
 			return `${this.isSince && month !== '01' ? 'enero a ' : ''}${cutName(this.seccion.serie, month)}`
 		},
 
-		/** Where the figures of the years compared come from, with the years of each when they are of several. */
+		/** The dates on screen and where their figures come from; '' when the serie has none there. */
 		origins() {
-			const anios = this.sources
-			return [...new Set(anios.map(({ origen }) => origen).filter(Boolean))].map((origen) => {
-				const years = anios.filter((one) => one.origen === origen).map(({ anio }) => String(anio))
-				return `${capitalized(origen)}${years.length < anios.length ? ` en ${new Intl.ListFormat('es').format(years)}` : ''}.`
-			}).join(' ')
+			if (this.sources) {
+				return `${capitalized(this.cut)} de cada año. ${originsInWords(this.sources.map(({ anio, origen }) => ({ name: String(anio), origen })))}`
+			}
+			if (!this.dated.length) {
+				return ''
+			}
+			const { serie } = this.seccion
+			const { origen, fecha_corte: saved } = this.dated.at(-1)
+			const areSeveral = this.dated.length > 1 && this.dated.some((one) => one.origen === PLANILLA)
+			const period = this.isSince ? periodName(this.shown, true) : dateName(serie, this.shown)
+			return `${capitalized(period)}. ${areSeveral ? originsInWords(this.dated.map((one) => ({ name: cutName(serie, one.mes.slice(5)), origen: one.origen }))) : `${capitalized(originText(origen, saved))}.`}`
+		},
+
+		/** What is said under the table or the row: its place in the form, its dates and its sources. */
+		foot() {
+			const { seccion, fila } = this
+			const told = this.sources ? this.sources.map(({ anio }) => `${anio}${this.shown.slice(4)}`) : this.dated.map(({ mes }) => mes)
+			return [placeInWords(seccion, fila), this.origins, told.length && fila?.columnas.length && othersInWords(fila.fechas, told, seccion.serie)].filter(Boolean).join(' ')
+		},
+
+		/** What the row open adds when it is one of the form's own totals; '' for any other. */
+		total() {
+			const { anio, hoja, seccion, tablas } = this.seccion
+			const isIt = ({ fila, total }) => total && fila === this.fila.fila
+			const tabla = tablas.find(({ filas }) => filas.some(isIt))
+			return tabla ? [totalInWords(tabla.filas.find(isIt), tabla, hoja, seccion), this.sources && formulaInWords(anio)].filter(Boolean).join(' ') : ''
 		},
 
 		/** What to ask GET rem/evolucion, as text: it changes with the form or the first column shown, not with each date of a year. */
@@ -786,14 +840,13 @@ export default {
 	methods: {
 		capitalized,
 		dateName,
+		formulaInWords,
 		greyInWords,
 		hojaTitle,
 		isNew,
 		isUnread,
 		nameOf,
 		normalText,
-		originText,
-		periodName,
 		placeAsked,
 		placeOf,
 		seccionOf,
@@ -1209,6 +1262,11 @@ export default {
 	color: var(--color-text-maxcontrast);
 }
 
+.estadistica-consult .estadistica-consult__fuente,
+.estadistica-consult .estadistica-consult__total {
+	padding-top: 8px;
+}
+
 .estadistica-consult__hojas {
 	flex: 1;
 	min-height: 0;
@@ -1342,6 +1400,18 @@ export default {
 
 .estadistica-consult__manual {
 	margin-inline-start: auto;
+}
+
+.estadistica-consult__header {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 20px;
+	align-items: flex-start;
+}
+
+.estadistica-consult__titulo {
+	flex: 1 1 320px;
+	min-width: 0;
 }
 
 .estadistica-consult__header p {

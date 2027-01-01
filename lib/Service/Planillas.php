@@ -271,6 +271,13 @@ class Planillas {
 		return $this->apps->isEnabledForUser('eurooffice', $user) ? "/apps/eurooffice/$id" : "/f/$id?openfile=true";
 	}
 
+	/** link() of the file $id for the person asking; null when their own Files do not hold it (reach()). */
+	public function linkForMe(int $id): ?string {
+		$user = $this->userSession->getUser();
+
+		return $user === null || $this->reach($user->getUID(), $id) === [] ? null : $this->link($id, $user);
+	}
+
 	/**
 	 * The last month of $anio that has begun, 0 for none.
 	 *

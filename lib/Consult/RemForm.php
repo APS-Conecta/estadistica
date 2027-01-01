@@ -14,6 +14,7 @@ use OCA\Estadistica\Db\IngestStateMapper;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Query\QueryExecutor;
 use OCA\Estadistica\Service\EstablishmentConfig;
+use OCA\Estadistica\Service\Planillas;
 use OCA\Estadistica\Service\Sources;
 use OCA\Estadistica\Service\YearWindow;
 
@@ -37,7 +38,7 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-type FilaEntera = array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, no_suman: list<?string>, antes: ?Fin, despues: ?Fin}>, totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>, otras_edades: list<int>, marcas: Marcas}
  * @psalm-type Evolucion = array{fechas: list<string>, filas: list<array{fila: int, cifras: list<?float>, antes: ?Fin, despues: ?Fin}>}
  * @psalm-type Comparacion = array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, faltan: list<list<int>>, no_suman: list<?string>, cambio: ?float, antes: ?Fin}>}
- * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, con_manual: bool, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
+ * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, con_manual: bool, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string, enlace: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
  */
 class RemForm {
 	/** The last year four digits write. */
@@ -73,6 +74,7 @@ class RemForm {
 		private IngestStateMapper $states,
 		private EstablishmentConfig $establishment,
 		private YearWindow $window,
+		private Planillas $planillas,
 	) {
 	}
 
@@ -117,7 +119,8 @@ class RemForm {
 	/**
 	 * A sección as its form draws it, with our figures at every date of the
 	 * year. With $de, $seccion is the name the form of that year gives it, and
-	 * the sección is the one the form of $anio has in its place.
+	 * the sección is the one the form of $anio has in its place. Each date of a
+	 * planilla has the link that opens it for the person asking, if they may.
 	 *
 	 * @return Seccion
 	 * @throws RefusedException
@@ -128,9 +131,10 @@ class RemForm {
 
 		$codigos = array_values(array_unique([...self::codigos($found), ...array_column(self::terms($found), 0)]));
 		$places = self::places($hojas);
-		[$meses, $planillas, $figures] = $this->executor->readOnly(fn (): array => [
+		[$meses, $planillas, $files, $figures] = $this->executor->readOnly(fn (): array => [
 			$this->executor->months($serie, $anio, $estab),
 			$this->executor->planillas($estab)[$serie] ?? [],
+			$this->executor->planillaFiles($serie, $anio, $estab),
 			$this->executor->figures($serie, $anio, $estab, $codigos),
 		]);
 		$meses = array_unique([...$meses, ...array_filter(array_keys($planillas), static fn (string $mes): bool => str_starts_with($mes, "$anio-"))]);
@@ -200,7 +204,7 @@ class RemForm {
 			'titulo' => $found['titulo'],
 			'con_manual' => Manual::of($forms, $anio, $serie, $hoja, $seccion) !== null,
 			'fecha' => $fecha,
-			'fechas' => array_map(static fn (string $mes): array => ['mes' => $mes] + self::source($planillas[$mes] ?? null, $corte), $meses),
+			'fechas' => array_map(fn (string $mes): array => ['mes' => $mes] + self::source($planillas[$mes] ?? null, $corte) + ['enlace' => isset($files[$mes]) ? $this->planillas->linkForMe($files[$mes]) : null], $meses),
 			'tablas' => $tablas,
 		];
 	}
