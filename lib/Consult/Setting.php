@@ -82,7 +82,7 @@ final class Setting {
 	 *
 	 * @param array<array-key, ?string> $is
 	 */
-	private static function age(array $is): ?string {
+	private static function age(#[SensitiveParameter] array $is): ?string {
 		$of = static fn (string $n, ?string $unit): string => (int)$n . ' ' . match ($unit[0] ?? 'a') {
 			'm' => $n === '1' ? 'mes' : 'meses',
 			'd' => $n === '1' ? 'dia' : 'dias',
