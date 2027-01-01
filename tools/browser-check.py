@@ -1073,6 +1073,10 @@ def forget_serie_p():
         )
 
 
+# A row's cells but for «Evolución», whose text is the title of its line.
+FIGURES = "td:not(.estadistica-seccion__evolucion)"
+
+
 def rem_page(page, where):
     """«Consultar el REM» (#287) over load_serie_p's figures: from the menu to P6 A.1 by the list, its columns, its two
     scrolls, its address, and an address the form does not have; at 1280 and 390 px."""
@@ -1088,7 +1092,7 @@ def rem_page(page, where):
     )
 
     def cells():
-        return [cell.strip() for cell in main.get_by_role("cell").all_text_contents()]
+        return [cell.strip() for cell in main.locator(FIGURES).all_text_contents()]
 
     def expect_that(is_so, what):
         if not is_so:
@@ -1124,9 +1128,7 @@ def rem_page(page, where):
         "the note under the table",
         exact=False,
     )
-    closed = (
-        region.locator("tr").filter(has_text="Abuso sexual").first.get_by_role("cell")
-    )
+    closed = region.locator("tr").filter(has_text="Abuso sexual").first.locator(FIGURES)
     expect_that(
         closed.count() == 3 and not "".join(closed.all_text_contents()).strip(),
         f"the closed row «Abuso sexual» shows {closed.all_text_contents()}",
@@ -1198,10 +1200,13 @@ def rem_page(page, where):
         "a reload does not keep P6 A.1 open in the list and beside it",
     )
 
-    # Five columns, as many as are shown with no choice of group.
+    # Five columns, as many as are shown with no choice of group: «Evolución» comes after them, past the edge.
     open_address(page, "#/rem/P/P2/B")
     page.get_by_role("heading", name=re.compile("^Sección B:")).wait_for(timeout=30_000)
-    wide = region.evaluate("(n) => n.scrollWidth - n.clientWidth")
+    wide = region.evaluate(
+        """(n) => Math.max(...[...n.querySelectorAll('thead th:not(.estadistica-seccion__evolucion)')]
+            .map((th) => th.getBoundingClientRect().right)) - n.getBoundingClientRect().right"""
+    )
     expect_that(
         wide <= 0 and page.get_by_label(columns, exact=True).count() == 0,
         f"at 1280 px P2 B's five columns scroll {wide} px sideways, or are offered by group",
@@ -1266,7 +1271,7 @@ def rem_dates(page, where):
 
     def totals(figure, sentence, when):
         """The form's own «Total», which DEIS publishes no figure for, and under its table the rows it adds (#290)."""
-        cells = region.get_by_role("row", name=re.compile("^Total")).get_by_role("cell")
+        cells = region.get_by_role("row", name=re.compile("^Total")).locator(FIGURES)
         expect_that(
             [cell.strip() for cell in cells.all_text_contents()] == [figure],
             f"{when}, P1 A's «Total» shows {cells.all_text_contents()}, not {figure}",
@@ -1276,6 +1281,17 @@ def rem_dates(page, where):
             [note.strip() for note in notes] == [sentence],
             f"{when}, under P1 A's table there is {notes}",
         )
+
+    def line(words, when):
+        """The first row's «Evolución» (#291): its line says `words`, and has the dot of the date shown."""
+        image = method.get_by_role("img", name=words, exact=True)
+        try:
+            expect(image.locator("circle")).to_have_count(1, timeout=30_000)
+        except AssertionError as error:
+            failures.append(
+                f"{where}: {when}, the line of P1 A's first row is not «{words}»: {str(error).splitlines()[0]}"
+            )
+        return image
 
     # The answers for 2017 wait until they are let go, to look at the page meanwhile.
     held = []
@@ -1288,6 +1304,18 @@ def rem_dates(page, where):
         "200",
         "«Total» suma solo estas filas: de «D . I . U T con Cobre» a «Otro».",
         "in June of 2026",
+    )
+    line(
+        "Una sola cifra: 200 (30 de junio de 2026). Con cifra comparable en 1 de 3 fechas. "
+        "No se compara con 2025 ni antes: la app no tiene el formulario de 2025.",
+        "in June of 2026",
+    )
+    failures += says(
+        page,
+        where,
+        "La evolución sigue la primera columna de la tabla en todas las fechas: 30 de junio de 2017 a 30 de junio de 2026.",
+        "the note under the table",
+        exact=False,
     )
     ticks = page.locator(".estadistica-fecha__ticks span").count()
     years = page.locator(".estadistica-fecha__years span").all_text_contents()
@@ -1322,6 +1350,21 @@ def rem_dates(page, where):
         "«Total» suma solo estas filas: de «D . I . U T de Cobre» a «Sólo preservativo › Hombres».",
         "in June of 2017",
     )
+    of_2017 = (
+        "De 150 (30 de junio de 2017) a 160 (31 de diciembre de 2017). La menor es 150 (30 de junio de 2017) y la mayor, "
+        "160 (31 de diciembre de 2017). Con cifra comparable en 2 de 3 fechas. "
+        "No se compara con 2018 ni después: la app no tiene el formulario de 2018."
+    )
+    image = line(of_2017, "in June of 2017")
+    joined = image.locator("path").get_attribute("d")
+    expect_that(
+        re.fullmatch(r"M[\d. ]+L[\d. ]+", joined) is not None,
+        f"2017's two dates are not one line: {joined}",
+    )
+    expect_that(
+        image.locator("circle").get_attribute("cx").startswith("3."),
+        "the dot is not at June of 2017",
+    )
     failures += says(
         page,
         where,
@@ -1334,6 +1377,13 @@ def rem_dates(page, where):
     page.screenshot(path=str(SHOTS / f"{where}-rem-2017.png"))
     slider.press("ArrowRight")
     is_at(december, f"{here}/2017-12/2026", "160", "with the right arrow")
+    dot = line(of_2017, "in December of 2017").locator("circle")
+    try:
+        expect(dot).to_have_attribute("cx", "50%", timeout=30_000)
+    except AssertionError as error:
+        failures.append(
+            f"{where}: the dot does not go to December of 2017: {str(error).splitlines()[0]}"
+        )
     slider.press("End")
     is_at(latest, f"{here}/2026-06", "200", "with End")
     page.get_by_role("button", name="Fecha anterior", exact=True).click()
@@ -1401,7 +1451,7 @@ def rem_dates(page, where):
         "En los totales con ‡, el archivo del DEIS de 2026 no dice qué cifras se suman, y esa casilla queda en blanco.",
         "a total that cannot be read",
     )
-    blank = region.get_by_role("row", name="Total ‡").get_by_role("cell")
+    blank = region.get_by_role("row", name="Total ‡").locator(FIGURES)
     expect_that(
         [cell.strip() for cell in blank.all_text_contents()] == [""],
         f"the total that cannot be read shows {blank.all_text_contents()}",
@@ -1409,13 +1459,15 @@ def rem_dates(page, where):
     page.unroute("**/rem/seccion?anio=2026&*")
 
     glides = "(n) => getComputedStyle(n).transitionDuration"
-    moving = region.evaluate(glides)
+    dot = region.locator(".estadistica-evolucion circle").first
+    dot.wait_for(timeout=30_000)
+    moving = (region.evaluate(glides), dot.evaluate(glides))
     page.emulate_media(reduced_motion="reduce")
-    still = region.evaluate(glides)
+    still = (region.evaluate(glides), dot.evaluate(glides))
     page.emulate_media(reduced_motion="null")
     expect_that(
-        (moving, still) == ("0.2s", "0s"),
-        f"the table fades in {moving}, and in {still} with less motion asked for",
+        (moving, still) == (("0.2s", "0.3s, 0.3s"), ("0s", "0s")),
+        f"the table fades and the dot moves in {moving}, and in {still} with less motion asked for",
     )
 
     # P1 H of 2026 shares no código with any sección of the P1 of 2017, which has an H too.
