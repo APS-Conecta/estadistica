@@ -763,6 +763,22 @@ describe('Consult', () => {
 		expect(drawn(wrapper).words).toContain('Una sola cifra: 7 (')
 	})
 
+	it('drops the failure of a column that is no longer the first shown', async () => {
+		const held = []
+		get.mockImplementation((url) => url.endsWith('/rem/evolucion')
+			? new Promise((resolve, reject) => held.push(() => reject(new Error('Network Error'))))
+			: Promise.resolve(envelope(url.endsWith('/rem/hojas') ? INDEX : SECCION)))
+		const wrapper = await open(['P', 'P6', 'A.1'])
+		await choose(wrapper, 'Rango etario')
+		held[1]()
+		await flushPromises()
+		expect(wrapper.text()).toContain('No se pudo leer la evolución.')
+		held[0]()
+		await flushPromises()
+
+		expect(wrapper.text()).toContain('No se pudo leer la evolución.')
+	})
+
 	it('shows the table without its lines when they cannot be read, and says so', async () => {
 		get.mockImplementation(async (url) => {
 			if (url.endsWith('/rem/evolucion')) {
