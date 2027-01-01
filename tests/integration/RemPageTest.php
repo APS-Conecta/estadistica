@@ -12,12 +12,14 @@ use OCA\Estadistica\Service\EstablishmentConfig;
 use OCA\Estadistica\Tests\Unit\Rem\ZipFixture;
 use OCA\Estadistica\Tests\Unit\Xlsx\XlsxFixture;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\DataResponse;
 use OCP\Server;
 
 /**
- * «Consultar el REM» at four of its routes, against the instance's real
+ * «Consultar el REM» at five of its routes, against the instance's real
  * PostgreSQL: the index of a year, a sección with the year's figures, and one
- * of its columns over every date and over the years a person chose.
+ * of its columns over every date and over the years a person chose, and what
+ * DEIS's manual says of it.
  */
 final class RemPageTest extends RemTestCase {
 	/** Serie P of 2017 the same way: its form is another one. */
@@ -115,6 +117,7 @@ final class RemPageTest extends RemTestCase {
 		);
 		self::load(2026, 'D', self::yearForm('Varones', 'Otra fila'), self::deis(6, '15000010', [1 => '1']));
 		$answers['comparacion'] = self::comparacion('2017,2026', 6, 'D', 'D15', 'A');
+		$answers['manual'] = Server::get(RemController::class)->manual(2026, 'P', 'P6', 'A.1')->getData();
 		foreach ($answers as $route => $answer) {
 			$data = $spec['paths']["/ocs/v2.php/apps/estadistica/api/v1/rem/$route"][$route === 'buscar' ? 'post' : 'get']['responses']['200']['content']['application/json']['schema']['properties']['ocs']['properties']['data'];
 			self::assertSame($keys($data), $served($answer), $route);
@@ -610,6 +613,38 @@ final class RemPageTest extends RemTestCase {
 		$row = static fn (bool $desdeEnero): array => self::comparacion('2028', 2, 'D', 'D15', 'A', desdeEnero: $desdeEnero)['filas'][0];
 		self::assertSame([[null], ['no_se_suma'], ['nueva']], [$row(true)['cifras'], $row(true)['estados'], $row(true)['no_suman']]);
 		self::assertSame([6.0], $row(false)['cifras']);
+	}
+
+	/** P12 A is a sección of the form that the manual does not describe. */
+	public function testASeccionSaysWhetherItsManualHasATextAndTheRouteGivesIt(): void {
+		self::loadP();
+		$manual = static fn (string $hoja, string $seccion, int $anio = 2026): DataResponse => Server::get(RemController::class)->manual($anio, 'P', $hoja, $seccion);
+
+		self::assertSame([true, false], [self::seccion('A.1')['con_manual'], self::seccion('A', 'P12')['con_manual']]);
+		$text = $manual('P6', 'A.1')->getData();
+		self::assertSame(['Manual Serie REM P 2026, versión 1.1', 2026, 114, null], [$text['titulo'], $text['anio'], $text['pagina'], $text['sigue']]);
+		self::assertStringStartsWith('En esta sección corresponde registrar el número de población en control', $text['texto'][1]);
+		foreach ([
+			'El manual del DEIS no describe esa sección.' => $manual('P12', 'A'),
+			'La hoja P6 de 2026 no tiene esa sección.' => $manual('P6', 'Z'),
+			'No hay formulario de la Serie P de 2019.' => $manual('P6', 'A.1', 2019),
+		] as $sentence => $response) {
+			self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => $sentence]], [$response->getStatus(), $response->getData()]);
+		}
+	}
+
+	/** The form of 2027 loaded as the one of 2028, and a form of another title. */
+	public function testAFormNewerThanTheLastManualShowsItsTextOnlyForTheSameSeccion(): void {
+		self::load(2027, 'D', (string)file_get_contents(XlsxFixture::official('D', 2027)));
+		self::load(2028, 'D', (string)file_get_contents(XlsxFixture::official('D', 2027)));
+		$controller = Server::get(RemController::class);
+
+		self::assertTrue(self::seccion('A', 'D15', 'D', 2028)['con_manual']);
+		self::assertSame(2027, $controller->manual(2028, 'D', 'D15', 'A')->getData()['anio']);
+
+		self::load(2028, 'D', self::yearForm('Hombres', 'Fila'));
+		self::assertFalse(self::seccion('A', 'D15', 'D', 2028)['con_manual']);
+		self::assertSame(Http::STATUS_UNPROCESSABLE_ENTITY, $controller->manual(2028, 'D', 'D15', 'A')->getStatus());
 	}
 
 	/** @return array<string, array{list<int|string|null>, string}> */
