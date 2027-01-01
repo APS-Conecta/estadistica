@@ -49,12 +49,7 @@ final class ColumnGroups {
 	 * @return Grupos
 	 */
 	public static function of(array $columnas): array {
-		$headings = [];
-		$isAfterAnAge = false;
-		foreach ($columnas as $columna => $niveles) {
-			$headings[$columna] = self::heading($niveles, $isAfterAnAge);
-			$isAfterAnAge = $headings[$columna]['edad'] !== null;
-		}
+		$headings = self::headings($columnas);
 		$ages = [];
 		foreach ($headings as $columna => $heading) {
 			if ($heading['edad'] !== null && $heading['sexo'] !== 'todos') {
@@ -84,6 +79,41 @@ final class ColumnGroups {
 		}
 
 		return ['totales' => $totales, 'grupos' => $grupos, 'otras' => array_values(array_diff(array_keys($columnas), array_filter($placed)))];
+	}
+
+	/**
+	 * Whether a group of $columnas has an age that no heading of $own has, by
+	 * the days it goes from and up to.
+	 *
+	 * @param array<int, list<string>> $columnas as in of()
+	 * @param array<int, list<string>> $own as in of()
+	 */
+	public static function hasOtherAges(array $columnas, array $own): bool {
+		$headings = self::headings($columnas);
+		$known = array_column(array_filter(self::headings($own), static fn (array $one): bool => $one['edad'] !== null), 'dias');
+		foreach (array_merge(...array_column(self::of($columnas)['grupos'], 'edades')) as $edad) {
+			// hombres and mujeres of an age are of the same days.
+			if (!in_array($headings[$edad['todos'] ?? $edad['hombres']]['dias'], $known, true)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @param array<int, list<string>> $columnas
+	 * @return array<int, Heading>
+	 */
+	private static function headings(array $columnas): array {
+		$headings = [];
+		$isAfterAnAge = false;
+		foreach ($columnas as $columna => $niveles) {
+			$headings[$columna] = self::heading($niveles, $isAfterAnAge);
+			$isAfterAnAge = $headings[$columna]['edad'] !== null;
+		}
+
+		return $headings;
 	}
 
 	/**

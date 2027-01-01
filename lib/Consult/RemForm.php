@@ -7,7 +7,6 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Consult;
 
-use APS\Common\Text;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Catalog\FormStructure;
 use OCA\Estadistica\Db\IngestStateMapper;
@@ -291,8 +290,9 @@ class RemForm {
 	 * same; antes and despues are as in evolucion(), by column. $fila is the
 	 * row's código or, when it has none, its number. With $de, that number and
 	 * $seccion are the ones of the form of that year. otras_edades are the years
-	 * whose form has the same row with an age this one has not, up to the first
-	 * where none of its columns compares.
+	 * whose form has the same row with an age this one has not, by the days it
+	 * goes from and up to and not by its text, up to the first where none of its
+	 * columns compares.
 	 *
 	 * @return FilaEntera
 	 * @throws RefusedException
@@ -323,9 +323,8 @@ class RemForm {
 			$this->sources($serie, $estab, $dates[$serie] ?? [], $fechas),
 			$this->read($serie, $estab, array_map(static fn (array $rows): array => $rows[$n] ?? [], $followed['anios']), $fechas),
 		]);
-		$headings = array_intersect_key($tabla['columnas'], array_flip($columnas));
-		$own = array_map(Text::fold(...), array_merge(...$headings));
-		$others = array_keys(array_filter($followed['filas'], static fn (array $rows): bool => array_diff(self::edadesOf($rows[$n]), $own) !== []));
+		$headings = self::headingsOf($row);
+		$others = array_keys(array_filter($followed['filas'], static fn (array $rows): bool => ColumnGroups::hasOtherAges(self::headingsOf($rows[$n]), $headings)));
 		sort($others);
 
 		return [
@@ -392,12 +391,10 @@ class RemForm {
 
 	/**
 	 * @param array{fila: array, tabla: array, ...} $row
-	 * @return list<string> the ages its columns are of (ColumnGroups), folded
+	 * @return array<int, list<string>> the headings of columnasOf(), by column
 	 */
-	private static function edadesOf(array $row): array {
-		$grupos = ColumnGroups::of(array_intersect_key($row['tabla']['columnas'], array_flip(self::columnasOf($row))))['grupos'];
-
-		return array_map(Text::fold(...), array_column(array_merge(...array_column($grupos, 'edades')), 'edad'));
+	private static function headingsOf(array $row): array {
+		return array_intersect_key($row['tabla']['columnas'], array_flip(self::columnasOf($row)));
 	}
 
 	/**
