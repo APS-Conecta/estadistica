@@ -1267,6 +1267,11 @@ export default {
 	padding-top: 8px;
 }
 
+/* In a low window the headings keep their place only while the notes under the table leave them room. */
+.estadistica-consult .estadistica-seccion ~ .estadistica-consult__fuente {
+	padding-top: 0;
+}
+
 .estadistica-consult__hojas {
 	flex: 1;
 	min-height: 0;
@@ -1356,7 +1361,7 @@ export default {
 	display: flex;
 	flex: 1;
 	flex-direction: column;
-	gap: 12px;
+	gap: 8px;
 	min-width: 0;
 	min-height: 0;
 }

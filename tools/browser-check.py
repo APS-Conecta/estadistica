@@ -2510,6 +2510,8 @@ def rem_source(page, where, token):
         page.set_viewport_size({"width": 1280, "height": 800})
 
         # The row of a total has no código, and the other dates have sources of their own.
+        # The page asks for the year beside on its own, and the form of 2017 has no such row.
+        ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/fila")
         page.locator(
             ".estadistica-seccion__fila", has_text=re.compile("^Total$")
         ).click()
@@ -2548,6 +2550,7 @@ def rem_source(page, where, token):
             "two years",
         )
         expect_that(button.count() == 0, "«Planilla» is there for two years")
+        ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/fila")
     finally:
         for table in ("planilla_rem", "planilla"):
             psql(
