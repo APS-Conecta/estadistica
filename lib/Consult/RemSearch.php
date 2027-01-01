@@ -25,7 +25,7 @@ use SensitiveParameter;
  * @psalm-import-type Fin from Comparison
  * @psalm-import-type Pedido from Setting
  * @psalm-type Hallada = array{anio: int, serie: string, hoja: string, seccion: string, letra: string, titulo: string, fila: int, niveles: list<string>, codigo: ?string, hasta: ?int, columna: list<string>, pedidas: list<list<int>>, mes: ?string, cifra: ?float, origen: ?string, fecha_corte: ?string, fechas: list<string>, cifras: list<?float>, antes: ?Fin, despues: ?Fin}
- * @psalm-type Respuesta = array{lugar: ?array{anio: int, serie: string, hoja: string, seccion: string}, abre: bool, pide: Pedido, filas: list<Hallada>}
+ * @psalm-type Respuesta = array{lugar: ?array{anio: int, serie: string, hoja: string, seccion: string}, abre: bool, filas: list<Hallada>, pide: Pedido}
  */
 class RemSearch {
 	/** The most rows of a list. */
@@ -57,7 +57,7 @@ class RemSearch {
 		$asked = new Question($question);
 		$place = $asked->place($index);
 		if ($place !== null) {
-			return ['lugar' => $place['seccion'] === null ? $this->form->opening($place['anio'], $place['serie'], $place['hoja']) : $place, 'abre' => false, 'pide' => $asked->setting->pide, 'filas' => []];
+			return ['lugar' => $place['seccion'] === null ? $this->form->opening($place['anio'], $place['serie'], $place['hoja']) : $place, 'abre' => false, 'filas' => [], 'pide' => $asked->setting->pide];
 		}
 		$row = $asked->codigo($index);
 		$hits = $row === null ? $asked->hits($index) : [];
@@ -66,7 +66,7 @@ class RemSearch {
 		$found = $row === null ? array_values(array_unique([...array_filter($main ?? [], is_int(...)), ...array_column($hits, 'fila')])) : [$row];
 		$found = array_slice($found, 0, $opens ? self::OPENED : self::ROWS);
 
-		return ['lugar' => null, 'abre' => $opens, 'pide' => $asked->setting->pide, 'filas' => $this->rows($index, $found, array_map(static fn (int $i): array => $asked->columns($index, $i), $found))];
+		return ['lugar' => null, 'abre' => $opens, 'filas' => $this->rows($index, $found, array_map(static fn (int $i): array => $asked->columns($index, $i), $found)), 'pide' => $asked->setting->pide];
 	}
 
 	/**

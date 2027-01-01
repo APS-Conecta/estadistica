@@ -2265,8 +2265,8 @@ def rem_search(page, where):
     is_at("#/rem/buscar", "Back from a row")
     shows(titles, f"con «{question}»", "Back from a row")
 
-    ask("método anticonceptivo")
-    shows(titles, "método anticonceptivo", "a second question")
+    ask("depresión en control")
+    shows(titles, "depresión en control", "a second question")
     ask("dislipidemia en control")
     is_at("#/rem/P/P4/A/fila/P4150603/2026", "a row clearly better than the rest")
     shows(

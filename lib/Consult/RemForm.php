@@ -489,7 +489,7 @@ class RemForm {
 		}
 		$marks = ColumnGroups::marks($headings, $edades, $sexo, $otras, $own);
 
-		return ['faltan' => [...$marks['faltan'], ...$faltan]] + $marks;
+		return array_replace($marks, ['faltan' => [...$marks['faltan'], ...$faltan]]);
 	}
 
 	/**

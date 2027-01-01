@@ -339,7 +339,7 @@ describe('RowPage', () => {
 			asking({ faltan: ['12 a 13 anos'], edades: ['0 a 4 años', '5 y más años'] })
 			expect(note(await open(MARKED))).toBe('Lo que preguntaste no está en esta fila. El formulario de 2026 no tiene en esta fila la edad «12 a 13 años». Las que tiene son: 0 a 4 años y 5 y más años.')
 			asking({ cosas: [[13]], faltan: ['12 anos', 'mujeres', '45.46'] })
-			expect(note(await open(MARKED))).toBe('Lo que preguntaste. Gestantes: 5. El formulario de 2026 no separa esta fila por edad. El formulario de 2026 no separa esta fila por sexo. El formulario de 2026 no tiene en esta fila una columna que pediste.')
+			expect(note(await open(MARKED))).toBe('Lo que preguntaste. Gestantes: 5. El formulario de 2026 no separa esta fila por edad. El formulario de 2026 no separa esta fila por sexo. El formulario de 2026 no tiene en esta fila, con el mismo título, una columna que pediste.')
 		})
 
 		it('says a blank is one, and one person in the singular', async () => {

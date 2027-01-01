@@ -196,20 +196,20 @@ final class RemRowTest extends RemTestCase {
 		self::assertSame([[], ['12 a 13 anos'], 17, '0 a 4 años', '80 y más años'], [$cosas, $faltan, count($edades), $edades[0], $edades[16]]);
 	}
 
-	/** The columns of marcar are of the form that names the row; the year shown has them in its own places. «Migrantes» is not in the form of 2017. */
+	/**
+	 * The columns of marcar are of the form that names the row; the year shown has them in its own places: «Plan Cuidado
+	 * Integral Elaborado» is COL45 in 2022 and COL46 in 2026. Until 2022 «Migrantes» had another title, so it is not the same.
+	 */
 	public function testWhatIsAskedIsFoundInTheFormOfEachYear(): void {
-		self::junes([2017 => [self::MAIN => [1 => '9', 10 => '4', 11 => '5']], 2019 => [self::MAIN => [1 => '9', 10 => '4', 11 => '5']], 2026 => []]);
+		self::junes([2022 => [self::MAIN => [1 => '9', 10 => '4', 11 => '5', 45 => '6']], 2026 => []]);
 		$columns = static fn (int $anio, string $level): array => array_column(array_filter(self::row($anio, 'P6', 'A.1', self::MAIN)['columnas'], static fn (array $one): bool => $one['niveles'][0] === $level), 'columna');
-		$migrantes = $columns(2026, 'Migrantes');
-		self::assertNotSame($migrantes, $columns(2019, 'Migrantes'), 'this test needs them in another place');
+		$plan = $columns(2026, 'Plan Cuidado Integral Elaborado');
+		self::assertNotSame($plan, $columns(2022, 'Plan Cuidado Integral Elaborado'), 'this test needs it in another place');
 
-		$marks = self::marked('15 a 19 anos,' . implode('.', $migrantes), 2019, 2026);
-		self::assertCount(2, $marks[0]);
-		self::assertSame([4, 5], array_map(static fn (string $one): int => (int)substr($one, -1), $marks[0][0]));
-		self::assertStringStartsWith('Migrantes', $marks[0][1][0]);
-
-		$asked = implode('.', $migrantes);
-		self::assertSame([[], [$asked], []], self::marked($asked, 2017, 2026));
+		$age = 'GRUPO DE EDAD (en años) › 15 a 19 años';
+		self::assertSame([[["$age › Hombres 4", "$age › Mujeres 5"], ['Plan Cuidado Integral Elaborado 6']], [], []], self::marked('15 a 19 anos,' . $plan[0], 2022, 2026));
+		$migrantes = implode('.', $columns(2026, 'Migrantes'));
+		self::assertSame([[], [$migrantes], []], self::marked($migrantes, 2022, 2026));
 	}
 
 	public function testAMarkThatIsNoneIsRefused(): void {

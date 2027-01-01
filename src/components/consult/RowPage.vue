@@ -244,7 +244,7 @@ export default {
 					? `${form} no tiene en esta fila la edad ${list(ages.map((age) => `«${ageInWords(age)}»`))}. Las que tiene son: ${list(edades.map(normalText))}.`
 					: `${form} no separa esta fila por edad.`),
 				faltan.some((one) => ['hombres', 'mujeres'].includes(one)) && `${form} no separa esta fila por sexo.`,
-				faltan.some((one) => /^[\d.]+$/.test(one)) && `${form} no tiene en esta fila una columna que pediste.`,
+				faltan.some((one) => /^[\d.]+$/.test(one)) && `${form} no tiene en esta fila, con el mismo título, una columna que pediste.`,
 			].filter(Boolean)
 		},
 

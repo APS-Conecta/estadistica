@@ -3559,8 +3559,8 @@
                                                     "required": [
                                                         "lugar",
                                                         "abre",
-                                                        "pide",
-                                                        "filas"
+                                                        "filas",
+                                                        "pide"
                                                     ],
                                                     "properties": {
                                                         "lugar": {
@@ -3590,59 +3590,6 @@
                                                         },
                                                         "abre": {
                                                             "type": "boolean"
-                                                        },
-                                                        "pide": {
-                                                            "type": "object",
-                                                            "required": [
-                                                                "edades",
-                                                                "sexo",
-                                                                "anios",
-                                                                "desde",
-                                                                "hasta",
-                                                                "mes",
-                                                                "desde_enero",
-                                                                "compara"
-                                                            ],
-                                                            "properties": {
-                                                                "edades": {
-                                                                    "type": "array",
-                                                                    "items": {
-                                                                        "type": "string"
-                                                                    }
-                                                                },
-                                                                "sexo": {
-                                                                    "type": "string",
-                                                                    "nullable": true
-                                                                },
-                                                                "anios": {
-                                                                    "type": "array",
-                                                                    "items": {
-                                                                        "type": "integer",
-                                                                        "format": "int64"
-                                                                    }
-                                                                },
-                                                                "desde": {
-                                                                    "type": "integer",
-                                                                    "format": "int64",
-                                                                    "nullable": true
-                                                                },
-                                                                "hasta": {
-                                                                    "type": "integer",
-                                                                    "format": "int64",
-                                                                    "nullable": true
-                                                                },
-                                                                "mes": {
-                                                                    "type": "integer",
-                                                                    "format": "int64",
-                                                                    "nullable": true
-                                                                },
-                                                                "desde_enero": {
-                                                                    "type": "boolean"
-                                                                },
-                                                                "compara": {
-                                                                    "type": "boolean"
-                                                                }
-                                                            }
                                                         },
                                                         "filas": {
                                                             "type": "array",
@@ -3804,6 +3751,59 @@
                                                                             }
                                                                         }
                                                                     }
+                                                                }
+                                                            }
+                                                        },
+                                                        "pide": {
+                                                            "type": "object",
+                                                            "required": [
+                                                                "edades",
+                                                                "sexo",
+                                                                "anios",
+                                                                "desde",
+                                                                "hasta",
+                                                                "mes",
+                                                                "desde_enero",
+                                                                "compara"
+                                                            ],
+                                                            "properties": {
+                                                                "edades": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "string"
+                                                                    }
+                                                                },
+                                                                "sexo": {
+                                                                    "type": "string",
+                                                                    "nullable": true
+                                                                },
+                                                                "anios": {
+                                                                    "type": "array",
+                                                                    "items": {
+                                                                        "type": "integer",
+                                                                        "format": "int64"
+                                                                    }
+                                                                },
+                                                                "desde": {
+                                                                    "type": "integer",
+                                                                    "format": "int64",
+                                                                    "nullable": true
+                                                                },
+                                                                "hasta": {
+                                                                    "type": "integer",
+                                                                    "format": "int64",
+                                                                    "nullable": true
+                                                                },
+                                                                "mes": {
+                                                                    "type": "integer",
+                                                                    "format": "int64",
+                                                                    "nullable": true
+                                                                },
+                                                                "desde_enero": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "compara": {
+                                                                    "type": "boolean"
                                                                 }
                                                             }
                                                         }
