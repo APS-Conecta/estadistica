@@ -244,7 +244,7 @@ export default {
 		transform: translateX(calc(-100% * var(--lugar)));
 	}
 
-	.estadistica-fechas__fecha :deep(.button-vue__text) {
+	.estadistica-fechas__todas .estadistica-fechas__fecha :deep(.button-vue__text) {
 		padding-inline: 0;
 	}
 }

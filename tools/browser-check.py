@@ -2324,6 +2324,7 @@ def rem_fits(page, where):
         ("a05-anios", f"#/rem/A/A05/N/{years}", ".estadistica-seccion--anios tbody .estadistica-evolucion"),
         ("fila", f"{row}/{METAS_YEAR}-06", ".estadistica-edades__barra"),
         ("fila-anios", f"{row}/{years}", ".estadistica-celdas__tono"),
+        ("a05-fila-anios", f"#/rem/A/A05/N/fila/05227400/{years}", ".estadistica-fechas__marca"),
     ):  # fmt: skip
         page.set_viewport_size({"width": 1366, "height": WINDOWS[1366]})
         open_address(page, address)
