@@ -244,8 +244,9 @@ export default {
 		transform: translateX(calc(-100% * var(--lugar)));
 	}
 
-	.estadistica-fechas__todas .estadistica-fechas__fecha :deep(.button-vue__text) {
-		padding-inline: 0;
+	/* NcButton's padding of its text, wider than a date where there are many. */
+	.estadistica-fechas__fecha {
+		--default-grid-baseline: 0px;
 	}
 }
 
