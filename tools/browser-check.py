@@ -2414,12 +2414,18 @@ def rem_manual(page, where):
     button.click()
     expect_that(text.count() == 0, "pressed again, it does not close the manual")
 
-    for address, title in (("P12/A", "Sección A:"), ("P1/A/2017-06", "Sección A:")):
-        open_address(page, f"#/rem/P/{address}")
-        page.get_by_role("heading", name=title).wait_for(timeout=30_000)
+    # P12 A of 2026 shares no código with any sección of the P12 of 2017, the year the page asks for ahead.
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/seccion")
+    for address in ("P12/A", "P1/A/2017-06"):
+        with page.expect_response(
+            lambda one: "/rem/seccion?" in one.url and "&de=" in one.url
+        ):
+            open_address(page, f"#/rem/P/{address}")
+            page.get_by_role("heading", name="Sección A:").wait_for(timeout=30_000)
         expect_that(
             button.count() == 0, f"{address} has no text of a manual, but a button"
         )
+    ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/seccion")
 
     ASKED_REFUSALS.append(route)
     page.route(f"**{route}*", lambda one: one.abort())
