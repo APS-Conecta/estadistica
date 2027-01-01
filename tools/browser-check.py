@@ -4224,6 +4224,9 @@ def on_paper(page, where, name, words, rows=0):
     return failures
 
 
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
 def sheet_rows(path):
     """The rows of a workbook the app made: a number as a float, a text as it is, None for a blank; each up to its last cell."""
     with zipfile.ZipFile(path) as book:
@@ -4266,14 +4269,22 @@ def rem_excel_walk(page, where):
     main = "#/rem/P/P6/A.1/fila/P6221000"
     june = f"30 de junio de {METAS_YEAR}"
 
+    def expect_that(is_so, what):
+        if not is_so:
+            failures.append(f"{where}: {what}")
+
     def saved(name, kind):
         """The rows of the file a press on «Excel» saves, kept among the screenshots as `kind`."""
-        with page.expect_download(timeout=30_000) as download:
+        with (
+            page.expect_response("**/rem/excel?*") as answer,
+            page.expect_download(timeout=30_000) as download,
+        ):
             button.click()
-        if download.value.suggested_filename != name:
-            failures.append(
-                f"{where}: the file is {download.value.suggested_filename}, not {name}"
-            )
+        headers = answer.value.headers
+        sent = headers.get("content-type"), headers.get("x-content-type-options")
+        expect_that(sent == (XLSX, "nosniff"), f"{name} comes as {sent}")
+        called = download.value.suggested_filename
+        expect_that(called == name, f"the file is {called}, not {name}")
         path = SHOTS / f"{where}-rem-excel-{kind}.xlsx"
         download.value.save_as(path)
         return sheet_rows(path)
@@ -4322,10 +4333,6 @@ def rem_excel_walk(page, where):
                 f"{where}: {name} has {len(filled)} rows and the screen {len(shown)}; row {at} is {filled[at : at + 1]}, not {shown[at : at + 1]}"
             )
         return rows
-
-    def expect_that(is_so, what):
-        if not is_so:
-            failures.append(f"{where}: {what}")
 
     def opens(address, selector=".estadistica-seccion tbody tr"):
         open_address(page, address)

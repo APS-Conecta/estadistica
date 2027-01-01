@@ -27,8 +27,7 @@
 #   - «Consultar el REM»: its routes are open to any user and refuse in
 #     Spanish an install with no establishment and a serie the REM does not have;
 #     a question is answered, one too long is refused, and neither is in the
-#     database, in Nextcloud's log or in Apache's (#296); «Excel» is a workbook
-#     to save under its own name, whose type no browser guesses (#300)
+#     database, in Nextcloud's log or in Apache's (#296)
 #   - the icon serves, the .htaccess holes stay shut, the bundles and the tabs'
 #     chunks build and serve, and openapi.json regenerates without drift once
 #     the OCS surface exists, from a composer.phar that must be the pinned build
@@ -543,15 +542,6 @@ is "$CODE" '422' \
 expect "$BODY" 'Esa serie no existe' \
 	"the 422 is the Spanish sentence" \
 	"the 422 does NOT carry the Spanish sentence"
-
-# «Excel» (#300): what the page saves comes as a workbook, under its name.
-excel="$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -o /dev/null -D - "$REM/excel?anio=2026&mes=6&serie=P&hoja=P6&seccion=A.1" | tr -d '\r')"
-for header in ' 200 ' 'Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' \
-	'Content-Disposition: attachment; filename=REM-P6-A.1-2026-06.xlsx' 'X-Content-Type-Options: nosniff'; do
-	expect "$excel" "$header" \
-		"rem/excel answers «$header»" \
-		"rem/excel does NOT answer «$header»"
-done
 
 # A question stays in the request (#296): with the log at its most, none of its words is kept anywhere. The mark is no
 # other text of this run.
