@@ -3443,6 +3443,340 @@
                     }
                 }
             }
+        },
+        "/ocs/v2.php/apps/estadistica/api/v1/rem/buscar": {
+            "post": {
+                "operationId": "rem-buscar",
+                "summary": "The filas that fit a question in plain words, by fixed rules (docs/adr/0016): the same question gives the same answer. Its text is neither stored, logged nor given back.",
+                "description": "lugar is the sección to open when the question names a hoja or a sección and nothing else; filas is empty then. Else filas are those that fit, best first, up to ten: none when nothing does. With abre, the first is clearly better than the rest, or the question is its codigo, and up to four others follow.\nanio is the year whose form gives the fila that seccion, that number and those niveles. hasta is the same year when no later form has the fila; null for one of the form in use. columna is the heading of the fila's first columna, and mes, cifra, origen and fecha_corte its newest figure of the establishment; null with none. cifras, antes and despues are that columna's, as in GET rem/evolucion, with one figure per fecha; cifras is empty with none.",
+                "tags": [
+                    "rem"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": [
+                                    "pregunta"
+                                ],
+                                "properties": {
+                                    "pregunta": {
+                                        "type": "string",
+                                        "description": "the question, 200 characters at most"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The filas that fit, or the sección to open",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "lugar",
+                                                        "abre",
+                                                        "filas"
+                                                    ],
+                                                    "properties": {
+                                                        "lugar": {
+                                                            "type": "object",
+                                                            "nullable": true,
+                                                            "required": [
+                                                                "anio",
+                                                                "serie",
+                                                                "hoja",
+                                                                "seccion"
+                                                            ],
+                                                            "properties": {
+                                                                "anio": {
+                                                                    "type": "integer",
+                                                                    "format": "int64"
+                                                                },
+                                                                "serie": {
+                                                                    "type": "string"
+                                                                },
+                                                                "hoja": {
+                                                                    "type": "string"
+                                                                },
+                                                                "seccion": {
+                                                                    "type": "string"
+                                                                }
+                                                            }
+                                                        },
+                                                        "abre": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "filas": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "anio",
+                                                                    "serie",
+                                                                    "hoja",
+                                                                    "seccion",
+                                                                    "letra",
+                                                                    "titulo",
+                                                                    "fila",
+                                                                    "niveles",
+                                                                    "codigo",
+                                                                    "hasta",
+                                                                    "columna",
+                                                                    "mes",
+                                                                    "cifra",
+                                                                    "origen",
+                                                                    "fecha_corte",
+                                                                    "fechas",
+                                                                    "cifras",
+                                                                    "antes",
+                                                                    "despues"
+                                                                ],
+                                                                "properties": {
+                                                                    "anio": {
+                                                                        "type": "integer",
+                                                                        "format": "int64"
+                                                                    },
+                                                                    "serie": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "hoja": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "seccion": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "letra": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "titulo": {
+                                                                        "type": "string"
+                                                                    },
+                                                                    "fila": {
+                                                                        "type": "integer",
+                                                                        "format": "int64"
+                                                                    },
+                                                                    "niveles": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "codigo": {
+                                                                        "type": "string",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "hasta": {
+                                                                        "type": "integer",
+                                                                        "format": "int64",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "columna": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "mes": {
+                                                                        "type": "string",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "cifra": {
+                                                                        "type": "number",
+                                                                        "format": "double",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "origen": {
+                                                                        "type": "string",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "fecha_corte": {
+                                                                        "type": "string",
+                                                                        "nullable": true
+                                                                    },
+                                                                    "fechas": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "string"
+                                                                        }
+                                                                    },
+                                                                    "cifras": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "number",
+                                                                            "format": "double",
+                                                                            "nullable": true
+                                                                        }
+                                                                    },
+                                                                    "antes": {
+                                                                        "type": "object",
+                                                                        "nullable": true,
+                                                                        "required": [
+                                                                            "anio",
+                                                                            "motivo",
+                                                                            "niveles"
+                                                                        ],
+                                                                        "properties": {
+                                                                            "anio": {
+                                                                                "type": "integer",
+                                                                                "format": "int64"
+                                                                            },
+                                                                            "motivo": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "niveles": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "string"
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    "despues": {
+                                                                        "type": "object",
+                                                                        "nullable": true,
+                                                                        "required": [
+                                                                            "anio",
+                                                                            "motivo",
+                                                                            "niveles"
+                                                                        ],
+                                                                        "properties": {
+                                                                            "anio": {
+                                                                                "type": "integer",
+                                                                                "format": "int64"
+                                                                            },
+                                                                            "motivo": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "niveles": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "string"
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Understood and refused, as a question too long — {message: the Spanish sentence}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "tags": [

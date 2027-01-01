@@ -1,0 +1,12 @@
+{
+	"equivalentes": [
+		{"formulario": "gestantes", "palabras": ["embarazadas"], "fuente": "P1 B"},
+		{"formulario": "diabetes mellitus", "palabras": ["diabéticos", "diabetes"], "fuente": "P4 A"},
+		{"formulario": "asma bronquial", "palabras": ["asmáticos", "asma"], "fuente": "P3 A"},
+		{"formulario": "PSCV", "palabras": ["salud cardiovascular"], "fuente": "P4 A"},
+		{"formulario": "tabaquismo", "palabras": ["tabaco", "tabáquica"], "fuente": "A02 C"},
+		{"formulario": "personas mayores", "palabras": ["adultos mayores"], "fuente": "P5 A"},
+		{"formulario": "odontológico", "palabras": ["dental"], "fuente": "A09 A"},
+		{"formulario": "trastorno espectro autista", "palabras": ["TEA"], "fuente": "P3 A"}
+	]
+}

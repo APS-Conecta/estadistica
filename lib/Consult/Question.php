@@ -1,0 +1,275 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 APS Conecta
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Estadistica\Consult;
+
+use APS\Common\Text;
+use SensitiveParameter;
+
+/**
+ * A question in plain words, read by fixed rules (docs/adr/0016): the same one
+ * gives the same rows, and nothing here guesses. It finds rows; it does not
+ * read an age, a sex or a year.
+ *
+ * Every word of the question is looked for in each row: in its text, in the
+ * headings above it, in its sección's title, in its hoja's and in its columns',
+ * and counts what the first of them that has it is worth. The weights are the
+ * constants below, and nothing else decides:
+ *
+ * 1. a row with more of the words goes before one with fewer;
+ * 2. then the serie the question prefers;
+ * 3. then one of the form in use before one only an earlier form had;
+ * 4. then the one worth more, and last the order of the forms.
+ *
+ * @psalm-import-type Indice from SearchIndex
+ * @psalm-type Hit = array{fila: int, palabras: int, preferida: bool, vigente: bool, puntos: int, peor: int}
+ */
+final class Question {
+	/** What a word is worth by the place where a row has it. */
+	private const PLACES = ['fila' => 5, 'encabezados' => 4, 'seccion' => 3, 'hoja' => 2, 'columnas' => 1];
+
+	/**
+	 * What a row is worth besides when it says nothing the question does not ask: «Hipertensión arterial», or the «Total»
+	 * of a sección that says it. It is more than any place, and with it «Total» is found by what it is the total of.
+	 */
+	private const WHOLE = 8;
+
+	/** How much more than the next one a row has to be worth to open at once. */
+	private const CLEAR = 4;
+
+	/** The most characters a question has. */
+	public const MAX_LENGTH = 200;
+
+	/** «En control» asks for a Serie P's corte; «controles», for what a monthly serie counts. */
+	private const STOCK = '/\b(en|bajo) control\b|\bpoblacion\b/';
+	private const FLOW = '/\b(controles|ingresos?|egresos?|consultas?)\b/';
+
+	/** Words of every hoja: they are worth their place, and alone find no row. */
+	private const GENERAL = 'control existencia numero persona poblacion programa subtotal total';
+
+	/** Words that ask, join or say when, whose age or which sex: none is looked for. */
+	private const FILLER = 'a al ante as bajo cambiado cambio como comparar compara con cual cuales cuando cuanta cuantas cuanto cuantos de del desde donde e edad edades el en entre es esta este esto evolucion fue fueron ha hace hacemos hasta hay hemos hicieron hicimos hizo hoja hombre hombres hubo la las lo los mas me mi mis mujer mujeres no nos nuestra nuestras nuestro nuestros o para por porcentaje que realizamos realizaron rem se seccion segun ser serie sexo si sin sobre son su sus tenemos tiene tienen todas todo todos tuvimos un una unas uno unos y ya '
+		. 'ano anos dia dias mes meses semestre enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre';
+
+	private const LIST = __DIR__ . '/../../seeds/palabras-rem.json';
+
+	/** Folded, with one space between words. */
+	private string $text;
+
+	/** @var list<list<string>> each word asked, as the ways to say it: one alone, or one of the list's */
+	private array $asked;
+
+	/** @var list<list<string>> those of $asked that say more than GENERAL; all of them when none does */
+	private array $needed;
+
+	/** @var array<array-key, true> the numbers asked: no row is found by one, and one that says it says nothing else */
+	private array $numbers;
+
+	public function __construct(#[SensitiveParameter] string $question) {
+		$this->text = trim((string)preg_replace('/[^a-z0-9]+/', ' ', Text::fold($question)));
+		$words = array_values(array_unique(self::words($question)));
+		$this->numbers = array_fill_keys(array_filter($words, self::isNumber(...)), true);
+		$left = ' ' . implode(' ', array_filter($words, static fn (string $word): bool => !self::isNumber($word))) . ' ';
+		$this->asked = [];
+		foreach (self::equivalents() as $ways) {
+			foreach ($ways as $way) {
+				if (str_contains($left, " $way ")) {
+					$left = str_replace(" $way ", ' ', $left);
+					$this->asked[] = $ways;
+					break;
+				}
+			}
+		}
+		foreach (array_filter(explode(' ', $left)) as $word) {
+			$this->asked[] = [$word];
+		}
+		$general = self::general();
+		$this->needed = array_values(array_filter($this->asked, static fn (array $ways): bool => !isset($general[$ways[0]]))) ?: $this->asked;
+	}
+
+	/**
+	 * The words of a text as they are compared: no case or accents, no plural,
+	 * gender or «-ión», and none of FILLER. What a parenthesis says a row leaves
+	 * out is not of the row: «(no incluye asma)».
+	 *
+	 * @return list<string>
+	 */
+	public static function words(#[SensitiveParameter] string $text): array {
+		static $filler = null;
+		$filler ??= array_flip(explode(' ', self::FILLER));
+		$text = (string)preg_replace(['/\((no incluye|excluye)[^)]*\)?/', '#(?<=[a-z]{3}) ?/ ?(as|os|es|a|o|on)\b#'], ' ', Text::fold($text));
+		// «D . I . U» and «T O T A L» are a word each.
+		$text = (string)preg_replace_callback('/\b[a-z]( ?\. ?[a-z]\b)+|^([a-z] ){2,}[a-z]\b/', static fn (array $word): string => (string)preg_replace('/[^a-z]/', '', $word[0]), $text);
+		preg_match_all('/[a-z0-9]+/', $text, $found);
+		$words = array_filter($found[0], static fn (string $word): bool => !isset($filler[$word]) && (strlen($word) > 1 || ctype_digit($word)));
+
+		return array_values(array_map(self::root(...), $words));
+	}
+
+	/** «Hipertensos» and «hipertensión» are one word, and so are «niños» and «niñas». */
+	private static function root(#[SensitiveParameter] string $word): string {
+		if (self::isNumber($word)) {
+			return $word;
+		}
+		$root = (string)preg_replace('/(?<=[a-z]{3})ion(es)?$/', '', $word);
+
+		return $root !== $word ? $root : (string)preg_replace(['/(?<=[a-z]{3})(es|s)$/', '/(?<=[a-z]{3})[aeo]$/'], '', $word);
+	}
+
+	private static function isNumber(#[SensitiveParameter] string $word): bool {
+		return ctype_digit($word);
+	}
+
+	/** @return array<string, int> */
+	private static function general(): array {
+		static $general = null;
+
+		return $general ??= array_flip(self::words(self::GENERAL));
+	}
+
+	/** @return list<non-empty-list<string>> each entry of the list, as words(): the form's, then the others */
+	private static function equivalents(): array {
+		static $ways = null;
+
+		return $ways ??= array_map(
+			static fn (array $entry): array => array_map(static fn (string $way): string => implode(' ', self::words($way)), [$entry['formulario'], ...$entry['palabras']]),
+			json_decode((string)file_get_contents(self::LIST), true, flags: JSON_THROW_ON_ERROR)['equivalentes'],
+		);
+	}
+
+	/**
+	 * The hoja or the sección the question names and nothing else: «P6», «hoja
+	 * A05 sección N», «P6 A.1».
+	 *
+	 * @param Indice $index
+	 * @return ?array{serie: string, hoja: string, seccion: ?string, anio: int}
+	 */
+	public function place(array $index): ?array {
+		$words = array_values(array_diff(explode(' ', $this->text), ['hoja', 'rem', 'serie', 'seccion']));
+		for ($n = 1; $n <= count($words); $n++) {
+			$hoja = $index['lugares'][self::name(implode('', array_slice($words, 0, $n)))] ?? null;
+			$letra = self::name(implode('', array_slice($words, $n)));
+			if ($hoja !== null && $letra === '') {
+				return ['serie' => $hoja['serie'], 'hoja' => $hoja['hoja'], 'seccion' => null, 'anio' => $hoja['anio']];
+			}
+			if (isset($hoja['secciones'][$letra])) {
+				[$seccion, $anio] = $hoja['secciones'][$letra];
+
+				return ['serie' => $hoja['serie'], 'hoja' => $hoja['hoja'], 'seccion' => $seccion, 'anio' => $anio];
+			}
+		}
+
+		return null;
+	}
+
+	/** A hoja's or a letra's name as a person types it: «a5» is A05, and «a1» A.1. */
+	public static function name(#[SensitiveParameter] string $name): string {
+		return (string)preg_replace(['/[^a-z0-9]+/', '/^([a-z]+)0+(?=\d)/'], ['', '$1'], Text::fold($name));
+	}
+
+	/**
+	 * The row whose código is the question, in the form in use before an earlier
+	 * one.
+	 *
+	 * @param Indice $index
+	 */
+	public function codigo(array $index): ?int {
+		$codigo = strtoupper(str_replace(' ', '', $this->text));
+		foreach ($index['filas'] as $i => $fila) {
+			if ($fila['codigo'] === $codigo) {
+				return $i;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The rows that have half the words or more, and two at least if the question
+	 * has two; best first. One only an earlier form had has to have them all.
+	 *
+	 * @param Indice $index
+	 * @return list<Hit>
+	 */
+	public function hits(array $index): array {
+		$isStock = preg_match(self::STOCK, $this->text) === 1;
+		$prefers = $isStock === (preg_match(self::FLOW, $this->text) === 1) ? null : $isStock;
+		$hits = [];
+		foreach ($this->needed === [] ? [] : $index['filas'] as $i => $fila) {
+			$tabla = $index['tablas'][$fila['tabla']];
+			$seccion = $index['secciones'][$tabla['seccion']];
+			$hoja = $index['hojas'][$seccion['hoja']];
+			$hit = $this->hit(['fila' => $fila['palabras'], 'encabezados' => $fila['encabezados'], 'seccion' => $seccion['palabras'], 'hoja' => $hoja['palabras'], 'columnas' => $tabla['palabras']], !$fila['anterior']);
+			if ($hit !== null) {
+				$hits[] = ['fila' => $i, 'vigente' => !$fila['anterior'], 'preferida' => $prefers !== null && ($hoja['serie'] === 'P') === $prefers] + $hit;
+			}
+		}
+		usort($hits, static fn (array $a, array $b): int => [$b['palabras'], $b['preferida'], $b['vigente'], $b['puntos'], $a['fila']] <=> [$a['palabras'], $a['preferida'], $a['vigente'], $a['puntos'], $b['fila']]);
+
+		return $hits;
+	}
+
+	/**
+	 * @param array<key-of<self::PLACES>, string> $places the words of each, with a space on either side
+	 * @return ?array{palabras: int, puntos: int, peor: int}
+	 */
+	private function hit(array $places, bool $isInUse): ?array {
+		$words = 0;
+		$points = 0;
+		$least = self::PLACES['fila'];
+		$said = [];
+		foreach ($this->asked as $ways) {
+			$worth = 0;
+			foreach ($ways as $way) {
+				foreach (self::PLACES as $place => $weight) {
+					if (str_contains($places[$place], " $way ")) {
+						$worth = max($worth, $weight);
+						$said[] = $way;
+						break;
+					}
+				}
+			}
+			$points += $worth;
+			if (in_array($ways, $this->needed, true)) {
+				$words += $worth > 0 ? 1 : 0;
+				$least = min($least, $worth);
+			}
+		}
+		$all = count($this->needed);
+		if ($words < ($isInUse ? min($all, max(2, $all / 2)) : $all)) {
+			return null;
+		}
+		$known = array_fill_keys(explode(' ', implode(' ', $said)), true) + self::general() + $this->numbers;
+		// A row of general words alone says what is above it.
+		$own = array_diff_key(array_flip(explode(' ', trim($places['fila']))), self::general()) === [] ? $places['fila'] . $places['encabezados'] : $places['fila'];
+		$isWhole = $least > 0 && trim($places['fila']) !== '' && array_diff_key(array_flip(explode(' ', trim((string)preg_replace('/ +/', ' ', $own)))), $known) === [];
+
+		return ['palabras' => $words, 'puntos' => $points + ($isWhole ? self::WHOLE : 0), 'peor' => $least];
+	}
+
+	/**
+	 * Whether the first of hits() is clearly better than the rest: it has every
+	 * word, none of them in its columns alone, and no other that rules 1 to 3 leave beside it has them all in its
+	 * own text and headings, or is worth almost as much. When in doubt it is not.
+	 *
+	 * @param list<Hit> $hits
+	 */
+	public function isClear(array $hits): bool {
+		$best = array_shift($hits);
+		if ($best === null || $best['palabras'] < count($this->needed) || $best['peor'] <= self::PLACES['columnas']) {
+			return false;
+		}
+		foreach ($hits as $hit) {
+			$isRival = $hit['palabras'] === $best['palabras'] && $hit['preferida'] === $best['preferida'] && $hit['vigente'] === $best['vigente'];
+			if ($isRival && ($hit['peor'] >= self::PLACES['encabezados'] || $hit['puntos'] > $best['puntos'] - self::CLEAR)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+}

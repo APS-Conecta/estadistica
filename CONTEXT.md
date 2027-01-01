@@ -109,6 +109,12 @@ with the same date of the year before, and the rest under «En esta misma fila»
 sección too: its totals, its ages and the rest by year, the ages shaded from light to dark up to the highest. What each
 columna is, its heading alone says (docs/adr/0015).
 
+**Pregunta**, in «Consultar el REM» — what a person writes to find a fila, in their own words, or a hoja, a sección or a
+código. Fixed rules look for its words in the forms, never an AI: the fila clearly better than the rest opens, with
+«Otras filas que calzan»; else there is a list. A fila only an earlier form had is found with its last year. Another name
+of what the form says («embarazadas», gestantes) is a **palabra equivalente**, in a data file (docs/adr/0016). No pregunta
+is stored.
+
 **Desde enero**, in «Consultar el REM» — what the months of the year add up to the date shown, in the four views, instead of
 **solo el mes**. Only what is done in the month is added: people, stock and capacity are not, nor what DEIS's manual does
 not settle. Which is which is the **lista revisada**, a data file with the manual's page for each sección (docs/adr/0016).

@@ -30,8 +30,23 @@
 	what the year's months add up to the one chosen. It is the last word of the
 	address, desde-enero, which stays for the next place: one whose months are not
 	added shows the month.
+
+	Over all that, a question in plain words (POST rem/buscar). The row clearly
+	better than the rest opens at once, with the others that fit under it; else
+	the rows that fit take the place of the sección, at #/rem/buscar. No address
+	has the question: its text and its answer last while the page is open.
 -->
 <template>
+	<template v-if="index">
+		<SearchBox v-model:text="question" :isAsking="isAsking" @ask="ask" />
+		<p class="hidden-visually" role="status">
+			{{ foundWords }}
+		</p>
+		<NcNoteCard v-if="unanswered" :type="unanswered.type">
+			{{ unanswered.text }}
+		</NcNoteCard>
+	</template>
+
 	<NcNoteCard v-if="failed" type="error">
 		{{ failed }}
 	</NcNoteCard>
@@ -92,9 +107,23 @@
 		</div>
 
 		<div class="estadistica-consult__content">
-			<p v-if="!address.length" class="estadistica-consult__start">
-				Elige una hoja y una sección para ver las cifras del centro.
-			</p>
+			<FoundRows
+				v-if="listed && isSearch"
+				:question="listed.question"
+				:filas="listed.filas"
+				@open="$emit('open', $event)" />
+			<div v-else-if="!address.length" class="estadistica-consult__start">
+				<h3>¿Qué quieres saber del REM?</h3>
+				<p>Escribe tu pregunta arriba, o elige una hoja por su número y título.</p>
+				<h4>Prueba con una de estas</h4>
+				<ul>
+					<li v-for="example in EXAMPLES" :key="example">
+						<NcButton variant="tertiary" alignment="start" @click="askExample(example)">
+							{{ example }}
+						</NcButton>
+					</li>
+				</ul>
+			</div>
 			<div v-else-if="!seccion && !refused" class="estadistica-consult__wait">
 				<Spinner label="Cargando la sección…" />
 			</div>
@@ -231,6 +260,17 @@
 						:anios="compared"
 						:isSince="isSince"
 						@go="compared.length ? toggleYear(Number($event.slice(0, 4))) : $emit('open', placeAt($event))" />
+					<section v-if="others.length" class="estadistica-consult__otras">
+						<h4>Otras filas que calzan</h4>
+						<ul>
+							<li v-for="one in others" :key="placeOf(one).join('/')">
+								<NcButton variant="tertiary" alignment="start" @click="$emit('open', placeOf(one))">
+									{{ one.hoja }} · {{ nameOf(one) }}
+								</NcButton>
+								<small>{{ seccionOf(one) }}<template v-if="one.hasta">. Solo en formularios anteriores, hasta el de {{ one.hasta }}</template></small>
+							</li>
+						</ul>
+					</section>
 				</div>
 				<div v-else-if="row && !refused" class="estadistica-consult__wait">
 					<Spinner label="Cargando la fila…" />
@@ -298,15 +338,18 @@ import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import DateSlider from './DateSlider.vue'
+import FoundRows from './FoundRows.vue'
 import RowPage from './RowPage.vue'
+import SearchBox from './SearchBox.vue'
 import SeccionTable from './SeccionTable.vue'
 import YearsControls from './YearsControls.vue'
-import { ocsGet, ocsMessageFrom, warnError } from '../../api.js'
+import { ocsGet, ocsMessageFrom, ocsPost, warnError } from '../../api.js'
 import { Spinner } from '../../aps/spinner.js'
 import { hojaTitle, normalText } from '../../form-text.js'
 import { mdiArrowLeft } from '../../icons.js'
 import { cutName, dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
+import { isAt, nameOf, placeOf, rowNameOf, seccionOf } from './found.js'
 import { canAdd, isNew, NEW_ROW_TITLE, NOT_ADDED_HINT, periodName, sourceSince } from './since.js'
 import { greyInWords } from './stops.js'
 import { isUnread } from './totals.js'
@@ -325,6 +368,12 @@ const ROW = 'fila'
 
 /** What an address has last when it asks for the months of the year added from January. */
 const SINCE = 'desde-enero'
+
+/** What an address has alone while the rows of a question are shown. */
+const SEARCH = 'buscar'
+
+/** Questions the forms of 2027 answer (tests/fixtures/preguntas-rem.json). */
+const EXAMPLES = ['Personas mayores en control', 'Controles de salud mental', 'Depresión leve, moderada y grave en control', 'Embarazadas en control', 'Mamografía vigente', 'A05 sección N']
 
 /** The id of the choice that shows every column. */
 const ALL = 'todas'
@@ -348,7 +397,7 @@ function once(answers, key, ask) {
 export default {
 	name: 'RemConsult',
 
-	components: { DateSlider, NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper, NcNoteCard, NcSelect, RowPage, SeccionTable, Spinner, YearsControls },
+	components: { DateSlider, FoundRows, NcButton, NcCheckboxRadioSwitch, NcIconSvgWrapper, NcNoteCard, NcSelect, RowPage, SearchBox, SeccionTable, Spinner, YearsControls },
 
 	props: {
 		/** What the address names, in its order; empty when it names no sección. */
@@ -360,6 +409,7 @@ export default {
 
 	data() {
 		return {
+			EXAMPLES,
 			mdiArrowLeft,
 			NEW_ROW_TITLE,
 			NOT_ADDED_HINT,
@@ -369,6 +419,15 @@ export default {
 			/** The newest year with a figure of ours: the list opens in it, and it names the sección of an address with no year. */
 			newest: 0,
 			failed: '',
+			/** The text of the search box, whether its answer is on its way, and why none came: {text, type}. */
+			question: '',
+			isAsking: false,
+			unanswered: null,
+			/** The last rows listed for a question: {question, filas}; and the last that opened one of them, which is the first. */
+			listed: null,
+			fitting: [],
+			/** What a screen reader says of the last question: what it opened; nothing of a list, whose title takes the focus. */
+			foundWords: '',
 			/** The serie and the hoja open in the list. */
 			serie: '',
 			opened: '',
@@ -412,7 +471,20 @@ export default {
 			return this.place.at(-1) === SINCE
 		},
 
+		/** Whether the address is the one of the rows a question found. */
+		isSearch() {
+			return this.place[0] === SEARCH
+		},
+
+		/** The other rows that fit the question, while one of those it opened is open. */
+		others() {
+			return this.fitting.some((one) => isAt(one, this.address)) ? this.fitting.filter((one) => !isAt(one, this.address)) : []
+		},
+
 		address() {
+			if (this.isSearch) {
+				return []
+			}
 			return this.isAsked ? this.place.slice(0, -1) : this.place
 		},
 
@@ -449,11 +521,8 @@ export default {
 			return this.address.slice(this.row ? 5 : 3)
 		},
 
-		/** The row's own text and the headings above it; one that says only «Total» takes them as its own. */
 		rowName() {
-			const path = this.fila.niveles.map(normalText)
-			const own = path.pop() ?? `Fila ${this.fila.fila}`
-			return /^total$/i.test(own) ? { above: '', own: [...path, own].join(': ') } : { above: path.join(': '), own }
+			return rowNameOf(this.fila)
 		},
 
 		/**
@@ -634,6 +703,8 @@ export default {
 		this.comparaciones = new Map()
 		/** GET rem/fila, by row and year. */
 		this.filas = new Map()
+		/** How many questions were asked: an answer of an earlier one is dropped. */
+		this.questions = 0
 		/** The row of the place shown before. */
 		this.lastRow = ''
 		/** The sección open, as its place names it, and the place a movement of the slider leaves and reaches. */
@@ -663,9 +734,55 @@ export default {
 		hojaTitle,
 		isNew,
 		isUnread,
+		nameOf,
 		normalText,
 		originText,
 		periodName,
+		placeOf,
+		seccionOf,
+
+		/** @param {string} example */
+		askExample(example) {
+			this.question = example
+			return this.ask(example)
+		},
+
+		/**
+		 * Opens the row or the sección a question finds, or the list of the rows that fit.
+		 *
+		 * @param {string} question
+		 */
+		async ask(question) {
+			const asking = ++this.questions
+			Object.assign(this, { isAsking: true, unanswered: null, foundWords: '' })
+			try {
+				const { lugar, abre, filas } = await ocsPost('rem/buscar', { pregunta: question })
+				if (asking !== this.questions) {
+					return
+				}
+				this.fitting = abre ? filas : []
+				if (lugar) {
+					this.foundWords = `Se abrió la hoja ${lugar.hoja}.`
+					this.$emit('open', [lugar.serie, lugar.hoja, lugar.seccion, ...(lugar.anio === this.newest ? [] : [String(lugar.anio)])])
+				} else if (abre) {
+					this.foundWords = `Se abrió la fila ${nameOf(filas[0])}.${filas.length > 1 ? ' Más abajo hay otras filas que calzan.' : ''}`
+					this.$emit('open', placeOf(filas[0]))
+				} else {
+					this.listed = { question, filas }
+					this.$emit('open', [SEARCH])
+				}
+			} catch (error) {
+				warnError('could not answer the question', error)
+				const text = await ocsMessageFrom(error, 'No se pudo buscar. Revisa la conexión e inténtalo de nuevo.')
+				if (asking === this.questions) {
+					this.unanswered = { text, type: error.response?.status === 422 ? 'info' : 'error' }
+				}
+			} finally {
+				if (asking === this.questions) {
+					this.isAsking = false
+				}
+			}
+		},
 
 		datesOf(serie) {
 			return this.index.series.find((one) => one.serie === serie)?.fechas ?? []
@@ -995,6 +1112,41 @@ export default {
 	/* Room for the focus ring of the first row. */
 	padding: 4px !important;
 	overflow-y: auto;
+}
+
+.estadistica-consult__start {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	overflow-y: auto;
+}
+
+.estadistica-consult__start h4,
+.estadistica-consult__otras h4 {
+	margin: 0;
+}
+
+.estadistica-consult__otras {
+	padding-top: 16px;
+}
+
+.estadistica-consult__otras small {
+	display: block;
+	padding-inline-start: 12px;
+	color: var(--color-text-maxcontrast);
+}
+
+/* A question and a row's name take the lines they need: NcButton keeps its text in one and cuts it. */
+.estadistica-consult__start .button-vue,
+.estadistica-consult__otras .button-vue {
+	height: auto;
+	padding-inline: 12px;
+}
+
+.estadistica-consult__start :deep(.button-vue__text),
+.estadistica-consult__otras :deep(.button-vue__text) {
+	text-align: start;
+	white-space: normal;
 }
 
 /* A title takes the lines it needs: NcButton keeps its text in one and cuts it. */
