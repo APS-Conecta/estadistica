@@ -23,9 +23,11 @@
 #     a Spanish 400, and the commitment queues the Resumen's rebuild, which
 #     the background work stores (docs/adr/0009)
 #   - no route of preguntas, tableros, fuentes or consultas answers (404), and
-#     openapi.json names indicadores, resumen, planillas, rem/comparacion, rem/evolucion, rem/fila, rem/hojas and rem/seccion alone
+#     openapi.json names indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/fila, rem/hojas and rem/seccion alone
 #   - «Consultar el REM»: its routes are open to any user and refuse in
-#     Spanish an install with no establishment and a serie the REM does not have
+#     Spanish an install with no establishment and a serie the REM does not have;
+#     a question is answered, one too long is refused, and neither is in the
+#     database, in Nextcloud's log or in Apache's (#296)
 #   - the icon serves, the .htaccess holes stay shut, the bundles and the tabs'
 #     chunks build and serve, and openapi.json regenerates without drift once
 #     the OCS surface exists, from a composer.phar that must be the pinned build
@@ -35,10 +37,11 @@
 # A body is matched on ASCII only: Nextcloud's JSON escapes the rest («año»
 # arrives as «a\u00f1o», measured on the nextcloud:34 image).
 #
-# Usage: scripts/smoke.sh     (override with ESTADISTICA_CONTAINER=…)
+# Usage: scripts/smoke.sh     (override with ESTADISTICA_CONTAINER=… and ESTADISTICA_DB_CONTAINER=…)
 set -uo pipefail
 
 CONTAINER="${ESTADISTICA_CONTAINER:-estadistica-dev-nextcloud-1}"
+DB_CONTAINER="${ESTADISTICA_DB_CONTAINER:-estadistica-dev-db-1}"
 APP=estadistica
 BASE=http://localhost
 RUN="smoke$(date +%s)"
@@ -435,6 +438,10 @@ for route in 'hojas' 'seccion?anio=2026&serie=P&hoja=P6&seccion=A.1' 'fila?anio=
 		"the 422 is the Spanish sentence" \
 		"the 422 does NOT carry the Spanish sentence"
 done
+fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' -X POST -d 'pregunta=asma' "$REM/buscar"
+is "$CODE" '422' \
+	"rem/buscar refuses an install with no establishment (422)" \
+	"rem/buscar did NOT refuse an install with no establishment with 422 — is the route registered?"
 
 # «Crear» (#203): the write behind the button, refused to whoever cannot write in the planilla folder.
 CREAR="$BASE/ocs/v2.php/apps/$APP/api/v1/planillas"
@@ -536,6 +543,48 @@ expect "$BODY" 'Esa serie no existe' \
 	"the 422 is the Spanish sentence" \
 	"the 422 does NOT carry the Spanish sentence"
 
+# A question stays in the request (#296): with the log at its most, none of its words is kept anywhere. The mark is no
+# other text of this run.
+MARK="xqztpregunta$(date +%s%N)"
+SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+LEVEL="$(occ config:system:get loglevel 2>/dev/null | tr -d '\r')"
+occ config:system:set loglevel --type=integer --value=0 >/dev/null 2>&1
+fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' -H 'Content-Type: application/json' \
+	-X POST --data "{\"pregunta\":\"$MARK en control\"}" "$REM/buscar"
+is "$CODE" '200' \
+	"a question is answered (200)" \
+	"a question did NOT answer 200"
+expect "$BODY" '"abre":false,"filas":[]' \
+	"a word of no form finds no row" \
+	"a word of no form found a row"
+fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' -H 'Content-Type: application/json' \
+	-X POST --data "{\"pregunta\":\"$MARK $(printf 'a%.0s' {1..200})\"}" "$REM/buscar"
+is "$CODE" '422' \
+	"a question over 200 characters is refused (422)" \
+	"a question over 200 characters did NOT answer 422"
+expect "$BODY" 'Tu pregunta es muy larga' \
+	"the 422 is the Spanish sentence" \
+	"the 422 does NOT carry the Spanish sentence"
+is "$(web_as "$OUTSIDER" "$OUTSIDER_TOKEN" -o /dev/null -w '%{http_code}' -X POST -d "pregunta=$MARK" "$REM/buscar")" '412' \
+	"a question without the request's token is refused (412)" \
+	"a question without the request's token was NOT refused with 412"
+occ config:system:set loglevel --type=integer --value="${LEVEL:-2}" >/dev/null 2>&1
+apache="$(docker logs --since "$SINCE" "$CONTAINER" 2>&1)"
+expect "$apache" 'POST /ocs/v2.php/apps/estadistica/api/v1/rem/buscar' \
+	"Apache's log has the request" \
+	"Apache's log does NOT have the request, so it proves nothing"
+case "$apache" in
+	*"$MARK"*) fail "Apache's log has the question" ;;
+	*) pass "Apache's log does not have the question" ;;
+esac
+is "$(docker exec -u www-data "$CONTAINER" sh -c 'cat data/nextcloud.log*' 2>/dev/null | grep -c "$MARK")" '0' \
+	"Nextcloud's log does not have the question" \
+	"Nextcloud's log has the question"
+dump="$(docker exec "$DB_CONTAINER" pg_dump -U nextcloud nextcloud 2>/dev/null | grep -oE "$MARK|CREATE TABLE [a-z.]*oc_estadistica_hoja " | sort | uniq -c | tr -s ' \n' ' ')"
+is "$dump" ' 1 CREATE TABLE public.oc_estadistica_hoja ' \
+	"the database does not have the question" \
+	"the database has the question, or could not be read"
+
 web_as admin "$ADMIN_TOKEN" -H "$OCSH" -H 'Content-Type: application/json' -o /dev/null \
 	-X PUT --data '{"year":2026,"commitments":[]}' "$GOALS"
 occ config:app:delete "$APP" deis_code >/dev/null 2>&1
@@ -547,9 +596,9 @@ for route in 'GET preguntas' 'GET preguntas/1' 'GET tableros' 'GET tableros/1' '
 		"$route is 404" \
 		"$route is NOT 404"
 done
-is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas rem/comparacion rem/evolucion rem/fila rem/hojas rem/seccion resumen' \
+is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas rem/buscar rem/comparacion rem/evolucion rem/fila rem/hojas rem/seccion resumen' \
 	"openapi.json names indicadores, resumen, planillas and those of «Consultar el REM» alone" \
-	"openapi.json names other routes than indicadores, resumen, planillas, rem/comparacion, rem/evolucion, rem/fila, rem/hojas and rem/seccion"
+	"openapi.json names other routes than indicadores, resumen, planillas, rem/buscar, rem/comparacion, rem/evolucion, rem/fila, rem/hojas and rem/seccion"
 
 # --- the icon ----------------------------------------------------------------
 icon="$(web_as admin "$ADMIN_TOKEN" -o /dev/null -w '%{http_code} %{content_type} %{size_download}' \

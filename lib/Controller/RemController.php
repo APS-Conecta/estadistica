@@ -10,6 +10,7 @@ namespace OCA\Estadistica\Controller;
 use APS\Common\RefusesOcs;
 use OCA\Estadistica\AppInfo\Application;
 use OCA\Estadistica\Consult\RemForm;
+use OCA\Estadistica\Consult\RemSearch;
 use OCA\Estadistica\Exception\RefusedException;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -19,6 +20,7 @@ use OCP\AppFramework\Http\Attribute\UserRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
+use SensitiveParameter;
 
 /**
  * «Consultar el REM» over OCS: any figure our centre reported, where its form
@@ -33,6 +35,7 @@ class RemController extends OCSController {
 	public function __construct(
 		IRequest $request,
 		private RemForm $form,
+		private RemSearch $search,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -272,6 +275,42 @@ class RemController extends OCSController {
 	public function fila(int $anio, string $serie, string $hoja, string $seccion, string $fila, ?int $de = null): DataResponse {
 		try {
 			return new DataResponse($this->form->fila($anio, $serie, $hoja, $seccion, $fila, $de));
+		} catch (RefusedException $e) {
+			return $this->refuse($e->getMessage());
+		}
+	}
+
+	/**
+	 * The filas that fit a question in plain words, by fixed rules
+	 * (docs/adr/0016): the same question gives the same answer. Its text is
+	 * neither stored, logged nor given back.
+	 *
+	 * lugar is the sección to open when the question names a hoja or a sección
+	 * and nothing else; filas is empty then. Else filas are those that fit, best
+	 * first, up to ten: none when nothing does. With abre, the first is clearly
+	 * better than the rest, or the question is its codigo, and up to four others
+	 * follow.
+	 *
+	 * anio is the year whose form gives the fila that seccion, that number and
+	 * those niveles. hasta is the same year when no later form has the fila;
+	 * null for one of the form in use. columna is the heading of the fila's
+	 * first columna, and mes, cifra, origen and fecha_corte its newest figure of
+	 * the establishment; null with none. cifras, antes and despues are that
+	 * columna's, as in GET rem/evolucion, with one figure per fecha; cifras is
+	 * empty with none.
+	 *
+	 * @param string $pregunta the question, 200 characters at most
+	 * @return DataResponse<Http::STATUS_OK, array{lugar: ?array{anio: int, serie: string, hoja: string, seccion: string}, abre: bool, filas: list<array{anio: int, serie: string, hoja: string, seccion: string, letra: string, titulo: string, fila: int, niveles: list<string>, codigo: ?string, hasta: ?int, columna: list<string>, mes: ?string, cifra: ?float, origen: ?string, fecha_corte: ?string, fechas: list<string>, cifras: list<?float>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The filas that fit, or the sección to open
+	 * 422: Understood and refused, as a question too long — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
+	#[ApiRoute(verb: 'POST', url: '/api/v1/rem/buscar')]
+	public function buscar(#[SensitiveParameter] string $pregunta): DataResponse {
+		try {
+			return new DataResponse($this->search->answer($pregunta));
 		} catch (RefusedException $e) {
 			return $this->refuse($e->getMessage());
 		}

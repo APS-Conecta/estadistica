@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 namespace OCA\Estadistica\Consult;
 
+use Closure;
 use OCA\Estadistica\Catalog\Catalog;
 use OCA\Estadistica\Catalog\FormStructure;
 use OCA\Estadistica\Db\IngestStateMapper;
@@ -221,11 +222,80 @@ class RemForm {
 		}
 
 		$fechas = self::fechas($this->executor->readOnly(fn (): array => $this->executor->dates($estab)), $serie);
+
+		return ['fechas' => $fechas, 'filas' => $this->lines($estab, fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie), $anio, $serie, $hoja, $seccion, $cells, $fechas)];
+	}
+
+	/**
+	 * Rows of any form, each with the newest figure of its first column, its
+	 * origen and that column's evolucion(). It reads the hojas that hold them,
+	 * and no whole form.
+	 *
+	 * @param list<array{anio: int, serie: string, hoja: string, seccion: string, fila: int, codigo: ?string, columna: int}> $filas
+	 * @return list<array{mes: ?string, cifra: ?float, origen: ?string, fecha_corte: ?string, fechas: list<string>, cifras: list<?float>, antes: ?Fin, despues: ?Fin}>
+	 * @throws RefusedException
+	 */
+	public function newest(array $filas): array {
+		$estab = $this->estab();
+		$dates = $this->executor->readOnly(fn (): array => $this->executor->dates($estab));
+		$codigos = [];
+		foreach ($filas as $fila) {
+			$codigos[$fila['serie']][$fila['hoja']][] = $fila['codigo'];
+		}
+		$forms = [];
+		foreach ($codigos as $serie => $hojas) {
+			foreach ($hojas as $hoja => $ofHoja) {
+				$forms[$serie][$hoja] = array_map(self::trimmed(...), $this->catalog->hojasOf($serie, (string)$hoja, array_values(array_filter($ofHoja))));
+			}
+		}
+
+		return array_map(function (array $fila) use ($estab, $dates, $forms): array {
+			['anio' => $anio, 'serie' => $serie, 'hoja' => $hoja] = $fila;
+			$fechas = self::fechas($dates, $serie);
+			$line = $this->lines($estab, static fn (int $year): array => $forms[$serie][$hoja][$year] ?? [], $anio, $serie, $hoja, $fila['seccion'], [$fila['fila'] => [$fila['columna']]], $fechas)[0];
+			$n = array_key_last(array_filter($line['cifras'], 'is_float'));
+			$newest = $n === null
+				? ['mes' => null, 'cifra' => null, 'origen' => null, 'fecha_corte' => null]
+				: ['mes' => $fechas[$n], 'cifra' => $line['cifras'][$n], ...$this->executor->readOnly(fn (): array => $this->sources($serie, $estab, [$fechas[$n]], [$fechas[$n]]))[0]];
+
+			return [...$newest, 'fechas' => $fechas, 'cifras' => $line['cifras'], 'antes' => $line['antes'], 'despues' => $line['despues']];
+		}, $filas);
+	}
+
+	/**
+	 * Where the page opens a hoja: in the last year up to $anio with a figure of
+	 * ours, if its form has the hoja, else in $anio; at the first sección with a
+	 * figure then, else the first.
+	 *
+	 * @return array{anio: int, serie: string, hoja: string, seccion: string}
+	 * @throws RefusedException
+	 */
+	public function opening(int $anio, string $serie, string $hoja): array {
+		$estab = $this->estab();
+		$last = $this->executor->readOnly(fn (): ?int => $this->executor->lastYear($estab, $anio));
+		$hojas = $last === null ? [] : $this->hojas($last, $serie);
+		[$anio, $hojas] = isset($hojas[$hoja]) ? [$last, $hojas] : [$anio, $this->hojasWith($anio, $serie, $hoja)];
+		$secciones = self::keyed($hojas[$hoja]);
+		$filled = $this->executor->readOnly(fn (): array => $this->executor->filled($anio, $estab))[$serie] ?? [];
+		$first = array_key_first(array_filter($secciones, static fn (array $seccion): bool => self::hasFigure($seccion, $filled))) ?? array_key_first($secciones);
+
+		return ['anio' => $anio, 'serie' => $serie, 'hoja' => $hoja, 'seccion' => (string)$first];
+	}
+
+	/**
+	 * evolucion() of $cells, one column a row.
+	 *
+	 * @param Closure(int): array<array-key, Hoja> $forms a year's hojas of the serie
+	 * @param array<int, list<int>> $cells by the row's number
+	 * @param list<string> $fechas
+	 * @return list<array{fila: int, cifras: list<?float>, antes: ?Fin, despues: ?Fin}>
+	 */
+	private function lines(int $estab, Closure $forms, int $anio, string $serie, string $hoja, string $seccion, array $cells, array $fechas): array {
 		$years = array_map(static fn (string $mes): int => (int)substr($mes, 0, 4), $fechas);
-		$followed = Comparison::follow(fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie), $anio, $hoja, $seccion, $cells, min([$anio, ...$years]), max([$anio, ...$years]));
+		$followed = Comparison::follow($forms, $anio, $hoja, $seccion, $cells, min([$anio, ...$years]), max([$anio, ...$years]));
 		$read = $this->executor->readOnly(fn (): array => $this->read($serie, $estab, self::firsts($followed['anios']), $fechas));
 
-		return ['fechas' => $fechas, 'filas' => array_map(static function (int $fila) use ($fechas, $read, $followed): array {
+		return array_map(static function (int $fila) use ($fechas, $read, $followed): array {
 			$row = array_map(static fn (string $mes): ?float => $read[$mes][$fila][0] ?? null, $fechas);
 
 			return [
@@ -234,7 +304,7 @@ class RemForm {
 				'antes' => array_values($followed['antes'][$fila] ?? [])[0] ?? null,
 				'despues' => array_values($followed['despues'][$fila] ?? [])[0] ?? null,
 			];
-		}, array_keys($cells))];
+		}, array_keys($cells));
 	}
 
 	/**
@@ -411,7 +481,7 @@ class RemForm {
 	 * @param array{fila: array, tabla: array, ...} $row
 	 * @return list<int>
 	 */
-	private static function columnasOf(array $row): array {
+	public static function columnasOf(array $row): array {
 		['fila' => $fila, 'tabla' => $tabla] = $row;
 		$celdas = match (true) {
 			$fila['cerrada'] => [],
@@ -642,9 +712,15 @@ class RemForm {
 	}
 
 	/** @return array<array-key, Hoja> by name, without the space A30 of 2020 ends with; none for a year the tables cannot hold */
-	private function hojas(int $anio, string $serie): array {
-		$hojas = self::canHaveForm($anio) ? $this->catalog->hojas($anio, $serie) : [];
+	public function hojas(int $anio, string $serie): array {
+		return self::trimmed(self::canHaveForm($anio) ? $this->catalog->hojas($anio, $serie) : []);
+	}
 
+	/**
+	 * @param array<array-key, Hoja> $hojas
+	 * @return array<array-key, Hoja> by name, without the space A30 of 2020 ends with
+	 */
+	private static function trimmed(array $hojas): array {
 		return array_combine(array_map(static fn (int|string $hoja): string => trim((string)$hoja), array_keys($hojas)), $hojas);
 	}
 

@@ -48,6 +48,8 @@ And its slider (#289), over the forms of 2017 and 2026: dragged with the mouse, 
 arrows of the keyboard, it passes through every date, each in its year's own form; a drag is one step of the history;
 the table stays scrolled where it was, and dimmed while a year is on its way; and «Solo filas con datos» leaves the rows
 with a figure. The form's own «Total» has the sum of the rows its formula names, and says which, in each form (#290).
+And its search (#296): a question gives a list, whose rows the keyboard reaches and Back returns to, or opens the row
+clearly better than the rest or the sección it names; no match and a failure say so; and no address has the question.
 
 And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
 Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
@@ -1098,11 +1100,20 @@ SERIE_A_MONTHS = {
     METAS_YEAR: ("DICCIONARIO CODIGOS SA_26_V1.2.xlsm", []),
 }
 
+# What rem_search adds for its last step: a figure of any row in the form of 2026, and the form of 2027 with none.
+SERIE_A_FORMS = {
+    METAS_YEAR: (
+        "DICCIONARIO CODIGOS SA_26_V1.2.xlsm",
+        [(3, "06020201", ["", "", "", "5"])],
+    ),
+    METAS_YEAR + 1: ("DICCIONARIO CODIGOS SA_27_V1.0.xlsm", []),
+}
+
 
 def load_serie_p(years, serie="P", form=None):
     """Serie P of `years`, SERIE_P or the like, each loaded as the job loads it, from a zip of DEIS's own diccionario and the
     rows; or another serie, with the diccionario of the year `form`."""
-    fixtures = Path(__file__).parent.parent / "tests" / "fixtures" / "diccionarios"
+    fixtures = Path(__file__).parent.parent / "tests" / "fixtures"
     columns = [f"Col{n:02d}" for n in range(1, 51)]
     head = "Mes;IdServicio;Ano;IdEstablecimiento;CodigoPrestacion;IdRegion;IdComuna"
     run = ["docker", "exec", "-i", "-u", "www-data", CONTAINER]
@@ -1123,8 +1134,12 @@ def load_serie_p(years, serie="P", form=None):
         zipped = SHOTS / "serie-p.zip"
         with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as out:
             out.writestr(f"Datos/Serie{serie}{anio}.csv", "\r\n".join([*lines, ""]))
+            # The ones of 2027 are kept under DEIS's own names.
             out.write(
-                fixtures / f"{serie}_{form or anio}.xlsm", f"Diccionarios/{dictionary}"
+                fixtures / "dicc27" / dictionary
+                if (form or anio) == 2027
+                else fixtures / "diccionarios" / f"{serie}_{form or anio}.xlsm",
+                f"Diccionarios/{dictionary}",
             )
         code = (
             'require "/var/www/html/lib/base.php"; OC_App::loadApp("estadistica");'
@@ -1148,6 +1163,21 @@ def forget_serie_p(years, serie="P"):
         psql(
             f"DELETE FROM oc_estadistica_{table} WHERE anio IN ({years}) AND serie = '{serie}';"
         )
+
+
+@contextmanager
+def serie_a(years, form=None):
+    """load_serie_p of Serie A inside the block, with main's own rows of METAS_YEAR aside."""
+    aside = (
+        "UPDATE oc_estadistica_rem SET serie = '{}' WHERE serie = '{}' AND anio = {};"
+    )
+    psql(aside.format("~", "A", METAS_YEAR))
+    try:
+        load_serie_p(years, "A", form)
+        yield
+    finally:
+        forget_serie_p(years, "A")
+        psql(aside.format("A", "~", METAS_YEAR))
 
 
 # A row's cells but for «Evolución», whose text is the title of its line.
@@ -1262,7 +1292,7 @@ def rem_page(page, where):
     failures += says(
         page,
         where,
-        "Elige una hoja y una sección para ver las cifras del centro.",
+        "Escribe tu pregunta arriba, o elige una hoja por su número y título.",
         "Back from P6 A.1",
     )
     page.go_forward()
@@ -2160,16 +2190,150 @@ def rem_since(page, where):
     """«Desde enero» in the four views of «Consultar el REM» (#295) over SERIE_A_MONTHS: A06 A.1's «TOTAL» at a date and by
     years, in its sección and on its page; a column and a sección whose months are not added, and Serie P, which has none; at
     1280 and 390 px."""
-    aside = (
-        "UPDATE oc_estadistica_rem SET serie = '{}' WHERE serie = '{}' AND anio = {};"
-    )
-    psql(aside.format("~", "A", METAS_YEAR))
-    try:
-        load_serie_p(SERIE_A_MONTHS, "A", METAS_YEAR)
+    with serie_a(SERIE_A_MONTHS, METAS_YEAR):
         return rem_since_walk(page, where)
-    finally:
-        forget_serie_p(SERIE_A_MONTHS, "A")
-        psql(aside.format("A", "~", METAS_YEAR))
+
+
+def rem_search(page, where):
+    """The search of «Consultar el REM» (#296) over SERIE_P: a list, by the keyboard alone, and a row of it and Back; a row
+    that opens at once, with the others that fit; a hoja; no match; and a failure. At 1280 and 390 px. And over
+    SERIE_A_FORMS, a row only the form of 2027 has, when the figures end in 2026."""
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 800})
+    box = page.get_by_role("searchbox", name="Pregunta al REM")
+    titles = page.locator(".estadistica-halladas h3")
+    route = "/apps/estadistica/api/v1/rem/buscar"
+
+    def ask(question):
+        """Asks with Enter; the question is in the body of a POST and not in its address."""
+        box.fill(question)
+        with page.expect_request(f"**{route}*") as sent:
+            box.press("Enter")
+        request = sent.value
+        asked = (request.method, request.url.endswith(route), request.post_data_json)
+        if asked != ("POST", True, {"pregunta": question}):
+            failures.append(f"{where}: «{question}» is asked as {asked}")
+
+    def is_at(address, how):
+        try:
+            page.wait_for_function(
+                "(address) => location.hash === address", arg=address, timeout=30_000
+            )
+        except PlaywrightTimeout:
+            at = page.evaluate("() => location.hash")
+            failures.append(f"{where}: {how}, the address is {at}, not {address}")
+
+    def shows(what, text, how):
+        try:
+            expect(what).to_contain_text(text, timeout=30_000)
+        except AssertionError as error:
+            failures.append(f"{where}: {how}: {' '.join(str(error).split())[:300]}")
+
+    open_address(page, "#/rem")
+    start = page.locator(".estadistica-consult__start")
+    shows(start, "¿Qué quieres saber del REM?", "the first screen")
+    if start.get_by_role("button").count() != 6:
+        failures.append(f"{where}: the first screen has no six questions to try")
+    failures += letters(page, f"{where} the search's first screen")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-inicio.png"))
+
+    question = "personas en control en el programa de salud mental"
+    ask(question)
+    shows(titles, f"con «{question}»", "the list")
+    is_at("#/rem/buscar", "with a list")
+    row = page.locator(".estadistica-halladas tbody tr").filter(has_text="1.004")
+    shows(row, "Número de personas en control en el programa", "the main row of P6 A.1")
+    shows(row, "30 de junio de 2026", "the date of its newest figure")
+    failures += letters(page, f"{where} the list at 1280 px")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-lista.png"))
+    # From the title, which has the focus, the next stop is the first row.
+    first = page.locator(".estadistica-halladas tbody button").first
+    try:
+        expect(titles).to_be_focused(timeout=30_000)
+        page.keyboard.press("Tab")
+        expect(first).to_be_focused(timeout=30_000)
+    except AssertionError as error:
+        failures.append(f"{where}: the list by keyboard: {str(error)[:300]}")
+    row.get_by_role("button").focus()
+    page.keyboard.press("Enter")
+    is_at("#/rem/P/P6/A.1/fila/P6221000/2026-06", "a row of the list")
+    shows(page.locator(".estadistica-fila__total").first, "1.004", "that row's page")
+    if box.input_value() != question:
+        failures.append(f"{where}: the box of a row's page has {box.input_value()!r}")
+    page.go_back()
+    is_at("#/rem/buscar", "Back from a row")
+    shows(titles, f"con «{question}»", "Back from a row")
+
+    ask("población en control con método de regulación de fertilidad")
+    shows(titles, "regulación de fertilidad", "a second question")
+    ask("dislipidemia en control")
+    is_at("#/rem/P/P4/A/fila/P4150603/2026", "a row clearly better than the rest")
+    shows(
+        page.locator(".estadistica-consult__header h3"), "Dislipidemia", "the row open"
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-fila.png"))
+
+    ask("P6 sección A.1")
+    is_at("#/rem/P/P6/A.1", "a sección by its name")
+
+    ask("xqzt")
+    shows(titles, "No encontré esas palabras en el REM", "a question of no row")
+    page.get_by_role("button", name="Serie P", exact=True).click()
+    if not page.get_by_role("button", name=re.compile("^P6 ?Población")).is_visible():
+        failures.append(f"{where}: with no row found, no hoja is offered by its title")
+
+    ASKED_REFUSALS.append(route)
+    page.route(f"**{route}*", lambda one: one.abort())
+    ask("asma")
+    failures += says(
+        page,
+        where,
+        "No se pudo buscar. Revisa la conexión e inténtalo de nuevo.",
+        "a question with no connection",
+    )
+    page.unroute(f"**{route}*")
+    ASKED_REFUSALS.remove(route)
+
+    page.set_viewport_size({"width": 390, "height": 800})
+    ask(question)
+    shows(titles, f"con «{question}»", "the list at 390 px")
+    failures += letters(page, f"{where} the list at 390 px")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-telefono.png"))
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+    # The page asks for the year beside on its own, and that form has no such sección or row.
+    beside = [f"/apps/estadistica/api/v1/rem/{one}" for one in ("seccion", "fila")]
+    ASKED_REFUSALS.extend(beside)
+    with serie_a(SERIE_A_FORMS):
+        # As the list does not know of a year loaded since, the page starts again.
+        page.reload()
+        new = METAS_YEAR + 1
+        with page.expect_response(
+            lambda one: f"{beside[1]}?anio={METAS_YEAR}&" in one.url, timeout=30_000
+        ):
+            ask("ingresos a cesación tabáquica")
+        is_at(f"#/rem/A/A05/Y/fila/05992016/{new}/{new}", "a row new in its form")
+        header = page.locator(".estadistica-consult__header")
+        shows(header.locator("h3"), "Total Ingresos", "a row new in its form")
+        content = page.locator(".estadistica-consult__content")
+        shows(
+            content,
+            f"El centro no tiene cifras de la Serie A en {new}.",
+            "a row new in its form",
+        )
+        if "Esa fila no está" in content.inner_text():
+            failures.append(f"{where}: a row new in its form is refused")
+        if page.locator(".estadistica-fila__total").count():
+            failures.append(f"{where}: a row with no figure yet shows one")
+        page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-fila-nueva.png"))
+        page.locator(".estadistica-consult__volver").click()
+        is_at(f"#/rem/A/A05/Y/{new}/{new}", "back in its sección")
+        shows(content, "Total Ingresos", "back in its sección")
+    page.set_viewport_size(size)
+    for one in beside:
+        ASKED_REFUSALS.remove(one)
+    return failures
 
 
 def rem_since_walk(page, where):
@@ -4111,6 +4275,7 @@ def main():
             failures += rem_row(page, "chromium")
             failures += rem_row_years(page, "chromium")
             failures += rem_since(page, "chromium")
+            failures += rem_search(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -4196,6 +4361,7 @@ def main():
             failures += rem_row(page, "firefox")
             failures += rem_row_years(page, "firefox")
             failures += rem_since(page, "firefox")
+            failures += rem_search(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
@@ -4284,6 +4450,9 @@ def main():
     )
     print(
         "ok    «Consultar el REM» opens P6 A.1 from its list and from its address with the seeded figures under the form's headings, by heading group or whole, the list and the table scrolling on their own, and says what the form does not have, in Chromium and Firefox"
+    )
+    print(
+        "ok    «Consultar el REM» answers a question with a list or with the row clearly better, by the keyboard too, says when there is none and when it could not ask, and keeps the question out of the address, in Chromium and Firefox"
     )
     print(
         "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"

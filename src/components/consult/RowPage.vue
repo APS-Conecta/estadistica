@@ -107,7 +107,7 @@ export default {
 	props: {
 		/** GET rem/fila. */
 		fila: { type: Object, required: true },
-		/** The date shown, one of its fechas. */
+		/** The date shown, one of its fechas; with none in the year of its form, a month of that year. */
 		mes: { type: String, required: true },
 		/** The years compared at the month of mes, the newest one: each has that date. Empty for one date. */
 		anios: { type: Array, default: () => [] },
@@ -129,7 +129,10 @@ export default {
 			if (!columnas.length) {
 				return cerrada ? `El formulario de ${anio} tiene cerrada esta fila.` : `El archivo del DEIS de ${anio} no dice en qué columna va cada cifra de esta fila.`
 			}
-			return fechas.length ? '' : `El centro no tiene cifras de la Serie ${serie}.`
+			if (!fechas.length) {
+				return `El centro no tiene cifras de la Serie ${serie}.`
+			}
+			return this.at < 0 && !this.years.length ? `El centro no tiene cifras de la Serie ${serie} en ${anio}.` : ''
 		},
 
 		fechas() {

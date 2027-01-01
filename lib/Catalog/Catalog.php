@@ -224,6 +224,53 @@ class Catalog {
 		return $hojas;
 	}
 
+	/**
+	 * The hoja $hoja and those with one of $codigos, in every year with a stored
+	 * form of the serie. The year's other hojas come without their secciones.
+	 *
+	 * @param list<string> $codigos
+	 * @return array<int, array<array-key, Hoja>> by year
+	 */
+	public function hojasOf(string $serie, string $hoja, array $codigos): array {
+		$result = $this->db->executeQuery(
+			'SELECT h.anio, h.hoja, CASE WHEN trim(h.hoja) = ? OR h.hoja IN ('
+			. 'SELECT c.hoja FROM *PREFIX*estadistica_code c WHERE c.anio = h.anio AND c.serie = h.serie AND c.codigo IN (SELECT jsonb_array_elements_text(CAST(? AS jsonb)))'
+			. ') THEN h.documento END AS documento FROM *PREFIX*estadistica_hoja h WHERE h.serie = ? ORDER BY h.anio, h.orden',
+			[$hoja, json_encode($codigos, JSON_THROW_ON_ERROR), $serie],
+		);
+		$hojas = [];
+		while (($row = $result->fetch()) !== false) {
+			$hojas[(int)$row['anio']][(string)$row['hoja']] = $row['documento'] === null
+				? ['titulo' => '', 'secciones' => []]
+				: json_decode((string)$row['documento'], true, flags: JSON_THROW_ON_ERROR);
+		}
+		$result->closeCursor();
+
+		return $hojas;
+	}
+
+	/**
+	 * The years with a stored form of each serie, newest first, and a text that
+	 * is another one when any of those forms is.
+	 *
+	 * @return array{anios: array<string, list<int>>, huella: string}
+	 */
+	public function forms(): array {
+		$result = $this->db->executeQuery(
+			'SELECT h.serie, h.anio, d.name, d.member_crc, d.member_size, count(*) AS hojas, sum(octet_length(h.documento)) AS bytes '
+			. 'FROM *PREFIX*estadistica_hoja h LEFT JOIN *PREFIX*estadistica_dictionary d ON d.anio = h.anio AND d.serie = h.serie '
+			. 'GROUP BY h.serie, h.anio, d.name, d.member_crc, d.member_size ORDER BY h.serie, h.anio DESC',
+		);
+		$rows = $result->fetchAll();
+		$result->closeCursor();
+		$anios = [];
+		foreach ($rows as $row) {
+			$anios[$row['serie']][] = (int)$row['anio'];
+		}
+
+		return ['anios' => $anios, 'huella' => md5(json_encode($rows, JSON_THROW_ON_ERROR))];
+	}
+
 	/** The latest year up to $hasta with a stored form; null with none. */
 	public function lastForm(int $hasta): ?int {
 		$result = $this->db->executeQuery('SELECT max(anio) FROM *PREFIX*estadistica_hoja WHERE anio <= ?', [$hasta]);

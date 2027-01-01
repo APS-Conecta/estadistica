@@ -1,7 +1,8 @@
 # ADR-0016 — What the REM page ships as reviewed lists
 
-- **Status:** accepted (2027-01-01, APS-Conecta/estadistica#295)
-- **Affects:** `seeds/lectura-rem.json`, `lib/Consult/AddedMonths.php`, `lib/Consult/RemForm.php`
+- **Status:** accepted (2027-01-01, APS-Conecta/estadistica#295); the words of a question added the same day
+  (APS-Conecta/estadistica#296)
+- **Affects:** `seeds/lectura-rem.json`, `seeds/palabras-rem.json`, `lib/Consult/`
 
 ## Context
 
@@ -10,6 +11,7 @@
 - DEIS's manual says it, sección by sección, in words: «personas atendidas en el mes», «a la fecha de corte», «número de
   consultas realizadas». The words of a title do not decide: A07 G, «Actividades comité oncológico», counts patients.
 - A wrong sum looks like a right one. A figure shown month by month is never wrong.
+- A person who asks writes «embarazadas», and P1 says «Gestantes». No form says that both are the same people.
 
 ## Decision
 
@@ -52,6 +54,35 @@
   what its own formula gives each month, in the years whose own form lets it (`AddedMonths::ofYears()`). «% del total»
   is not offered over a total with a month missing. «Evolución» and a row's dates stay month by month.
 
+- **`seeds/palabras-rem.json` says which words of a question are the form's own in other words.** One entry a line:
+
+  ```
+  {"formulario": "gestantes", "palabras": ["embarazadas"], "fuente": "P1 B"}
+  ```
+
+  - `formulario` is what the form writes, `palabras` what a person may write in its place, and `fuente` the hoja and the
+    sección of the form of 2027 where the form's word is.
+  - Only two names of one thing go in. Two things the form tells apart are never joined, and no entry names a group the
+    form does not have. «PAP» is not «tamizaje»: P12 of 2024 counts both, each in its own sección.
+- **A question is read by fixed rules** (`Question`), so the same one gives the same answer. Nothing guesses, and no
+  question is stored or logged (docs/threat-model.md).
+  - Words are compared with no case, accents, plural, gender or «-ión». Those that ask, join or say when, whose age or which
+    sex are not looked for, nor is a number.
+  - Each word is looked for in a row's text (5), its headings (4), its sección's title (3), its hoja's (2) and its columns'
+    (1), and counts once, where it is worth most. A row that says nothing the question does not ask has 8 more; a «no» the
+    question has not says something else.
+  - A row needs half the words, and two at least when the question has two; one only an earlier form had needs them all.
+  - First is the row with most words, then those of the serie preferred, then those of the form in use, then the one worth
+    most, and last the order of the forms. «En control», «bajo control» and «población» prefer Serie P; «controles»,
+    «ingresos», «egresos» and «consultas», the monthly series.
+  - The first row opens at once only when it has every word, none of them in its columns alone, and no row beside it by
+    those rules has them all in its text and headings or is worth within 4 of it. In doubt there is a list, of ten.
+  - A hoja, a sección or a código alone is that place.
+- **A row only an earlier form had is found in the last form that had it** (`SearchIndex`): the one no later form has with
+  the same text, as `Comparison` says it (ADR-0015).
+- **What a question is looked for in is made once for the forms the app holds** and kept in the server's cache
+  (`RemSearch`), since eleven years of forms are some 200 MB. It is made again when a form or the app changes.
+
 ## Who reviewed it
 
 - The list was read from the manuals of DEIS, versions 1.2 (A, BS, BM and D) and 1.1 (P) of 2026 and 1.0 of both of 2027,
@@ -59,12 +90,16 @@
   centre's statistics has read it yet: one who finds a wrong entry changes its line.
 - `AddedMonthsTest` walks the ten forms. It fails when a sección is missing, a código or a column does not exist, a page is
   not one of the manual, or the two years read the same cell in two ways.
+- `QuestionTest` walks the words: it fails when the form of 2027 does not have an entry's word where `fuente` says, or a
+  word is in two entries. It also asks each question of `tests/fixtures/preguntas-rem.json`, whose answers were read in
+  the forms of 2027.
 
 ## A new form
 
 1. Until someone reads its manual, its rows follow the list of the newest year in it, and its new ones are `nueva`.
 2. Add the year to `documentos` and `formularios`, with an entry for each sección, from that year's manual.
 3. Add its five diccionarios to `tests/fixtures/diccionarios` and the year to the test, which names what is missing.
+4. The words need nothing: a question reads the newest form of each serie as soon as the app has it.
 
 ## Consequences
 
@@ -72,3 +107,5 @@
   others that nobody has reviewed them.
 - Reading a sección of 2017 walks every form up to 2026: a second for A06 A.1. The page of a total does so for each of its
   years: a second and a half. Each form is read once and stays in memory until the answer, some 20 MB each of Serie A.
+- The first question after a form changes waits for all of them to be read: some four seconds with eleven years, and less
+  than one with the forms of one. Without a cache in the server, every question does.

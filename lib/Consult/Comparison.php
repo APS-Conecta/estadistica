@@ -79,9 +79,7 @@ final class Comparison {
 				$there = isset($hojas[$hoja]) ? RemForm::keyed($hojas[$hoja])[RemForm::counterpart($own, $hojas[$hoja])] ?? null : null;
 				foreach ($left as $n => $columnas) {
 					$fila = $rows[$n]['fila'];
-					$row = $fila['codigo'] === null
-						? self::total($fila, self::rows($own), $there === null ? [] : self::rows($there))
-						: $codigos[$fila['codigo']] ?? self::NO_ROW;
+					$row = self::beside($fila, $own, $there, $codigos);
 					$isSame = is_array($row) && self::isSameText($fila, $row['fila']) && self::isSameText($last[$n]['fila'], $row['fila']);
 					if ($isSame) {
 						$followed['filas'][$year][$n] = $row;
@@ -107,6 +105,37 @@ final class Comparison {
 		}
 
 		return $followed;
+	}
+
+	/**
+	 * Whether the form of another year has the row, with the same text. $codigos
+	 * are codigos() of that form.
+	 *
+	 * @param Fila $fila a row of $own
+	 * @param Seccion $own
+	 * @param ?Seccion $there the one of that form that is $own (RemForm::counterpart())
+	 * @param array<array-key, Lugar> $codigos
+	 */
+	public static function isIn(array $fila, array $own, ?array $there, array $codigos): bool {
+		$row = self::beside($fila, $own, $there, $codigos);
+
+		return is_array($row) && self::isSameText($fila, $row['fila']);
+	}
+
+	/**
+	 * The row of another year's form that could be $fila: the one of its código
+	 * or, for a total, of its text in the sección $there.
+	 *
+	 * @param Fila $fila a row of $own
+	 * @param Seccion $own
+	 * @param ?Seccion $there
+	 * @param array<array-key, Lugar> $codigos
+	 * @return Lugar|string or why none is
+	 */
+	private static function beside(array $fila, array $own, ?array $there, array $codigos): array|string {
+		return $fila['codigo'] === null
+			? self::total($fila, self::rows($own), $there === null ? [] : self::rows($there))
+			: $codigos[$fila['codigo']] ?? self::NO_ROW;
 	}
 
 	/**
@@ -157,7 +186,7 @@ final class Comparison {
 	 * @param array<array-key, Hoja> $hojas
 	 * @return array<array-key, Lugar> the row of each código, in whatever hoja it is
 	 */
-	private static function codigos(array $hojas): array {
+	public static function codigos(array $hojas): array {
 		$rows = [];
 		foreach (array_merge(...array_column($hojas, 'secciones')) as $seccion) {
 			foreach (self::rows($seccion) as $row) {

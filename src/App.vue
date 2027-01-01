@@ -153,7 +153,7 @@ export default {
 			VIEWS: loadState('estadistica', 'administers', false) ? [...VIEWS, SETTINGS] : VIEWS,
 			mdiCogOutline,
 			view: VIEWS[0].id,
-			/** What the address names inside «Consultar el REM»: [serie, hoja, sección, date, year of the form that names the sección], or its first parts; a row comes before the date, and years compared have their own parts in its place (Consult.vue). */
+			/** What the address names inside «Consultar el REM»: [serie, hoja, sección, date, year of the form that names the sección], or its first parts; a row comes before the date, and years compared have their own parts in its place, and «buscar» alone is the rows a question found (Consult.vue). */
 			place: [],
 			/** The current year's planillas, which the Resumen counts; null until read. */
 			planillas: null,
