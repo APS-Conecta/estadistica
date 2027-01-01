@@ -2372,6 +2372,268 @@
                     }
                 }
             }
+        },
+        "/ocs/v2.php/apps/estadistica/api/v1/rem/evolucion": {
+            "get": {
+                "operationId": "rem-evolucion",
+                "summary": "One column of a sección, as the form of that year draws it, over every date of the serie: the fechas GET rem/hojas gives it, oldest first.",
+                "description": "filas are the sección's filas with a código and its totals. cifras has one figure per fecha, and is empty when the fila has none at any; null is a blank, or a fecha whose form does not have the same fila or the same columna. A fila is the same with the same código and the same text, the headings above it included, or one text the ending of the other; a total, with its sección and its text. A columna is the same with its whole heading or, when no other of the sección has it, without the first level (docs/adr/0015).\nThe years are followed one by one from anio, and stop at the first that fails: antes is that year among the earlier ones and despues among the later ones, null when none fails. motivo says why: sin_formulario (the app holds no form of that year), sin_fila, otro_texto, fila_repetida (more than one could be it), sin_columna or columna_repetida. niveles is the fila's text in that year's form when it is another; empty otherwise.",
+                "tags": [
+                    "rem"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "anio",
+                        "in": "query",
+                        "description": "the year",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "serie",
+                        "in": "query",
+                        "description": "A, BM, BS, D or P",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "hoja",
+                        "in": "query",
+                        "description": "the hoja's name, as GET rem/hojas gives it",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seccion",
+                        "in": "query",
+                        "description": "the sección's name, as GET rem/hojas gives it",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "columna",
+                        "in": "query",
+                        "description": "one of the columna GET rem/seccion gives; when omitted, the first of each tabla",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "nullable": true,
+                            "default": null
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The column's figures at every date",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "fechas",
+                                                        "filas"
+                                                    ],
+                                                    "properties": {
+                                                        "fechas": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "filas": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "object",
+                                                                "required": [
+                                                                    "fila",
+                                                                    "cifras",
+                                                                    "antes",
+                                                                    "despues"
+                                                                ],
+                                                                "properties": {
+                                                                    "fila": {
+                                                                        "type": "integer",
+                                                                        "format": "int64"
+                                                                    },
+                                                                    "cifras": {
+                                                                        "type": "array",
+                                                                        "items": {
+                                                                            "type": "number",
+                                                                            "format": "double",
+                                                                            "nullable": true
+                                                                        }
+                                                                    },
+                                                                    "antes": {
+                                                                        "type": "object",
+                                                                        "nullable": true,
+                                                                        "required": [
+                                                                            "anio",
+                                                                            "motivo",
+                                                                            "niveles"
+                                                                        ],
+                                                                        "properties": {
+                                                                            "anio": {
+                                                                                "type": "integer",
+                                                                                "format": "int64"
+                                                                            },
+                                                                            "motivo": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "niveles": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "string"
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    "despues": {
+                                                                        "type": "object",
+                                                                        "nullable": true,
+                                                                        "required": [
+                                                                            "anio",
+                                                                            "motivo",
+                                                                            "niveles"
+                                                                        ],
+                                                                        "properties": {
+                                                                            "anio": {
+                                                                                "type": "integer",
+                                                                                "format": "int64"
+                                                                            },
+                                                                            "motivo": {
+                                                                                "type": "string"
+                                                                            },
+                                                                            "niveles": {
+                                                                                "type": "array",
+                                                                                "items": {
+                                                                                    "type": "string"
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Understood and refused, as a columna the sección does not have — {message: the Spanish sentence}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     },
     "tags": [

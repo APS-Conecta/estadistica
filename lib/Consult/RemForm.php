@@ -27,6 +27,8 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-import-type Term from FormStructure
  * @psalm-type FilaSumada = array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool, columnas: list<int>}
  * @psalm-type FilaConCifras = array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<FilaSumada>, celdas: list<int>, cifras: list<list<?float>>}
+ * @psalm-import-type Fin from Comparison
+ * @psalm-type Evolucion = array{fechas: list<string>, filas: list<array{fila: int, cifras: list<?float>, antes: ?Fin, despues: ?Fin}>}
  * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
  */
 class RemForm {
@@ -64,9 +66,6 @@ class RemForm {
 			self::canHaveForm($anio) ? $this->executor->filled($anio, $estab) : [],
 			$this->executor->dates($estab),
 		]);
-		$cuts = $dates['P'] ?? [];
-		$months = array_values(array_unique(array_merge(...array_values(array_diff_key($dates, ['P' => 0])))));
-		sort($months);
 		$series = [];
 		foreach (Sources::REM as $serie) {
 			$hojas = [];
@@ -77,7 +76,7 @@ class RemForm {
 				}
 				$hojas[] = ['hoja' => (string)$hoja, 'titulo' => $form['titulo'], 'secciones' => $secciones];
 			}
-			$series[] = ['serie' => $serie, 'fechas' => $serie === 'P' ? $cuts : $months, 'hojas' => $hojas];
+			$series[] = ['serie' => $serie, 'fechas' => self::fechas($dates, $serie), 'hojas' => $hojas];
 		}
 		if (array_merge(...array_column($series, 'hojas')) === []) {
 			throw new RefusedException(sprintf('No hay formulario del REM de %d.', $anio));
@@ -96,9 +95,6 @@ class RemForm {
 	 */
 	public function seccion(int $anio, string $serie, string $hoja, string $seccion, ?int $de = null): array {
 		$estab = $this->estab();
-		if (!in_array($serie, Sources::REM, true)) {
-			throw new RefusedException('Esa serie no existe: elige A, BM, BS, D o P.');
-		}
 		$hojas = $this->hojasWith($anio, $serie, $hoja);
 		$form = $hojas[$hoja];
 		if ($de !== null && $de !== $anio) {
@@ -175,6 +171,94 @@ class RemForm {
 		];
 	}
 
+	/**
+	 * One column of a sección over every date of its serie: the figure of each
+	 * row with a código and of each total, null where it is blank or the row or
+	 * the column is not the same as in the form of $anio (Comparison). $columna
+	 * is the sheet's own number; without it, the first of each tabla. cifras is
+	 * empty for a row with none at any date.
+	 *
+	 * @return Evolucion
+	 * @throws RefusedException
+	 */
+	public function evolucion(int $anio, string $serie, string $hoja, string $seccion, ?int $columna = null): array {
+		$estab = $this->estab();
+		$hojas = $this->hojasWith($anio, $serie, $hoja);
+		$cells = [];
+		foreach (self::named($hojas[$hoja], $seccion, $hoja, $anio)['tablas'] as $tabla) {
+			$shown = $columna ?? array_key_first($tabla['columnas']);
+			foreach (isset($tabla['columnas'][$shown]) ? $tabla['filas'] : [] as $fila) {
+				if ($fila['codigo'] !== null || FormStructure::isTotal($fila)) {
+					$cells[$fila['fila']] = [$shown];
+				}
+			}
+		}
+		if ($columna !== null && $cells === []) {
+			throw new RefusedException('Esa sección no tiene esa columna.');
+		}
+
+		$fechas = self::fechas($this->executor->readOnly(fn (): array => $this->executor->dates($estab)), $serie);
+		$years = array_map(static fn (string $mes): int => (int)substr($mes, 0, 4), $fechas);
+		$followed = Comparison::follow(fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie), $anio, $hoja, $seccion, $cells, min([$anio, ...$years]), max([$anio, ...$years]));
+		$terms = array_map(static fn (array $rows): array => array_map(static fn (array $cell): array => self::termsOf(...array_values($cell)[0]), $rows), $followed['anios']);
+
+		$cifras = $this->executor->readOnly(function () use ($serie, $estab, $fechas, $years, $terms): array {
+			$cifras = [];
+			foreach (array_intersect_key($terms, array_flip($years)) as $year => $rows) {
+				$figures = $this->executor->figures($serie, $year, $estab, array_values(array_unique(array_column(array_merge(...$rows), 0))));
+				foreach (array_keys($years, $year, true) as $at) {
+					$cifras[$at] = array_map(static fn (array $row): ?float => self::total($row, $figures, $fechas[$at]), $rows);
+				}
+			}
+
+			return $cifras;
+		});
+
+		return ['fechas' => $fechas, 'filas' => array_map(static function (int $fila) use ($fechas, $cifras, $followed): array {
+			$row = array_map(static fn (int $at): ?float => $cifras[$at][$fila] ?? null, array_keys($fechas));
+
+			return [
+				'fila' => $fila,
+				'cifras' => array_filter($row, 'is_float') === [] ? [] : $row,
+				'antes' => array_values($followed['antes'][$fila] ?? [])[0] ?? null,
+				'despues' => array_values($followed['despues'][$fila] ?? [])[0] ?? null,
+			];
+		}, array_keys($cells))];
+	}
+
+	/**
+	 * What the figure of a cell adds: a código's, its own alone.
+	 *
+	 * @param array{fila: int, codigo: ?string, celdas: array<int, int>, ...} $fila
+	 * @param array{filas: list<array>, ...} $tabla
+	 * @return list<Term>
+	 */
+	private static function termsOf(array $fila, array $tabla, int $columna): array {
+		if ($fila['codigo'] === null) {
+			return self::totales($tabla)[array_search($fila, $tabla['filas'], true)][$columna] ?? [];
+		}
+		$n = array_search($columna, $fila['celdas'], true);
+
+		return $n === false ? [] : [[$fila['codigo'], $n, 1]];
+	}
+
+	/**
+	 * The dates a person moves through in a serie: Serie P has its cuts, and
+	 * the other four share the months of any of them.
+	 *
+	 * @param array<string, list<string>> $dates QueryExecutor::dates()
+	 * @return list<string>
+	 */
+	private static function fechas(array $dates, string $serie): array {
+		if ($serie === 'P') {
+			return $dates['P'] ?? [];
+		}
+		$months = array_values(array_unique(array_merge(...array_values(array_diff_key($dates, ['P' => 0])))));
+		sort($months);
+
+		return $months;
+	}
+
 	/** @throws RefusedException this install has no establishment */
 	private function estab(): int {
 		$establishment = $this->establishment->get();
@@ -194,9 +278,12 @@ class RemForm {
 
 	/**
 	 * @return array<array-key, Hoja> the year's hojas, $hoja among them
-	 * @throws RefusedException the year has no form, or its form no such hoja
+	 * @throws RefusedException there is no such serie, the year has no form of it, or its form no such hoja
 	 */
 	private function hojasWith(int $anio, string $serie, string $hoja): array {
+		if (!in_array($serie, Sources::REM, true)) {
+			throw new RefusedException('Esa serie no existe: elige A, BM, BS, D o P.');
+		}
 		$hojas = $this->hojas($anio, $serie);
 		if ($hojas === []) {
 			throw new RefusedException(sprintf('No hay formulario de la Serie %s de %d.', $serie, $anio));

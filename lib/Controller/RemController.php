@@ -124,4 +124,45 @@ class RemController extends OCSController {
 			return $this->refuse($e->getMessage());
 		}
 	}
+
+	/**
+	 * One column of a sección, as the form of that year draws it, over every
+	 * date of the serie: the fechas GET rem/hojas gives it, oldest first.
+	 *
+	 * filas are the sección's filas with a código and its totals. cifras has
+	 * one figure per fecha, and is empty when the fila has none at any; null is
+	 * a blank, or a fecha whose form does not have the same fila or the same
+	 * columna. A fila is the same with the same código and the same text, the
+	 * headings above it included, or one text the ending of the other; a total,
+	 * with its sección and its text. A columna is the same with its whole
+	 * heading or, when no other of the sección has it, without the first level
+	 * (docs/adr/0015).
+	 *
+	 * The years are followed one by one from anio, and stop at the first that
+	 * fails: antes is that year among the earlier ones and despues among the
+	 * later ones, null when none fails. motivo says why: sin_formulario (the
+	 * app holds no form of that year), sin_fila, otro_texto, fila_repetida
+	 * (more than one could be it), sin_columna or columna_repetida. niveles is
+	 * the fila's text in that year's form when it is another; empty otherwise.
+	 *
+	 * @param int $anio the year
+	 * @param string $serie A, BM, BS, D or P
+	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
+	 * @param string $seccion the sección's name, as GET rem/hojas gives it
+	 * @param ?int $columna one of the columna GET rem/seccion gives; when omitted, the first of each tabla
+	 * @return DataResponse<Http::STATUS_OK, array{fechas: list<string>, filas: list<array{fila: int, cifras: list<?float>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The column's figures at every date
+	 * 422: Understood and refused, as a columna the sección does not have — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/evolucion')]
+	public function evolucion(int $anio, string $serie, string $hoja, string $seccion, ?int $columna = null): DataResponse {
+		try {
+			return new DataResponse($this->form->evolucion($anio, $serie, $hoja, $seccion, $columna));
+		} catch (RefusedException $e) {
+			return $this->refuse($e->getMessage());
+		}
+	}
 }
