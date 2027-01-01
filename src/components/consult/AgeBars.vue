@@ -15,7 +15,7 @@
 	for hombres and one for mujeres, or one alone when the form has no sex.
 -->
 <template>
-	<section class="estadistica-edades" :class="{ 'estadistica-edades--porcentaje': isShare }">
+	<section class="estadistica-edades" :class="{ 'estadistica-edades--porcentaje': isShare }" :style="isShare ? undefined : { '--numero': `max(46px, ${figure(longest).length}ch + 14px)` }">
 		<div class="estadistica-edades__header">
 			<h4>{{ title }}</h4>
 			<div v-if="canShare" role="group" aria-label="Ver como">
@@ -174,6 +174,7 @@ export default {
 
 	methods: {
 		capitalized,
+		figure,
 		periodName,
 		normalText,
 

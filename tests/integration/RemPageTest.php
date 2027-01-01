@@ -574,6 +574,20 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame(['capacidad'], array_values(array_unique(array_column($fila['columnas'], 'no_suma'))));
 	}
 
+	/** A form of 2028 beside DEIS's of 2027: its first rows are not the ones the list has, and the next year's words do not add by themselves. */
+	public function testARowOfAFormNewerThanTheListIsNewAndNeverAdded(): void {
+		self::load(2027, 'D', (string)file_get_contents(XlsxFixture::official('D', 2027)));
+		self::load(2028, 'D', self::yearForm('Hombres', 'Fila'), ZipFixture::row(2028, 1, '900001', '15000010', [1 => '5']), ZipFixture::row(2028, 2, '900001', '15000010', [1 => '6']));
+
+		$rows = self::seccion('A', 'D15', 'D', 2028)['tablas'][0]['filas'];
+		self::assertSame(['nueva'], array_values(array_unique(array_merge(...array_column($rows, 'no_suman')))));
+		self::assertSame([5.0, 6.0], [$rows[0]['cifras'][0][0], $rows[0]['cifras'][1][0]], 'month by month');
+
+		$row = static fn (bool $desdeEnero): array => self::comparacion('2028', 2, 'D', 'D15', 'A', desdeEnero: $desdeEnero)['filas'][0];
+		self::assertSame([[null], ['no_se_suma'], 'nueva'], [$row(true)['cifras'], $row(true)['estados'], $row(true)['no_suma']]);
+		self::assertSame([6.0], $row(false)['cifras']);
+	}
+
 	/** @return array<string, array{list<int|string|null>, string}> */
 	public static function noComparacion(): array {
 		return [

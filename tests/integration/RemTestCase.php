@@ -22,14 +22,14 @@ use OCP\Server;
  * diccionario and the rows are written by each test as DEIS publishes them,
  * loaded the way the job loads them.
  *
- * The years 2017 to 2026 are these tests' own: they skip themselves on an
+ * The years 2017 to 2028 are these tests' own: they skip themselves on an
  * instance that holds one of them.
  */
 abstract class RemTestCase extends IntegrationTestCase {
 	/** P6 A.1's main row: «Número de personas en control en el programa». */
 	final protected const MAIN = 'P6221000';
 
-	private const YEARS = 'anio BETWEEN 2017 AND 2026';
+	private const YEARS = 'anio BETWEEN 2017 AND 2028';
 
 	private const TABLES = ['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary', 'estadistica_planilla', 'estadistica_planilla_rem'];
 
@@ -39,7 +39,7 @@ abstract class RemTestCase extends IntegrationTestCase {
 		parent::setUp();
 		foreach (self::TABLES as $table) {
 			if ((int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*$table WHERE " . self::YEARS)->fetchOne() > 0) {
-				self::markTestSkipped("this instance holds a year of 2017 to 2026 in $table");
+				self::markTestSkipped("this instance holds a year of 2017 to 2028 in $table");
 			}
 		}
 		$this->isOurs = true;
