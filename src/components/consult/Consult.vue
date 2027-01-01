@@ -1516,6 +1516,29 @@ export default {
 	color: var(--color-text-maxcontrast);
 }
 
+/* Beside the list, the heading takes the whole width under the buttons: in a low window, one line more of it
+   leaves the table too little height to keep its headings in place. */
+@media screen and (min-width: 1021px) {
+	.estadistica-consult__header {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		row-gap: 0;
+		justify-items: start;
+	}
+
+	.estadistica-consult__titulo {
+		display: contents;
+	}
+
+	.estadistica-consult__titulo > :not(:first-child) {
+		grid-column: 1 / -1;
+	}
+
+	.estadistica-consult__acciones {
+		grid-area: 1 / 2;
+	}
+}
+
 .estadistica-consult__controls > .estadistica-consult__columnas {
 	flex: 0 1 300px;
 	margin: 0;
