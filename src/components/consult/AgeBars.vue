@@ -1,0 +1,339 @@
+<!--
+  - SPDX-FileCopyrightText: 2026 APS Conecta
+  - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<!--
+	The ages of a row under one heading of the form: a pyramid when the form has
+	each by sex, hombres on the left, and bars when it has not. Each bar has its
+	number as text, and behind it a light one of a year before. Every date has the
+	same scale, so that a bar that grows is a figure that grows. «% del total» is
+	of the row's own total column at that date, of the same sex where the form has
+	it; it is not offered without one, nor while it is blank or 0.
+-->
+<template>
+	<section class="estadistica-edades" :class="{ 'estadistica-edades--porcentaje': isShare }">
+		<div class="estadistica-edades__header">
+			<h4>{{ title }}</h4>
+			<div v-if="canShare" role="group" aria-label="Ver como">
+				<NcButton
+					v-for="one in [false, true]"
+					:key="one"
+					:aria-pressed="isShare === one ? 'true' : 'false'"
+					:variant="isShare === one ? 'primary' : 'tertiary'"
+					@click="asShare = one">
+					{{ one ? '% del total' : 'Cantidad' }}
+				</NcButton>
+			</div>
+		</div>
+		<table :aria-label="title || 'Edades'">
+			<thead v-if="isPyramid">
+				<tr>
+					<th scope="col">
+						Hombres
+					</th>
+					<th scope="col" class="estadistica-edades__edad">
+						<span class="hidden-visually">Edad</span>
+					</th>
+					<th scope="col">
+						Mujeres
+					</th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr v-for="row in rows" :key="row.edad">
+					<template v-for="cell in row.cells" :key="cell.key">
+						<th v-if="cell.key === 'edad'" scope="row" class="estadistica-edades__edad">
+							{{ normalText(row.edad) }}
+						</th>
+						<td v-else :class="`estadistica-edades__${cell.key}`">
+							<div :style="{ '--largo-mayor': Math.max(cell.now.length, cell.before?.length ?? 0) }">
+								<span v-if="cell.before?.value > 0" class="estadistica-edades__antes" :style="{ '--largo': cell.before.length }" />
+								<span v-if="cell.now.value !== null" class="estadistica-edades__barra" :style="{ '--largo': cell.now.length }" />
+								<span class="estadistica-edades__numero">{{ cell.now.text }}<span v-if="cell.before" class="hidden-visually">; un año antes, {{ cell.before.words }}</span></span>
+							</div>
+						</td>
+					</template>
+				</tr>
+			</tbody>
+		</table>
+		<p class="estadistica-edades__hint">
+			<span><i class="estadistica-edades__muestra" />{{ capitalized(monthName(fechas[at])) }}</span>
+			<span v-if="hasBefore"><i class="estadistica-edades__muestra estadistica-edades__muestra--antes" />{{ capitalized(monthName(fechas[before])) }}, un año antes</span>
+			<span v-if="isShare && isPyramid">{{ isOfEachSex ? 'Cada porcentaje es del total de su sexo.' : 'Cada porcentaje es del total de la fila.' }}</span>
+		</p>
+	</section>
+</template>
+
+<script>
+import NcButton from '@nextcloud/vue/components/NcButton'
+import { monthName } from '../../aps/dates.js'
+import { normalText } from '../../form-text.js'
+import { capitalized } from '../../status.js'
+import { figure, inWords } from './figures.js'
+
+const percentage = (value) => `${value.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`
+
+export default {
+	name: 'AgeBars',
+
+	components: { NcButton },
+
+	props: {
+		/** One of the grupos of GET rem/fila. */
+		grupo: { type: Object, required: true },
+		/** Its columnas, by their number. */
+		columnas: { type: Map, required: true },
+		/** Its dates, as YYYY-MM. */
+		fechas: { type: Array, required: true },
+		/** The place in them of the date shown, and of the one a year before: -1 when there is none. */
+		at: { type: Number, required: true },
+		before: { type: Number, required: true },
+	},
+
+	data() {
+		return {
+			/** Whether the person asked for percentages: a date with no total shows figures, and the next one percentages again. */
+			asShare: false,
+		}
+	},
+
+	computed: {
+		title() {
+			return this.grupo.niveles.map(normalText).join(', ')
+		},
+
+		isPyramid() {
+			return this.grupo.edades[0].todos === null
+		},
+
+		/** The sides of the drawing, in their order. */
+		sides() {
+			return this.isPyramid ? ['hombres', 'mujeres'] : ['todos']
+		},
+
+		isOfEachSex() {
+			return this.grupo.total.hombres !== this.grupo.total.mujeres
+		},
+
+		canShare() {
+			return this.grupo.total !== null && this.sides.every((side) => this.figureOf(this.grupo.total[side], this.at) > 0)
+		},
+
+		isShare() {
+			return this.asShare && this.canShare
+		},
+
+		/** The longest bar there is at any date. */
+		longest() {
+			const all = this.fechas.flatMap((_, i) => this.grupo.edades.flatMap((edad) => this.sides.map((side) => this.valueOf(edad, side, i) ?? 0)))
+			return Math.max(...all) || 1
+		},
+
+		rows() {
+			const order = this.isPyramid ? ['hombres', 'edad', 'mujeres'] : ['edad', 'todos']
+			return this.grupo.edades.map((edad) => ({
+				edad: edad.edad,
+				cells: order.map((key) => key === 'edad'
+					? { key }
+					: { key, now: this.barOf(edad, key, this.at), before: this.before < 0 ? null : this.barOf(edad, key, this.before) }),
+			}))
+		},
+
+		hasBefore() {
+			return this.rows.some(({ cells }) => cells.some((cell) => typeof cell.before?.value === 'number'))
+		},
+	},
+
+	methods: {
+		capitalized,
+		monthName,
+		normalText,
+
+		/**
+		 * @param {number} columna
+		 * @param {number} i the place of a date
+		 */
+		figureOf(columna, i) {
+			return this.columnas.get(columna).cifras[i]
+		},
+
+		/**
+		 * What a bar is as long as: the figure or its percentage, null when there is none.
+		 *
+		 * @param {object} edad
+		 * @param {string} side
+		 * @param {number} i
+		 */
+		valueOf(edad, side, i) {
+			const value = this.figureOf(edad[side], i)
+			if (!this.isShare || value === null) {
+				return value
+			}
+			const total = this.figureOf(this.grupo.total[side], i)
+			return total > 0 ? value / total * 100 : null
+		},
+
+		/**
+		 * @param {object} edad
+		 * @param {string} side
+		 * @param {number} i
+		 */
+		barOf(edad, side, i) {
+			const value = this.valueOf(edad, side, i)
+			const estado = this.columnas.get(edad[side]).estados[i]
+			const write = this.isShare && value !== null ? percentage : figure
+			return {
+				value,
+				length: Math.max(0, value ?? 0) / this.longest,
+				text: write(value),
+				words: this.isShare && estado === 'cifra' ? (value === null ? 'sin total' : percentage(value)) : inWords({ value, estado }),
+			}
+		},
+	},
+}
+</script>
+
+<style scoped>
+.estadistica-edades {
+	--antes: color-mix(in srgb, var(--color-primary-element) 32%, var(--color-main-background));
+	/* The room a number needs beside the longest bar. */
+	--numero: 46px;
+	min-width: 0;
+}
+
+.estadistica-edades--porcentaje {
+	--numero: 62px;
+}
+
+.estadistica-edades__header {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	align-items: center;
+	justify-content: space-between;
+	min-height: var(--default-clickable-area);
+}
+
+.estadistica-edades__header h4 {
+	margin: 0;
+}
+
+.estadistica-edades__header > div {
+	display: flex;
+	gap: var(--default-grid-baseline);
+}
+
+.estadistica-edades table {
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+}
+
+.estadistica-edades th,
+.estadistica-edades td {
+	padding: 1px 0;
+	font-weight: normal;
+}
+
+.estadistica-edades thead th {
+	font-weight: 600;
+	text-align: end;
+}
+
+.estadistica-edades thead th:last-child {
+	text-align: start;
+}
+
+.estadistica-edades thead .estadistica-edades__edad {
+	width: 124px;
+}
+
+.estadistica-edades tbody .estadistica-edades__edad {
+	line-height: 1.3;
+	text-align: center;
+}
+
+/* Bars with no sex: the ages at the left. */
+.estadistica-edades tbody .estadistica-edades__edad:first-child {
+	width: 36%;
+	padding-inline-end: 12px;
+	text-align: start;
+}
+
+.estadistica-edades td > div {
+	position: relative;
+	height: 20px;
+}
+
+.estadistica-edades__antes,
+.estadistica-edades__barra,
+.estadistica-edades__numero {
+	--desde: 0;
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: var(--desde);
+}
+
+.estadistica-edades__antes,
+.estadistica-edades__barra {
+	width: calc((100% - var(--numero)) * var(--largo));
+	border-start-end-radius: 4px;
+	border-end-end-radius: 4px;
+	background-color: var(--antes);
+}
+
+.estadistica-edades__barra {
+	inset-block: 5px;
+	background-color: var(--color-primary-element);
+}
+
+.estadistica-edades__numero {
+	--desde: calc((100% - var(--numero)) * var(--largo-mayor) + 7px);
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+	line-height: 20px;
+	white-space: nowrap;
+}
+
+/* Hombres grow to the left. */
+.estadistica-edades__hombres > div > * {
+	inset-inline: auto var(--desde);
+}
+
+.estadistica-edades__hombres .estadistica-edades__antes,
+.estadistica-edades__hombres .estadistica-edades__barra {
+	border-radius: 0;
+	border-start-start-radius: 4px;
+	border-end-start-radius: 4px;
+}
+
+.estadistica-edades__hint {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 20px;
+	padding-top: 4px;
+	color: var(--color-text-maxcontrast);
+}
+
+.estadistica-edades__muestra {
+	display: inline-block;
+	width: 20px;
+	height: 10px;
+	margin-inline-end: 6px;
+	background-color: var(--color-primary-element);
+}
+
+.estadistica-edades__muestra--antes {
+	height: 16px;
+	background-color: var(--antes);
+	vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.estadistica-edades__antes,
+	.estadistica-edades__barra,
+	.estadistica-edades__numero {
+		transition: width 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), inset-inline 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+	}
+}
+</style>

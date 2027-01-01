@@ -1,0 +1,238 @@
+<?php
+
+declare(strict_types=1);
+
+// SPDX-FileCopyrightText: 2026 APS Conecta
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+namespace OCA\Estadistica\Consult;
+
+use APS\Common\Text;
+
+/**
+ * What the columns of a row are, by their headings alone (docs/adr/0015): its
+ * totals, its ages and the rest. A column no rule places is one of the rest.
+ *
+ * @psalm-type GrupoDeEdades = array{niveles: list<string>, total: ?array{todos: ?int, hombres: ?int, mujeres: ?int}, edades: list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>}
+ * @psalm-type Grupos = array{totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>}
+ * @psalm-type Heading = array{titulo: list<string>, edad: ?string, dias: array{int, int}, sexo: ?string, total: bool, sobre: list<string>, resto: list<string>}
+ */
+final class ColumnGroups {
+	/** A heading of everyone the row counts: «TOTAL», «T O T A L», «Total **», «TOTAL (Ambos sexos)». */
+	private const TOTAL = '/^(total(es)?|t o t a l|(total )?ambos( sexos)?)$/';
+
+	private const SEX = '/^(?:total )?(?:(?<hombres>hombres?)|(?<mujeres>mujer(?:es)?)|ambos(?: sexos)?)$/';
+
+	/** A heading that says only that ages or sexes come below: «RANGO ETARIO (en meses - años) Y SEXO», «INGRESOS POR EDAD». */
+	private const ONLY_AGES = '/^(\w+ por |por |segun )?(de )?((grupos?|rangos?) )?((de )?edad|etarios?|etareos?)( en)?([ -](meses|anos))*( y sexo| o de riesgo)?$|^(por )?sexo$/';
+
+	/** What a heading above a number without a unit says for it to be an age. */
+	private const SAYS_AGE = '/edad|etari|etareo/';
+
+	/** The days of an age's unit: twelve months of 30 make a year, so «11 meses 29 días» ends where «1 año» starts. */
+	private const DAYS = ['dia' => 1, 'mes' => 30, 'ano' => 360];
+
+	private const UNIT = ' ?(?:(dia|mes|ano)(?:es|s)?)?';
+
+	/** An age and nothing more: «15 - 19 años», «80 y más», «Menor de 1 año», «De 1 mes a 2 meses 29 días», «Niños de 2 a 5 años». */
+	private const AGE = '/^(?:(?:de|ninos|ninas|as|adolescentes) )*(?:(<|menor(?:es)?|menos|menor o igual|hasta|>|mayor(?:es)?)(?: de| a)? ?)?(\d+)' . self::UNIT
+		. '(?:(?:-| a | y )(\d+)' . self::UNIT . '(?: (\d+)' . self::UNIT . ')?|( [yo] mas)' . self::UNIT . ')?$/';
+
+	/**
+	 * totales are the row's first column, unless it is an age's, with the others
+	 * under the same total and the same one by sex. A group is the ages under one
+	 * heading, all by sex or all without it, when they are parts of one whole
+	 * (edades()); its total is the column of that whole, null when the form has
+	 * none.
+	 *
+	 * @param array<int, list<string>> $columnas the headings by levels, by the sheet's own number, in order
+	 * @return Grupos
+	 */
+	public static function of(array $columnas): array {
+		$headings = [];
+		$isAfterAnAge = false;
+		foreach ($columnas as $columna => $niveles) {
+			$headings[$columna] = self::heading($niveles, $isAfterAnAge);
+			$isAfterAnAge = $headings[$columna]['edad'] !== null;
+		}
+		$ages = [];
+		foreach ($headings as $columna => $heading) {
+			if ($heading['edad'] !== null && $heading['sexo'] !== 'todos') {
+				$ages[json_encode([$heading['resto'], $heading['sexo'] === null])][$columna] = $heading;
+			}
+		}
+		$grupos = [];
+		$totales = self::totales($headings);
+		$placed = $totales;
+		foreach ($ages as $group) {
+			$edades = self::edades($group);
+			if ($edades === []) {
+				continue;
+			}
+			$first = $group[array_key_first($group)];
+			$total = self::total($first['resto'], $headings);
+			$grupos[] = [
+				'niveles' => $first['titulo'],
+				'total' => match (true) {
+					$total === null => null,
+					$first['sexo'] === null => ['todos' => $total['todos'], 'hombres' => null, 'mujeres' => null],
+					default => ['todos' => null, 'hombres' => $total['hombres'] ?? $total['todos'], 'mujeres' => $total['mujeres'] ?? $total['todos']],
+				},
+				'edades' => $edades,
+			];
+			array_push($placed, ...array_column($edades, 'todos'), ...array_column($edades, 'hombres'), ...array_column($edades, 'mujeres'));
+		}
+
+		return ['totales' => $totales, 'grupos' => $grupos, 'otras' => array_values(array_diff(array_keys($columnas), array_filter($placed)))];
+	}
+
+	/**
+	 * @param list<string> $niveles
+	 * @return Heading titulo is niveles without the age and the sex; sobre and resto are words(), of what is above the sex and of what says neither age, sex nor total
+	 */
+	private static function heading(array $niveles, bool $isAfterAnAge): array {
+		$words = array_map(self::words(...), $niveles);
+		$last = count($words) - 1;
+		$sexo = null;
+		if (preg_match(self::SEX, $words[$last] ?? '', $is) === 1) {
+			$sexo = ($is['hombres'] ?? '') !== '' ? 'hombres' : (isset($is['mujeres']) ? 'mujeres' : 'todos');
+		}
+		$at = null;
+		$dias = [0, 0];
+		foreach ($words as $i => $text) {
+			$age = self::age($text, implode(' ', $words), $isAfterAnAge);
+			if ($age !== null) {
+				[$at, $dias] = [$i, $age];
+			}
+		}
+		$titulo = $niveles;
+		$sobre = $words;
+		if ($sexo !== null) {
+			unset($titulo[$last], $sobre[$last]);
+		}
+		$resto = array_filter($sobre, static fn (string $text, int $i): bool => $i !== $at
+			&& preg_match(self::TOTAL, $text) !== 1
+			&& preg_match(self::ONLY_AGES, $text) !== 1
+			// «TOTAL DE SESIONES › Hombres» is the total's, whatever it counts.
+			&& !($i === 0 && $at === null && $sexo !== null && str_starts_with($text, 'total')), ARRAY_FILTER_USE_BOTH);
+		unset($titulo[$at ?? -1]);
+
+		return [
+			'titulo' => array_values($titulo),
+			'edad' => $at === null ? null : $niveles[$at],
+			'dias' => $dias,
+			'sexo' => $sexo,
+			'total' => $at === null && in_array($sexo, [null, 'todos'], true) && preg_grep(self::TOTAL, $words) !== [],
+			'sobre' => array_values(array_filter($sobre, static fn (string $text): bool => preg_match(self::TOTAL, $text) !== 1)),
+			'resto' => array_values($resto),
+		];
+	}
+
+	/**
+	 * @param array<int, Heading> $headings
+	 * @return list<int>
+	 */
+	private static function totales(array $headings): array {
+		$first = array_key_first($headings);
+		if ($first === null || $headings[$first]['edad'] !== null) {
+			return [];
+		}
+		$own = $headings[$first];
+		$heading = $own['titulo'][0] ?? '';
+		$isTotal = preg_match(self::TOTAL, self::words($heading)) === 1;
+		$others = array_filter($headings, static fn (array $one): bool => $one['edad'] === null
+			&& (($isTotal && ($one['titulo'][0] ?? '') === $heading) || ($own['sexo'] !== null && $one['sexo'] !== null && $one['sobre'] === $own['sobre'])));
+
+		return array_values(array_unique(array_filter([$first, ...array_values($own['total'] ? self::total($own['resto'], $headings) ?? [] : []), ...array_keys($others)])));
+	}
+
+	/**
+	 * The first total of $resto, with the same one by sex.
+	 *
+	 * @param list<string> $resto
+	 * @param array<int, Heading> $headings
+	 * @return ?array{todos: int, hombres: ?int, mujeres: ?int}
+	 */
+	private static function total(array $resto, array $headings): ?array {
+		$of = array_filter($headings, static fn (array $one): bool => $one['edad'] === null && $one['resto'] === $resto);
+		$todos = array_key_first(array_filter($of, static fn (array $one): bool => $one['total']));
+		if ($todos === null) {
+			return null;
+		}
+		$bySex = ['hombres' => null, 'mujeres' => null];
+		foreach ($of as $columna => $one) {
+			if (isset($one['sexo']) && $one['sexo'] !== 'todos') {
+				$bySex[$one['sexo']] ??= $columna;
+			}
+		}
+
+		return ['todos' => $todos] + $bySex;
+	}
+
+	/**
+	 * The ages of a group in the form's order; none when they are not parts of
+	 * one whole: fewer than two, two that overlap, or one without a sex. A
+	 * column under another heading than the first's that overlaps one before it
+	 * is counted in it already («60 años», beside «60 a 64»): it is left out.
+	 *
+	 * @param array<int, Heading> $group
+	 * @return list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>
+	 */
+	private static function edades(array $group): array {
+		$titulo = $group[array_key_first($group)]['titulo'];
+		$edades = [];
+		$spans = [];
+		foreach ($group as $columna => ['edad' => $edad, 'dias' => $dias, 'sexo' => $sexo, 'titulo' => $own]) {
+			$overlaps = array_filter($spans, static fn (array $span): bool => $span !== $dias && $dias[0] < $span[1] && $span[0] < $dias[1]) !== [];
+			$key = implode('-', $dias);
+			if ($overlaps && $own !== $titulo) {
+				continue;
+			}
+			if ($overlaps || isset($edades[$key][$sexo ?? 'todos'])) {
+				return [];
+			}
+			$edades[$key] ??= ['edad' => (string)$edad, 'todos' => null, 'hombres' => null, 'mujeres' => null];
+			$edades[$key][$sexo ?? 'todos'] = $columna;
+			$spans[$key] = $dias;
+		}
+		$isWhole = array_filter($edades, static fn (array $edad): bool => $edad['todos'] === null && ($edad['hombres'] === null || $edad['mujeres'] === null)) === [];
+
+		return count($edades) > 1 && $isWhole ? array_values($edades) : [];
+	}
+
+	/**
+	 * The days the age a text says goes from and up to; null when it says
+	 * another thing («1.000 a 1.499», a weight). A number with no unit is an age
+	 * only where its heading says so or the column before is one: in years,
+	 * unless that heading says months alone.
+	 *
+	 * @return ?array{int, int}
+	 */
+	private static function age(string $text, string $heading, bool $isAfterAnAge): ?array {
+		if (preg_match(self::AGE, $text, $is, PREG_UNMATCHED_AS_NULL) !== 1) {
+			return null;
+		}
+		[, $sign, $from, $unit, $to, $toUnit, $more, $moreUnit, $open, $openUnit] = $is + array_fill(0, 10, null);
+		$unit ??= $toUnit ?? $openUnit;
+		if ($unit === null) {
+			if (($sign ?? $to ?? $open) === null || (!$isAfterAnAge && preg_match(self::SAYS_AGE, $heading) !== 1)) {
+				return null;
+			}
+			$unit = str_contains($heading, 'mes') && !str_contains($heading, 'ano') ? 'mes' : 'ano';
+		}
+		$start = (int)$from * self::DAYS[$unit];
+		$isUnder = $sign !== null && $sign !== '>' && !str_starts_with($sign, 'mayor');
+
+		return match (true) {
+			$open !== null, $sign !== null && !$isUnder => [$start, PHP_INT_MAX],
+			$to !== null => [$isUnder ? 0 : $start, (int)$to * self::DAYS[$toUnit ?? $unit] + ($more === null ? self::DAYS[$toUnit ?? $unit] : ((int)$more + 1) * self::DAYS[$moreUnit ?? 'dia'])],
+			$isUnder => [0, $start + (in_array($sign, ['hasta', 'menor o igual'], true) ? self::DAYS[$unit] : 0)],
+			default => [$start, $start + self::DAYS[$unit]],
+		};
+	}
+
+	/** A heading with no case, accents or punctuation but the signs of a range. */
+	private static function words(string $text): string {
+		return trim((string)preg_replace(['/[^\p{L}\p{N}<>-]+/u', '/ *- */'], [' ', '-'], Text::fold($text)));
+	}
+}

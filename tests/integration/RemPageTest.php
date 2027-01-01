@@ -104,7 +104,11 @@ final class RemPageTest extends RemTestCase {
 		self::load(2025, 'D', self::yearForm('Hombres', 'Fila'));
 		self::load(2026, 'BM', (string)file_get_contents(self::dictionary()), self::deis(6, 'P1206010', [1 => '1']));
 		$answers['evolucion'] = self::evolucion(2025, 'D', 'D15', 'A');
-		$answers['fila'] = Server::get(RemController::class)->fila(2025, 'D', 'D15', 'A', '15000010')->getData();
+		// The ages are another row's: D15 has none.
+		$answers['fila'] = array_replace(
+			Server::get(RemController::class)->fila(2025, 'D', 'D15', 'A', '15000010')->getData(),
+			['grupos' => Server::get(RemController::class)->fila(2026, 'P', 'P6', 'A.1', self::MAIN)->getData()['grupos']],
+		);
 		self::load(2026, 'D', self::yearForm('Varones', 'Otra fila'), self::deis(6, '15000010', [1 => '1']));
 		$answers['comparacion'] = self::comparacion('2017,2026', 6, 'D', 'D15', 'A');
 		foreach ($answers as $route => $answer) {

@@ -50,7 +50,19 @@
 					class="estadistica-seccion__name"
 					:colspan="row.kind === 'heading' ? shown.length + 2 : 1"
 					:style="{ '--nivel': row.depth }">
-					{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}{{ row.isUnread ? ' ‡' : '' }}
+					<NcButton
+						v-if="row.kind !== 'heading'"
+						alignment="start"
+						variant="tertiary-no-background"
+						wide
+						class="estadistica-seccion__fila"
+						:data-fila="row.name"
+						@click="$emit('open', row.name)">
+						{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}{{ row.isUnread ? ' ‡' : '' }}
+					</NcButton>
+					<template v-else>
+						{{ row.text }}
+					</template>
 				</th>
 				<template v-if="row.kind !== 'heading'">
 					<td
@@ -88,16 +100,19 @@
 </template>
 
 <script>
+import NcButton from '@nextcloud/vue/components/NcButton'
 import EvolucionLine from './EvolucionLine.vue'
 import { normalText } from '../../form-text.js'
+import { figure } from './figures.js'
 import { stopInWords } from './stops.js'
 import { isUnread, sumInWords } from './totals.js'
 
-/** A row DEIS gives a código and calls a total: the server's `total` is of the ones with none. */
+/**
+ * A row DEIS gives a código and calls a total: the server's `total` is of the ones with none.
+ *
+ * @param text
+ */
 const isTotal = (text) => /^(sub-?)?total\b/i.test(text)
-
-/** @param {?number} value null when nobody filled the cell */
-const figure = (value) => value === null ? '–' : value.toLocaleString('es-CL', { maximumFractionDigits: 6 })
 
 /** @param {?number} value null when there is no change to tell */
 const change = (value) => value === null ? '' : value.toLocaleString('es-CL', { maximumFractionDigits: 6, signDisplay: 'exceptZero' }).replace('-', '−')
@@ -136,7 +151,7 @@ function filled(rows) {
 export default {
 	name: 'SeccionTable',
 
-	components: { EvolucionLine },
+	components: { EvolucionLine, NcButton },
 
 	props: {
 		/** What a screen reader calls the table. */
@@ -162,6 +177,9 @@ export default {
 		/** Whether to leave out the rows with no figure in columns at that date, or in any year of comparacion. */
 		onlyFilled: { type: Boolean, default: false },
 	},
+
+	/** The row the person pressed: its código or, when it has none, its number in the form. */
+	emits: ['open'],
 
 	computed: {
 		/** The columns drawn: those of the form, or the years compared and, from the first to the last of them, the change. */
@@ -228,6 +246,7 @@ export default {
 					const cells = this.cellsOf(fila)
 					rows.push({
 						key: fila.fila,
+						name: fila.codigo ?? String(fila.fila),
 						kind: fila.cerrada ? 'closed' : (fila.total || isTotal(text)) && 'total',
 						text,
 						depth: heads.length,
@@ -358,6 +377,30 @@ export default {
 	max-width: 100ch;
 	margin-bottom: 8px;
 	color: var(--color-text-maxcontrast);
+}
+
+/* The whole name is the button, and it looks like the text it was; NcButton's own rules weigh more than one class. */
+.estadistica-seccion .estadistica-seccion__name .estadistica-seccion__fila {
+	min-height: 0;
+	height: auto;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	color: inherit;
+	font: inherit;
+}
+
+.estadistica-seccion__fila :deep(.button-vue__text) {
+	margin-block: 0;
+	margin-inline-start: calc(-1 * var(--default-grid-baseline));
+	padding-block: 0;
+	font-weight: inherit;
+	text-align: start;
+	white-space: normal;
+}
+
+.estadistica-seccion__fila:hover :deep(.button-vue__text) {
+	text-decoration: underline;
 }
 
 /* A heading spans the row: its text, not its cell, stays in view. */

@@ -100,7 +100,7 @@ final class RemRowTest extends RemTestCase {
 			3 => ['A' => '15000010', 'B' => 'Fila', 'C' => 'COL01', 'D' => 'COL02'],
 			4 => ['B' => $total, 'C' => ['C3', 0], 'D' => ['D3', 0]],
 		]]));
-		self::load(2024, 'D', $moved('SUMA TOTAL'), ZipFixture::row(2024, 6, '900001', '15000010', [1 => '9']));
+		self::load(2024, 'D', $moved('TOTAL GENERAL'), ZipFixture::row(2024, 6, '900001', '15000010', [1 => '9']));
 		self::load(2025, 'D', $moved('TOTAL'), ZipFixture::row(2025, 6, '900001', '15000010', [1 => '3', 2 => '1']));
 		self::load(2026, 'D', self::yearForm('Hombres', 'Fila'), self::deis(6, '15000010', [1 => '1']), self::deis(6, '15000020', [1 => '4']));
 

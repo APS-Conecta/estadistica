@@ -23,7 +23,7 @@
 #     a Spanish 400, and the commitment queues the Resumen's rebuild, which
 #     the background work stores (docs/adr/0009)
 #   - no route of preguntas, tableros, fuentes or consultas answers (404), and
-#     openapi.json names indicadores, resumen, planillas, rem/comparacion, rem/evolucion, rem/hojas and rem/seccion alone
+#     openapi.json names indicadores, resumen, planillas, rem/comparacion, rem/evolucion, rem/fila, rem/hojas and rem/seccion alone
 #   - «Consultar el REM»: its routes are open to any user and refuse in
 #     Spanish an install with no establishment and a serie the REM does not have
 #   - the icon serves, the .htaccess holes stay shut, the bundles and the tabs'
@@ -426,7 +426,7 @@ expect "$BODY" '"serie":"BS"' \
 
 # «Consultar el REM»: open to every account, and with no establishment it says what is missing.
 REM="$BASE/ocs/v2.php/apps/$APP/api/v1/rem"
-for route in 'hojas' 'seccion?anio=2026&serie=P&hoja=P6&seccion=A.1'; do
+for route in 'hojas' 'seccion?anio=2026&serie=P&hoja=P6&seccion=A.1' 'fila?anio=2026&serie=P&hoja=P6&seccion=A.1&fila=P6221000'; do
 	fetch "$OUTSIDER" "$OUTSIDER_TOKEN" -H 'OCS-APIRequest: true' -H 'Accept: application/json' "$REM/$route"
 	is "$CODE" '422' \
 		"rem/${route%%\?*} refuses an install with no establishment (422)" \
@@ -547,9 +547,9 @@ for route in 'GET preguntas' 'GET preguntas/1' 'GET tableros' 'GET tableros/1' '
 		"$route is 404" \
 		"$route is NOT 404"
 done
-is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas rem/comparacion rem/evolucion rem/hojas rem/seccion resumen' \
-	"openapi.json names indicadores, resumen, planillas and the three of «Consultar el REM» alone" \
-	"openapi.json names other routes than indicadores, resumen, planillas, rem/comparacion, rem/evolucion, rem/hojas and rem/seccion"
+is "$(grep -oE '"/ocs/[^"]+"' openapi.json | sed 's|.*/api/v1/||; s|"||' | sort | paste -sd' ')" 'indicadores planillas rem/comparacion rem/evolucion rem/fila rem/hojas rem/seccion resumen' \
+	"openapi.json names indicadores, resumen, planillas and those of «Consultar el REM» alone" \
+	"openapi.json names other routes than indicadores, resumen, planillas, rem/comparacion, rem/evolucion, rem/fila, rem/hojas and rem/seccion"
 
 # --- the icon ----------------------------------------------------------------
 icon="$(web_as admin "$ADMIN_TOKEN" -o /dev/null -w '%{http_code} %{content_type} %{size_download}' \

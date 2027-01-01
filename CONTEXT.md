@@ -104,6 +104,9 @@ text, same heading, with every year between them the same too (docs/adr/0015). I
 metas' Histórico, which is of a whole year and a ruta's labels. **Evolución** is a row's first column shown over every
 date, drawn only where it is comparable. **Comparar años** sets a column of a sección side by side in the years a person
 chooses, at one corte or month, by the form of the newest of them; a year where the fila is not comparable is in grey.
+The **página de una fila** shows all its columnas at one date and its total at every date: its ages as a pyramid or bars,
+with the same date of the year before, and the rest under «En esta misma fila». What each columna is, its heading alone
+says (docs/adr/0015).
 
 ## Metas
 

@@ -13,39 +13,45 @@ vi.mock('@nextcloud/axios', () => ({ default: { get } }))
 const CUTS = ['2024-06', '2024-12', '2025-06', '2026-06']
 const DEIS = 'datos públicos DEIS'
 const secciones = [{ seccion: 'A.1', letra: 'A.1', titulo: 'EN APS AL CORTE', con_cifras: true }]
-const index = (anio) => ({ anio, series: [
-	{ serie: 'A', fechas: ['2025-03', '2026-03'], hojas: [] },
-	{ serie: 'P', fechas: CUTS, hojas: [{ hoja: 'P6', titulo: 'REM-P6. POBLACIÓN EN CONTROL', secciones }] },
-] })
+function index(anio) {
+	return { anio, series: [
+		{ serie: 'A', fechas: ['2025-03', '2026-03'], hojas: [] },
+		{ serie: 'P', fechas: CUTS, hojas: [{ hoja: 'P6', titulo: 'REM-P6. POBLACIÓN EN CONTROL', secciones }] },
+	] }
+}
 
 const fila = (fila, codigo, niveles, more = {}) => ({ fila, niveles, codigo, encabezado: false, cerrada: false, total: codigo === null, sin_columna: false, ilegibles: [], suma: [], celdas: [4], cifras: [[1]], ...more })
-const seccion = (anio) => ({
-	anio,
-	serie: 'P',
-	hoja: 'P6',
-	hoja_titulo: 'REM-P6. POBLACIÓN EN CONTROL',
-	seccion: 'A.1',
-	letra: 'A.1',
-	titulo: 'EN APS AL CORTE',
-	fecha: `${anio}-06`,
-	fechas: CUTS.filter((mes) => mes.startsWith(anio)).map((mes) => ({ mes, origen: DEIS, fecha_corte: mes })),
-	tablas: [{ columnas: [{ columna: 4, niveles: ['TOTAL'] }], filas: [
-		fila(13, 'P6221000', ['TRASTORNOS', 'Personas en control']),
-		fila(21, null, ['Cerrada'], { total: false, cerrada: true, celdas: [], cifras: [[]] }),
-		fila(30, null, ['TOTAL']),
-	] }],
-})
+function seccion(anio) {
+	return {
+		anio,
+		serie: 'P',
+		hoja: 'P6',
+		hoja_titulo: 'REM-P6. POBLACIÓN EN CONTROL',
+		seccion: 'A.1',
+		letra: 'A.1',
+		titulo: 'EN APS AL CORTE',
+		fecha: `${anio}-06`,
+		fechas: CUTS.filter((mes) => mes.startsWith(anio)).map((mes) => ({ mes, origen: DEIS, fecha_corte: mes })),
+		tablas: [{ columnas: [{ columna: 4, niveles: ['TOTAL'] }], filas: [
+			fila(13, 'P6221000', ['TRASTORNOS', 'Personas en control']),
+			fila(21, null, ['Cerrada'], { total: false, cerrada: true, celdas: [], cifras: [[]] }),
+			fila(30, null, ['TOTAL']),
+		] }],
+	}
+}
 
 /** One of the columnas of GET rem/fila: a figure, null for a blank, or an estado with none. */
-const column = (columna, niveles, values, more = {}) => ({
-	columna,
-	niveles,
-	cifras: values.map((value) => typeof value === 'string' ? null : value),
-	estados: values.map((value) => typeof value === 'string' ? value : value === null ? 'sin_informar' : 'cifra'),
-	antes: null,
-	despues: null,
-	...more,
-})
+function column(columna, niveles, values, more = {}) {
+	return {
+		columna,
+		niveles,
+		cifras: values.map((value) => typeof value === 'string' ? null : value),
+		estados: values.map((value) => typeof value === 'string' ? value : value === null ? 'sin_informar' : 'cifra'),
+		antes: null,
+		despues: null,
+		...more,
+	}
+}
 const AGES = 'RANGO ETARIO Y SEXO'
 /** The row's totals, two ages by sex, two without, and two columns of the rest. */
 const ROW = {
@@ -82,12 +88,14 @@ const ROW = {
 const envelope = (data) => ({ data: { ocs: { data } } })
 const refusal = (message) => Object.assign(new Error('HTTP 422'), { response: { status: 422, data: { ocs: { data: { message } } } } })
 /** @param {Function} row what GET rem/fila answers, or throws, for its params */
-const serve = (row = () => ROW) => get.mockImplementation(async (url, { params = {} } = {}) => envelope({
-	hojas: () => index(params.anio ?? 2026),
-	seccion: () => seccion(params.anio),
-	evolucion: () => ({ fechas: CUTS, filas: [] }),
-	fila: () => row(params),
-}[url.split('/').at(-1)]()))
+function serve(row = () => ROW) {
+	return get.mockImplementation(async (url, { params = {} } = {}) => envelope({
+		hojas: () => index(params.anio ?? 2026),
+		seccion: () => seccion(params.anio),
+		evolucion: () => ({ fechas: CUTS, filas: [] }),
+		fila: () => row(params),
+	}[url.split('/').at(-1)]()))
+}
 const asked = (route) => get.mock.calls.filter(([url]) => url.endsWith(`/rem/${route}`)).map(([, { params }]) => params)
 
 const PLACE = ['P', 'P6', 'A.1', 'fila', 'P6221000']
@@ -140,9 +148,9 @@ describe('RowPage', () => {
 	it('shows the totals with the year before, and the rest as a table with both dates', async () => {
 		const wrapper = await open()
 		expect(wrapper.findAll('.estadistica-fila__total').map((one) => one.text().replace(/\s+/g, ' '))).toEqual([
-			'1.004 Ambos sexos 1.440 el 30 de junio de 2025',
-			'301 Hombres 400 el 30 de junio de 2025',
-			'703 Mujeres 1.040 el 30 de junio de 2025',
+			'1.004 Ambos sexos 1.440 en junio de 2025',
+			'301 Hombres 400 en junio de 2025',
+			'703 Mujeres 1.040 en junio de 2025',
 		])
 		expect(rows(wrapper, 'En esta misma fila')).toEqual([['Gestantes', '5', '7'], ['SENAME', '–', 'no comparable']])
 	})
@@ -213,7 +221,7 @@ describe('RowPage', () => {
 	})
 
 	it('draws the first column over the dates where the form has no total, and says which it is', async () => {
-		serve(() => ({ ...ROW, totales: [], columnas: ROW.columnas.slice(3), otras: [...ROW.otras] }))
+		serve(() => ({ ...ROW, totales: [], columnas: ROW.columnas.slice(3), grupos: ROW.grupos.map((one) => ({ ...one, total: null })) }))
 		const wrapper = await open()
 		expect(wrapper.find('.estadistica-fila__total').exists()).toBe(false)
 		expect(wrapper.find('.estadistica-fechas').text()).toContain('Rango etario y sexo, 0 a 4 años, Hombres')
@@ -247,8 +255,8 @@ describe('RowPage', () => {
 		let answer
 		get.mockImplementation((url, { params = {} } = {}) => url.endsWith('/fila') && params.fila === 'P6221000' && params.anio === 2026
 			? new Promise((resolve) => {
-				answer = () => resolve(envelope(ROW))
-			})
+					answer = () => resolve(envelope(ROW))
+				})
 			: Promise.resolve(envelope({ hojas: index(2026), seccion: seccion(2026), evolucion: { fechas: CUTS, filas: [] }, fila: { ...ROW, niveles: ['Otra'] } }[url.split('/').at(-1)])))
 		const wrapper = await open()
 		expect(wrapper.find('.estadistica-fila').exists()).toBe(false)

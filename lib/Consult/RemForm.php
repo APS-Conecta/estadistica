@@ -29,6 +29,9 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-type FilaConCifras = array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<FilaSumada>, celdas: list<int>, cifras: list<list<?float>>}
  * @psalm-import-type Fin from Comparison
  * @psalm-import-type Celda from Comparison
+ * @psalm-import-type Grupos from ColumnGroups
+ * @psalm-import-type GrupoDeEdades from ColumnGroups
+ * @psalm-type FilaEntera = array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, antes: ?Fin, despues: ?Fin}>, totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>}
  * @psalm-type Evolucion = array{fechas: list<string>, filas: list<array{fila: int, cifras: list<?float>, antes: ?Fin, despues: ?Fin}>}
  * @psalm-type Comparacion = array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, cambio: ?float, antes: ?Fin}>}
  * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
@@ -207,7 +210,7 @@ class RemForm {
 		$fechas = self::fechas($this->executor->readOnly(fn (): array => $this->executor->dates($estab)), $serie);
 		$years = array_map(static fn (string $mes): int => (int)substr($mes, 0, 4), $fechas);
 		$followed = Comparison::follow(fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie), $anio, $hoja, $seccion, $cells, min([$anio, ...$years]), max([$anio, ...$years]));
-		$read = $this->executor->readOnly(fn (): array => $this->read($serie, $estab, $followed['anios'], $fechas));
+		$read = $this->executor->readOnly(fn (): array => $this->read($serie, $estab, self::firsts($followed['anios']), $fechas));
 
 		return ['fechas' => $fechas, 'filas' => array_map(static function (int $fila) use ($fechas, $read, $followed): array {
 			$row = array_map(static fn (string $mes): ?float => $read[$mes][$fila][0] ?? null, $fechas);
@@ -252,12 +255,8 @@ class RemForm {
 			if ($missing !== []) {
 				throw new RefusedException(sprintf('El centro no tiene cifras de la Serie %s en el mes %d de %d.', $serie, $mes, $anios[array_key_first($missing)]));
 			}
-			$planillas = $this->executor->planillas($estab)[$serie] ?? [];
-			$sources = array_map(fn (int $year, string $fecha): array => ['anio' => $year] + (isset($planillas[$fecha]) || in_array($fecha, $dates[$serie] ?? [], true)
-				? self::source($planillas[$fecha] ?? null, $this->states->findOrNew($year, $serie)->getFechaCorte())
-				: ['origen' => null, 'fecha_corte' => null]), $anios, $fechas);
 
-			return [$sources, $this->read($serie, $estab, array_intersect_key($followed['anios'], array_flip($anios)), $fechas)];
+			return [$this->sources($serie, $estab, $dates[$serie] ?? [], $fechas), $this->read($serie, $estab, self::firsts(array_intersect_key($followed['anios'], array_flip($anios))), $fechas)];
 		});
 
 		return [
@@ -267,7 +266,7 @@ class RemForm {
 			'seccion' => $seccion,
 			'columna' => $columna,
 			'mes' => $mes,
-			'anios' => $sources,
+			'anios' => array_map(static fn (int $year, array $source): array => ['anio' => $year] + $source, $anios, $sources),
 			'filas' => array_map(static function (int $n, array $row) use ($fechas, $read, $followed): array {
 				$years = array_map(static fn (string $fecha): array => $row[0]['cerrada'] ? [null, self::CLOSED] : $read[$fecha][$n] ?? [null, self::NOT_COMPARABLE], $fechas);
 				$cifras = array_column($years, 0);
@@ -282,6 +281,106 @@ class RemForm {
 				];
 			}, array_keys($rows), $rows),
 		];
+	}
+
+	/**
+	 * One row as the form of $anio draws it, in each of its columns at every
+	 * date of the serie, and what those columns are (ColumnGroups). Each date is
+	 * what read() says, and no_comparable where the row or the column is not the
+	 * same; antes and despues are as in evolucion(), by column. $fila is the
+	 * row's código or, when it has none, its number. With $de, that number and
+	 * $seccion are the ones of the form of that year.
+	 *
+	 * @return FilaEntera
+	 * @throws RefusedException
+	 */
+	public function fila(int $anio, string $serie, string $hoja, string $seccion, string $fila, ?int $de = null): array {
+		$estab = $this->estab();
+		[$hojas, $name, $found, $own] = $this->opened($anio, $serie, $hoja, $seccion, $de);
+		$forms = fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie);
+		$row = self::row($found, static fn (array $one): bool => $one['codigo'] === $fila)
+			?? self::row($own ?? $found, static fn (array $one): bool => $one['codigo'] === null && (string)$one['fila'] === $fila);
+		if ($own !== null && $row !== null && $row['fila']['codigo'] === null) {
+			$n = $row['fila']['fila'];
+			$there = Comparison::follow($forms, (int)$de, $hoja, $seccion, [$n => self::columnasOf($row)], min($anio, (int)$de), max($anio, (int)$de))['anios'][$anio][$n] ?? [];
+			$row = array_values($there)[0] ?? null;
+		}
+		if ($row === null) {
+			throw new RefusedException(sprintf('Esa fila no está en la sección del formulario de %d.', $anio));
+		}
+		['fila' => $form, 'tabla' => $tabla] = $row;
+		$n = $form['fila'];
+		$columnas = self::columnasOf($row);
+
+		$dates = $this->executor->readOnly(fn (): array => $this->executor->dates($estab));
+		$fechas = self::fechas($dates, $serie);
+		$years = [$anio, ...array_map(static fn (string $mes): int => (int)substr($mes, 0, 4), $fechas)];
+		$followed = Comparison::follow($forms, $anio, $hoja, $name, [$n => $columnas], min($years), max($years));
+		[$sources, $read] = $this->executor->readOnly(fn (): array => [
+			$this->sources($serie, $estab, $dates[$serie] ?? [], $fechas),
+			$this->read($serie, $estab, array_map(static fn (array $rows): array => $rows[$n] ?? [], $followed['anios']), $fechas),
+		]);
+
+		return [
+			'anio' => $anio,
+			'serie' => $serie,
+			'hoja' => $hoja,
+			'seccion' => $name,
+			'fila' => $n,
+			'niveles' => $form['niveles'],
+			'codigo' => $form['codigo'],
+			'cerrada' => $form['cerrada'],
+			'fechas' => array_map(static fn (string $mes, array $source): array => ['mes' => $mes] + $source, $fechas, $sources),
+			'columnas' => array_map(static function (int $columna) use ($tabla, $fechas, $read, $followed, $n): array {
+				$cells = array_map(static fn (string $mes): array => $read[$mes][$columna] ?? [null, self::NOT_COMPARABLE], $fechas);
+
+				return [
+					'columna' => $columna,
+					'niveles' => $tabla['columnas'][$columna],
+					'cifras' => array_column($cells, 0),
+					'estados' => array_column($cells, 1),
+					'antes' => $followed['antes'][$n][$columna] ?? null,
+					'despues' => $followed['despues'][$n][$columna] ?? null,
+				];
+			}, $columnas),
+		] + ColumnGroups::of(array_intersect_key($tabla['columnas'], array_flip($columnas)));
+	}
+
+	/**
+	 * The row of a sección that $isIt, with its table; not a heading.
+	 *
+	 * @param array{tablas: list<array>, ...} $seccion
+	 * @param callable(array): bool $isIt
+	 * @return ?array{fila: array, tabla: array}
+	 */
+	private static function row(array $seccion, callable $isIt): ?array {
+		foreach ($seccion['tablas'] as $tabla) {
+			foreach ($tabla['filas'] as $fila) {
+				if ($isIt($fila) && ($fila['codigo'] !== null || $fila['cerrada'] || FormStructure::isTotal($fila))) {
+					return ['fila' => $fila, 'tabla' => $tabla];
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The columns of its table where a row may have a figure, in the form's
+	 * order: a closed one has none.
+	 *
+	 * @param array{fila: array, tabla: array, ...} $row
+	 * @return list<int>
+	 */
+	private static function columnasOf(array $row): array {
+		['fila' => $fila, 'tabla' => $tabla] = $row;
+		$celdas = match (true) {
+			$fila['cerrada'] => [],
+			$fila['codigo'] === null => array_keys($fila['totales']),
+			default => $fila['celdas'],
+		};
+
+		return array_values(array_intersect(array_keys($tabla['columnas']), $celdas));
 	}
 
 	/**
@@ -330,21 +429,51 @@ class RemForm {
 	}
 
 	/**
-	 * What each cell Comparison followed has at the dates of its year: its
-	 * figure, and what it is. It runs only inside readOnly().
+	 * Comparison::follow()'s cells by year and row, when it followed one column
+	 * of each row.
 	 *
-	 * @param array<int, array<int, array<int, Celda>>> $anios Comparison::follow()'s, one column of each row
+	 * @param array<int, array<int, array<int, Celda>>> $anios
+	 * @return array<int, array<int, Celda>>
+	 */
+	private static function firsts(array $anios): array {
+		return array_map(static fn (array $rows): array => array_map(static fn (array $columnas): array => array_values($columnas)[0], $rows), $anios);
+	}
+
+	/**
+	 * Where the figures of each date come from; null in a date with none of the
+	 * serie. It runs only inside readOnly().
+	 *
+	 * @param list<string> $dates those of the serie with a figure: QueryExecutor::dates()
 	 * @param list<string> $fechas
-	 * @return array<string, array<int, array{?float, string}>> by date and row
+	 * @return list<array{origen: ?string, fecha_corte: ?string}>
+	 */
+	private function sources(string $serie, int $estab, array $dates, array $fechas): array {
+		$planillas = $this->executor->planillas($estab)[$serie] ?? [];
+		$cortes = [];
+		foreach (array_unique(array_map(static fn (string $mes): int => (int)substr($mes, 0, 4), $fechas)) as $year) {
+			$cortes[$year] = $this->states->findOrNew($year, $serie)->getFechaCorte();
+		}
+
+		return array_map(static fn (string $mes): array => isset($planillas[$mes]) || in_array($mes, $dates, true)
+			? self::source($planillas[$mes] ?? null, $cortes[(int)substr($mes, 0, 4)])
+			: ['origen' => null, 'fecha_corte' => null], $fechas);
+	}
+
+	/**
+	 * What each cell has at the dates of its year: its figure, and what it is.
+	 * It runs only inside readOnly().
+	 *
+	 * @param array<int, array<int, Celda>> $anios by year and any key of its own
+	 * @param list<string> $fechas
+	 * @return array<string, array<int, array{?float, string}>> by date and that key
 	 */
 	private function read(string $serie, int $estab, array $anios, array $fechas): array {
 		$read = [];
-		foreach ($anios as $year => $rows) {
+		foreach ($anios as $year => $cells) {
 			$ofYear = array_filter($fechas, static fn (string $mes): bool => str_starts_with($mes, "$year-"));
 			if ($ofYear === []) {
 				continue;
 			}
-			$cells = array_map(static fn (array $columnas): array => array_values($columnas)[0], $rows);
 			$terms = array_map(static fn (array $cell): array => self::termsOf(...$cell), $cells);
 			$codigos = array_filter([...array_column(array_merge(...$terms), 0), ...array_column(array_column($cells, 'fila'), 'codigo')]);
 			$figures = $this->executor->figures($serie, $year, $estab, array_values(array_unique($codigos)));
