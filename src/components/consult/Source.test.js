@@ -81,8 +81,9 @@ const foot = (wrapper) => wrapper.find('.estadistica-consult__fuente').text()
 const planilla = (wrapper) => wrapper.findAll('a').find((one) => one.text() === 'Planilla')
 const SECCION = 'Formulario de 2026: Serie A, hoja A01, sección A'
 
+enableAutoUnmount(afterEach)
+
 describe('where the figures come from', () => {
-	enableAutoUnmount(afterEach)
 	beforeEach(() => {
 		saved = { ...SAVED }
 		serve()
@@ -168,5 +169,44 @@ describe('where the figures come from', () => {
 			expect(foot(wrapper)).toContain('sección A, fila 1')
 			expect(wrapper.find('.estadistica-consult__total').exists()).toBe(false)
 		}
+	})
+})
+
+describe('what is open, on paper', () => {
+	beforeEach(() => {
+		saved = {}
+		serve()
+		vi.stubGlobal('print', vi.fn())
+	})
+	afterEach(() => vi.unstubAllGlobals())
+
+	const print = (wrapper) => wrapper.findAll('button').find((one) => one.text() === 'Imprimir')
+	const onPaper = (wrapper) => wrapper.find('.estadistica-on-paper').text()
+
+	it('prints a sección and a row, at a date and by years, and says over them the centre, the dates and what its controls chose', async () => {
+		for (const [place, words] of [
+			[['A', '2026-02'], 'Centro Uno. Febrero de 2026.'],
+			[['A', '2026-03', 'desde-enero'], 'Centro Uno. Enero a marzo de 2026.'],
+			[['A', 'comparar', '2025,2026', '02', '2026'], 'Centro Uno. Febrero de 2025 y 2026. Columna: Columna 3.'],
+			[['A', 'fila', '01010101', '2026-02'], 'Centro Uno. Febrero de 2026.'],
+			[['A', 'fila', '01010101', 'comparar', '2025,2026', '02', '2026'], 'Centro Uno. Febrero de 2025 y 2026.'],
+		]) {
+			window.print.mockClear()
+			const wrapper = await open(...place)
+			await wrapper.setProps({ centreName: 'Centro Uno' })
+			expect(onPaper(wrapper)).toBe(words)
+			await print(wrapper).trigger('click')
+			expect(window.print).toHaveBeenCalledOnce()
+		}
+	})
+
+	it('has nothing to print where no sección opens', async () => {
+		get.mockImplementation(async (url) => {
+			if (url.endsWith('/seccion')) {
+				throw Object.assign(new Error(), { response: { status: 404, data: { ocs: { data: { message: 'No existe.' } } } } })
+			}
+			return { data: { ocs: { data: { anio: 2026, series: [{ serie: 'A', fechas: MONTHS, hojas: [{ hoja: 'A01', titulo: 'REM-A01. CONTROLES', secciones: [] }] }] } } } }
+		})
+		expect(print(await open('Z', '2026-02'))).toBeUndefined()
 	})
 })

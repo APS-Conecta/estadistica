@@ -51,6 +51,8 @@ with a figure. The form's own «Total» has the sum of the rows its formula name
 And its search (#296): a question gives a list, whose rows the keyboard reaches and Back returns to, or opens the row
 clearly better than the rest or the sección it names; no match and a failure say so; and no address has the question.
 And «Qué dice el manual» (#298): asked for when it is opened, by the keyboard, in a sección and in its rows' pages.
+And its print (#301): a sección and a row, at a date and by years, each on paper with its centre, dates and source and what
+its controls chose in words, every row and column of the screen whole in the PDF's own text, and dark on white.
 
 And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
 Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
@@ -86,17 +88,20 @@ slice that has a screen; when that stops fitting, it wants a real suite.
 
 import base64
 import json
+import math
 import os
 import re
 import secrets
 import subprocess
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
 import zipfile
+import zlib
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -1951,9 +1956,8 @@ def rem_row_walk(page, where):
     return failures
 
 
-# The lowest contrast of a shaded cell's number over each step of its shade, by the colour of the theme's it is a shade of:
-# the theme's own, the org's, and the two no other is darker or lighter than. And whether the darkest step is a shade at all.
-SHADE_CONTRAST = """(cell) => {
+# A colour's luminance, for a script that compares two.
+LUMINANCE = """
     const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
     const luminance = (colour) => {
         canvas.fillStyle = colour
@@ -1962,7 +1966,14 @@ SHADE_CONTRAST = """(cell) => {
             .map((n) => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
         return 0.2126 * r + 0.7152 * g + 0.0722 * b
     }
-    const own = cell.style.cssText
+"""
+
+# The lowest contrast of a shaded cell's number over each step of its shade, by the colour of the theme's it is a shade of:
+# the theme's own, the org's, and the two no other is darker or lighter than. And whether the darkest step is a shade at all.
+SHADE_CONTRAST = (
+    "(cell) => {"
+    + LUMINANCE
+    + """    const own = cell.style.cssText
     const lowest = ['', '#7f21fe', '#000', '#fff'].map((colour) => {
         if (colour) {
             cell.style.setProperty('--color-primary-element', colour)
@@ -1982,6 +1993,7 @@ SHADE_CONTRAST = """(cell) => {
     cell.style.cssText = own
     return [lowest, light !== dark]
 }"""
+)
 
 
 def rem_row_years(page, where):
@@ -3792,9 +3804,9 @@ def with_a_full_page(answer):
     return answer, year
 
 
-def printed(page):
-    """The report's page under the browser's print: what still shows of the app around it, how far the report reaches
-    down the paper, and what overflows it sideways."""
+def printed(page, root=".estadistica-report"):
+    """A page under the browser's print: what still shows around its `root`, how far the root reaches down the paper, and
+    what overflows it sideways."""
     shown = [
         selector
         for selector in (
@@ -3804,12 +3816,16 @@ def printed(page):
             "aside.app-sidebar",
             ".estadistica-heading",
             ".estadistica-report__actions",
+            ".estadistica-buscar",
+            ".estadistica-consult__list",
+            ".estadistica-consult__acciones",
+            ".estadistica-consult__controls",
         )
         if page.locator(selector).first.is_visible()
     ]
-    bottom, over = page.locator(".estadistica-report").evaluate(
-        "(report) => [report.getBoundingClientRect().bottom,"
-        " [...report.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().right > window.innerWidth + 1).length]"
+    bottom, over = page.locator(root).evaluate(
+        "(root) => [root.getBoundingClientRect().bottom,"
+        " [...root.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().right > window.innerWidth + 1).length]"
     )
     return shown, bottom, over
 
@@ -4030,6 +4046,299 @@ def report_page(page, where, token):
     page.emulate_media(media="screen")
     page.keyboard.press("Escape")
     return failures
+
+
+# The same page on its side, inside the 8 mm margins of App.vue's estadistica-wide.
+WIDE_PAPER = {"width": 995, "height": 755}
+
+# The smallest letter «Consultar el REM» prints, in points: SeccionTable.vue's 7 px.
+SMALLEST_LETTER = 5.25
+
+# What rem_print adds while it runs: in DEIS's form of 2026, three months of A08 A.2, the sección of Serie A with most
+# columns, 49, with three figures in every cell.
+SERIE_A_WIDEST = {
+    METAS_YEAR: (
+        "DICCIONARIO CODIGOS SA_26_V1.2.xlsm",
+        [
+            (mes, codigo, [str(100 + column) for column in range(49)])
+            for codigo in (
+                "08200001",
+                "08200002",
+                "08180208",
+                "09600404",
+                "09600405",
+                "08241040",
+            )
+            for mes in (1, 2, 3)
+        ],
+    )
+}
+
+
+def pages_of(pdf):
+    """Each page of a PDF Chromium made: its size as Chromium writes it, its text with no spaces, in the order it was drawn,
+    and its smallest letter in points. Only what Chromium writes is read: glyphs drawn by a font with its ToUnicode."""
+    objects = {
+        int(found[1]): found[2]
+        for found in re.finditer(rb"(?:^|\n)(\d+) 0 obj\n(.*?)\nendobj", pdf, re.DOTALL)
+    }
+    fonts = {}
+
+    def stream(number):
+        packed = objects[number].split(b"stream\n", 1)[1]
+        return zlib.decompressobj().decompress(packed)
+
+    def drawn(number):
+        """What an object draws, with the other ones it draws in their places."""
+        return re.sub(
+            rb"/X(\d+) Do", lambda found: drawn(int(found[1])), stream(number)
+        )
+
+    def letters_in(font):
+        if font not in fonts:
+            codes = stream(int(re.search(rb"/ToUnicode (\d+)", objects[font])[1]))
+            fonts[font] = known = {}
+            for first, last, text in re.findall(
+                rb"<(\w{4})> (?:<(\w{4})> )?<(\w+)>",
+                codes.split(b"endcodespacerange")[1],
+            ):
+                start = bytes.fromhex(text.decode()).decode("utf-16-be")
+                for step in range(int(last or first, 16) - int(first, 16) + 1):
+                    known[int(first, 16) + step] = start[:-1] + chr(
+                        ord(start[-1]) + step
+                    )
+        return fonts[font]
+
+    number = rb"(-?[\d.]+)"
+    operator = re.compile(
+        rb"(?m)^(q|Q)$|^%b cm$|/F(\d+) %b Tf$|<(\w+)> Tj$"
+        % (b" ".join([number] * 6), number)
+    )
+    pages = []
+    for page in objects.values():
+        if not re.search(rb"/Type\s*/Page\b", page):
+            continue
+        scale, outer, size, text, smallest = 1, [], 0, "", math.inf
+        for found in operator.finditer(
+            drawn(int(re.search(rb"/Contents (\d+)", page)[1]))
+        ):
+            if found[1] == b"q":
+                outer.append(scale)
+            elif found[1] == b"Q":
+                scale = outer.pop()
+            elif found[2]:
+                a, b, c, d = map(float, found.group(2, 3, 4, 5))
+                scale *= math.sqrt(abs(a * d - b * c))
+            elif found[8]:
+                known, size = letters_in(int(found[8])), float(found[9])
+            else:
+                glyphs = [found[10][at : at + 4] for at in range(0, len(found[10]), 4)]
+                text += "".join(known[int(glyph, 16)] for glyph in glyphs)
+                smallest = min(smallest, size * scale)
+        box = re.search(rb"/MediaBox \[([^\]]+)\]", page)[1].decode()
+        text = "".join(unicodedata.normalize("NFKC", text).split())
+        pages.append((box, text, smallest))
+    return pages
+
+
+def on_paper(page, where, name, words, rows=0):
+    """What «Consultar el REM» has open, by the browser's print: `words` under its title; no control and no menu; black on
+    a light ground; nothing past the paper's width; and, in Chromium's PDF, every row whole on one page, in the order of
+    the screen, with its table's headings over it. At least `rows` rows."""
+    failures = []
+    size = page.viewport_size
+    region = page.locator(".estadistica-consult__scroll")
+    # What is under a table's name alone is read by its rows; the bars of the ages are drawn apart from their names.
+    tables = region.locator(
+        ".estadistica-seccion, .estadistica-celdas table"
+    ).evaluate_all(
+        """(tables) => tables.map((table) => {
+        const text = (node, left) => {
+            const copy = node.cloneNode(true)
+            copy.querySelectorAll(left).forEach((n) => n.remove())
+            return copy.textContent.replace(/\\s/g, '')
+        }
+        return [text(table.tHead, '.hidden-visually'), [...table.tBodies[0].rows].map((row) => text(row, 'svg'))]
+    })"""
+    )
+    is_wide = (
+        page.locator(".estadistica-seccion--wide, .estadistica-fila--wide").count() > 0
+    )
+    page.set_viewport_size(WIDE_PAPER if is_wide else PAPER)
+    page.emulate_media(media="print")
+    still, _, over = printed(page, ".estadistica-consult")
+    if still or over:
+        failures.append(
+            f"{where}: printed, {name} still shows {still}, and {over} elements pass its width"
+        )
+    said = " ".join(page.locator(".estadistica-on-paper").inner_text().split())
+    if said != words:
+        failures.append(f"{where}: printed, {name} says {said!r}, not {words!r}")
+    if sum(len(body) for _, body in tables) < rows:
+        failures.append(f"{where}: {name} has {tables}, not {rows} rows")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-impreso-{name}.png"), full_page=True)
+    if page.context.browser.browser_type.name == "chromium":
+        pages = pages_of(
+            page.pdf(
+                path=str(SHOTS / f"{where}-rem-impreso-{name}.pdf"),
+                prefer_css_page_size=True,
+            )
+        )
+        whole = "".join(text for _, text, _ in pages)
+        for text in page.locator(
+            ".estadistica-manual p, .estadistica-consult__fuente"
+        ).all_text_contents():
+            if "".join(text.split()) not in whole:
+                failures.append(f"{where}: {name} does not print {text[:120]!r}")
+        boxes = {box for box, _, _ in pages}
+        if boxes != {"0 0 792 612" if is_wide else "0 0 612 792"}:
+            failures.append(f"{where}: {name} prints on pages of {boxes}")
+        texts = [text for _, text, _ in pages]
+        for head, body in tables:
+            sheet, at = 0, 0
+            for row in body:
+                while sheet < len(texts) and row not in texts[sheet][at:]:
+                    sheet, at = sheet + 1, 0
+                if sheet == len(texts) or head not in texts[sheet]:
+                    failures.append(
+                        f"{where}: {name} does not print {row!r} whole, in its order and under {head[:80]!r}"
+                    )
+                    break
+                at = texts[sheet].index(row, at) + len(row)
+        smallest = min(size for _, _, size in pages)
+        if smallest < SMALLEST_LETTER - 0.01:
+            failures.append(f"{where}: {name} has letters of {smallest:.2f} pt")
+        print(
+            f"note  {where}: {name} prints on {len(pages)} pages, its smallest letter of {smallest:.2f} pt"
+        )
+    page.emulate_media(media="null")
+    page.set_viewport_size(size)
+    return failures
+
+
+def rem_print(page, where):
+    """«Imprimir» of «Consultar el REM» (#301) over SERIE_P_YEARS and SERIE_A_WIDEST: P6 A.1 by its first columns, by
+    all of them with the manual open, with the rows with figures alone and by years; A08 A.2, the widest of Serie A, since
+    January; and the page of P6 A.1's main row at a date and by years, each button opening the browser's print."""
+    load_serie_p(SERIE_P_YEARS)
+    try:
+        with serie_a(SERIE_A_WIDEST):
+            return rem_print_walk(page, where)
+    finally:
+        forget_serie_p(SERIE_P_YEARS)
+        load_serie_p({METAS_YEAR: SERIE_P[METAS_YEAR]})
+
+
+def rem_print_walk(page, where):
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 800})
+    seccion, main = "#/rem/P/P6/A.1", "#/rem/P/P6/A.1/fila/P6221000"
+    junes = ", ".join(map(str, range(2019, METAS_YEAR)))
+    years = f"comparar/{junes.replace(' ', '')},{METAS_YEAR}/06/{METAS_YEAR}"
+    june = f"30 de junio de {METAS_YEAR}."
+    centre = f"Establecimiento {LOCAL}."
+    every = "Todas las columnas ({})"
+
+    def opens(address, name, selector, words, rows=0, columns=None, manual=False):
+        """The address on paper, after a press on «Imprimir»."""
+        open_address(page, address)
+        page.locator(selector).first.wait_for(timeout=30_000)
+        if columns:
+            choose(page, "Columnas", columns)
+        if manual:
+            page.get_by_role("button", name="Qué dice el manual", exact=True).click()
+            page.locator(".estadistica-manual__fuente").wait_for(timeout=30_000)
+        page.evaluate("() => { window.print = () => { window.asked = true } }")
+        page.get_by_role("button", name="Imprimir", exact=True).click()
+        if not page.evaluate("() => window.asked === true"):
+            failures.append(f"{where}: «Imprimir» does not print {name}")
+        failures.extend(on_paper(page, where, name, f"{centre} {words}", rows))
+
+    table = ".estadistica-seccion tbody tr"
+    opens(seccion, "p6", table, f"{june} Columnas: Total.", 46)
+    page.get_by_text("Solo filas con datos", exact=True).click()
+    failures += on_paper(
+        page,
+        where,
+        "p6-con-datos",
+        f"{centre} {june} Columnas: Total. Solo filas con datos.",
+        1,
+    )
+    opens(
+        seccion,
+        "p6-todas",
+        table,
+        f"{june} {every.format(48)}.",
+        46,
+        every.format(48),
+        manual=True,
+    )
+    opens(
+        f"#/rem/A/A08/A.2/{METAS_YEAR}-03/desde-enero",
+        "a08-todas",
+        table,
+        f"Enero a marzo de {METAS_YEAR}. {every.format(49)}.",
+        7,
+        every.format(49),
+    )
+    by_years = f"30 de junio de {junes} y {METAS_YEAR}."
+    opens(
+        f"{seccion}/{years}",
+        "p6-anios",
+        table,
+        f"{by_years} Columna: Total, Ambos sexos.",
+        46,
+    )
+    opens(f"{main}/{METAS_YEAR}-06", "fila", ".estadistica-edades", june, 10)
+    opens(f"{main}/{years}", "fila-anios", ".estadistica-edades", by_years, 40)
+    page.set_viewport_size(size)
+    return failures
+
+
+# The colours of the letters on screen, the lowest contrast of black over what is behind them, and that of a bar over white.
+PAPER_COLOURS = (
+    "(root) => {"
+    + LUMINANCE
+    + """
+    const all = [...root.querySelectorAll('*')].filter((n) => n.getClientRects().length)
+    const colour = (n, name) => getComputedStyle(n)[name]
+    const bars = '.estadistica-edades__barra, .estadistica-edades__muestra, .estadistica-fechas__barra'
+    const grounds = all.filter((n) => !n.matches(bars)).map((n) => colour(n, 'backgroundColor')).filter((one) => one !== 'rgba(0, 0, 0, 0)')
+    return [
+        [...new Set(all.filter((n) => [...n.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim())).map((n) => colour(n, 'color')))],
+        Math.min(21, ...grounds.map((one) => (luminance(one) + 0.05) / 0.05)),
+        Math.min(21, ...[...root.querySelectorAll('.estadistica-edades__barra')].map((n) => 1.05 / (luminance(colour(n, 'backgroundColor')) + 0.05))),
+    ]
+}"""
+)
+
+
+def rem_print_in_dark(browser, where):
+    """Printed from the dark theme (#301), a row's page and a sección by years have black letters over light grounds, and
+    bars a white paper shows."""
+    load_serie_p(SERIE_P_ROW)
+    try:
+        with admin_in_dark(browser, where) as (page, errors, _, failures):
+            for address, selector in (
+                ("fila/P6221000", ".estadistica-edades__barra"),
+                (f"comparar/2017,{METAS_YEAR}/06", ".estadistica-seccion__gris"),
+            ):
+                open_address(page, f"#/rem/P/P6/A.1/{address}")
+                page.locator(selector).first.wait_for(timeout=30_000)
+                page.emulate_media(media="print")
+                letters, grounds, bars = page.locator(".estadistica-consult").evaluate(
+                    PAPER_COLOURS
+                )
+                if letters != ["rgb(0, 0, 0)"] or grounds < 10 or bars < 3:
+                    failures.append(
+                        f"{where}: printed from the dark theme, {address} has letters of {letters}, with a contrast of {grounds:.1f} over their ground, and bars of {bars:.1f} over the paper"
+                    )
+                page.emulate_media(media="null")
+    finally:
+        forget_serie_p(SERIE_P_ROW)
+        load_serie_p({METAS_YEAR: SERIE_P[METAS_YEAR]})
+    return failures + [f"console error in {where}'s dark paper: {e}" for e in errors]
 
 
 def report_in_dark(browser, where):
@@ -4734,6 +5043,8 @@ def main():
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
+            failures += rem_print(page, "chromium")
+            failures += rem_print_in_dark(browser, "chromium")
 
             failures += walk_the_navigation(page, fetched, "chromium")
             failures += addresses(page, "chromium")
@@ -4826,6 +5137,8 @@ def main():
             failures += permisos_page(page, "firefox", token)
             failures += report_page(page, "firefox", token)
             failures += report_in_dark(firefox, "firefox")
+            failures += rem_print(page, "firefox")
+            failures += rem_print_in_dark(firefox, "firefox")
             failures += addresses(page, "firefox")
             failures += [f"console error in Firefox: {e}" for e in firefox_errors]
             failures += dark_resumen(firefox, "firefox")
@@ -4918,6 +5231,9 @@ def main():
     )
     print(
         "ok    under a table and a row «Consultar el REM» says the place in the form, the dates and their sources, a total's page names the rows it adds, and «Planilla» opens the month's own file, with no button for one out of reach, for DEIS or for several years, in Chromium and Firefox"
+    )
+    print(
+        "ok    «Imprimir» puts a sección and a row on paper at a date and by years, with their centre, dates, source and choices in words, every row whole under its headings, P6 A.1's 48 columns and A08 A.2's 49 on a page on its side, in letters that can be read, black on white from the dark theme too, in Chromium and Firefox"
     )
     print(
         "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"
