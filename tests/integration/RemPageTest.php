@@ -15,8 +15,9 @@ use OCP\AppFramework\Http;
 use OCP\Server;
 
 /**
- * «Consultar el REM» at its two routes, against the instance's real
- * PostgreSQL: the index of a year and a sección with the year's figures.
+ * «Consultar el REM» at its three routes, against the instance's real
+ * PostgreSQL: the index of a year, a sección with the year's figures, and one
+ * of its columns over every date.
  */
 final class RemPageTest extends RemTestCase {
 	/** P6 A.1's main row: «Número de personas en control en el programa». */
@@ -100,7 +101,13 @@ final class RemPageTest extends RemTestCase {
 			return is_array($value) && !array_is_list($value) ? array_map($served, $value) : [];
 		};
 
-		foreach (['hojas' => Server::get(RemController::class)->hojas(2026)->getData(), 'seccion' => self::seccion('D', 'P1')] as $route => $answer) {
+		$answers = ['hojas' => Server::get(RemController::class)->hojas(2026)->getData(), 'seccion' => self::seccion('D', 'P1')];
+		// Every row stops on both sides: neither 2024 nor 2026 has a form of Serie D.
+		self::load(2017, 'D', self::yearForm('Hombres', 'Fila'), ZipFixture::row(2017, 6, '900001', '15000010', [1 => '1']));
+		self::load(2025, 'D', self::yearForm('Hombres', 'Fila'));
+		self::load(2026, 'BM', (string)file_get_contents(self::dictionary()), self::deis(6, 'P1206010', [1 => '1']));
+		$answers['evolucion'] = self::evolucion(2025, 'D', 'D15', 'A');
+		foreach ($answers as $route => $answer) {
 			$data = $spec['paths']["/ocs/v2.php/apps/estadistica/api/v1/rem/$route"]['get']['responses']['200']['content']['application/json']['schema']['properties']['ocs']['properties']['data'];
 			self::assertSame($keys($data), $served($answer), $route);
 		}
@@ -314,6 +321,102 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame(['A30'], array_column(Server::get(RemController::class)->hojas(2025)->getData()['series'][0]['hojas'], 'hoja'));
 	}
 
+	private static function evolucion(int $anio, string $serie, string $hoja, string $seccion, ?int $columna = null): array {
+		$response = Server::get(RemController::class)->evolucion($anio, $serie, $hoja, $seccion, $columna);
+		self::assertSame(Http::STATUS_OK, $response->getStatus(), json_encode($response->getData()) ?: '');
+
+		return $response->getData();
+	}
+
+	/** A hoja D15 with two rows of data, whose first column and first row a year may call otherwise, and their total. */
+	private static function yearForm(string $columna, string $fila, string $total = 'C3+C4'): string {
+		return (string)file_get_contents(XlsxFixture::workbook(['D15' => [
+			1 => ['B' => 'SECCIÓN A: MOVIMIENTO'],
+			2 => ['B' => 'PRODUCTO', 'C' => $columna, 'D' => 'Mujeres'],
+			3 => ['A' => '15000010', 'B' => $fila, 'C' => 'COL01', 'D' => 'COL02'],
+			4 => ['A' => '15000020', 'B' => 'Otra', 'C' => 'COL01', 'D' => 'COL02'],
+			5 => ['B' => 'TOTAL', 'C' => [$total, 0], 'D' => ['D3+D4', 0]],
+		]]));
+	}
+
+	/** «Depresión leve» of P6 A.1, whose form of 2025 leaves a heading out, over the cuts of Serie P. */
+	public function testARowIsFollowedOverEveryDateWithItsBlanks(): void {
+		self::loadP(self::deis(6, 'P6221600', [1 => '30', 2 => '10']), self::deis(12, self::MAIN, [1 => '900']));
+		self::load(2025, 'P', (string)file_get_contents(XlsxFixture::official('P', 2025)), ZipFixture::row(2025, 6, '900001', 'P6221600', [1 => '20', 2 => '8']), ZipFixture::row(2025, 12, '900001', 'P6221600', [1 => '0']));
+		$this->otherCentre('P6221600');
+		$row = array_column(array_merge(...array_column(self::seccion('A.1')['tablas'], 'filas')), 'fila', 'codigo')['P6221600'];
+
+		$evolucion = self::evolucion(2026, 'P', 'P6', 'A.1');
+		$filas = array_column($evolucion['filas'], null, 'fila');
+		self::assertSame(['2025-06', '2025-12', '2026-06', '2026-12'], $evolucion['fechas']);
+		self::assertSame(['fila' => $row, 'cifras' => [20.0, 0.0, 30.0, null], 'antes' => null, 'despues' => null], $filas[$row], 'a written 0 is a figure and a blank is none');
+		self::assertSame([null, null, null, 900.0], $filas[13]['cifras']);
+		self::assertSame([], $filas[15]['cifras'], 'a row nobody filled');
+		self::assertArrayNotHasKey(14, $filas, 'a heading');
+		self::assertArrayNotHasKey(21, $filas, 'a closed row');
+
+		self::assertSame([8.0, null, 10.0, null], array_column(self::evolucion(2026, 'P', 'P6', 'A.1', 5)['filas'], 'cifras', 'fila')[$row], 'another column');
+	}
+
+	/** Each total is its own year's formula; 2025 names the first row and the first column otherwise. */
+	public function testWhatDoesNotCompareIsBlankAndTheAnswerSaysWhereItStops(): void {
+		$rows = static fn (int $anio): array => [ZipFixture::row($anio, 6, '900001', '15000010', [1 => '5', 2 => '1']), ZipFixture::row($anio, 6, '900001', '15000020', [1 => '2', 2 => '7'])];
+		self::load(2017, 'D', self::yearForm('Hombres', 'Recibido'), ...$rows(2017));
+		self::load(2025, 'D', self::yearForm('Varones', 'Devuelto'), ...$rows(2025));
+		self::load(2026, 'D', self::yearForm('Hombres', 'Recibido', 'C3-C4'), ...$rows(2026));
+		$stop = static fn (string $motivo, array $niveles = []): array => ['anio' => 2025, 'motivo' => $motivo, 'niveles' => $niveles];
+
+		self::assertSame(['fechas' => ['2017-06', '2025-06', '2026-06'], 'filas' => [
+			['fila' => 3, 'cifras' => [null, null, 5.0], 'antes' => $stop('otro_texto', ['Devuelto']), 'despues' => null],
+			['fila' => 4, 'cifras' => [null, null, 2.0], 'antes' => $stop('sin_columna'), 'despues' => null],
+			['fila' => 5, 'cifras' => [null, null, 3.0], 'antes' => $stop('sin_columna'), 'despues' => null],
+		]], self::evolucion(2026, 'D', 'D15', 'A'));
+		$mujeres = self::evolucion(2026, 'D', 'D15', 'A', 4)['filas'];
+		self::assertSame([[null, 7.0, 7.0], [null, 8.0, 8.0]], array_column(array_slice($mujeres, 1), 'cifras'), '2017 is not reached: 2024 has no form');
+		self::assertSame(['anio' => 2024, 'motivo' => 'sin_formulario', 'niveles' => []], $mujeres[1]['antes']);
+		self::assertSame([7.0, null], [self::evolucion(2017, 'D', 'D15', 'A')['filas'][2]['cifras'][0], self::evolucion(2017, 'D', 'D15', 'A')['filas'][2]['cifras'][2]], 'from the form of 2017');
+	}
+
+	/** A25 of 2026 writes COL04 and COL05 twice in row 12: the figure has no column, and is a gap in every one. */
+	public function testAFigureWithNoColumnIsAGap(): void {
+		self::load(2026, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), self::deis(6, '25100100', [3 => '7', 4 => '9']));
+		$seccion = self::seccion('A.1', 'A25', 'A');
+		$celdas = self::fila($seccion, 12)['celdas'];
+		$unnamed = array_values(array_diff(array_column($seccion['tablas'][0]['columnas'], 'columna'), $celdas))[0];
+
+		self::assertSame([7.0], array_column(self::evolucion(2026, 'A', 'A25', 'A.1', $celdas[2])['filas'], 'cifras', 'fila')[12]);
+		self::assertSame([], array_column(self::evolucion(2026, 'A', 'A25', 'A.1', $unnamed)['filas'], 'cifras', 'fila')[12]);
+	}
+
+	/** A centre with no figure yet: the form is there and there is no date. */
+	public function testWithNoDateThereIsNoEvolucionToDraw(): void {
+		self::loadP();
+
+		$evolucion = self::evolucion(2026, 'P', 'P6', 'A.1');
+
+		self::assertSame([[], []], [$evolucion['fechas'], $evolucion['filas'][0]['cifras']]);
+	}
+
+	/** @return array<string, array{list<int|string>, string}> */
+	public static function noEvolucion(): array {
+		return [
+			'a serie' => [[2026, 'Z', 'P6', 'A.1'], 'Esa serie no existe: elige A, BM, BS, D o P.'],
+			'a year' => [[2019, 'P', 'P6', 'A.1'], 'No hay formulario de la Serie P de 2019.'],
+			'a hoja' => [[2026, 'P', 'P66', 'A.1'], 'La Serie P de 2026 no tiene esa hoja.'],
+			'a sección' => [[2026, 'P', 'P6', 'Z'], 'La hoja P6 de 2026 no tiene esa sección.'],
+			'a column' => [[2026, 'P', 'P6', 'A.1', 999], 'Esa sección no tiene esa columna.'],
+		];
+	}
+
+	/** @dataProvider noEvolucion */
+	public function testAnEvolucionTheFormDoesNotHaveIsRefusedWithASentence(array $arguments, string $sentence): void {
+		self::loadP();
+
+		$response = Server::get(RemController::class)->evolucion(...$arguments);
+
+		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => $sentence]], [$response->getStatus(), $response->getData()]);
+	}
+
 	private static function dictionary(): string {
 		return XlsxFixture::workbook(['P12' => [
 			1 => ['B' => 'SECCIÓN A: PRIMERA'],
@@ -351,12 +454,12 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => $sentence]], [$response->getStatus(), $response->getData()]);
 	}
 
-	public function testWithoutAnEstablishmentBothRoutesSayWhatIsMissing(): void {
+	public function testWithoutAnEstablishmentEveryRouteSaysWhatIsMissing(): void {
 		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
 		$this->provision(EstablishmentConfig::KEY_DEIS, '');
 		$controller = Server::get(RemController::class);
 
-		foreach ([$controller->hojas(2026), $controller->seccion(2026, 'P', 'P6', 'A.1')] as $response) {
+		foreach ([$controller->hojas(2026), $controller->seccion(2026, 'P', 'P6', 'A.1'), $controller->evolucion(2026, 'P', 'P6', 'A.1')] as $response) {
 			self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Esta instalación todavía no tiene su establecimiento configurado: sin su código DEIS no hay cifras REM propias.']], [$response->getStatus(), $response->getData()]);
 		}
 	}
