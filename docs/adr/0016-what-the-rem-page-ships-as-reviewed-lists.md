@@ -1,8 +1,8 @@
 # ADR-0016 — What the REM page ships as reviewed lists
 
-- **Status:** accepted (2027-01-01, APS-Conecta/estadistica#295); the words of a question added the same day
-  (APS-Conecta/estadistica#296)
-- **Affects:** `seeds/lectura-rem.json`, `seeds/palabras-rem.json`, `lib/Consult/`
+- **Status:** accepted (2027-01-01, APS-Conecta/estadistica#295); the words of a question and the main
+  rows added the same day (APS-Conecta/estadistica#296, APS-Conecta/estadistica#297)
+- **Affects:** `seeds/lectura-rem.json`, `seeds/palabras-rem.json`, `seeds/filas-principales-rem.json`, `lib/Consult/`
 
 ## Context
 
@@ -12,6 +12,8 @@
   consultas realizadas». The words of a title do not decide: A07 G, «Actividades comité oncológico», counts patients.
 - A wrong sum looks like a right one. A figure shown month by month is never wrong.
 - A person who asks writes «embarazadas», and P1 says «Gestantes». No form says that both are the same people.
+- A person who asks for «salud mental» wants the whole programme. Forty rows of P6 have those words, and no form says which
+  one is its main row.
 
 ## Decision
 
@@ -64,6 +66,22 @@
     sección of the form of 2027 where the form's word is.
   - Only two names of one thing go in. Two things the form tells apart are never joined, and no entry names a group the
     form does not have. «PAP» is not «tamizaje»: P12 of 2024 counts both, each in its own sección.
+- **`seeds/filas-principales-rem.json` says which row is the main one of each programme,** in control (Serie P) and monthly.
+  The owner approved its table in APS-Conecta/estadistica#284. One entry a line:
+
+  ```
+  {"preguntas": ["salud mental"], "hoja": "P6", "seccion": "A.1", "codigo": "P6221000", "niveles": ["Número de personas en control en el programa"]}
+  ```
+
+  - `preguntas` are the names of the programme, and `niveles` the row's whole text in the form of 2027, with its headings. A
+    total with no código has its sección's `titulo` in the place of `codigo`. `junto` is a row that goes beside it.
+  - The row is found in the form in use by its código and its text, or by its sección, that one's title and its text, never
+    by its number. Where a later form has changed it, the question gives the list, not a guess.
+  - A question opens it when it has the programme's words, asks for the same of «controles», «ingresos», «egresos» and
+    «consultas» as the entry, and has no other word that the row, its headings, its sección and its columns have not.
+    «Depresión en salud mental» has one, so it is looked for as any other question.
+  - «PAP» opens P12 A1, the cervical screening in force, because that is where the form of 2027 counts it, and it is still no
+    equivalent word of «tamizaje», because the form of 2024 tells the two apart.
 - **A question is read by fixed rules** (`Question`), so the same one gives the same answer. Nothing guesses, and no
   question is stored or logged (docs/threat-model.md).
   - Words are compared with no case, accents, plural, gender or «-ión». Those that ask, join or say when, whose age or which
@@ -77,7 +95,19 @@
     «ingresos», «egresos» and «consultas», the monthly series.
   - The first row opens at once only when it has every word, none of them in its columns alone, and no row beside it by
     those rules has them all in its text and headings or is worth within 4 of it. In doubt there is a list, of ten.
-  - A hoja, a sección or a código alone is that place.
+  - A hoja, a sección or a código alone is that place, and a programme of the list its main row, before any other is looked
+    for.
+- **What a question sets of the page is read by fixed rules too, and said back on it** (`Setting`): ages, one of the two
+  sexes, years, a month, «desde enero», and «compara» or «evolución».
+  - «Entre 2019 y 2026» is every year of them; «desde 2019» has no end. Two years or more open «Comparar años». A year with
+    no month opens «Desde enero» where the serie has months to add. «Este año» is not read.
+  - Whether the centre has a figure of a year is seen in its dates. One with none is said, and the page opens at what there
+    is.
+  - An age is matched to the form's own columns by the days it goes from and up to (`ColumnGroups::marks()`): «menor de 5
+    años» is «0 a 4 años». One the form has not is never approximated, split or added up, and the page says which it has.
+  - Words the form has only in some of the row's columns («migrantes») mark them. An age, a sex and those words mark the
+    columns that are all of them at once; where the form has none, it does not cross them, and the page gives the figures of
+    each and no estimate.
 - **A row only an earlier form had is found in the last form that had it** (`SearchIndex`): the one no later form has with
   the same text, as `Comparison` says it (ADR-0015).
 - **What a question is looked for in is made once for the forms the app holds** and kept in the server's cache
@@ -91,7 +121,8 @@
 - `AddedMonthsTest` walks the ten forms. It fails when a sección is missing, a código or a column does not exist, a page is
   not one of the manual, or the two years read the same cell in two ways.
 - `QuestionTest` walks the words: it fails when the form of 2027 does not have an entry's word where `fuente` says, or a
-  word is in two entries. It also asks each question of `tests/fixtures/preguntas-rem.json`, whose answers were read in
+  word is in two entries. It walks the main rows: it fails when the form of 2027 has not one, once, with the text of the
+  list, or when no trial question opens it. It also asks each question of `tests/fixtures/preguntas-rem.json`, whose answers were read in
   the forms of 2027.
 
 ## A new form
@@ -100,6 +131,7 @@
 2. Add the year to `documentos` and `formularios`, with an entry for each sección, from that year's manual.
 3. Add its five diccionarios to `tests/fixtures/diccionarios` and the year to the test, which names what is missing.
 4. The words need nothing: a question reads the newest form of each serie as soon as the app has it.
+5. A main row whose código, title or text has changed gives the list until its line is changed.
 
 ## Consequences
 

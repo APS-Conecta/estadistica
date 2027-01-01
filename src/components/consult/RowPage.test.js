@@ -85,7 +85,8 @@ const ROW = {
 		{ niveles: ['MIGRANTES'], total: null, edades: [{ edad: 'Menor de 20 años', todos: 11, hombres: null, mujeres: null }, { edad: '20 y más años', todos: 12, hombres: null, mujeres: null }] },
 	],
 	otras: [13, 14],
-	otras_edades: [], marcas: { cosas: [], faltan: [], edades: [] },
+	otras_edades: [],
+	marcas: { cosas: [], faltan: [], edades: [] },
 }
 
 const envelope = (data) => ({ data: { ocs: { data } } })

@@ -12,8 +12,11 @@ use SensitiveParameter;
 
 /**
  * A question in plain words, read by fixed rules (docs/adr/0016): the same one
- * gives the same rows, and nothing here guesses. It finds rows; it does not
- * read an age, a sex or a year.
+ * gives the same rows, and nothing here guesses. What it sets of the page (an
+ * age, a sex, years) is Setting's; what is left finds rows.
+ *
+ * One that names a programme of the list of main rows has the row of it
+ * (main()), before any other is looked for.
  *
  * Every word of the question is looked for in each row: in its text, in the
  * headings above it, in its sección's title, in its hoja's and in its columns',
@@ -61,6 +64,8 @@ final class Question {
 
 	private const LIST = __DIR__ . '/../../seeds/palabras-rem.json';
 
+	private const MAIN = __DIR__ . '/../../seeds/filas-principales-rem.json';
+
 	/** Folded, with one space between words. */
 	private string $text;
 
@@ -76,11 +81,19 @@ final class Question {
 	/** @var array<array-key, true> the numbers asked: no row is found by one, and one that says it says nothing else */
 	private array $numbers;
 
+	public readonly Setting $setting;
+
 	public function __construct(#[SensitiveParameter] string $question) {
 		$this->text = trim((string)preg_replace('/[^a-z0-9]+/', ' ', Text::fold($question)));
 		$this->saysNo = self::saysNo($question);
-		$words = array_values(array_unique(self::words($question)));
-		$this->numbers = array_fill_keys(array_filter($words, self::isNumber(...)), true);
+		$this->setting = new Setting($question);
+		$said = self::words($question);
+		$this->numbers = array_fill_keys(array_filter($said, self::isNumber(...)), true);
+		$words = array_values(array_unique(self::words($this->setting->rest)));
+		// «Mayores de 65 en control» names people by their age alone.
+		if (array_diff_key(array_flip($words), self::general()) === []) {
+			$words = array_values(array_unique($said));
+		}
 		$left = ' ' . implode(' ', array_filter($words, static fn (string $word): bool => !self::isNumber($word))) . ' ';
 		$this->asked = [];
 		foreach (self::equivalents() as $ways) {
@@ -200,6 +213,122 @@ final class Question {
 	}
 
 	/**
+	 * The main row of the programme the question names, and the one that goes
+	 * beside it. The question asks for the same of controles, ingresos, egresos
+	 * and consultas as the list's entry, and the words it has besides are all in
+	 * the row, above it or in its columns: «depresión en salud mental» is another
+	 * thing. Null when no entry is so, or two are, or the form in use has not the
+	 * row as the list has it.
+	 *
+	 * @param Indice $index
+	 * @return ?array{fila: int, junto: ?int}
+	 */
+	public function main(array $index): ?array {
+		$found = [];
+		foreach (self::mainRows() as ['asked' => $asked, 'fila' => $entry, 'junto' => $beside]) {
+			if ($this->flow() !== $asked->flow() || array_filter($asked->needed, fn (array $ways): bool => !in_array($ways, $this->asked, true)) !== []) {
+				continue;
+			}
+			$row = self::rowOf($entry, $index);
+			if ($row === null) {
+				continue;
+			}
+			$besides = array_filter($this->needed, static fn (array $ways): bool => !in_array($ways, $asked->needed, true));
+			$places = array_diff_key(self::places($index, $row), ['hoja' => '']);
+			if (array_filter($besides, static fn (array $ways): bool => !self::isSaid($ways, implode($places))) === []) {
+				$found[$row] = $beside === null ? null : self::rowOf($beside, $index);
+			}
+		}
+
+		return count($found) === 1 ? ['fila' => (int)array_key_first($found), 'junto' => reset($found)] : null;
+	}
+
+	/** @return list<array{asked: self, fila: array, junto: ?array}> one for each name of a programme */
+	private static function mainRows(): array {
+		static $rows = null;
+		if ($rows === null) {
+			$rows = [];
+			foreach (array_merge(...array_values(json_decode((string)file_get_contents(self::MAIN), true, flags: JSON_THROW_ON_ERROR))) as $entry) {
+				foreach ($entry['preguntas'] as $name) {
+					$rows[] = ['asked' => new self($name), 'fila' => $entry, 'junto' => $entry['junto'] ?? null];
+				}
+			}
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * The row of the form in use that an entry of the list is: by its código and
+	 * its text or, for a total with none, by its sección and its text, if there
+	 * is only one. Never by its number.
+	 *
+	 * @param array{hoja: string, seccion: string, titulo?: string, codigo?: string, niveles: list<string>, ...} $entry
+	 * @param Indice $index
+	 */
+	private static function rowOf(array $entry, array $index): ?int {
+		$found = array_keys(array_filter($index['filas'], static function (array $fila) use ($entry, $index): bool {
+			if ($fila['anterior'] || $fila['codigo'] !== ($entry['codigo'] ?? null) || !Comparison::isSameText($fila, $entry)) {
+				return false;
+			}
+			$seccion = $index['secciones'][$index['tablas'][$fila['tabla']]['seccion']];
+
+			return isset($entry['codigo'])
+				|| ($index['hojas'][$seccion['hoja']]['hoja'] === $entry['hoja'] && $seccion['seccion'] === $entry['seccion'] && self::words($seccion['titulo']) === self::words((string)($entry['titulo'] ?? '')));
+		}));
+
+		return count($found) === 1 ? $found[0] : null;
+	}
+
+	/** @return list<string> which of FLOW's the question has, in the singular */
+	private function flow(): array {
+		preg_match_all(self::FLOW, $this->text, $found);
+		$flow = array_values(array_unique(array_map(static fn (string $word): string => rtrim($word, 's'), $found[0])));
+		sort($flow);
+
+		return $flow;
+	}
+
+	/**
+	 * The columns with the words of the question that a row has nowhere else:
+	 * «migrantes». Those with all of them or, when none has, those of each word.
+	 *
+	 * @param Indice $index
+	 * @return list<list<int>> the columns of each thing asked
+	 */
+	public function columns(array $index, int $row): array {
+		$own = implode(array_diff_key(self::places($index, $row), ['columnas' => '']));
+		$headings = array_map(static fn (array $niveles): string => ' ' . implode(' ', self::words(implode(' ', $niveles))) . ' ', $index['tablas'][$index['filas'][$row]['tabla']]['columnas']);
+		$things = [];
+		foreach ($this->needed as $ways) {
+			$columns = self::isSaid($ways, $own) ? [] : array_keys(array_filter($headings, static fn (string $heading): bool => self::isSaid($ways, $heading)));
+			if ($columns !== [] && !in_array($columns, $things, true)) {
+				$things[] = $columns;
+			}
+		}
+		$all = $things === [] ? [] : array_values(array_intersect(...$things));
+
+		return $all === [] ? $things : [$all];
+	}
+
+	/** @param list<string> $ways */
+	private static function isSaid(array $ways, string $text): bool {
+		return array_filter($ways, static fn (string $way): bool => str_contains($text, " $way ")) !== [];
+	}
+
+	/**
+	 * @param Indice $index
+	 * @return array<key-of<self::PLACES>, string> the words of each place of a row, with a space on either side
+	 */
+	private static function places(array $index, int $row): array {
+		$fila = $index['filas'][$row];
+		$tabla = $index['tablas'][$fila['tabla']];
+		$seccion = $index['secciones'][$tabla['seccion']];
+
+		return ['fila' => $fila['palabras'], 'encabezados' => $fila['encabezados'], 'seccion' => $seccion['palabras'], 'hoja' => $index['hojas'][$seccion['hoja']]['palabras'], 'columnas' => $tabla['palabras']];
+	}
+
+	/**
 	 * The rows that have half the words or more, and two at least if the question
 	 * has two; best first. One only an earlier form had has to have them all.
 	 *
@@ -211,12 +340,10 @@ final class Question {
 		$prefers = $isStock === (preg_match(self::FLOW, $this->text) === 1) ? null : $isStock;
 		$hits = [];
 		foreach ($this->needed === [] ? [] : $index['filas'] as $i => $fila) {
-			$tabla = $index['tablas'][$fila['tabla']];
-			$seccion = $index['secciones'][$tabla['seccion']];
-			$hoja = $index['hojas'][$seccion['hoja']];
-			$hit = $this->hit(['fila' => $fila['palabras'], 'encabezados' => $fila['encabezados'], 'seccion' => $seccion['palabras'], 'hoja' => $hoja['palabras'], 'columnas' => $tabla['palabras']], $fila['niveles'], !$fila['anterior']);
+			$hit = $this->hit(self::places($index, $i), $fila['niveles'], !$fila['anterior']);
 			if ($hit !== null) {
-				$hits[] = ['fila' => $i, 'vigente' => !$fila['anterior'], 'preferida' => $prefers !== null && ($hoja['serie'] === 'P') === $prefers] + $hit;
+				$serie = $index['hojas'][$index['secciones'][$index['tablas'][$fila['tabla']]['seccion']]['hoja']]['serie'];
+				$hits[] = ['fila' => $i, 'vigente' => !$fila['anterior'], 'preferida' => $prefers !== null && ($serie === 'P') === $prefers] + $hit;
 			}
 		}
 		usort($hits, static fn (array $a, array $b): int => [$b['palabras'], $b['preferida'], $b['vigente'], $b['puntos'], $a['fila']] <=> [$a['palabras'], $a['preferida'], $a['vigente'], $a['puntos'], $b['fila']]);

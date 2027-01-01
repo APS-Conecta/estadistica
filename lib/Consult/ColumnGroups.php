@@ -15,6 +15,7 @@ use APS\Common\Text;
  *
  * @psalm-type GrupoDeEdades = array{niveles: list<string>, total: ?array{todos: ?int, hombres: ?int, mujeres: ?int}, edades: list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>}
  * @psalm-type Grupos = array{totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>}
+ * @psalm-type Marcas = array{cosas: list<list<int>>, faltan: list<string>, edades: list<string>}
  * @psalm-type Heading = array{titulo: list<string>, edad: ?string, dias: array{int, int}, sexo: ?string, total: bool, sobre: list<string>, resto: list<string>}
  */
 final class ColumnGroups {
@@ -28,6 +29,9 @@ final class ColumnGroups {
 
 	/** What a heading above a number without a unit says for it to be an age. */
 	private const SAYS_AGE = '/edad|etari|etareo/';
+
+	/** A note that an age is counted in another: «12 años (incluido en el grupo de 10-14 años)». */
+	private const INCLUDED = '/\(inclui?d[^)]*\)/iu';
 
 	/** The days of an age's unit: twelve months of 30 make a year, so «11 meses 29 días» ends where «1 año» starts. */
 	private const DAYS = ['dia' => 1, 'mes' => 30, 'ano' => 360];
@@ -99,6 +103,77 @@ final class ColumnGroups {
 		}
 
 		return false;
+	}
+
+	/**
+	 * The columns of a row a person asks for: ages, by the days they go from
+	 * and up to, a sex, and the columns of each other thing. cosas has one list,
+	 * of the columns that are all of it at once; when the form has none, one
+	 * for each thing, for it does not cross them. faltan are the ages and the sex
+	 * the row has no column of, and then edades are the ages it has: none is
+	 * approximated, split or added.
+	 *
+	 * An age alone is one of those of the row's first column: «Menor de 20 años»
+	 * under «Migrantes» is theirs. An age or a sex in $own, or an age in one of
+	 * $otras, is already said there.
+	 *
+	 * @param array<int, list<string>> $columnas as in of()
+	 * @param list<string> $edades as Setting writes them: «15 a 19 anos»
+	 * @param ?string $sexo hombres or mujeres
+	 * @param list<list<int>> $otras
+	 * @param string $own the row's text, with what is above it
+	 * @return Marcas
+	 */
+	public static function marks(array $columnas, array $edades, ?string $sexo, array $otras, string $own): array {
+		$headings = self::headings(array_map(static fn (array $niveles): array => (array)preg_replace(self::INCLUDED, '', $niveles), $columnas));
+		$aged = array_filter($headings, static fn (array $one): bool => $one['edad'] !== null);
+		$resto = $headings[array_key_first($headings) ?? 0]['resto'] ?? [];
+		if (!in_array($resto, array_column($aged, 'resto'), true)) {
+			$resto = $aged[array_key_first($aged) ?? 0]['resto'] ?? [];
+		}
+		$rowsOwn = array_filter($aged, static fn (array $one): bool => $one['resto'] === $resto);
+		$inOthers = array_merge(...$otras);
+		$said = self::asRange($own . ' ' . implode(' ', array_merge(...array_values(array_intersect_key(array_diff_key($columnas, $aged), array_flip($inOthers))))));
+
+		$faltan = [];
+		$ofAges = [];
+		foreach ($edades as $edad) {
+			if (str_contains($said, self::asRange($edad))) {
+				continue;
+			}
+			$is = static fn (array $one): bool => $one['dias'] === self::age(self::words($edad), self::words($edad), false);
+			$found = array_keys(array_intersect_key(array_filter($aged, $is), array_flip($inOthers)) ?: array_filter($rowsOwn, $is));
+			if ($found === []) {
+				$faltan[] = $edad;
+			}
+			array_push($ofAges, ...$found);
+		}
+		$cosas = array_values(array_filter([$ofAges, ...$otras]));
+		$ofSex = array_keys(array_filter($headings, static fn (array $one): bool => $sexo !== null && $one['sexo'] === $sexo));
+		if ($ofSex !== []) {
+			$bySex = array_map(static fn (array $cosa): array => array_values(array_intersect($cosa, $ofSex)), $cosas);
+			$total = array_values(array_intersect(self::totales($headings), $ofSex));
+			$cosas = array_filter($bySex) === [] && $total !== [] ? [...$cosas, $total] : array_map(static fn (array $one, array $cosa): array => $one ?: $cosa, $bySex, $cosas);
+		} elseif ($sexo !== null && !str_contains($said, $sexo === 'hombres' ? ' hombre' : ' mujer')) {
+			$faltan[] = $sexo;
+		}
+		$all = $cosas === [] ? [] : array_values(array_intersect(...$cosas));
+
+		return [
+			'cosas' => $all === [] ? $cosas : [$all],
+			'faltan' => $faltan,
+			'edades' => array_diff($faltan, [$sexo]) === [] ? [] : array_values(array_column($rowsOwn, 'edad', 'edad')),
+		];
+	}
+
+	/** Whether a text is an age, in words that marks() can look for. */
+	public static function isAge(string $text): bool {
+		return self::age(self::words($text), self::words($text), false) !== null;
+	}
+
+	/** A text with its ages written one way, to look for one in it: « menor de 5 anos », « 15-19 anos ». */
+	private static function asRange(string $text): string {
+		return ' ' . preg_replace(['/(?<=\d) a (?=\d)/', '/\b(menor|mayor)es\b/'], ['-', '$1'], self::words($text)) . ' ';
 	}
 
 	/**

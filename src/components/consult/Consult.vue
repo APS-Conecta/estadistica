@@ -37,13 +37,20 @@
 	better than the rest opens at once, with the others that fit under it; else
 	the rows that fit take the place of the sección, at #/rem/buscar. No address
 	has the question: its text and its answer last while the page is open.
+
+	What the question sets of the row is said under the box and is in the row's
+	address as any other choice: its date, its years or desde-enero and, after
+	them, marcar/<what to mark in its columns>, which stays while that row is open.
 -->
 <template>
 	<template v-if="index">
 		<SearchBox v-model:text="question" :isAsking="isAsking" @ask="ask" />
-		<p class="hidden-visually" role="status">
-			{{ foundWords }}
-		</p>
+		<div class="estadistica-consult__leido" role="status">
+			<span class="hidden-visually">{{ foundWords }}</span>
+			<p v-if="readWords">
+				{{ readWords }}
+			</p>
+		</div>
 		<NcNoteCard v-if="unanswered" :type="unanswered.type">
 			{{ unanswered.text }}
 		</NcNoteCard>
@@ -113,7 +120,7 @@
 				v-if="listed && isSearch"
 				:question="listed.question"
 				:filas="listed.filas"
-				@open="$emit('open', $event)" />
+				@open="openFound" />
 			<div v-else-if="!address.length" class="estadistica-consult__start">
 				<h3>¿Qué quieres saber del REM?</h3>
 				<p>Escribe tu pregunta arriba, o elige una hoja por su número y título.</p>
@@ -219,7 +226,7 @@
 							:key="one"
 							:aria-pressed="isAsked === one ? 'true' : 'false'"
 							:variant="isAsked === one ? 'primary' : 'tertiary'"
-							@click="isAsked === one || $emit('open', [...address, ...(one ? [SINCE] : [])])">
+							@click="isAsked === one || $emit('open', [...address, ...asMarks, ...(one ? [SINCE] : [])])">
 							{{ one ? 'Desde enero' : 'Solo el mes' }}
 						</NcButton>
 					</div>
@@ -266,7 +273,7 @@
 						<h4>Otras filas que calzan</h4>
 						<ul>
 							<li v-for="one in others" :key="placeOf(one).join('/')">
-								<NcButton variant="tertiary" alignment="start" @click="$emit('open', placeOf(one))">
+								<NcButton variant="tertiary" alignment="start" @click="$emit('open', placeAsked(one))">
 									{{ one.hoja }} · {{ nameOf(one) }}
 								</NcButton>
 								<small>{{ seccionOf(one) }}<template v-if="one.hasta">. Solo en formularios anteriores, hasta el de {{ one.hasta }}</template></small>
@@ -351,6 +358,7 @@ import { hojaTitle, normalText } from '../../form-text.js'
 import { mdiArrowLeft } from '../../icons.js'
 import { cutName, dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
+import { absentInWords, COMPARE, MARK, placeAsked, readInWords, SINCE } from './asked.js'
 import { isAt, nameOf, placeOf, rowNameOf, seccionOf } from './found.js'
 import { canAdd, isNew, NEW_ROW_TITLE, NOT_ADDED_HINT, periodName, sourceSince } from './since.js'
 import { greyInWords } from './stops.js'
@@ -362,20 +370,14 @@ const COLUMNS_THAT_FIT = 5
 /** What an address has in the place of its date when it names none: nothing, or a year alone. */
 const NO_DATE = /^(\d{4})?$/
 
-/** What an address has in the place of its date when it compares years. */
-const COMPARE = 'comparar'
-
 /** What an address has after its sección when it opens a row, before the row's name. */
 const ROW = 'fila'
-
-/** What an address has last when it asks for the months of the year added from January. */
-const SINCE = 'desde-enero'
 
 /** What an address has alone while the rows of a question are shown. */
 const SEARCH = 'buscar'
 
 /** Questions the forms of 2027 answer (tests/fixtures/preguntas-rem.json). */
-const EXAMPLES = ['Personas mayores en control', 'Controles de salud mental', 'Depresión leve, moderada y grave en control', 'Embarazadas en control', 'Mamografía vigente', 'A05 sección N']
+const EXAMPLES = ['Población bajo control en salud mental por edad', 'Población en control en salud mental entre 2019 y 2026', '¿Cuántos controles de salud mental hicimos en 2026?', 'Depresión leve, moderada y grave en control', 'Embarazadas en control', 'Migrantes de 15 a 19 años en control en salud mental']
 
 /** The id of the choice that shows every column. */
 const ALL = 'todas'
@@ -425,7 +427,7 @@ export default {
 			question: '',
 			isAsking: false,
 			unanswered: null,
-			/** The last rows listed for a question: {question, filas}; and the last that opened one of them, which is the first. */
+			/** The last rows listed for a question: {question, filas}; and the last that opened one of them, which is the first. Each has the pide of its answer. */
 			listed: null,
 			fitting: [],
 			/** What a screen reader says of the last question: what it opened; nothing of a list, whose title takes the focus. */
@@ -487,7 +489,27 @@ export default {
 			if (this.isSearch) {
 				return []
 			}
-			return this.isAsked ? this.place.slice(0, -1) : this.place
+			const place = this.isAsked ? this.place.slice(0, -1) : this.place
+			return this.marks ? place.slice(0, -2) : place
+		},
+
+		/** What the address marks in the columns of its row; '' for nothing. */
+		marks() {
+			const place = this.isAsked ? this.place.slice(0, -1) : this.place
+			return place[3] === ROW && place.at(-2) === MARK ? place.at(-1) : ''
+		},
+
+		asMarks() {
+			return this.marks ? [MARK, this.marks] : []
+		},
+
+		/** What the last question set, while its list or one of its rows is open, and what of it the centre has no figure of. */
+		readWords() {
+			if (this.isSearch) {
+				return this.listed?.filas.length ? readInWords(this.listed.filas[0].pide) : ''
+			}
+			const fila = this.foundAt(this.address)
+			return fila ? [readInWords(fila.pide), absentInWords(fila)].filter(Boolean).join(' ') : ''
 		},
 
 		/** Whether the sección, or the row open, has months to add. */
@@ -740,8 +762,23 @@ export default {
 		normalText,
 		originText,
 		periodName,
+		placeAsked,
 		placeOf,
 		seccionOf,
+
+		/**
+		 * The row of the last question that an address opens, at whatever date.
+		 *
+		 * @param {string[]} place
+		 */
+		foundAt(place) {
+			return [...this.fitting, ...this.listed?.filas ?? []].find((one) => isAt(one, place))
+		},
+
+		/** @param {string[]} place of a row of the list, which opens with what the question set */
+		openFound(place) {
+			this.$emit('open', placeAsked(this.listed.filas.find((one) => isAt(one, place))))
+		},
 
 		/** @param {string} example */
 		askExample(example) {
@@ -758,17 +795,18 @@ export default {
 			const asking = ++this.questions
 			Object.assign(this, { isAsking: true, unanswered: null, foundWords: '' })
 			try {
-				const { lugar, abre, filas } = await ocsPost('rem/buscar', { pregunta: question })
+				const { lugar, abre, pide, filas: found } = await ocsPost('rem/buscar', { pregunta: question })
 				if (asking !== this.questions) {
 					return
 				}
+				const filas = found.map((fila) => ({ ...fila, pide }))
 				this.fitting = abre ? filas : []
 				if (lugar) {
 					this.foundWords = `Se abrió la hoja ${lugar.hoja}.`
 					this.$emit('open', [lugar.serie, lugar.hoja, lugar.seccion, ...(lugar.anio === this.newest ? [] : [String(lugar.anio)])])
 				} else if (abre) {
 					this.foundWords = `Se abrió la fila ${nameOf(filas[0])}.${filas.length > 1 ? ' Más abajo hay otras filas que calzan.' : ''}`
-					this.$emit('open', placeOf(filas[0]))
+					this.$emit('open', placeAsked(filas[0]))
 				} else {
 					this.listed = { question, filas }
 					this.$emit('open', [SEARCH])
@@ -837,7 +875,8 @@ export default {
 		askFila(anio) {
 			const { serie, hoja, seccion, de } = this.named
 			const fila = this.row
-			return once(this.filas, `${fila}/${anio}`, () => ocsGet('rem/fila', { anio, serie, hoja, seccion, fila, ...(de !== anio && { de }) }))
+			const marcar = this.marks.replaceAll('-', ' ')
+			return once(this.filas, `${fila}/${anio}/${marcar}`, () => ocsGet('rem/fila', { anio, serie, hoja, seccion, fila, ...(de !== anio && { de }), ...(marcar && { marcar }) }))
 		},
 
 		/** @param {boolean} isSince whether to add each year's months from January */
@@ -963,14 +1002,14 @@ export default {
 		},
 
 		/**
-		 * An address of the sección, or of a row in it.
+		 * An address of the sección, or of the row open, with what it marks.
 		 *
 		 * @param {string[]} row what names the row; empty for the sección
 		 * @param {...string} tail the date, or the years compared
 		 */
 		sectionPlace(row, ...tail) {
 			const { serie, hoja, seccion } = this.named
-			return [serie, hoja, seccion, ...row, ...tail, ...this.asSince]
+			return [serie, hoja, seccion, ...row, ...tail, ...(row.length ? this.asMarks : []), ...this.asSince]
 		},
 
 		/**
@@ -1053,6 +1092,15 @@ export default {
 </script>
 
 <style scoped>
+.estadistica-consult__leido {
+	flex: none;
+}
+
+.estadistica-consult__leido p {
+	padding-top: 8px;
+	color: var(--color-text-maxcontrast);
+}
+
 /* The page fills the window: the list and the table scroll, each on its own. */
 .estadistica-consult {
 	display: flex;

@@ -240,10 +240,10 @@ final class Comparison {
 	 * one both have count too: between «Factores de riesgo…» and «Depresión
 	 * leve», P6 of 2025 does not write «Trastornos del humor».
 	 *
-	 * @param Fila $a
-	 * @param Fila $b
+	 * @param array{niveles: list<string>, ...} $a
+	 * @param array{niveles: list<string>, ...} $b
 	 */
-	private static function isSameText(array $a, array $b): bool {
+	public static function isSameText(array $a, array $b): bool {
 		[$short, $long] = count($a['niveles']) < count($b['niveles']) ? [$a['niveles'], $b['niveles']] : [$b['niveles'], $a['niveles']];
 		[$x, $y] = [self::words($short), self::words($long)];
 		if ($x === $y || ($x !== '' && $y !== '' && (str_ends_with($x, $y) || str_ends_with($y, $x)))) {

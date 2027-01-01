@@ -258,13 +258,21 @@ class RemController extends OCSController {
 	 * and up to and not by its text, up to the first where none of its columnas
 	 * compares.
 	 *
+	 * marcas are the columnas that give what marcar asks for. cosas has one list,
+	 * of those that are all of it at once; when the form has none, one list for
+	 * each thing asked, for it does not cross them. faltan are the things asked
+	 * the fila has no columna of, as marcar writes them, and edades the ages it
+	 * has when one of them is an age: an age is never approximated, split or
+	 * added up.
+	 *
 	 * @param int $anio the year
 	 * @param string $serie A, BM, BS, D or P
 	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
 	 * @param string $seccion the sección's name, as GET rem/hojas gives it
 	 * @param string $fila the fila's codigo or, when it has none, its number, as GET rem/seccion gives them
-	 * @param ?int $de the year whose form gives seccion that name and fila that number; when omitted, anio
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, no_suman: list<?string>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>, totales: list<int>, grupos: list<array{niveles: list<string>, total: ?array{todos: ?int, hombres: ?int, mujeres: ?int}, edades: list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>}>, otras: list<int>, otras_edades: list<int>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @param ?int $de the year whose form gives seccion that name, and fila and the columnas of marcar those numbers; when omitted, anio
+	 * @param string $marcar what to look for in its columnas, separated by commas: ages («15 a 19 anos», «80 anos y mas», «menor de 5 anos»), hombres or mujeres, and the columnas of another thing by their number, separated by dots
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, no_suman: list<?string>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>, totales: list<int>, grupos: list<array{niveles: list<string>, total: ?array{todos: ?int, hombres: ?int, mujeres: ?int}, edades: list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>}>, otras: list<int>, otras_edades: list<int>, marcas: array{cosas: list<list<int>>, faltan: list<string>, edades: list<string>}}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The fila at every date
 	 * 422: Understood and refused, as a fila the year's form does not have — {message: the Spanish sentence}
@@ -272,9 +280,9 @@ class RemController extends OCSController {
 	#[NoAdminRequired]
 	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
 	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/fila')]
-	public function fila(int $anio, string $serie, string $hoja, string $seccion, string $fila, ?int $de = null): DataResponse {
+	public function fila(int $anio, string $serie, string $hoja, string $seccion, string $fila, ?int $de = null, string $marcar = ''): DataResponse {
 		try {
-			return new DataResponse($this->form->fila($anio, $serie, $hoja, $seccion, $fila, $de));
+			return new DataResponse($this->form->fila($anio, $serie, $hoja, $seccion, $fila, $de, $marcar));
 		} catch (RefusedException $e) {
 			return $this->refuse($e->getMessage());
 		}
@@ -287,9 +295,17 @@ class RemController extends OCSController {
 	 *
 	 * lugar is the sección to open when the question names a hoja or a sección
 	 * and nothing else; filas is empty then. Else filas are those that fit, best
-	 * first, up to ten: none when nothing does. With abre, the first is clearly
-	 * better than the rest, or the question is its codigo, and up to four others
-	 * follow.
+	 * first, up to ten: none when nothing does. With abre, the first is the main
+	 * fila of the programme the question names, or clearly better than the rest,
+	 * or the question is its codigo, and up to four others follow.
+	 *
+	 * pide is what the question sets besides: edades and sexo, as marcar of GET
+	 * rem/fila takes them; the years named, or the first (desde) or the last
+	 * (hasta) of an open end; the month; whether the months go from January
+	 * (desde_enero), and whether years are compared (compara). Nothing in it says
+	 * that the form has the age or the establishment a figure of the year.
+	 * pedidas are the columnas with the words of the question that the fila has
+	 * nowhere else, those of each thing together: marcar takes them too.
 	 *
 	 * anio is the year whose form gives the fila that seccion, that number and
 	 * those niveles. hasta is the same year when no later form has the fila;
@@ -300,7 +316,7 @@ class RemController extends OCSController {
 	 * empty with none.
 	 *
 	 * @param string $pregunta the question, 200 characters at most
-	 * @return DataResponse<Http::STATUS_OK, array{lugar: ?array{anio: int, serie: string, hoja: string, seccion: string}, abre: bool, filas: list<array{anio: int, serie: string, hoja: string, seccion: string, letra: string, titulo: string, fila: int, niveles: list<string>, codigo: ?string, hasta: ?int, columna: list<string>, mes: ?string, cifra: ?float, origen: ?string, fecha_corte: ?string, fechas: list<string>, cifras: list<?float>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{lugar: ?array{anio: int, serie: string, hoja: string, seccion: string}, abre: bool, pide: array{edades: list<string>, sexo: ?string, anios: list<int>, desde: ?int, hasta: ?int, mes: ?int, desde_enero: bool, compara: bool}, filas: list<array{anio: int, serie: string, hoja: string, seccion: string, letra: string, titulo: string, fila: int, niveles: list<string>, codigo: ?string, hasta: ?int, columna: list<string>, pedidas: list<list<int>>, mes: ?string, cifra: ?float, origen: ?string, fecha_corte: ?string, fechas: list<string>, cifras: list<?float>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The filas that fit, or the sección to open
 	 * 422: Understood and refused, as a question too long — {message: the Spanish sentence}

@@ -1,0 +1,37 @@
+{
+	"en_control": [
+		{"preguntas": ["salud mental"], "hoja": "P6", "seccion": "A.1", "codigo": "P6221000", "niveles": ["Número de personas en control en el programa"]},
+		{"preguntas": ["salud cardiovascular", "PSCV"], "hoja": "P4", "seccion": "A", "codigo": "P4150100", "niveles": ["NUMERO DE PERSONAS EN PSCV"]},
+		{"preguntas": ["hipertensión"], "hoja": "P4", "seccion": "A", "codigo": "P4150601", "niveles": ["Personas bajo control según patología y factores de riesgo (existencia)", "Hipertensión Arterial"]},
+		{"preguntas": ["diabetes"], "hoja": "P4", "seccion": "A", "codigo": "P4150602", "niveles": ["Personas bajo control según patología y factores de riesgo (existencia)", "Diabetes Mellitus tipo 2"]},
+		{"preguntas": ["dislipidemia"], "hoja": "P4", "seccion": "A", "codigo": "P4150603", "niveles": ["Personas bajo control según patología y factores de riesgo (existencia)", "Dislipidemia"]},
+		{"preguntas": ["gestantes", "embarazo"], "hoja": "P1", "seccion": "B", "titulo": "GESTANTES EN CONTROL CON EVALUACIÓN RIESGO BIOPSICOSOCIAL", "niveles": ["Total"]},
+		{"preguntas": ["regulación de fertilidad"], "hoja": "P1", "seccion": "A", "titulo": "POBLACIÓN EN CONTROL SEGÚN MÉTODO DE REGULACIÓN DE FERTILIDAD", "niveles": ["Total"]},
+		{"preguntas": ["climaterio"], "hoja": "P1", "seccion": "F", "codigo": "P1030301", "niveles": ["Población en Control"]},
+		{"preguntas": ["niños y niñas", "infancia"], "hoja": "P2", "seccion": "A", "codigo": "P2060000", "niveles": ["TOTAL DE NIÑOS/AS EN CONTROL"], "junto": {"hoja": "P2", "seccion": "A.1", "codigo": "P2400150", "niveles": ["TOTAL DE NIÑOS EN CONTROL"]}},
+		{"preguntas": ["NANEAS"], "hoja": "P2", "seccion": "H", "codigo": "P2501878", "niveles": ["POBLACIÓN NANEAS BAJO CONTROL"]},
+		{"preguntas": ["adolescentes"], "hoja": "P9", "seccion": "A", "codigo": "P9100100", "niveles": ["Total adolescentes en control"]},
+		{"preguntas": ["personas mayores"], "hoja": "P5", "seccion": "A", "titulo": "POBLACIÓN EN CONTROL POR CONDICIÓN DE FUNCIONALIDAD", "niveles": ["TOTAL PERSONAS MAYORES EN CONTROL"]},
+		{"preguntas": ["atención domiciliaria por dependencia severa"], "hoja": "P3", "seccion": "A", "codigo": "P3160800", "niveles": ["Atención domiciliaria por dependencia severa", "Total personas"]},
+		{"preguntas": ["cuidadores"], "hoja": "P3", "seccion": "B", "codigo": "P5300600", "niveles": ["Número de cuidadores"]},
+		{"preguntas": ["acompañamiento psicosocial"], "hoja": "P6", "seccion": "A.3", "codigo": "P6230300", "niveles": ["N° de Personas en Control en Progrma de Acompañamiento Psicosocial"]},
+		{"preguntas": ["tamizaje de cáncer cervicouterino", "PAP"], "hoja": "P12", "seccion": "A1", "titulo": "POBLACIÓN CON TAMIZAJE VIGENTE", "niveles": ["TOTAL"]},
+		{"preguntas": ["mamografía"], "hoja": "P12", "seccion": "B1", "titulo": "MUJERES CON MAMOGRAFÍA VIGENTE EN LOS ÚLTIMOS 2 AÑOS.", "niveles": ["TOTAL"]}
+	],
+	"mensuales": [
+		{"preguntas": ["controles de salud mental"], "hoja": "A06", "seccion": "A.1", "titulo": "CONTROLES DE ATENCIÓN PRIMARIA / ESPECIALIDADES", "niveles": ["Controles Salud Mental", "TOTAL"]},
+		{"preguntas": ["ingresos de salud mental"], "hoja": "A05", "seccion": "N", "codigo": "05227400", "niveles": ["INGRESOS AL PROGRAMA"]},
+		{"preguntas": ["egresos de salud mental"], "hoja": "A05", "seccion": "O", "codigo": "05810140", "niveles": ["EGRESOS DEL PROGRAMA"]},
+		{"preguntas": ["ingresos cardiovasculares", "ingresos de salud cardiovascular"], "hoja": "A05", "seccion": "H", "codigo": "03030360", "niveles": ["Ingresos al PSCV"]},
+		{"preguntas": ["egresos cardiovasculares", "egresos de salud cardiovascular"], "hoja": "A05", "seccion": "I", "codigo": "05810040", "niveles": ["Egresos del PSCV"]},
+		{"preguntas": ["ingresos de gestantes"], "hoja": "A05", "seccion": "A", "codigo": "01080008", "niveles": ["Gestantes Ingresadas"]},
+		{"preguntas": ["ingresos a regulación de fertilidad"], "hoja": "A05", "seccion": "C", "titulo": "INGRESOS A PROGRAMA DE REGULACIÓN DE FERTILIDAD", "niveles": ["TOTAL REGULACIÓN DE FERTILIDAD"]},
+		{"preguntas": ["ingresos de personas mayores"], "hoja": "A05", "seccion": "K", "titulo": "INGRESOS AL PROGRAMA DEL ADULTO MAYOR SEGÚN CONDICIÓN DE FUNCIONALIDAD Y DEPENDENCIA", "niveles": ["TOTAL"]},
+		{"preguntas": ["ingresos a cesación tabáquica"], "hoja": "A05", "seccion": "Y", "codigo": "05992016", "niveles": ["Total Ingresos"]},
+		{"preguntas": ["ingresos a rehabilitación"], "hoja": "A28", "seccion": "A.2", "codigo": "28014800", "niveles": ["Total ingreso (N° de personas)"]},
+		{"preguntas": ["consultas médicas"], "hoja": "A04", "seccion": "A", "titulo": "CONSULTAS MÉDICAS", "niveles": ["TOTAL"]},
+		{"preguntas": ["controles odontológicos"], "hoja": "A09", "seccion": "A", "codigo": "09400081", "niveles": ["Control Odontológico"]},
+		{"preguntas": ["ingresos de crónicos respiratorios"], "hoja": "A23", "seccion": "B", "titulo": "INGRESO CRÓNICO SEGÚN DIAGNÓSTICO (SÓLO MÉDICO)", "niveles": ["TOTAL"]},
+		{"preguntas": ["controles de crónicos respiratorios"], "hoja": "A23", "seccion": "E", "titulo": "CONTROLES REALIZADOS (CRONICOS)", "niveles": ["TOTAL"]}
+	]
+}

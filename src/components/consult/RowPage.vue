@@ -12,12 +12,19 @@
 	with their change from the first to the last, the ages by years, and the rest.
 	With isSince, each figure is what its months add since January, and every date
 	as columns stays month by month.
+
+	What the question asked of it (marcas) is said on top with its figures, and is
+	in bold below: columns the form does not cross are said apart, with no
+	estimate, and an age it has not, with the ages it has.
 -->
 <template>
 	<p v-if="bare">
 		{{ bare }}
 	</p>
-	<div v-else class="estadistica-fila" :class="{ 'estadistica-fila--sin-edades': !fila.grupos.length, 'estadistica-fila--anios': years.length }">
+	<div v-if="!bare && note" class="estadistica-fila__pedido">
+		<strong>{{ note.title }}</strong> {{ note.text }}
+	</div>
+	<div v-if="!bare" class="estadistica-fila" :class="{ 'estadistica-fila--sin-edades': !fila.grupos.length, 'estadistica-fila--anios': years.length }">
 		<CellsTable
 			v-if="fila.totales.length && years.length"
 			class="estadistica-fila__totales"
@@ -30,7 +37,10 @@
 			<span v-else class="hidden-visually">Columna</span>
 		</CellsTable>
 		<div v-else-if="fila.totales.length" class="estadistica-fila__totales estadistica-fila__cifras">
-			<p v-for="total in totals" :key="total.key" class="estadistica-fila__total">
+			<p v-for="total in totals"
+				:key="total.key"
+				class="estadistica-fila__total"
+				:class="{ 'estadistica-fila__total--pedido': total.isMarked }">
 				<strong>{{ total.text }}</strong>
 				{{ total.name }}
 				<small v-if="total.before" :title="total.beforeWhy">{{ total.before }}</small>
@@ -60,7 +70,8 @@
 				:at="at"
 				:before="before"
 				:years="years"
-				:isSince="isSince" />
+				:isSince="isSince"
+				:marked="marked" />
 		</div>
 		<section v-if="fila.otras.length || years.length || hasState('no_se_suma')" class="estadistica-fila__otras">
 			<CellsTable
@@ -95,9 +106,22 @@ import CellsTable from './CellsTable.vue'
 import DateColumns from './DateColumns.vue'
 import { normalText } from '../../form-text.js'
 import { capitalized } from '../../status.js'
+import { ageInWords } from './asked.js'
 import { cellOf, change, inWords } from './figures.js'
 import { missingInWords, NOT_ADDED_HINT, periodName, sinceJanuary } from './since.js'
 import { greyInWords } from './stops.js'
+
+const list = (words) => new Intl.ListFormat('es').format(words)
+
+/** The last heading of a column that is a sex, and what its figure is followed by: for one person, and for any other number. */
+const SEXES = [
+	[/^hombres?$/i, 'hombre', 'hombres'],
+	[/^mujer(es)?$/i, 'mujer', 'mujeres'],
+	[/^ambos sexos$/i, 'de ambos sexos', 'de ambos sexos'],
+]
+
+/** A heading that only says that ages or totals come under it. */
+const OVER_ALL = /^(rango|grupo|total)/i
 
 export default {
 	name: 'RowPage',
@@ -186,6 +210,44 @@ export default {
 			return this.fila.columnas.every(({ estados }) => estados.every((estado) => estado === 'sin_informar'))
 		},
 
+		/** The columns asked for. */
+		marked() {
+			return new Set(this.fila.marcas.cosas.flat())
+		},
+
+		/** What the question asked of the row, with its figures at the date shown, and what the form has not; null for nothing. */
+		note() {
+			const { cosas, faltan } = this.fila.marcas
+			if (!cosas.length && !faltan.length) {
+				return null
+			}
+			const titles = ['Lo que preguntaste no está en esta fila.', 'Lo que preguntaste.', 'El REM no cruza esos dos datos.']
+			const period = periodName(this.mes, this.isSince)
+			const figures = cosas.flatMap((columnas) => this.figuresOf(columnas)).join(' ')
+			return {
+				title: titles[cosas.length] ?? 'El REM no cruza esos datos.',
+				text: [
+					cosas.length > 1 && 'Los cuenta en columnas separadas, y la app no estima lo que falta.',
+					figures && (this.years.length ? `${period.startsWith('enero a ') ? 'De' : 'En'} ${period}, ${figures}` : figures),
+					...this.absences,
+				].filter(Boolean).join(' '),
+			}
+		},
+
+		/** What was asked and the form of this year has no column for, a sentence each. */
+		absences() {
+			const { faltan, edades } = this.fila.marcas
+			const form = `El formulario de ${this.fila.anio}`
+			const ages = faltan.filter((one) => /[a-z]/.test(one) && !['hombres', 'mujeres'].includes(one))
+			return [
+				ages.length && (edades.length
+					? `${form} no tiene en esta fila la edad ${list(ages.map((age) => `«${ageInWords(age)}»`))}. Las que tiene son: ${list(edades.map(normalText))}.`
+					: `${form} no separa esta fila por edad.`),
+				faltan.some((one) => ['hombres', 'mujeres'].includes(one)) && `${form} no separa esta fila por sexo.`,
+				faltan.some((one) => /^[\d.]+$/.test(one)) && `${form} no tiene en esta fila una columna que pediste.`,
+			].filter(Boolean)
+		},
+
 		totals() {
 			return this.fila.totales.map((columna) => {
 				const one = this.columnas.get(columna)
@@ -193,6 +255,7 @@ export default {
 				const [first, last] = [cells[0], cells.at(-1)].map(({ value }) => value)
 				return {
 					key: columna,
+					isMarked: this.marked.has(columna),
 					text: capitalized(inWords(cellOf(one, this.at))),
 					name: one.niveles.slice(one.niveles.length > 1 ? 1 : 0).map(normalText).join(', '),
 					before: this.before < 0 ? '' : `${inWords(cellOf(one, this.before))} ${this.isSince ? 'de' : 'en'} ${periodName(this.fechas[this.before], this.isSince)}`,
@@ -211,7 +274,7 @@ export default {
 		others() {
 			return this.fila.otras.map((columna) => {
 				const one = this.columnas.get(columna)
-				return { key: columna, name: this.nameOf(one), cells: this.shown.map((i) => cellOf(one, i)) }
+				return { key: columna, isMarked: this.marked.has(columna), name: this.nameOf(one), cells: this.shown.map((i) => cellOf(one, i)) }
 			})
 		},
 	},
@@ -223,6 +286,27 @@ export default {
 		/** @param {object} one of the columnas */
 		nameOf(one) {
 			return one.niveles.map(normalText).join(', ') || 'Sin título'
+		},
+
+		/**
+		 * Columns with their figures, a sentence for each heading: «15 a 19 años: 45 hombres y 83 mujeres.»
+		 *
+		 * @param {number[]} columnas
+		 */
+		figuresOf(columnas) {
+			const said = new Map()
+			for (const columna of columnas) {
+				const one = this.columnas.get(columna)
+				const path = one.niveles.map(normalText)
+				const sex = path.length > 1 && SEXES.find(([is]) => is.test(path.at(-1)))
+				const above = sex ? path.slice(0, -1) : path
+				const name = (above.length > 1 && OVER_ALL.test(above[0]) ? above.slice(1) : above).join(', ') || 'Sin título'
+				const cell = cellOf(one, this.at)
+				const text = inWords(cell)
+				const figure = !sex ? text : cell.estado === 'cifra' ? `${text} ${sex[cell.value === 1 ? 1 : 2]}` : `${sex[2]}, ${text}`
+				said.set(name, [...said.get(name) ?? [], figure])
+			}
+			return [...said].map(([name, figures]) => `${name}: ${figures.some((one) => one.includes(', ')) ? figures.join('; ') : list(figures)}.`)
 		},
 
 		/**
@@ -249,6 +333,18 @@ export default {
 </script>
 
 <style scoped>
+.estadistica-fila__pedido {
+	margin-bottom: 16px;
+	padding: 10px 16px;
+	border-radius: var(--border-radius-element);
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
+}
+
+.estadistica-fila__total--pedido {
+	font-weight: bold;
+}
+
 .estadistica-fila {
 	display: grid;
 	grid-template-areas:
