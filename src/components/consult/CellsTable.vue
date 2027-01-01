@@ -17,7 +17,7 @@
 		:aria-label="isLong ? name : undefined"
 		:tabindex="isLong ? 0 : undefined">
 		<!-- Focusable where it may not fit: a person without a mouse scrolls it with the arrows. -->
-		<table :aria-label="name" :class="{ 'estadistica-celdas__tonos': isShaded }">
+		<table :aria-label="name" :class="{ 'estadistica-celdas__tonos': isShaded }" :style="{ '--columnas': heads.length }">
 			<thead>
 				<tr>
 					<th scope="col">
@@ -172,12 +172,14 @@ export default {
 
 	.estadistica-celdas th:first-child {
 		position: static;
+		min-width: 8em;
 	}
 
 	.estadistica-celdas th,
 	.estadistica-celdas td {
 		padding-inline: 3px;
-		font-size: var(--font-size-small, 13px);
+		/* What fits beside the names with «no comparable» in every year but one: in bold, its longest word is 6.6 em wide. Up to nine years, that is 13 px. */
+		font-size: min(var(--font-size-small, 13px), calc((990px - 6px * var(--columnas)) / (5.5 + 6.6 * var(--columnas))));
 	}
 }
 </style>
