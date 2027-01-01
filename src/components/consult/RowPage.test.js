@@ -380,7 +380,7 @@ describe('RowPage', () => {
 			await wrapper.setProps({ place: ['P', 'P6', 'A.1', 'fila', '30', ...JUNES, '4'] })
 			await flushPromises()
 			expect(asked('fila')).toEqual([{ anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1', fila: '30' }])
-			expect(wrapper.find('header').text()).toContain('30 de junio de cada año. Datos públicos DEIS.')
+			expect(wrapper.find('.estadistica-consult__fuente').text()).toContain('30 de junio de cada año. Datos públicos DEIS.')
 			expect(wrapper.find('.estadistica-consult__columnas').exists(), 'a row shows all its columns').toBe(false)
 			await wrapper.find('.estadistica-consult__volver').trigger('click')
 			expect(wrapper.emitted('open').at(-1)).toEqual([['P', 'P6', 'A.1', ...JUNES, '4']])

@@ -1031,6 +1031,17 @@ final class PlanillasTest extends IntegrationTestCase {
 			self::assertSame([['leida', null, false], ['leida', null, false]], $seen('estadistica-ajeno'));
 			self::assertSame([$link, true], array_slice($seen(self::UID)[0], 1));
 			self::assertSame(true, $seen(self::UID)[1][2], 'the chooser edits in their own folder');
+			// «Consultar el REM» opens the same file, the one whose figures it shows, and names it to nobody.
+			foreach (['estadistica-lector' => [$link, null], 'estadistica-ajeno' => [null, null]] as $uid => $links) {
+				$this->actingAs($uid);
+				$seccion = Server::get(RemController::class)->seccion(self::YEAR, 'A', 'A01', 'A')->getData();
+				self::assertSame(['planilla del establecimiento', 'planilla del establecimiento'], array_column($seccion['fechas'], 'origen'), $uid);
+				self::assertSame($links, array_column($seccion['fechas'], 'enlace'), $uid);
+				$answer = (string)json_encode($seccion, JSON_UNESCAPED_SLASHES);
+				foreach (['.xlsm', 'Serie A', self::FOLDER] as $name) {
+					self::assertStringNotContainsString($name, $answer, $uid);
+				}
+			}
 			self::assertSame('REM / ' . self::YEAR . ' / Serie A', self::cell($this->planillasFor(self::UID, time: $this->clock(self::YEAR . '-07-15'))->year(self::YEAR), 'A', 1)['archivo']['carpeta']);
 		} finally {
 			foreach ($made as $user) {
