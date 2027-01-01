@@ -83,7 +83,8 @@ HOJA = re.compile(
     re.IGNORECASE,
 )
 SECCION = re.compile(
-    r"Secci[oó]n\b\s*([A-Z]{1,2}(?:\s*[.:]?\s*\d+)*)\s*[:.\-–]*\s+(.*)", re.IGNORECASE
+    r"Secci[oó]n\b\s*([A-Z]{1,2}(?:\s*(?:[.:]\s*)?\d)*)\s*[:.\-–]*\s+(.*)",
+    re.IGNORECASE,
 )
 OPERATIONAL = re.compile(
     r"Definici[oó]n(es)? (conceptuales y )?operacional(es)?\W*", re.IGNORECASE
