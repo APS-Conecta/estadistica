@@ -4,7 +4,8 @@
   leaves blank added the same day (APS-Conecta/estadistica#286), and so was the sección of another year
   (APS-Conecta/estadistica#289); when a row and a column are the same in two years added 2027-01-01
   (APS-Conecta/estadistica#291), and the same day the years a person chooses to compare (APS-Conecta/estadistica#292)
-  and what each column of a row is (APS-Conecta/estadistica#293)
+  and what each column of a row is (APS-Conecta/estadistica#293), and the ages another year's form had
+  (APS-Conecta/estadistica#294)
 - **Affects:** `lib/Catalog/`, `lib/Consult/`, `lib/Xlsx/XlsxReader.php`, `lib/Migration/Version000023Date20261231180000.php`
 
 ## Context
@@ -103,6 +104,10 @@
   - `GET rem/fila` gives one row in each of its columns over every date of the serie, with the same words. A row is named
     by its código, in the year shown; a total, which has none, by its number in the form of a year, and it is then the
     row that compares with that one.
+  - `GET rem/fila` also says in `otras_edades` which years' forms have the same row with an age this one does not have, by
+    the days it goes from and up to and not by its text: «55 y más años» in P1 A, of 2018 to 2020, but not «Adolescentes
+    10 a 14 años» in P9 A, which is «10 a 14 años» in 2026. An age this form does not have is never added to it. It goes
+    up to the first year where none of the row's columns compares.
 - **What a column of a row is comes from its heading alone,** by fixed rules (`ColumnGroups`), and the page draws it so. A
   column no rule knows is one of the rest, and a group has the form's own heading or none.
   - **An age** is a heading, at any level, that says a range of days, months or years and nothing else, but «De» or

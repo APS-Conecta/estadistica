@@ -73,6 +73,33 @@ final class RemRowTest extends RemTestCase {
 		self::assertNull($total['despues']);
 	}
 
+	/** Nobody filled the row in June 2020, a date other rows have. */
+	public function testTheMainRowComparesInEveryJuneFrom2019(): void {
+		$junes = [2019 => '1127', 2021 => '1872', 2022 => '2263', 2023 => '2146', 2024 => '1777', 2025 => '1440', 2026 => '1004'];
+		self::junes([2020 => ['P1010100' => [1 => '9']]] + array_map(static fn (string $figure): array => [self::MAIN => [1 => $figure]], $junes));
+
+		$row = self::row(2026, 'P6', 'A.1', self::MAIN);
+
+		self::assertSame(array_map(static fn (int $anio): string => "$anio-06", range(2019, 2026)), array_column($row['fechas'], 'mes'));
+		self::assertSame([1127.0, null, 1872.0, 2263.0, 2146.0, 1777.0, 1440.0, 1004.0], $row['columnas'][0]['cifras']);
+		self::assertSame(['cifra', 'sin_informar', ...array_fill(0, 6, 'cifra')], $row['columnas'][0]['estados']);
+		self::assertSame([], $row['otras_edades'], 'every one of those forms has the same ages');
+	}
+
+	/**
+	 * P1 A counts «55 y más años» up to 2020; from 2021 to 2024 it has fewer of the ages of 2026, and none of its own. In P4 C
+	 * every column is an age, and 2020 has none of the ones of 2024. P9 A says «Adolescentes 10 a 14 años» up to 2024 and
+	 * «10 a 14 años» in 2026: the same age.
+	 */
+	public function testItSaysWhichYearsHadAgesTheFormInUseDoesNot(): void {
+		self::junes(array_fill_keys([2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026], ['P1010100' => [1 => '9'], 'P4201500' => [1 => '9'], 'P9100100' => [1 => '9']]));
+
+		self::assertSame([2018, 2019, 2020], self::row(2026, 'P1', 'A', 'P1010100')['otras_edades']);
+		self::assertSame([2021, 2022, 2023, 2024, 2025, 2026], self::row(2020, 'P1', 'A', 'P1010100')['otras_edades']);
+		self::assertSame([2020], self::row(2024, 'P4', 'C', 'P4201500')['otras_edades'], 'the year it stops comparing at; none is followed past it');
+		self::assertSame([], self::row(2026, 'P9', 'A', 'P9100100')['otras_edades'], 'the same ages in other words');
+	}
+
 	public function testARowWithNoFigureAndOneWithOnlyZerosOpen(): void {
 		self::junes([2025 => [self::MAIN => [1 => '1440'], 'P6241200' => [1 => '0']]]);
 		self::loadP(self::deis(6, 'P6241200', [1 => '0', 2 => '0']));

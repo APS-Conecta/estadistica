@@ -103,7 +103,7 @@
 import NcButton from '@nextcloud/vue/components/NcButton'
 import EvolucionLine from './EvolucionLine.vue'
 import { normalText } from '../../form-text.js'
-import { figure } from './figures.js'
+import { change, figure, WITHOUT_FIGURE } from './figures.js'
 import { stopInWords } from './stops.js'
 import { isUnread, sumInWords } from './totals.js'
 
@@ -113,12 +113,6 @@ import { isUnread, sumInWords } from './totals.js'
  * @param text
  */
 const isTotal = (text) => /^(sub-?)?total\b/i.test(text)
-
-/** @param {?number} value null when there is no change to tell */
-const change = (value) => value === null ? '' : value.toLocaleString('es-CL', { maximumFractionDigits: 6, signDisplay: 'exceptZero' }).replace('-', '−')
-
-/** What a year of a row says with no figure, by its estado; nothing in the others. */
-const WITHOUT_FIGURE = { sin_informar: '–', ilegible: '‡' }
 
 /** The place of the change among the columns of a comparison, beside the years. */
 const CHANGE = 'cambio'

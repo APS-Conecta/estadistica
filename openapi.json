@@ -2956,7 +2956,7 @@
             "get": {
                 "operationId": "rem-fila",
                 "summary": "One fila as the form of that year draws it, with each of its columnas at every date of the serie: the fechas GET rem/hojas gives it, oldest first, each with its origen and its fecha_corte as in GET rem/seccion; null when the serie has no figure then.",
-                "description": "columnas are those where the form has a cell for the fila, in its order; none for one DEIS closed (cerrada), and for one whose file gives no column a name. Each has one of cifras and one of estados per fecha: cifra, sin_informar, no_comparable, ilegible or sin_celda, as in GET rem/comparacion. antes and despues say where each columna stops, as in GET rem/evolucion.\ntotales, grupos and otras say what each columna is, by its heading alone (docs/adr/0015). totales are the first one, unless it is an age's, and the same total by sex. grupos are the ages under one heading of the form (niveles), in its order: each with one columna (todos) or with one for hombres and one for mujeres, and no two of them overlap. Its total is the columna those ages are parts of, by sex where the form has it; null when it has none. otras are all the rest.",
+                "description": "columnas are those where the form has a cell for the fila, in its order; none for one DEIS closed (cerrada), and for one whose file gives no column a name. Each has one of cifras and one of estados per fecha: cifra, sin_informar, no_comparable, ilegible or sin_celda, as in GET rem/comparacion. antes and despues say where each columna stops, as in GET rem/evolucion.\ntotales, grupos and otras say what each columna is, by its heading alone (docs/adr/0015). totales are the first one, unless it is an age's, and the same total by sex. grupos are the ages under one heading of the form (niveles), in its order: each with one columna (todos) or with one for hombres and one for mujeres, and no two of them overlap. Its total is the columna those ages are parts of, by sex where the form has it; null when it has none. otras are all the rest. otras_edades are the years whose form has the same fila with an age this form has not, by the days it goes from and up to and not by its text, up to the first where none of its columnas compares.",
                 "tags": [
                     "rem"
                 ],
@@ -3073,7 +3073,8 @@
                                                         "columnas",
                                                         "totales",
                                                         "grupos",
-                                                        "otras"
+                                                        "otras",
+                                                        "otras_edades"
                                                     ],
                                                     "properties": {
                                                         "anio": {
@@ -3303,6 +3304,13 @@
                                                             }
                                                         },
                                                         "otras": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "integer",
+                                                                "format": "int64"
+                                                            }
+                                                        },
+                                                        "otras_edades": {
                                                             "type": "array",
                                                             "items": {
                                                                 "type": "integer",

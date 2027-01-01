@@ -231,7 +231,10 @@ class RemController extends OCSController {
 	 * (niveles), in its order: each with one columna (todos) or with one for
 	 * hombres and one for mujeres, and no two of them overlap. Its total is the
 	 * columna those ages are parts of, by sex where the form has it; null when
-	 * it has none. otras are all the rest.
+	 * it has none. otras are all the rest. otras_edades are the years whose form
+	 * has the same fila with an age this form has not, by the days it goes from
+	 * and up to and not by its text, up to the first where none of its columnas
+	 * compares.
 	 *
 	 * @param int $anio the year
 	 * @param string $serie A, BM, BS, D or P
@@ -239,7 +242,7 @@ class RemController extends OCSController {
 	 * @param string $seccion the sección's name, as GET rem/hojas gives it
 	 * @param string $fila the fila's codigo or, when it has none, its number, as GET rem/seccion gives them
 	 * @param ?int $de the year whose form gives seccion that name and fila that number; when omitted, anio
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>, totales: list<int>, grupos: list<array{niveles: list<string>, total: ?array{todos: ?int, hombres: ?int, mujeres: ?int}, edades: list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>}>, otras: list<int>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, antes: ?array{anio: int, motivo: string, niveles: list<string>}, despues: ?array{anio: int, motivo: string, niveles: list<string>}}>, totales: list<int>, grupos: list<array{niveles: list<string>, total: ?array{todos: ?int, hombres: ?int, mujeres: ?int}, edades: list<array{edad: string, todos: ?int, hombres: ?int, mujeres: ?int}>}>, otras: list<int>, otras_edades: list<int>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The fila at every date
 	 * 422: Understood and refused, as a fila the year's form does not have — {message: the Spanish sentence}

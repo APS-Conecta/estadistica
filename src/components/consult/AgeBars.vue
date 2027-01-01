@@ -9,6 +9,9 @@
 	same scale, so that a bar that grows is a figure that grows. «% del total» is
 	of the row's own total column at that date, of the same sex where the form has
 	it; it is not offered without one, nor while it is blank or 0.
+
+	With several years side by side, a shaded table of ages by years instead: one
+	for hombres and one for mujeres, or one alone when the form has no sex.
 -->
 <template>
 	<section class="estadistica-edades" :class="{ 'estadistica-edades--porcentaje': isShare }">
@@ -25,7 +28,21 @@
 				</NcButton>
 			</div>
 		</div>
-		<table :aria-label="title || 'Edades'">
+		<div v-if="years.length" class="estadistica-edades__tablas">
+			<CellsTable
+				v-for="side in sides"
+				:key="side"
+				:name="`${title || 'Edades'}${isPyramid ? `, ${side}` : ''}, por año`"
+				:heads="years.map((i) => fechas[i].slice(0, 4))"
+				:rows="grupo.edades.map((edad) => ({ key: edad.edad, name: normalText(edad.edad), cells: years.map((i) => yearOf(edad, side, i)) }))"
+				isShaded>
+				<h5 v-if="isPyramid">
+					{{ capitalized(side) }}
+				</h5>
+				<span v-else class="hidden-visually">Edad</span>
+			</CellsTable>
+		</div>
+		<table v-else :aria-label="title || 'Edades'">
 			<thead v-if="isPyramid">
 				<tr>
 					<th scope="col">
@@ -57,8 +74,9 @@
 			</tbody>
 		</table>
 		<p class="estadistica-edades__hint">
-			<span><i class="estadistica-edades__muestra" />{{ capitalized(monthName(fechas[at])) }}</span>
-			<span v-if="hasBefore"><i class="estadistica-edades__muestra estadistica-edades__muestra--antes" />{{ capitalized(monthName(fechas[before])) }}, un año antes</span>
+			<span v-if="years.length">En cada tabla, mientras más intenso es el color, más alta es la cifra.</span>
+			<span v-else><i class="estadistica-edades__muestra" />{{ capitalized(monthName(fechas[at])) }}</span>
+			<span v-if="!years.length && hasBefore"><i class="estadistica-edades__muestra estadistica-edades__muestra--antes" />{{ capitalized(monthName(fechas[before])) }}, un año antes</span>
 			<span v-if="isShare && isPyramid">{{ isOfEachSex ? 'Cada porcentaje es del total de su sexo.' : 'Cada porcentaje es del total de la fila.' }}</span>
 		</p>
 	</section>
@@ -66,17 +84,18 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
+import CellsTable from './CellsTable.vue'
 import { monthName } from '../../aps/dates.js'
 import { normalText } from '../../form-text.js'
 import { capitalized } from '../../status.js'
-import { figure, inWords } from './figures.js'
+import { cellOf, figure, inWords } from './figures.js'
 
 const percentage = (value) => `${value.toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`
 
 export default {
 	name: 'AgeBars',
 
-	components: { NcButton },
+	components: { CellsTable, NcButton },
 
 	props: {
 		/** One of the grupos of GET rem/fila. */
@@ -88,6 +107,8 @@ export default {
 		/** The place in them of the date shown, and of the one a year before: -1 when there is none. */
 		at: { type: Number, required: true },
 		before: { type: Number, required: true },
+		/** The places of the dates compared, one of each year; empty for one date. */
+		years: { type: Array, default: () => [] },
 	},
 
 	data() {
@@ -115,8 +136,12 @@ export default {
 			return this.grupo.total.hombres !== this.grupo.total.mujeres
 		},
 
+		/** Every date shown must have its totals, but for a year compared with no figure of these ages. */
 		canShare() {
-			return this.grupo.total !== null && this.sides.every((side) => this.figureOf(this.grupo.total[side], this.at) > 0)
+			const shown = this.years.filter((i) => this.grupo.edades.some((edad) => this.sides.some((side) => this.figureOf(edad[side], i) !== null)))
+			const dates = this.years.length ? shown : [this.at]
+			return this.grupo.total !== null && dates.length > 0
+				&& dates.every((i) => this.sides.every((side) => this.figureOf(this.grupo.total[side], i) > 0))
 		},
 
 		isShare() {
@@ -174,6 +199,18 @@ export default {
 		},
 
 		/**
+		 * An age in a year of the table: its figure or its percentage.
+		 *
+		 * @param {object} edad
+		 * @param {string} side
+		 * @param {number} i
+		 */
+		yearOf(edad, side, i) {
+			const value = this.valueOf(edad, side, i)
+			return { ...cellOf(this.columnas.get(edad[side]), i), ...(this.isShare && value !== null && { value, text: percentage(value) }) }
+		},
+
+		/**
 		 * @param {object} edad
 		 * @param {string} side
 		 * @param {number} i
@@ -223,28 +260,40 @@ export default {
 	gap: var(--default-grid-baseline);
 }
 
-.estadistica-edades table {
+/* Side by side where ten years fit in each. */
+.estadistica-edades__tablas {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px 32px;
+}
+
+.estadistica-edades__tablas > * {
+	flex: 1 1 500px;
+	min-width: 0;
+}
+
+.estadistica-edades > table {
 	width: 100%;
 	table-layout: fixed;
 	border-collapse: collapse;
 }
 
-.estadistica-edades th,
-.estadistica-edades td {
+.estadistica-edades > table th,
+.estadistica-edades > table td {
 	padding: 1px 0;
 	font-weight: normal;
 }
 
-.estadistica-edades thead th {
+.estadistica-edades > table thead th {
 	font-weight: 600;
 	text-align: end;
 }
 
-.estadistica-edades thead th:last-child {
+.estadistica-edades > table thead th:last-child {
 	text-align: start;
 }
 
-.estadistica-edades thead .estadistica-edades__edad {
+.estadistica-edades > table thead .estadistica-edades__edad {
 	width: 124px;
 }
 

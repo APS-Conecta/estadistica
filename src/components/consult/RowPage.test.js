@@ -83,6 +83,7 @@ const ROW = {
 		{ niveles: ['MIGRANTES'], total: null, edades: [{ edad: 'Menor de 20 años', todos: 11, hombres: null, mujeres: null }, { edad: '20 y más años', todos: 12, hombres: null, mujeres: null }] },
 	],
 	otras: [13, 14],
+	otras_edades: [],
 }
 
 const envelope = (data) => ({ data: { ocs: { data } } })
@@ -94,6 +95,7 @@ function serve(row = () => ROW) {
 		seccion: () => seccion(params.anio),
 		evolucion: () => ({ fechas: CUTS, filas: [] }),
 		fila: () => row(params),
+		comparacion: () => ({ anio: 2026, columna: params.columna ?? null, anios: params.anios.split(',').map((anio) => ({ anio: Number(anio), origen: DEIS })), filas: [] }),
 	}[url.split('/').at(-1)]()))
 }
 const asked = (route) => get.mock.calls.filter(([url]) => url.endsWith(`/rem/${route}`)).map(([, { params }]) => params)
@@ -297,5 +299,142 @@ describe('RowPage', () => {
 		answer()
 		await flushPromises()
 		expect(wrapper.find('h3').text()).toBe('Otra')
+	})
+
+	describe('comparing years', () => {
+		const JUNES = ['comparar', '2024,2025,2026', '06', '2026']
+		const YEARS = [...PLACE, ...JUNES]
+		const heads = (wrapper, name) => wrapper.find(`table[aria-label="${name}"]`).findAll('thead th').map((th) => th.text())
+		/** How dark each cell of that table is, of its highest; undefined with no shade. */
+		const shades = (wrapper, name) => wrapper.find(`table[aria-label="${name}"]`).findAll('td').map((td) => td.attributes('style')?.match(/--tono: ([\d.]+)/)?.[1])
+		const pressed = (wrapper) => dates(wrapper).map((one) => one.attributes('aria-pressed') === 'true')
+
+		it('goes from its sección to a row and back with the years, the cut and the column', async () => {
+			const wrapper = await open(['P', 'P6', 'A.1', ...JUNES, '4'])
+			await wrapper.findAll('.estadistica-seccion__fila').find((one) => one.text() === 'Total').trigger('click')
+			expect(wrapper.emitted('open')).toEqual([[['P', 'P6', 'A.1', 'fila', '30', ...JUNES, '4']]])
+
+			await wrapper.setProps({ place: ['P', 'P6', 'A.1', 'fila', '30', ...JUNES, '4'] })
+			await flushPromises()
+			expect(asked('fila')).toEqual([{ anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1', fila: '30' }])
+			expect(wrapper.find('header').text()).toContain('30 de junio de cada año. Datos públicos DEIS.')
+			expect(wrapper.find('.estadistica-consult__columnas').exists(), 'a row shows all its columns').toBe(false)
+			await wrapper.find('.estadistica-consult__volver').trigger('click')
+			expect(wrapper.emitted('open').at(-1)).toEqual([['P', 'P6', 'A.1', ...JUNES, '4']])
+		})
+
+		it('goes from a date to every year of the serie, and back to the newest one chosen', async () => {
+			const wrapper = await open([...PLACE, '2025-06', '2026'])
+			await button(wrapper, 'Comparar años').trigger('click')
+			expect(wrapper.emitted('open')).toEqual([[YEARS]])
+			get.mockClear()
+			wrapper.unmount()
+			const older = await open([...PLACE, 'comparar', '2024,2025', '06', '2026'])
+			expect(asked('fila')[0], 'the form of the newest one').toEqual({ anio: 2025, serie: 'P', hoja: 'P6', seccion: 'A.1', fila: 'P6221000', de: 2026 })
+			expect(asked('comparacion'), 'the row has every date already').toEqual([])
+			await button(older, 'Una fecha').trigger('click')
+			expect(older.emitted('open')).toEqual([[[...PLACE, '2025-06', '2026']]])
+		})
+
+		it('changes the years and the cut, and keeps the last year', async () => {
+			const wrapper = await open(YEARS)
+			await button(wrapper, '2024').trigger('click')
+			expect(wrapper.emitted('open').at(-1)).toEqual([[...PLACE, 'comparar', '2025,2026', '06', '2026']])
+			await wrapper.setProps({ place: [...PLACE, 'comparar', '2026', '06', '2026'] })
+			await flushPromises()
+			expect(heads(wrapper, 'Total por año')).toEqual(['Total', '2026'])
+			const before = wrapper.emitted('open').length
+			await button(wrapper, '2026').trigger('click')
+			expect(wrapper.emitted('open')).toHaveLength(before)
+		})
+
+		it('has the totals by year with their change, and the rest, a year that does not compare grey in each', async () => {
+			const wrapper = await open(YEARS)
+			expect(heads(wrapper, 'Total por año')).toEqual(['Total', '2024', '2025', '2026', 'Cambio'])
+			expect(rows(wrapper, 'Total por año')).toEqual([
+				['Ambos sexos', 'no comparable', '1.440', '1.004', ''],
+				['Hombres', 'no comparable', '400', '301', ''],
+				['Mujeres', 'no comparable', '1.040', '703', ''],
+			])
+			expect(heads(wrapper, 'En esta misma fila')).toEqual(['En esta misma fila', '2024', '2025', '2026'])
+			expect(rows(wrapper, 'En esta misma fila')).toEqual([['Gestantes', 'no comparable', '7', '5'], ['SENAME', 'no comparable', 'no comparable', '–']])
+			for (const table of wrapper.findAll('.estadistica-celdas')) {
+				expect(table.find('tbody tr td').classes()).toContain('estadistica-celdas__gris')
+			}
+			expect(wrapper.find('.estadistica-celdas__gris').attributes('title')).toBe('No se compara con 2024 ni antes: en el formulario de 2024 la fila dice «Personas con trastornos».')
+			expect(wrapper.find('.estadistica-fila__otras').text()).toContain('En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto.')
+
+			await wrapper.setProps({ place: [...PLACE, 'comparar', '2025,2026', '06', '2026'] })
+			await flushPromises()
+			expect(rows(wrapper, 'Total por año').map((row) => row.at(-1))).toEqual(['−436', '−99', '−337'])
+		})
+
+		it('has the ages of each sex in a table of its own, each darker up to its highest figure, and one where the form has no sex', async () => {
+			const wrapper = await open(YEARS)
+			expect(wrapper.find('.estadistica-edades__barra').exists()).toBe(false)
+			expect(heads(wrapper, 'Rango etario y sexo, hombres, por año')).toEqual(['Hombres', '2024', '2025', '2026'])
+			expect(rows(wrapper, 'Rango etario y sexo, hombres, por año')).toEqual([['0 a 4 años', 'no comparable', '602', '100'], ['5 y más años', 'no comparable', '30', '201']])
+			expect(rows(wrapper, 'Rango etario y sexo, mujeres, por año')).toEqual([['0 a 4 años', 'no comparable', '–', '0'], ['5 y más años', 'no comparable', '500', '301']])
+			expect(rows(wrapper, 'Migrantes, por año')).toEqual([['Menor de 20 años', 'no comparable', '–', '8'], ['20 y más años', 'no comparable', '–', '4']])
+
+			expect(shades(wrapper, 'Rango etario y sexo, hombres, por año').map((one) => one && Math.round(one * 602))).toEqual([undefined, 602, 100, undefined, 30, 201])
+			expect(shades(wrapper, 'Rango etario y sexo, mujeres, por año'), 'neither a blank nor a 0 has one').toEqual([undefined, undefined, undefined, undefined, '1', '0.602'])
+			expect(shades(wrapper, 'Total por año').filter(Boolean)).toEqual([])
+		})
+
+		it('says each age as a part of its total in every year, and only where every year has it', async () => {
+			const wrapper = await open([...PLACE, 'comparar', '2024,2025,2026', '06', '2026'])
+			expect(wrapper.findAll('[aria-label="Ver como"]')).toHaveLength(1)
+			await button(wrapper, '% del total').trigger('click')
+			expect(rows(wrapper, 'Rango etario y sexo, mujeres, por año')).toEqual([['0 a 4 años', 'no comparable', '–', '0,0 %'], ['5 y más años', 'no comparable', '48,1 %', '42,8 %']])
+
+			serve(() => ({ ...ROW, columnas: ROW.columnas.map((one) => one.columna === 6 ? column(6, one.niveles, [null, null, null, 703]) : one) }))
+			const without = await open(YEARS)
+			expect(without.find('[aria-label="Ver como"]').exists(), '2025 has women and no total of them').toBe(false)
+			serve(() => ({ ...ROW, columnas: ROW.columnas.map((one) => column(one.columna, one.niveles, CUTS.map(() => null))) }))
+			expect((await open(YEARS)).find('[aria-label="Ver como"]').exists(), 'no year has a figure').toBe(false)
+		})
+
+		it('marks the years compared over their columns, where a press adds or takes away one of the same cut', async () => {
+			const wrapper = await open([...PLACE, 'comparar', '2025,2026', '06', '2026'])
+			expect(pressed(wrapper)).toEqual([false, false, true, true])
+			expect(dates(wrapper).map((one) => one.find('.estadistica-fechas__marca').exists())).toEqual([false, false, true, true])
+			expect(dates(wrapper).map((one) => one.attributes('disabled') === undefined)).toEqual([true, false, true, true])
+			expect(wrapper.find('.estadistica-fechas').text()).toContain('Con ▼, los años que comparas.')
+			await dates(wrapper)[0].trigger('click')
+			expect(wrapper.emitted('open').at(-1)).toEqual([YEARS])
+			await dates(wrapper)[3].trigger('click')
+			expect(wrapper.emitted('open').at(-1)).toEqual([[...PLACE, 'comparar', '2025', '06', '2026']])
+		})
+
+		it('says in words which of the years compared had ages the form in use does not', async () => {
+			serve(() => ({ ...ROW, otras_edades: [2018, 2024, 2025] }))
+			const wrapper = await open([...PLACE, 'comparar', '2025,2026', '06', '2026'])
+			expect(wrapper.find('.estadistica-fila__edades').text()).toContain('El formulario de 2025 tenía otras edades, que aquí no se muestran: las filas son las del formulario de 2026.')
+			await wrapper.setProps({ place: YEARS })
+			await flushPromises()
+			expect(wrapper.find('.estadistica-fila__edades').text()).toContain('Los formularios de 2024 y 2025 tenían otras edades')
+			await wrapper.setProps({ place: [...PLACE, '2026-06'] })
+			await flushPromises()
+			expect(wrapper.find('.estadistica-fila__edades').text()).not.toContain('otras edades')
+		})
+
+		it('tells a cell with no figure from one it cannot read and from one the form does not have', async () => {
+			serve(() => ({ ...ROW, totales: [], grupos: [], otras: [4], columnas: [column(4, ['Consultas'], ['ilegible', null, 'sin_celda', 1004])] }))
+			const wrapper = await open(YEARS)
+			expect(wrapper.find('table[aria-label="Total por año"]').exists()).toBe(false)
+			expect(rows(wrapper, 'En esta misma fila')).toEqual([['Consultas', '‡', '', '1.004']])
+			expect(wrapper.find('.estadistica-fila__otras').text()).toContain('Donde dice ‡, el archivo del DEIS de ese año no permite saber la cifra.')
+		})
+
+		it('says that the newest year does not have the row, and keeps the years to choose others', async () => {
+			serve(() => {
+				throw refusal('Esa fila no está en la sección del formulario de 2026.')
+			})
+			const wrapper = await open(YEARS)
+			expect(wrapper.text()).toContain('Esa fila no está en la sección del formulario de 2026.')
+			expect(button(wrapper, '2026').attributes('aria-pressed')).toBe('true')
+			expect(wrapper.find('.estadistica-fila').exists()).toBe(false)
+		})
 	})
 })

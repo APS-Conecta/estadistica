@@ -22,7 +22,9 @@
 
 	A row of the sección opens its own page, on the whole width, with the same
 	slider. Its address has fila/<row> before the date: the row's código or, for
-	one with none, its number in the form that names the sección.
+	one with none, its number in the form that names the sección. It compares
+	years too, those of its sección: both go from one to the other with the years,
+	the month and the column, which are in the address of the two.
 -->
 <template>
 	<NcNoteCard v-if="failed" type="error">
@@ -98,7 +100,7 @@
 							ref="back"
 							class="estadistica-consult__volver"
 							variant="tertiary"
-							@click="$emit('open', placeAt(mes, []))">
+							@click="$emit('open', comparing ? sectionPlace([], ...tail) : placeAt(mes, []))">
 							<template #icon>
 								<NcIconSvgWrapper :path="mdiArrowLeft" />
 							</template>
@@ -112,9 +114,9 @@
 						<p>{{ seccion.hoja }} · {{ hojaTitle(seccion.hoja_titulo) }}</p>
 						<h3>{{ title }}</h3>
 					</template>
-					<template v-if="!refused && comparacion">
+					<template v-if="!refused && sources">
 						<p>{{ capitalized(cutName(seccion.serie, shown.slice(5))) }} de cada año. {{ origins }}</p>
-						<p v-if="!hasState('cifra')">
+						<p v-if="comparacion && !hasState('cifra')">
 							El centro no informó esta sección en esos años.
 						</p>
 						<p v-if="hasState('ilegible')">
@@ -138,7 +140,7 @@
 				</header>
 				<div class="estadistica-consult__controls">
 					<div
-						v-if="dates.length && !row"
+						v-if="dates.length"
 						class="estadistica-consult__vista"
 						role="group"
 						aria-label="Qué fechas ver">
@@ -160,6 +162,7 @@
 						:dates="dates"
 						:serie="named.serie"
 						v-bind="comparing"
+						@toggle="toggleYear"
 						@change="compare" />
 					<DateSlider
 						v-else-if="dates.length"
@@ -170,7 +173,7 @@
 						@move="move"
 						@settle="settle" />
 					<NcSelect
-						v-if="comparing && columnas.length"
+						v-if="comparing && !row && columnas.length"
 						class="estadistica-consult__columnas"
 						inputLabel="Columna"
 						:options="columnas"
@@ -202,7 +205,11 @@
 					:aria-label="rowName.own"
 					:aria-busy="isWaiting ? 'true' : 'false'"
 					tabindex="0">
-					<RowPage :fila="fila" :mes="shown" @go="$emit('open', placeAt($event))" />
+					<RowPage
+						:fila="fila"
+						:mes="shown"
+						:anios="compared"
+						@go="compared.length ? toggleYear(Number($event.slice(0, 4))) : $emit('open', placeAt($event))" />
 				</div>
 				<div v-else-if="row && !refused" class="estadistica-consult__wait">
 					<Spinner label="Cargando la fila…" />
@@ -241,7 +248,7 @@
 							En gris, las filas que el formulario tiene cerradas.
 						</template>
 						<template v-if="hasState('no_comparable')">
-							En gris, un año que no se compara: en él, o en uno entre ese y {{ seccion.anio }}, la fila o la columna no existía o tenía otro texto.
+							{{ greyInWords(seccion.anio) }}
 						</template>
 						<template v-if="comparacion && hasRow((one) => one.suma.length)">
 							Lo que suma cada total es del formulario de {{ seccion.anio }}; cada año usa la fórmula de su propio formulario.
@@ -275,6 +282,7 @@ import { hojaTitle, normalText } from '../../form-text.js'
 import { mdiArrowLeft } from '../../icons.js'
 import { cutName, dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
+import { greyInWords } from './stops.js'
 import { isUnread } from './totals.js'
 
 /** With more columns than these, a sección opens on its first group: as many fit beside the row names at 1280 px, «Evolución» aside. */
@@ -337,8 +345,9 @@ export default {
 			shown: '',
 			/** GET rem/comparacion, of the years the address compares; null while the table shows one date. */
 			comparacion: null,
-			/** GET rem/fila, of the row the address names, in the form of the year shown; null while the sección is open. */
+			/** GET rem/fila, of the row the address names, in the form of the year shown; null while the sección is open. And the years its page compares; none for one date. */
 			fila: null,
+			compared: [],
 			/** Why there is no table to show: {text, type}. */
 			refused: null,
 			/** Whether the year of the date asked for is still on its way: the table shows the date before. */
@@ -369,12 +378,12 @@ export default {
 		 * address, that is the serie's last year with a date up to the one asked, or its first.
 		 */
 		named() {
-			const [serie, hoja = '', seccion = '', ...rest] = this.place
+			const [serie, hoja = '', seccion = ''] = this.place
 			if (this.comparing) {
 				const anio = this.comparing.anios.at(-1)
-				return { serie, hoja, seccion, fecha: '', anio, de: Number(rest[3]) || anio }
+				return { serie, hoja, seccion, fecha: '', anio, de: Number(this.tail[3]) || anio }
 			}
-			const [fecha = '', de] = rest[0] === COMPARE ? [] : rest.slice(this.row ? 2 : 0)
+			const [fecha = '', de] = this.tail[0] === COMPARE ? [] : this.tail
 			const year = Number(fecha.slice(0, 4)) || this.newest
 			const years = NO_DATE.test(fecha) ? this.datesOf(serie).map((date) => Number(date.slice(0, 4))) : []
 			const anio = years.findLast((one) => one <= year) ?? years[0] ?? year
@@ -384,6 +393,11 @@ export default {
 		/** The row the address opens, by its código or its number in the form of the year `de`; '' while it names none. */
 		row() {
 			return this.place[3] === ROW ? this.place[4] ?? '' : ''
+		},
+
+		/** What the address has after the sección, or the row open: the date, or the years compared. */
+		tail() {
+			return this.place.slice(this.row ? 5 : 3)
 		},
 
 		/** The row's own text and the headings above it; one that says only «Total» takes them as its own. */
@@ -398,8 +412,8 @@ export default {
 		 * among the ones asked, or all when none has; and with the ones it leaves out. Null for one date, and for a serie with none.
 		 */
 		comparing() {
-			const [serie, , , view, years = '', month] = this.place
-			const dates = this.datesOf(serie)
+			const [view, years = '', month] = this.tail
+			const dates = this.datesOf(this.place[0])
 			if (view !== COMPARE || !dates.length) {
 				return null
 			}
@@ -412,7 +426,7 @@ export default {
 
 		/** The years and the month of a comparison as the address asks them, for another sección or column. */
 		choice() {
-			const [, , , , years, month] = this.place
+			const [, years, month] = this.tail
 			return [COMPARE, years || this.comparing.kept.join(','), month || this.comparing.mes]
 		},
 
@@ -493,9 +507,15 @@ export default {
 			return this.comparacion && (this.columnas.find(({ id }) => id === this.comparacion.columna) ?? this.columnas[0])
 		},
 
+		/** The years compared on screen, each with its source; null for one date. */
+		sources() {
+			const dates = this.compared.map((anio) => ({ anio, ...this.fila?.fechas.find(({ mes }) => mes === `${anio}${this.shown.slice(4)}`) }))
+			return this.comparacion?.anios ?? (this.fila && dates.length ? dates : null)
+		},
+
 		/** Where the figures of the years compared come from, with the years of each when they are of several. */
 		origins() {
-			const { anios } = this.comparacion
+			const anios = this.sources
 			return [...new Set(anios.map(({ origen }) => origen).filter(Boolean))].map((origen) => {
 				const years = anios.filter((one) => one.origen === origen).map(({ anio }) => String(anio))
 				return `${capitalized(origen)}${years.length < anios.length ? ` en ${new Intl.ListFormat('es').format(years)}` : ''}.`
@@ -572,6 +592,7 @@ export default {
 		capitalized,
 		cutName,
 		dateName,
+		greyInWords,
 		hojaTitle,
 		isUnread,
 		normalText,
@@ -634,7 +655,7 @@ export default {
 		askComparacion() {
 			const { anios, mes } = this.comparing
 			const { serie, hoja, seccion, anio, de } = this.named
-			const columna = Number(this.place[7]) || undefined
+			const columna = Number(this.tail[4]) || undefined
 			const params = { anios: anios.join(','), mes: Number(mes), serie, hoja, seccion, ...(columna && { columna }), ...(de !== anio && { de }) }
 			return once(this.comparaciones, JSON.stringify(params), () => ocsGet('rem/comparacion', params))
 		},
@@ -683,7 +704,7 @@ export default {
 			Object.assign(this, { refused: null, isWaiting: true })
 			try {
 				const asked = this.place.length > 0 && this.askSeccion(anio)
-				const compared = this.comparing && this.askComparacion()
+				const asSection = this.comparing && !row && this.askComparacion()
 				const opened = row && this.askFila(anio)
 				const index = await this.askIndex(anio)
 				if (asking !== this.asked) {
@@ -699,15 +720,16 @@ export default {
 				if (asking !== this.asked || !answer) {
 					return
 				}
+				const compared = (row && this.comparing?.anios) || []
 				let comparacion = null
 				let fila = null
 				try {
-					comparacion = await compared
+					comparacion = await asSection || null
 					fila = await opened || null
 				} finally {
 					// A column this form does not have: the others are still there to choose.
 					if (asking === this.asked) {
-						Object.assign(this, { seccion: answer, comparacion, fila })
+						Object.assign(this, { seccion: answer, comparacion, fila, compared })
 						this.shown = this.mes
 					}
 				}
@@ -750,34 +772,64 @@ export default {
 		},
 
 		/**
+		 * An address of the sección, or of a row in it.
+		 *
+		 * @param {string[]} row what names the row; empty for the sección
+		 * @param {...string} tail the date, or the years compared
+		 */
+		sectionPlace(row, ...tail) {
+			const { serie, hoja, seccion } = this.named
+			return [serie, hoja, seccion, ...row, ...tail]
+		},
+
+		/**
 		 * The address of the sección, or of the row open, at a date.
 		 *
 		 * @param {string} mes one of dates
 		 * @param {string[]} row what names the row; empty for the sección
 		 */
 		placeAt(mes, row = this.row ? [ROW, this.row] : []) {
-			const { serie, hoja, seccion, de } = this.named
-			return [serie, hoja, seccion, ...row, mes, ...(mes.startsWith(de) ? [] : [String(de)])]
+			const { de } = this.named
+			return this.sectionPlace(row, mes, ...(mes.startsWith(de) ? [] : [String(de)]))
 		},
 
 		/**
-		 * Opens a row at the date shown, named by the form shown: a number is of no other. A serie with no date has its year alone.
+		 * Opens a row at the date shown, or in the years compared, named by the form shown: a number is of no other. A serie with no
+		 * date has its year alone.
 		 *
 		 * @param {string} name its código, or its number
 		 */
 		openRow(name) {
 			const { serie, hoja, seccion, anio } = this.seccion
-			this.$emit('open', [serie, hoja, seccion, ROW, name, this.at < 0 ? String(anio) : this.shown])
+			const columna = this.comparacion?.columna
+			const when = this.comparing
+				? [...this.choice, String(anio), ...(columna ? [String(columna)] : [])]
+				: [this.at < 0 ? String(anio) : this.shown]
+			this.$emit('open', [serie, hoja, seccion, ROW, name, ...when])
 		},
 
 		/**
-		 * Opens the sección with these years side by side, in the column compared already.
+		 * Opens the sección, or the row open, with these years side by side, in the column compared already.
 		 *
 		 * @param {{anios: number[], mes: string}} choice
 		 */
 		compare({ anios, mes }) {
-			const { serie, hoja, seccion, de } = this.named
-			this.$emit('open', [serie, hoja, seccion, COMPARE, anios.join(','), mes, String(de), ...(this.comparing ? this.place.slice(7) : [])])
+			const row = this.row ? [ROW, this.row] : []
+			this.$emit('open', this.sectionPlace(row, COMPARE, anios.join(','), mes, String(this.named.de), ...(this.comparing ? this.tail.slice(4) : [])))
+		},
+
+		/**
+		 * Adds a year to the ones compared, or takes it away; the last one stays.
+		 *
+		 * @param {number} anio one with a figure at the month compared
+		 */
+		toggleYear(anio) {
+			const { anios, kept, mes } = this.comparing
+			if (!anios.includes(anio)) {
+				this.compare({ anios: [...kept, anio].sort(), mes })
+			} else if (anios.length > 1) {
+				this.compare({ anios: kept.filter((one) => one !== anio), mes })
+			}
 		},
 
 		/** @param {number} columna of the form shown, which names the sección too */

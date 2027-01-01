@@ -8,6 +8,9 @@
 	row does not compare is grey all the way up, and its name says so. Below, the
 	highest in words, and since and until when it compares, with the row's other
 	text.
+
+	With several years side by side, each of them has a mark over its column. Only
+	the dates of their cut can be pressed: one adds its year, or takes it away.
 -->
 <template>
 	<section class="estadistica-fechas">
@@ -18,8 +21,9 @@
 		<div
 			v-if="isDrawn"
 			class="estadistica-fechas__todas"
+			:class="{ 'estadistica-fechas__todas--anios': years.length }"
 			role="group"
-			:aria-label="`${serie === 'P' ? 'En cada corte' : 'Mes a mes'}: ir a una fecha`">
+			:aria-label="`${serie === 'P' ? 'En cada corte' : 'Mes a mes'}: ${years.length ? 'elegir los años que se comparan' : 'ir a una fecha'}`">
 			<NcButton
 				v-for="(one, i) in columns"
 				:key="one.fecha"
@@ -27,20 +31,27 @@
 				class="estadistica-fechas__fecha"
 				:class="{ 'estadistica-fechas__fecha--gris': one.estado === 'no_comparable' }"
 				:aria-label="one.words"
-				:aria-pressed="i === at ? 'true' : 'false'"
+				:aria-pressed="chosen.includes(i) ? 'true' : 'false'"
+				:disabled="years.length > 0 && one.fecha.slice(5) !== fechas[at].slice(5)"
 				:title="one.words"
 				:style="{ '--alto': one.height, '--lugar': i / Math.max(1, columns.length - 1) }"
 				@click="$emit('go', one.fecha)">
 				<span v-if="one.value !== null" class="estadistica-fechas__cifra" aria-hidden="true">{{ figure(one.value) }}</span>
 				<i v-if="one.value !== null" class="estadistica-fechas__barra" />
+				<span v-if="years.length && chosen.includes(i)" class="estadistica-fechas__marca" aria-hidden="true">▼</span>
 			</NcButton>
 		</div>
 		<div v-if="isDrawn" class="estadistica-fechas__anios" aria-hidden="true">
-			<span v-for="year in years" :key="year.name" :style="{ flexGrow: year.dates }">{{ year.name }}</span>
+			<span v-for="year in calendar" :key="year.name" :style="{ flexGrow: year.dates }">{{ year.name }}</span>
 		</div>
 		<p>{{ summary }}</p>
-		<p v-if="columna.estados.includes('no_comparable')" class="estadistica-fechas__hint">
-			En gris, las fechas que no se comparan.
+		<p v-if="years.length || columna.estados.includes('no_comparable')" class="estadistica-fechas__hint">
+			<template v-if="years.length">
+				Con ▼, los años que comparas.
+			</template>
+			<template v-if="columna.estados.includes('no_comparable')">
+				En gris, las fechas que no se comparan.
+			</template>
 		</p>
 	</section>
 </template>
@@ -64,8 +75,10 @@ export default {
 		name: { type: String, default: '' },
 		/** The dates, as YYYY-MM, oldest first. */
 		fechas: { type: Array, required: true },
-		/** The place in them of the date shown. */
+		/** The place in them of the date shown, or of the newest one compared. */
 		at: { type: Number, required: true },
+		/** The places of the dates compared; empty for one date. */
+		years: { type: Array, default: () => [] },
 		serie: { type: String, required: true },
 		/** Whether no cell of the whole row is filled at any date. */
 		isBlank: { type: Boolean, required: true },
@@ -93,7 +106,11 @@ export default {
 			return this.columns.reduce((best, one) => one.value !== null && (best === null || one.value >= best.value) ? one : best, null)
 		},
 
-		years() {
+		chosen() {
+			return this.years.length ? this.years : [this.at]
+		},
+
+		calendar() {
 			const names = this.fechas.map((fecha) => fecha.slice(0, 4))
 			return [...new Set(names)].map((name) => ({ name, dates: names.filter((one) => one === name).length }))
 		},
@@ -196,6 +213,28 @@ export default {
 .estadistica-fechas__fecha:hover .estadistica-fechas__cifra,
 .estadistica-fechas__fecha:focus-visible .estadistica-fechas__cifra {
 	z-index: 2;
+}
+
+/* As many marks as years: their numbers would be one over the other, and are in the tables. */
+.estadistica-fechas__todas--anios {
+	height: 112px;
+}
+
+.estadistica-fechas__todas--anios .estadistica-fechas__fecha {
+	opacity: 1;
+}
+
+.estadistica-fechas__todas--anios .estadistica-fechas__fecha:not(:hover, :focus-visible) .estadistica-fechas__cifra {
+	opacity: 0;
+}
+
+.estadistica-fechas__marca {
+	position: absolute;
+	bottom: calc(100% * var(--alto) + 2px);
+	inset-inline: 0;
+	color: var(--color-main-text);
+	font-size: var(--font-size-small, 13px);
+	line-height: 1;
 }
 
 .estadistica-fechas__anios {

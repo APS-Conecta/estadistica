@@ -7,14 +7,28 @@
 	every date as columns, and its other columns as a table. GET rem/fila says
 	what each column is and gives every date at once, so moving the date asks for
 	nothing while the form is the same one.
+
+	With «anios», the same at one cut of several years side by side: the totals
+	with their change from the first to the last, the ages by years, and the rest.
 -->
 <template>
 	<p v-if="bare">
 		{{ bare }}
 	</p>
-	<div v-else class="estadistica-fila" :class="{ 'estadistica-fila--sin-edades': !fila.grupos.length }">
-		<div v-if="fila.totales.length" class="estadistica-fila__totales">
-			<p v-for="total in totals" :key="total.columna" class="estadistica-fila__total">
+	<div v-else class="estadistica-fila" :class="{ 'estadistica-fila--sin-edades': !fila.grupos.length, 'estadistica-fila--anios': years.length }">
+		<CellsTable
+			v-if="fila.totales.length && years.length"
+			class="estadistica-fila__totales"
+			name="Total por año"
+			:heads="years.length > 1 ? [...heads, 'Cambio'] : heads"
+			:rows="totals">
+			<template v-if="lead.niveles.length > 1">
+				{{ normalText(lead.niveles[0]) }}
+			</template>
+			<span v-else class="hidden-visually">Columna</span>
+		</CellsTable>
+		<div v-else-if="fila.totales.length" class="estadistica-fila__totales estadistica-fila__cifras">
+			<p v-for="total in totals" :key="total.key" class="estadistica-fila__total">
 				<strong>{{ total.text }}</strong>
 				{{ total.name }}
 				<small v-if="total.before">{{ total.before }}</small>
@@ -26,10 +40,14 @@
 			:name="fila.totales.length ? '' : nameOf(lead)"
 			:fechas="fechas"
 			:at="at"
+			:years="years"
 			:serie="fila.serie"
 			:isBlank="isBlank"
 			@go="$emit('go', $event)" />
-		<div v-if="fila.grupos.length" class="estadistica-fila__edades">
+		<div v-if="fila.grupos.length || otherAges" class="estadistica-fila__edades">
+			<p v-if="otherAges">
+				{{ otherAges }}
+			</p>
 			<AgeBars
 				v-for="(grupo, i) in fila.grupos"
 				:key="i"
@@ -37,40 +55,23 @@
 				:columnas="columnas"
 				:fechas="fechas"
 				:at="at"
-				:before="before" />
+				:before="before"
+				:years="years" />
 		</div>
-		<section v-if="fila.otras.length" class="estadistica-fila__otras">
-			<table aria-label="En esta misma fila">
-				<thead>
-					<tr>
-						<th scope="col">
-							<h4>En esta misma fila</h4>
-						</th>
-						<th v-for="i in shown" :key="i" scope="col">
-							{{ capitalized(monthName(fechas[i])) }}
-						</th>
-					</tr>
-				</thead>
-				<tbody>
-					<tr v-for="other in others" :key="other.columna">
-						<th scope="row">
-							{{ other.name }}
-						</th>
-						<td v-for="(cell, i) in other.cells" :key="i" :class="{ 'estadistica-fila__gris': cell.estado === 'no_comparable' }">
-							<span v-if="cell.estado === 'no_comparable'" class="hidden-visually">no comparable</span>
-							<template v-else>
-								{{ cell.estado === 'ilegible' ? '‡' : cell.estado === 'sin_celda' ? '' : figure(cell.value) }}
-							</template>
-						</td>
-					</tr>
-				</tbody>
-			</table>
+		<section v-if="fila.otras.length || years.length" class="estadistica-fila__otras">
+			<CellsTable
+				v-if="fila.otras.length"
+				name="En esta misma fila"
+				:heads="heads"
+				:rows="others">
+				<h4>En esta misma fila</h4>
+			</CellsTable>
 			<p class="estadistica-fila__hint">
 				El guion (–) significa «sin informar».
-				<template v-if="hasOther('no_comparable')">
-					En gris: en esa fecha la fila o la columna no existía, o tenía otro texto.
+				<template v-if="hasState('no_comparable')">
+					{{ years.length ? greyInWords(fila.anio) : 'En gris: en esa fecha la fila o la columna no existía, o tenía otro texto.' }}
 				</template>
-				<template v-if="hasOther('ilegible')">
+				<template v-if="hasState('ilegible')">
 					Donde dice ‡, el archivo del DEIS de ese año no permite saber la cifra.
 				</template>
 			</p>
@@ -80,22 +81,26 @@
 
 <script>
 import AgeBars from './AgeBars.vue'
+import CellsTable from './CellsTable.vue'
 import DateColumns from './DateColumns.vue'
 import { monthName } from '../../aps/dates.js'
 import { normalText } from '../../form-text.js'
 import { capitalized } from '../../status.js'
-import { figure, inWords } from './figures.js'
+import { cellOf, change, inWords } from './figures.js'
+import { greyInWords } from './stops.js'
 
 export default {
 	name: 'RowPage',
 
-	components: { AgeBars, DateColumns },
+	components: { AgeBars, CellsTable, DateColumns },
 
 	props: {
 		/** GET rem/fila. */
 		fila: { type: Object, required: true },
 		/** The date shown, one of its fechas. */
 		mes: { type: String, required: true },
+		/** The years compared at the month of mes, the newest one: each has that date. Empty for one date. */
+		anios: { type: Array, default: () => [] },
 	},
 
 	/** A date, when the person presses its column. */
@@ -124,9 +129,28 @@ export default {
 			return this.fechas.indexOf(`${this.mes.slice(0, 4) - 1}${this.mes.slice(4)}`)
 		},
 
-		/** The dates «En esta misma fila» has. */
+		/** The places of the dates compared. */
+		years() {
+			return this.anios.map((anio) => this.fechas.indexOf(`${anio}${this.mes.slice(4)}`))
+		},
+
+		/** The dates the tables have. */
 		shown() {
-			return [this.at, this.before].filter((i) => i >= 0)
+			return this.years.length ? this.years : [this.at, this.before].filter((i) => i >= 0)
+		},
+
+		heads() {
+			return this.years.length ? this.anios.map(String) : this.shown.map((i) => capitalized(monthName(this.fechas[i])))
+		},
+
+		/** That a year compared had ages the form in use does not, which have no row here. */
+		otherAges() {
+			const anios = this.fila.otras_edades.filter((anio) => this.anios.includes(anio)).map(String)
+			if (!anios.length) {
+				return ''
+			}
+			const forms = anios.length > 1 ? `Los formularios de ${new Intl.ListFormat('es').format(anios)} tenían` : `El formulario de ${anios[0]} tenía`
+			return `${forms} otras edades, que aquí no se muestran: las filas son las del formulario de ${this.fila.anio}.`
 		},
 
 		columnas() {
@@ -146,11 +170,14 @@ export default {
 		totals() {
 			return this.fila.totales.map((columna) => {
 				const one = this.columnas.get(columna)
+				const cells = this.shown.map((i) => cellOf(one, i))
+				const [first, last] = [cells[0], cells.at(-1)].map(({ value }) => value)
 				return {
-					columna,
-					text: capitalized(inWords(this.cellOf(one, this.at))),
+					key: columna,
+					text: capitalized(inWords(cellOf(one, this.at))),
 					name: one.niveles.slice(one.niveles.length > 1 ? 1 : 0).map(normalText).join(', '),
-					before: this.before < 0 ? '' : `${inWords(this.cellOf(one, this.before))} en ${monthName(this.fechas[this.before])}`,
+					before: this.before < 0 ? '' : `${inWords(cellOf(one, this.before))} en ${monthName(this.fechas[this.before])}`,
+					cells: this.years.length > 1 ? [...cells, { text: change(first === null || last === null ? null : last - first) }] : cells,
 				}
 			})
 		},
@@ -158,15 +185,14 @@ export default {
 		others() {
 			return this.fila.otras.map((columna) => {
 				const one = this.columnas.get(columna)
-				return { columna, name: this.nameOf(one), cells: this.shown.map((i) => this.cellOf(one, i)) }
+				return { key: columna, name: this.nameOf(one), cells: this.shown.map((i) => cellOf(one, i)) }
 			})
 		},
 	},
 
 	methods: {
-		capitalized,
-		figure,
-		monthName,
+		greyInWords,
+		normalText,
 
 		/** @param {object} one of the columnas */
 		nameOf(one) {
@@ -174,20 +200,13 @@ export default {
 		},
 
 		/**
-		 * @param {object} one of the columnas
-		 * @param {number} i the place of a date
-		 */
-		cellOf(one, i) {
-			return { value: one.cifras[i], estado: one.estados[i] }
-		},
-
-		/**
-		 * Whether some cell of «En esta misma fila» is so.
+		 * Whether some cell of the tables is so: of «En esta misma fila» alone at one date.
 		 *
 		 * @param {string} estado
 		 */
-		hasOther(estado) {
-			return this.others.some(({ cells }) => cells.some((cell) => cell.estado === estado))
+		hasState(estado) {
+			const columnas = this.years.length ? this.fila.columnas : this.fila.otras.map((columna) => this.columnas.get(columna))
+			return columnas.some(({ estados }) => this.shown.some((i) => estados[i] === estado))
 		},
 	},
 }
@@ -213,10 +232,32 @@ export default {
 	grid-template-rows: auto 1fr;
 }
 
+/* Two tables of ages take the whole width. */
+.estadistica-fila--anios {
+	grid-template-areas:
+		'totales fechas'
+		'edades edades'
+		'otras .';
+	grid-template-rows: none;
+	grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+}
+
+.estadistica-fila--anios > .estadistica-fila__fechas:first-child {
+	grid-column: 1 / -1;
+}
+
+.estadistica-fila--anios .estadistica-fila__totales :deep(tbody tr:first-child > *) {
+	font-weight: bold;
+}
+
 .estadistica-fila__totales {
+	grid-area: totales;
+	min-width: 0;
+}
+
+.estadistica-fila__cifras {
 	display: flex;
 	flex-wrap: wrap;
-	grid-area: totales;
 	gap: 8px 36px;
 	align-items: end;
 }
@@ -252,43 +293,12 @@ export default {
 	min-width: 0;
 }
 
-.estadistica-fila__otras table {
-	width: 100%;
-	border-collapse: collapse;
-}
-
-.estadistica-fila__otras th,
-.estadistica-fila__otras td {
-	padding: 4px 8px;
-	border-bottom: 1px solid var(--color-border);
-	font-variant-numeric: tabular-nums;
-	font-weight: normal;
-	text-align: end;
-	vertical-align: bottom;
-	white-space: normal;
-}
-
-.estadistica-fila__otras thead th {
-	color: var(--color-text-maxcontrast);
-}
-
-.estadistica-fila__otras th:first-child {
+.estadistica-fila:not(.estadistica-fila--anios) .estadistica-fila__otras :deep(th:first-child) {
 	width: 56%;
-	padding-inline-start: 0;
-	text-align: start;
 }
 
-.estadistica-fila__otras h4 {
-	margin: 0;
-	color: var(--color-main-text);
-}
-
-.estadistica-fila__otras td:nth-child(2) {
+.estadistica-fila:not(.estadistica-fila--anios) .estadistica-fila__otras :deep(td:nth-child(2)) {
 	font-weight: 600;
-}
-
-.estadistica-fila__otras .estadistica-fila__gris {
-	background-color: var(--color-background-dark);
 }
 
 .estadistica-fila__hint {
@@ -298,7 +308,8 @@ export default {
 
 @media (max-width: 1180px) {
 	.estadistica-fila,
-	.estadistica-fila--sin-edades {
+	.estadistica-fila--sin-edades,
+	.estadistica-fila--anios {
 		grid-template-areas: none;
 		grid-template-rows: none;
 		grid-template-columns: minmax(0, 1fr);
@@ -308,8 +319,8 @@ export default {
 		grid-area: auto;
 	}
 
-	/* The ages come right after the totals. */
-	.estadistica-fila__fechas,
+	/* At one date the ages come right after the totals. */
+	.estadistica-fila:not(.estadistica-fila--anios) .estadistica-fila__fechas,
 	.estadistica-fila__otras {
 		order: 1;
 	}

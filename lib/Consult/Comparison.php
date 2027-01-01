@@ -50,12 +50,13 @@ final class Comparison {
 	 * it, down to $desde and up to $hasta; each is set beside it, and the text
 	 * of its row also beside the year before in that walk. A cell stops at the
 	 * first that fails: antes and despues say which and why, with the other
-	 * text when the row has one.
+	 * text when the row has one. filas are the rows with the same text, those
+	 * left with no column included.
 	 *
 	 * @param Closure(int): array<array-key, Hoja> $forms a year's hojas; none when it has no form
 	 * @param string $seccion its name in the form of $anio (RemForm::keyed())
 	 * @param array<int, list<int>> $cells the columns to follow of each row, by the row's number
-	 * @return array{anios: array<int, array<int, array<int, Celda>>>, antes: array<int, array<int, Fin>>, despues: array<int, array<int, Fin>>} each by row and column of $anio
+	 * @return array{anios: array<int, array<int, array<int, Celda>>>, filas: array<int, array<int, Lugar>>, antes: array<int, array<int, Fin>>, despues: array<int, array<int, Fin>>} each by row and, but for filas, column of $anio
 	 */
 	public static function follow(Closure $forms, int $anio, string $hoja, string $seccion, array $cells, int $desde, int $hasta): array {
 		$own = RemForm::keyed($forms($anio)[$hoja])[$seccion];
@@ -63,7 +64,7 @@ final class Comparison {
 		foreach (self::rows($own) as $row) {
 			$rows[$row['fila']['fila']] = $row;
 		}
-		$followed = ['anios' => [], 'antes' => [], 'despues' => []];
+		$followed = ['anios' => [], 'filas' => [], 'antes' => [], 'despues' => []];
 		foreach ($cells as $n => $columnas) {
 			foreach ($columnas as $columna) {
 				$followed['anios'][$anio][$n][$columna] = self::cell($rows[$n], $columna);
@@ -82,6 +83,9 @@ final class Comparison {
 						? self::total($fila, self::rows($own), $there === null ? [] : self::rows($there))
 						: $codigos[$fila['codigo']] ?? self::NO_ROW;
 					$isSame = is_array($row) && self::isSameText($fila, $row['fila']) && self::isSameText($last[$n]['fila'], $row['fila']);
+					if ($isSame) {
+						$followed['filas'][$year][$n] = $row;
+					}
 					foreach ($columnas as $i => $columna) {
 						$column = match (true) {
 							$hojas === [] => self::NO_FORM,
