@@ -243,6 +243,10 @@ export default {
 		inset-inline: 50% auto;
 		transform: translateX(calc(-100% * var(--lugar)));
 	}
+
+	.estadistica-fechas__fecha :deep(.button-vue__text) {
+		padding-inline: 0;
+	}
 }
 
 .estadistica-fechas__anios {

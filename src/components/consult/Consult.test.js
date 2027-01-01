@@ -134,6 +134,29 @@ describe('Consult', () => {
 		expect(wrapper.find('.estadistica-consult__seccion').exists()).toBe(false)
 	})
 
+	it('opens a hoja of any serie from its select on its first sección with a figure, at the date shown', async () => {
+		const hojas = [
+			{ hoja: 'P7', titulo: 'REM-P7. FAMILIAS', secciones: [part('12', 'SIN LETRA', false, '')] },
+			{ hoja: 'P8', titulo: 'REM-P8. OTRA', secciones: [part('A', 'VACÍA', false), part('B', 'INFORMADA', true)] },
+		]
+		const index = { anio: 2026, series: [INDEX.series[1], { ...INDEX.series[2], hojas: [...INDEX.series[2].hojas.slice(0, 1), ...hojas] }] }
+		get.mockImplementation(async (url) => envelope({ hojas: index, seccion: SECCION, evolucion: LINELESS }[url.split('/').at(-1)]))
+		const wrapper = await open(['P', 'P6', 'A.1', '2026-06'])
+		const options = async (at) => {
+			await wrapper.findAll('.estadistica-lugar .vs__selected-options')[at].trigger('mousedown')
+			await flushPromises()
+			return wrapper.findAll('.estadistica-lugar [role="option"]')
+		}
+		const ofHojas = await options(0)
+		expect(ofHojas.map((one) => one.text()), 'without the hoja that has no sección').toEqual(['P6 · Población en control', 'P7 · Familias', 'P8 · Otra'])
+		await ofHojas[1].trigger('click')
+		await (await options(0))[2].trigger('click')
+		const secciones = await options(1)
+		expect(secciones.map((one) => one.text())).toEqual(['A.1 · En APS al corte', 'B.1 · Especialidad, sin informar'])
+		await secciones[1].trigger('click')
+		expect(wrapper.emitted('open')).toEqual([[['P', 'P7', '12', '2026-06']], [['P', 'P8', 'B', '2026-06']], [['P', 'P6', 'B.1', '2026-06']]])
+	})
+
 	it('shows the sección its address names on the first heading group, with the rows under their headings', async () => {
 		const wrapper = await open(['P', 'P6', 'A.1'])
 		expect(asked('seccion')[0]).toEqual({ anio: 2026, serie: 'P', hoja: 'P6', seccion: 'A.1' })

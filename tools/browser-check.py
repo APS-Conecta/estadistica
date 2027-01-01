@@ -55,6 +55,9 @@ And its print (#301): a sección and a row, at a date and by years, each on pape
 its controls chose in words, every row and column of the screen whole in the PDF's own text, and dark on white.
 And its «Excel» (#300): a sección and a row, at a date, by years and since January, each saved under its own name with the
 rows of the screen in its order, its figures as numbers; and a download that fails is said.
+And its fit (#302): from 1920 to 768 px nothing scrolls sideways in a sección or a row, at a date or by five years; on a
+phone only its tables do, with their headings and names in view, every control is 44 px high and the keyboard follows the
+order of the page; and it folds the app's menu up to 1400 px, for this view alone.
 
 And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
 Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
@@ -2349,9 +2352,7 @@ def rem_fits(page, where):
                 page.emulate_media(color_scheme=theme)
                 name = f"{where}-rem-ancho-{place}-{width}"
                 name += "-oscuro" if theme == "dark" else ""
-                page.screenshot(
-                    path=str(SHOTS / f"{name}.png"), animations="disabled"
-                )
+                page.screenshot(path=str(SHOTS / f"{name}.png"), animations="disabled")
             page.emulate_media(color_scheme="light")
 
     asked = ["Pregunta al REM", "Buscar"]
@@ -5797,6 +5798,9 @@ def main():
     )
     print(
         "ok    «Excel» saves a sección and a row of it at a date, by years and since January, each under its own name with the rows of the screen in its order and its figures as numbers, and says when there is no file, in Chromium and Firefox"
+    )
+    print(
+        "ok    «Consultar el REM» fits 1920, 1440, 1366, 1280 and 768 px with nothing that scrolls sideways, and 390 px with only its tables, their headings and names in view, its controls 44 px high and in the keyboard's order; it folds the app's menu up to 1400 px for itself alone, in Chromium and Firefox"
     )
     print(
         "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"

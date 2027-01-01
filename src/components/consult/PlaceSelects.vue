@@ -1,5 +1,5 @@
 <!--
-  - SPDX-FileCopyrightText: 2027 APS Conecta
+  - SPDX-FileCopyrightText: 2026 APS Conecta
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <!--
@@ -13,7 +13,7 @@
 			:key="one.label"
 			:inputLabel="one.label"
 			:options="one.options"
-			:placeholder="one.label"
+			:disabled="!one.options.length"
 			:clearable="false"
 			:appendToBody="false"
 			:modelValue="one.value"
