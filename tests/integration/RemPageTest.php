@@ -15,14 +15,11 @@ use OCP\AppFramework\Http;
 use OCP\Server;
 
 /**
- * «Consultar el REM» at its four routes, against the instance's real
+ * «Consultar el REM» at four of its routes, against the instance's real
  * PostgreSQL: the index of a year, a sección with the year's figures, and one
  * of its columns over every date and over the years a person chose.
  */
 final class RemPageTest extends RemTestCase {
-	/** P6 A.1's main row: «Número de personas en control en el programa». */
-	private const MAIN = 'P6221000';
-
 	/** Serie P of 2017 the same way: its form is another one. */
 	private static function loadP2017(string ...$rows): void {
 		self::load(2017, 'P', (string)file_get_contents(XlsxFixture::official('P', 2017)), ...$rows);
@@ -107,6 +104,7 @@ final class RemPageTest extends RemTestCase {
 		self::load(2025, 'D', self::yearForm('Hombres', 'Fila'));
 		self::load(2026, 'BM', (string)file_get_contents(self::dictionary()), self::deis(6, 'P1206010', [1 => '1']));
 		$answers['evolucion'] = self::evolucion(2025, 'D', 'D15', 'A');
+		$answers['fila'] = Server::get(RemController::class)->fila(2025, 'D', 'D15', 'A', '15000010')->getData();
 		self::load(2026, 'D', self::yearForm('Varones', 'Otra fila'), self::deis(6, '15000010', [1 => '1']));
 		$answers['comparacion'] = self::comparacion('2017,2026', 6, 'D', 'D15', 'A');
 		foreach ($answers as $route => $answer) {
@@ -331,17 +329,6 @@ final class RemPageTest extends RemTestCase {
 		return $response->getData();
 	}
 
-	/** A hoja D15 with two rows of data, whose first column and first row a year may call otherwise, and their total. */
-	private static function yearForm(string $columna, string $fila, string $total = 'C3+C4'): string {
-		return (string)file_get_contents(XlsxFixture::workbook(['D15' => [
-			1 => ['B' => 'SECCIÓN A: MOVIMIENTO'],
-			2 => ['B' => 'PRODUCTO', 'C' => $columna, 'D' => 'Mujeres'],
-			3 => ['A' => '15000010', 'B' => $fila, 'C' => 'COL01', 'D' => 'COL02'],
-			4 => ['A' => '15000020', 'B' => 'Otra', 'C' => 'COL01', 'D' => 'COL02'],
-			5 => ['B' => 'TOTAL', 'C' => [$total, 0], 'D' => ['D3+D4', 0]],
-		]]));
-	}
-
 	/** «Depresión leve» of P6 A.1, whose form of 2025 leaves a heading out, over the cuts of Serie P. */
 	public function testARowIsFollowedOverEveryDateWithItsBlanks(): void {
 		self::loadP(self::deis(6, 'P6221600', [1 => '30', 2 => '10']), self::deis(12, self::MAIN, [1 => '900']));
@@ -425,13 +412,6 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame(Http::STATUS_OK, $response->getStatus(), json_encode($response->getData()) ?: '');
 
 		return $response->getData();
-	}
-
-	/** @param array<int, array<string, array<int, string>>> $years year → código → COLnn → figure, all of June, each year with its own form of Serie P */
-	private static function junes(array $years): void {
-		foreach ($years as $anio => $rows) {
-			self::load($anio, 'P', (string)file_get_contents(XlsxFixture::official('P', $anio)), ...array_map(static fn (string $codigo, array $cols): string => ZipFixture::row($anio, 6, '900001', $codigo, $cols), array_keys($rows), $rows));
-		}
 	}
 
 	public function testASeccionOverTheYearsChosenIsReadAtOneCut(): void {
@@ -600,7 +580,7 @@ final class RemPageTest extends RemTestCase {
 		$this->provision(EstablishmentConfig::KEY_DEIS, '');
 		$controller = Server::get(RemController::class);
 
-		foreach ([$controller->hojas(2026), $controller->seccion(2026, 'P', 'P6', 'A.1'), $controller->evolucion(2026, 'P', 'P6', 'A.1'), $controller->comparacion('2026', 6, 'P', 'P6', 'A.1')] as $response) {
+		foreach ([$controller->hojas(2026), $controller->seccion(2026, 'P', 'P6', 'A.1'), $controller->evolucion(2026, 'P', 'P6', 'A.1'), $controller->comparacion('2026', 6, 'P', 'P6', 'A.1'), $controller->fila(2026, 'P', 'P6', 'A.1', self::MAIN)] as $response) {
 			self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Esta instalación todavía no tiene su establecimiento configurado: sin su código DEIS no hay cifras REM propias.']], [$response->getStatus(), $response->getData()]);
 		}
 	}
