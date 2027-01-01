@@ -198,10 +198,10 @@ final class RemWorkbookTest extends RemTestCase {
 		self::assertContains('En 2020 el formulario tenía otras edades, que aquí no se muestran: las columnas son las del formulario de 2026.', self::top($lines));
 	}
 
-	/** A19b A over two years: the months of each, and those of 2025 with no figure. */
+	/** A19b A over two years: the months of each, and those its total has no figure in, though another column has one. */
 	public function testTheRowSinceJanuaryAddsItsMonthsAndListsThemOneByOne(): void {
 		foreach ([2025 => 4, 2026 => 2] as $anio => $figure) {
-			self::load($anio, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), ZipFixture::row($anio, 1, '900001', '19201036', [1 => (string)$figure, 7 => '9']), ZipFixture::row($anio, 2, '900001', '19201037', [1 => '1']), ZipFixture::row($anio, 3, '900001', '19201036', [1 => '3', 7 => '8']));
+			self::load($anio, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), ZipFixture::row($anio, 1, '900001', '19201036', [1 => (string)$figure, 7 => '9']), ZipFixture::row($anio, 2, '900001', '19201037', [1 => '1']), ZipFixture::row($anio, 2, '900001', '19201036', [4 => '1']), ZipFixture::row($anio, 3, '900001', '19201036', [1 => '3', 7 => '8']));
 		}
 
 		$lines = self::lines(2026, 3, 'A', 'A19b', 'A', fila: '19201036', desde_enero: true);
@@ -212,6 +212,13 @@ final class RemWorkbookTest extends RemTestCase {
 		self::assertSame(['no se suma', 'no se suma'], array_slice($table[7], -2));
 		self::assertContains('Meses sin cifra, que no suman nada: febrero de 2025 y febrero de 2026.', self::top($lines));
 		self::assertSame([4.0, null, 3.0, 2.0, null, 3.0], array_slice(array_column(self::table($lines, 'Mes a mes'), 1), 1));
+	}
+
+	/** A06 C.2: its second column has a figure in the month the first lacks, and none in the others. */
+	public function testARowWithNoTotalNamesTheMonthsItsFirstColumnIsWithout(): void {
+		self::load(2026, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), self::deis(1, '06905500', [1 => '2']), self::deis(2, '06905500', [2 => '1']), self::deis(3, '06905500', [1 => '3']));
+
+		self::assertContains('Meses sin cifra, que no suman nada: febrero de 2026.', self::top(self::lines(2026, 3, 'A', 'A06', 'C.2', fila: '06905500', desde_enero: true)));
 	}
 
 	public function testARowWithNothingToShowSaysWhy(): void {
