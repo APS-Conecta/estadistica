@@ -455,21 +455,21 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame([5.0], self::comparacion('2026', 12, 'P', 'P6', 'A.1', 4)['filas'][0]['cifras']);
 	}
 
-	/** P9 B of 2026 is P9 A of 2020, whose column of «15 a 19 años» is another one of the sheet. */
+	/** P9 B of 2026 is P9 A of 2020; «Pueblos Originarios» of P1 A is column 18 of the sheet in 2026 and 15 in 2020. */
 	public function testTheRowsAndTheColumnsAreTheOnesOfTheNewestYearChosen(): void {
 		self::junes([2017 => ['P9100100' => [1 => '7']], 2018 => [], 2019 => [], 2020 => ['P9100100' => [1 => '9']]]);
 		self::loadP();
 
-		$form = self::seccion('B', 'P9', anio: 2020, de: 2026);
-		$first = self::seccion('B', 'P9')['tablas'][0]['columnas'][0];
-		$answer = self::comparacion('2017,2020', 6, 'P', 'P9', 'B', $first['columna'], 2026);
+		$answer = self::comparacion('2017,2020', 6, 'P', 'P9', 'B', de: 2026);
 
-		self::assertSame([2020, 'A', $form['tablas'][0]['columnas'][0]['columna']], [$answer['anio'], $answer['seccion'], $answer['columna']]);
-		$rows = array_filter(array_merge(...array_column($form['tablas'], 'filas')), static fn (array $fila): bool => !$fila['encabezado']);
+		self::assertSame([2020, 'A', null], [$answer['anio'], $answer['seccion'], $answer['columna']]);
+		$rows = array_filter(self::seccion('A', 'P9', anio: 2020)['tablas'][0]['filas'], static fn (array $fila): bool => !$fila['encabezado']);
 		self::assertSame(array_column($rows, 'fila'), array_column($answer['filas'], 'fila'));
+		self::assertSame([12, [7.0, 9.0], 2.0], array_values(array_intersect_key($answer['filas'][0], ['fila' => 0, 'cifras' => 0, 'cambio' => 0])));
+		self::assertSame(15, self::comparacion('2017,2020', 6, 'P', 'P1', 'A', 18, 2026)['columna']);
 	}
 
-	/** Two years of a form whose 2025 says another thing in the first row, lacks a row and the sección B, and has a total nobody can read. */
+	/** Two years of a form whose 2025 says another thing in the first row, lacks two rows and the sección B, and has a total nobody can read; row 7 of 2026 has a second figure and one column. */
 	public function testEachYearOfARowSaysWhatItIs(): void {
 		$form = static fn (string $fila, array $more): string => (string)file_get_contents(XlsxFixture::workbook(['D15' => [
 			1 => ['B' => 'SECCIÓN A: MOVIMIENTO'],
@@ -480,7 +480,7 @@ final class RemPageTest extends RemTestCase {
 		$b = [8 => ['B' => 'SECCIÓN B: NUEVA'], 9 => ['B' => 'PRODUCTO', 'C' => 'Hombres'], 10 => ['A' => '15000090', 'B' => 'Nueva', 'C' => 'COL01']];
 		$rows = static fn (int $anio): array => [ZipFixture::row($anio, 3, '900001', '15000010', [1 => '5', 2 => '1']), ZipFixture::row($anio, 3, '900001', '15000020', [1 => $anio === 2025 ? '2.5' : '2.6'])];
 		self::load(2025, 'D', $form('Devuelto', [5 => ['B' => 'TOTAL', 'C' => ['C3*2', 0], 'D' => ['D3', 0]]]), ...$rows(2025));
-		self::load(2026, 'D', $form('Recibido', [5 => ['B' => 'TOTAL', 'C' => ['C3+C4', 0], 'D' => ['D3*2', 0]], 6 => ['A' => '15000030', 'B' => 'Agregada', 'C' => 'COL01', 'D' => 'COL02']] + $b), ...$rows(2026));
+		self::load(2026, 'D', $form('Recibido', [5 => ['B' => 'TOTAL', 'C' => ['C3+C4', 0], 'D' => ['D3*2', 0]], 6 => ['A' => '15000030', 'B' => 'Agregada', 'C' => 'COL01', 'D' => 'COL02'], 7 => ['A' => '15000040', 'B' => 'Sin nombre', 'C' => 'COL01']] + $b), ...$rows(2026), ...[ZipFixture::row(2026, 3, '900001', '15000040', [1 => '8', 2 => '9'])]);
 		$of = static fn (string $seccion, int $columna): array => array_map(
 			static fn (array $fila): array => [$fila['cifras'], $fila['estados'], $fila['cambio'], $fila['antes']['motivo'] ?? null],
 			array_column(self::comparacion('2025,2026', 3, 'D', 'D15', $seccion, $columna)['filas'], null, 'fila'),
@@ -491,26 +491,26 @@ final class RemPageTest extends RemTestCase {
 			4 => [[2.5, 2.6], ['cifra', 'cifra'], 0.1, null],
 			5 => [[null, 7.6], ['ilegible', 'cifra'], null, null],
 			6 => [[null, null], ['no_comparable', 'sin_informar'], null, 'sin_fila'],
+			7 => [[null, 8.0], ['no_comparable', 'cifra'], null, 'sin_fila'],
 		], $of('A', 3));
 		self::assertSame([
 			3 => [[null, 1.0], ['no_comparable', 'cifra'], null, 'otro_texto'],
 			4 => [[null, null], ['sin_celda', 'sin_celda'], null, null],
 			5 => [[1.0, null], ['cifra', 'ilegible'], null, null],
 			6 => [[null, null], ['no_comparable', 'sin_informar'], null, 'sin_fila'],
+			7 => [[null, null], ['no_comparable', 'ilegible'], null, 'sin_fila'],
 		], $of('A', 4));
 		self::assertSame([10 => [[null, null], ['no_comparable', 'sin_informar'], null, 'sin_fila']], $of('B', 3), 'a sección the form of 2025 does not have');
 	}
 
-	/** A25 of 2026 writes COL04 and COL05 twice in row 12; P6 A.1 closes row 21 and only heads others with row 14. */
-	public function testAFigureWithNoColumnAndAClosedRowSaySoToo(): void {
-		self::load(2026, 'A', (string)file_get_contents(XlsxFixture::official('A', 2026)), self::deis(6, '25100100', [3 => '7', 4 => '9']));
+	/** P6 A.1 closes row 21, and only heads others with row 14. */
+	public function testAClosedRowIsClosedInEveryYearAndAHeadingIsNoRow(): void {
 		self::loadP(self::deis(6, self::MAIN, [1 => '1']));
-		$seccion = self::seccion('A.1', 'A25', 'A');
-		$unnamed = array_values(array_diff(array_column($seccion['tablas'][0]['columnas'], 'columna'), self::fila($seccion, 12)['celdas']))[0];
+		self::junes([2025 => [self::MAIN => [1 => '1']]]);
 
-		self::assertSame(['ilegible'], array_column(self::comparacion('2026', 6, 'A', 'A25', 'A.1', $unnamed)['filas'], 'estados', 'fila')[12]);
-		$states = array_column(self::comparacion('2026', 6, 'P', 'P6', 'A.1')['filas'], 'estados', 'fila');
-		self::assertSame(['cerrada'], $states[21]);
+		$states = array_column(self::comparacion('2025,2026', 6, 'P', 'P6', 'A.1')['filas'], 'estados', 'fila');
+
+		self::assertSame(['cerrada', 'cerrada'], $states[21]);
 		self::assertArrayNotHasKey(14, $states);
 	}
 
