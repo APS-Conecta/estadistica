@@ -49,6 +49,7 @@ function fila(fila, niveles, values, more = {}) {
 		ilegibles: [],
 		suma: [],
 		celdas: values.map((_, i) => i + 4),
+		no_suman: values.map(() => 'existencias'),
 		cifras: [values],
 		...more,
 	}
@@ -283,7 +284,7 @@ describe('Consult', () => {
 	const FORMS = {
 		2017: {
 			index: { ...INDEX, anio: 2017, series: [INDEX.series[0], INDEX.series[1], { ...INDEX.series[2], hojas: [{ hoja: 'P6', titulo: 'REM-P6. POBLACIÓN ANTIGUA', secciones: [part('A', 'ANTIGUA', true), part('A.1', 'OTRA', true)] }] }] },
-			seccion: { ...SECCION, anio: 2017, seccion: 'A', letra: 'A', titulo: 'ANTIGUA', fecha: '2017-12', fechas: [{ ...SECCION.fechas[0], mes: '2017-06' }, { ...SECCION.fechas[0], mes: '2017-12' }], tablas: [{ columnas: COLUMNS.slice(0, 1), filas: [{ ...fila(9, ['Fila que ya no está'], []), celdas: [4], cifras: [[7], [8]] }] }] },
+			seccion: { ...SECCION, anio: 2017, seccion: 'A', letra: 'A', titulo: 'ANTIGUA', fecha: '2017-12', fechas: [{ ...SECCION.fechas[0], mes: '2017-06' }, { ...SECCION.fechas[0], mes: '2017-12' }], tablas: [{ columnas: COLUMNS.slice(0, 1), filas: [{ ...fila(9, ['Fila que ya no está'], []), celdas: [4], no_suman: ['existencias'], cifras: [[7], [8]] }] }] },
 		},
 		2025: { index: { ...INDEX, anio: 2025 }, seccion: { ...SECCION, anio: 2025, fecha: '2025-06', fechas: [{ ...SECCION.fechas[0], mes: '2025-06' }] } },
 		2026: { index: INDEX, seccion: SECCION },
@@ -826,6 +827,8 @@ describe('Consult', () => {
 		fila,
 		cifras: years.map((one) => typeof one === 'number' ? one : null),
 		estados: years.map((one) => typeof one === 'number' ? 'cifra' : one),
+		faltan: years.map(() => []),
+		no_suma: null,
 		cambio,
 		antes,
 	})

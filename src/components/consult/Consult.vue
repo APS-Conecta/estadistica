@@ -25,6 +25,11 @@
 	one with none, its number in the form that names the sección. It compares
 	years too, those of its sección: both go from one to the other with the years,
 	the month and the column, which are in the address of the two.
+
+	Where the months of some cell may be added, «Desde enero» shows in the four
+	what the year's months add up to the one chosen. It is the last word of the
+	address, desde-enero, which stays for the next place: one whose months are not
+	added shows the month.
 -->
 <template>
 	<NcNoteCard v-if="failed" type="error">
@@ -87,7 +92,7 @@
 		</div>
 
 		<div class="estadistica-consult__content">
-			<p v-if="!place.length" class="estadistica-consult__start">
+			<p v-if="!address.length" class="estadistica-consult__start">
 				Elige una hoja y una sección para ver las cifras del centro.
 			</p>
 			<div v-else-if="!seccion && !refused" class="estadistica-consult__wait">
@@ -108,6 +113,7 @@
 						</NcButton>
 						<h3 v-if="fila && !refused">
 							<span v-if="rowName.above" class="estadistica-consult__encima">{{ rowName.above }}: </span>{{ rowName.own }}
+							<span v-if="isNew(fila.columnas.map((one) => one.no_suma))" class="estadistica-consult__nueva" :title="NEW_ROW_TITLE">Nueva</span>
 						</h3>
 					</template>
 					<template v-else>
@@ -115,7 +121,7 @@
 						<h3>{{ title }}</h3>
 					</template>
 					<template v-if="!refused && sources">
-						<p>{{ capitalized(cutName(seccion.serie, shown.slice(5))) }} de cada año. {{ origins }}</p>
+						<p>{{ capitalized(cut) }} de cada año. {{ origins }}</p>
 						<p v-if="comparacion && !hasState('cifra')">
 							El centro no informó esta sección en esos años.
 						</p>
@@ -125,7 +131,7 @@
 					</template>
 					<template v-else-if="!refused">
 						<p v-if="seccion.fecha && at >= 0">
-							{{ capitalized(dateName(seccion.serie, shown)) }}. {{ capitalized(originText(seccion.fechas[at].origen, seccion.fechas[at].fecha_corte)) }}.
+							{{ capitalized(isSince ? periodName(shown, true) : dateName(seccion.serie, shown)) }}. {{ capitalized(originText(source.origen, source.fecha_corte)) }}.
 						</p>
 						<p v-else>
 							El centro no informó {{ row ? 'la sección de esta fila' : 'esta sección' }} en {{ seccion.fecha ? dateName(seccion.serie, shown) : seccion.anio }}.
@@ -172,6 +178,20 @@
 						:serie="named.serie"
 						@move="move"
 						@settle="settle" />
+					<div
+						v-if="isOffered"
+						class="estadistica-consult__vista"
+						role="group"
+						aria-label="Meses">
+						<NcButton
+							v-for="one in [false, true]"
+							:key="one"
+							:aria-pressed="isAsked === one ? 'true' : 'false'"
+							:variant="isAsked === one ? 'primary' : 'tertiary'"
+							@click="isAsked === one || $emit('open', [...address, ...(one ? [SINCE] : [])])">
+							{{ one ? 'Desde enero' : 'Solo el mes' }}
+						</NcButton>
+					</div>
 					<NcSelect
 						v-if="comparing && !row && columnas.length"
 						class="estadistica-consult__columnas"
@@ -209,6 +229,7 @@
 						:fila="fila"
 						:mes="shown"
 						:anios="compared"
+						:isSince="isSince"
 						@go="compared.length ? toggleYear(Number($event.slice(0, 4))) : $emit('open', placeAt($event))" />
 				</div>
 				<div v-else-if="row && !refused" class="estadistica-consult__wait">
@@ -232,6 +253,7 @@
 						:hoja="seccion.hoja"
 						:seccion="seccion.seccion"
 						:at="at"
+						:fechas="isSince ? seccion.fechas.map(({ mes }) => mes) : []"
 						:mes="shown"
 						:serie="seccion.serie"
 						:evolucion="evolucion"
@@ -244,6 +266,9 @@
 					</p>
 					<p v-else class="estadistica-consult__hint">
 						Elige una fila para ver su detalle. El guion (–) significa «sin informar».
+						<template v-if="isSince && hasRow((one) => one.no_suman.some((reason) => reason !== null))">
+							{{ NOT_ADDED_HINT }}
+						</template>
 						<template v-if="hasRow((one) => one.cerrada)">
 							En gris, las filas que el formulario tiene cerradas.
 						</template>
@@ -282,6 +307,7 @@ import { hojaTitle, normalText } from '../../form-text.js'
 import { mdiArrowLeft } from '../../icons.js'
 import { cutName, dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
+import { canAdd, isNew, NEW_ROW_TITLE, NOT_ADDED_HINT, periodName, sourceSince } from './since.js'
 import { greyInWords } from './stops.js'
 import { isUnread } from './totals.js'
 
@@ -296,6 +322,9 @@ const COMPARE = 'comparar'
 
 /** What an address has after its sección when it opens a row, before the row's name. */
 const ROW = 'fila'
+
+/** What an address has last when it asks for the months of the year added from January. */
+const SINCE = 'desde-enero'
 
 /** The id of the choice that shows every column. */
 const ALL = 'todas'
@@ -332,6 +361,9 @@ export default {
 	data() {
 		return {
 			mdiArrowLeft,
+			NEW_ROW_TITLE,
+			NOT_ADDED_HINT,
+			SINCE,
 			/** GET rem/hojas, of the year shown. */
 			index: null,
 			/** The newest year with a figure of ours: the list opens in it, and it names the sección of an address with no year. */
@@ -348,6 +380,8 @@ export default {
 			/** GET rem/fila, of the row the address names, in the form of the year shown; null while the sección is open. And the years its page compares; none for one date. */
 			fila: null,
 			compared: [],
+			/** Whether those on screen are what the months add since January. */
+			isSince: false,
 			/** Why there is no table to show: {text, type}. */
 			refused: null,
 			/** Whether the year of the date asked for is still on its way: the table shows the date before. */
@@ -373,12 +407,27 @@ export default {
 			return this.seccion.letra ? `Sección ${this.seccion.letra}: ${text}` : text
 		},
 
+		/** Whether the address asks for the months from January, and what it has before that. */
+		isAsked() {
+			return this.place.at(-1) === SINCE
+		},
+
+		address() {
+			return this.isAsked ? this.place.slice(0, -1) : this.place
+		},
+
+		/** Whether the sección, or the row open, has months to add. */
+		isOffered() {
+			const answer = this.row ? this.fila : this.seccion
+			return answer !== null && this.dates.length > 0 && canAdd(answer)
+		},
+
 		/**
 		 * The place in words: the sección as the form of the year `de` names it, read in the form of `anio`. With no date in the
 		 * address, that is the serie's last year with a date up to the one asked, or its first.
 		 */
 		named() {
-			const [serie, hoja = '', seccion = ''] = this.place
+			const [serie, hoja = '', seccion = ''] = this.address
 			if (this.comparing) {
 				const anio = this.comparing.anios.at(-1)
 				return { serie, hoja, seccion, fecha: '', anio, de: Number(this.tail[3]) || anio }
@@ -392,12 +441,12 @@ export default {
 
 		/** The row the address opens, by its código or its number in the form of the year `de`; '' while it names none. */
 		row() {
-			return this.place[3] === ROW ? this.place[4] ?? '' : ''
+			return this.address[3] === ROW ? this.address[4] ?? '' : ''
 		},
 
 		/** What the address has after the sección, or the row open: the date, or the years compared. */
 		tail() {
-			return this.place.slice(this.row ? 5 : 3)
+			return this.address.slice(this.row ? 5 : 3)
 		},
 
 		/** The row's own text and the headings above it; one that says only «Total» takes them as its own. */
@@ -413,7 +462,7 @@ export default {
 		 */
 		comparing() {
 			const [view, years = '', month] = this.tail
-			const dates = this.datesOf(this.place[0])
+			const dates = this.datesOf(this.address[0])
 			if (view !== COMPARE || !dates.length) {
 				return null
 			}
@@ -428,6 +477,11 @@ export default {
 		choice() {
 			const [, years, month] = this.tail
 			return [COMPARE, years || this.comparing.kept.join(','), month || this.comparing.mes]
+		},
+
+		/** The choice of months, for the address of another place. */
+		asSince() {
+			return this.isAsked ? [SINCE] : []
 		},
 
 		/** The dates the slider stops at. */
@@ -453,6 +507,11 @@ export default {
 			return this.seccion.fechas.findIndex(({ mes }) => mes === this.shown)
 		},
 
+		/** Where the figures of the date shown come from. */
+		source() {
+			return this.isSince ? sourceSince(this.seccion.fechas, this.shown) : this.seccion.fechas[this.at]
+		},
+
 		/**
 		 * What the address of a sección of the list adds: the date chosen, or the list's year when that serie has no such date.
 		 * With none chosen, nothing in the newest year's list and its year in another's. A comparison keeps what it asks, and the
@@ -462,10 +521,10 @@ export default {
 			const { fecha } = this.named
 			const year = String(this.index.anio)
 			if (this.comparing) {
-				return [...this.choice, year]
+				return [...this.choice, year, ...this.asSince]
 			}
 			const isKept = fecha.startsWith(year) && this.datesOf(this.serie).includes(fecha)
-			return fecha === '' && this.index.anio === this.newest ? [] : [isKept ? fecha : year]
+			return [...(fecha === '' && this.index.anio === this.newest ? [] : [isKept ? fecha : year]), ...this.asSince]
 		},
 
 		/** The choices of columns: those under each heading of the form's first level, then all; none when every column fits. */
@@ -509,8 +568,17 @@ export default {
 
 		/** The years compared on screen, each with its source; null for one date. */
 		sources() {
-			const dates = this.compared.map((anio) => ({ anio, ...this.fila?.fechas.find(({ mes }) => mes === `${anio}${this.shown.slice(4)}`) }))
+			const dates = this.compared.map((anio) => {
+				const date = `${anio}${this.shown.slice(4)}`
+				return { anio, ...(this.fila && this.isSince ? sourceSince(this.fila.fechas, date) : this.fila?.fechas.find(({ mes }) => mes === date)) }
+			})
 			return this.comparacion?.anios ?? (this.fila && dates.length ? dates : null)
+		},
+
+		/** The month compared, or January to it. */
+		cut() {
+			const month = this.shown.slice(5)
+			return `${this.isSince && month !== '01' ? 'enero a ' : ''}${cutName(this.seccion.serie, month)}`
 		},
 
 		/** Where the figures of the years compared come from, with the years of each when they are of several. */
@@ -590,13 +658,14 @@ export default {
 
 	methods: {
 		capitalized,
-		cutName,
 		dateName,
 		greyInWords,
 		hojaTitle,
+		isNew,
 		isUnread,
 		normalText,
 		originText,
+		periodName,
 
 		datesOf(serie) {
 			return this.index.series.find((one) => one.serie === serie)?.fechas ?? []
@@ -652,11 +721,12 @@ export default {
 			return once(this.filas, `${fila}/${anio}`, () => ocsGet('rem/fila', { anio, serie, hoja, seccion, fila, ...(de !== anio && { de }) }))
 		},
 
-		askComparacion() {
+		/** @param {boolean} isSince whether to add each year's months from January */
+		askComparacion(isSince) {
 			const { anios, mes } = this.comparing
 			const { serie, hoja, seccion, anio, de } = this.named
 			const columna = Number(this.tail[4]) || undefined
-			const params = { anios: anios.join(','), mes: Number(mes), serie, hoja, seccion, ...(columna && { columna }), ...(de !== anio && { de }) }
+			const params = { anios: anios.join(','), mes: Number(mes), serie, hoja, seccion, ...(columna && { columna }), ...(de !== anio && { de }), ...(isSince && { desde_enero: true }) }
 			return once(this.comparaciones, JSON.stringify(params), () => ocsGet('rem/comparacion', params))
 		},
 
@@ -703,8 +773,9 @@ export default {
 			}
 			Object.assign(this, { refused: null, isWaiting: true })
 			try {
-				const asked = this.place.length > 0 && this.askSeccion(anio)
-				const asSection = this.comparing && !row && this.askComparacion()
+				const asked = this.address.length > 0 && this.askSeccion(anio)
+				// The sección says whether its months are added; its refusal is told once, below.
+				const asSection = this.comparing && !row && (this.isAsked ? asked.then((one) => this.askComparacion(canAdd(one)), () => null) : this.askComparacion(false))
 				const opened = row && this.askFila(anio)
 				const index = await this.askIndex(anio)
 				if (asking !== this.asked) {
@@ -731,6 +802,7 @@ export default {
 					if (asking === this.asked) {
 						Object.assign(this, { seccion: answer, comparacion, fila, compared })
 						this.shown = this.mes
+						this.isSince = this.isAsked && this.isOffered
 					}
 				}
 				if (asking !== this.asked) {
@@ -779,7 +851,7 @@ export default {
 		 */
 		sectionPlace(row, ...tail) {
 			const { serie, hoja, seccion } = this.named
-			return [serie, hoja, seccion, ...row, ...tail]
+			return [serie, hoja, seccion, ...row, ...tail, ...this.asSince]
 		},
 
 		/**
@@ -805,7 +877,7 @@ export default {
 			const when = this.comparing
 				? [...this.choice, String(anio), ...(columna ? [String(columna)] : [])]
 				: [this.at < 0 ? String(anio) : this.shown]
-			this.$emit('open', [serie, hoja, seccion, ROW, name, ...when])
+			this.$emit('open', [serie, hoja, seccion, ROW, name, ...when, ...this.asSince])
 		},
 
 		/**
@@ -835,7 +907,7 @@ export default {
 		/** @param {number} columna of the form shown, which names the sección too */
 		compareColumn(columna) {
 			const { serie, hoja, seccion, anio } = this.seccion
-			this.$emit('open', [serie, hoja, seccion, ...this.choice, String(anio), String(columna)])
+			this.$emit('open', [serie, hoja, seccion, ...this.choice, String(anio), String(columna), ...this.asSince])
 		},
 
 		/**
@@ -985,6 +1057,15 @@ export default {
 .estadistica-consult__volver :deep(.button-vue__text) {
 	text-align: start;
 	white-space: normal;
+}
+
+.estadistica-consult__nueva {
+	padding: 1px 6px;
+	border-radius: var(--border-radius-small);
+	background-color: var(--color-primary-element-light);
+	color: var(--color-primary-element-light-text);
+	font-size: var(--font-size-small, 13px);
+	font-weight: normal;
 }
 
 .estadistica-consult__encima {

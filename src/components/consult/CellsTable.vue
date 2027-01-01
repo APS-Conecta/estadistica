@@ -4,8 +4,9 @@
 -->
 <!--
 	Columns of a row as a table, a line for each and a date or a year for each of
-	its figures. A cell that does not compare is grey, and its title says why;
-	with no figure it is blank, «–» or «‡» as its estado says. A table that does
+	its figures. A cell that does not compare is grey, and its title says why, as
+	that of a sum with a month missing or of months not added; with no figure it
+	is blank, «–» or «‡» as its estado says. A table that does
 	not fit scrolls sideways with its names in view. With isShaded, one colour
 	goes from light to dark up to the table's highest figure, under the number.
 -->
@@ -40,7 +41,7 @@
 						:title="cell.why">
 						<span v-if="cell.estado === 'no_comparable'" class="hidden-visually">no comparable</span>
 						<template v-else>
-							{{ cell.text }}
+							{{ cell.text }}<span v-if="cell.estado === 'no_se_suma'" class="hidden-visually">no se suma</span>
 						</template>
 					</td>
 				</tr>

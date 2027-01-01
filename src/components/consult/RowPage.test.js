@@ -20,7 +20,7 @@ function index(anio) {
 	] }
 }
 
-const fila = (fila, codigo, niveles, more = {}) => ({ fila, niveles, codigo, encabezado: false, cerrada: false, total: codigo === null, sin_columna: false, ilegibles: [], suma: [], celdas: [4], cifras: [[1]], ...more })
+const fila = (fila, codigo, niveles, more = {}) => ({ fila, niveles, codigo, encabezado: false, cerrada: false, total: codigo === null, sin_columna: false, ilegibles: [], suma: [], celdas: [4], no_suman: ['existencias'], cifras: [[1]], ...more })
 function seccion(anio) {
 	return {
 		anio,
@@ -34,7 +34,7 @@ function seccion(anio) {
 		fechas: CUTS.filter((mes) => mes.startsWith(anio)).map((mes) => ({ mes, origen: DEIS, fecha_corte: mes })),
 		tablas: [{ columnas: [{ columna: 4, niveles: ['TOTAL'] }], filas: [
 			fila(13, 'P6221000', ['TRASTORNOS', 'Personas en control']),
-			fila(21, null, ['Cerrada'], { total: false, cerrada: true, celdas: [], cifras: [[]] }),
+			fila(21, null, ['Cerrada'], { total: false, cerrada: true, celdas: [], no_suman: [], cifras: [[]] }),
 			fila(30, null, ['TOTAL']),
 		] }],
 	}
@@ -47,6 +47,7 @@ function column(columna, niveles, values, more = {}) {
 		niveles,
 		cifras: values.map((value) => typeof value === 'string' ? null : value),
 		estados: values.map((value) => typeof value === 'string' ? value : value === null ? 'sin_informar' : 'cifra'),
+		no_suma: 'existencias',
 		antes: null,
 		despues: null,
 		...more,

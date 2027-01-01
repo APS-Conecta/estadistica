@@ -175,6 +175,26 @@ final class AddedMonthsTest extends TestCase {
 		}
 	}
 
+	/** A06 A.1 «TOTAL» is the row it was, but adds one the list has not. */
+	public function testATotalOfANewerFormIsNotAddedWhereItAddsANewRow(): void {
+		$form = self::official('A', 2027);
+		$n = self::row($form, 'A06', '06020208');
+		foreach ($form['A06']['secciones'] as &$seccion) {
+			foreach ($seccion['tablas'] as &$tabla) {
+				$tabla['filas'] = array_map(static fn (array $fila): array => $fila['fila'] === $n ? ['niveles' => ['OTRO', 'Texto']] + $fila : $fila, $tabla['filas']);
+			}
+		}
+		$total = 22;
+
+		self::assertNull(self::of('A', 2027, 'A06', 'A.1')[$total][4]);
+		self::assertSame([null, AddedMonths::NOT_REVIEWED], [
+			self::of('A', 2028, 'A06', 'A.1', [2028 => self::official('A', 2027)])[$total][4],
+			self::of('A', 2028, 'A06', 'A.1', [2028 => $form])[$total][4],
+		]);
+		$forms = static fn (int $year): array => $year === 2028 ? $form : self::official('A', $year);
+		self::assertSame([$total => [4 => AddedMonths::NOT_REVIEWED]], AddedMonths::of($forms, 2028, 'A', 'A06', 'A.1', [$total => [4]]), 'asked alone too');
+	}
+
 	/** The form of 2026 taken for the one of 2025: a row with another text is not the one the list read, and no new one either. */
 	public function testARowOfAnOlderFormFollowsTheListOnlyWhenItIsTheSame(): void {
 		$form = self::official('A', 2026);

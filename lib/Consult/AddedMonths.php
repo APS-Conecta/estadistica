@@ -31,7 +31,8 @@ final class AddedMonths {
 
 	/**
 	 * Why the months of each cell of a sección are not added; null where they
-	 * are. A total's are when those of every cell it adds are.
+	 * are. A total's are when those of every cell it adds are, in a form newer than
+	 * the list those it adds there too.
 	 *
 	 * @param Closure(int): array<array-key, Hoja> $forms a year's hojas of $serie; none when it has no form
 	 * @param string $seccion its name in the form of $anio (RemForm::keyed())
@@ -57,7 +58,43 @@ final class AddedMonths {
 			}
 		}
 
+		$totals = $anio > $listed ? array_filter($followed['anios'][$anio] ?? [], static fn (array $row): bool => end($row)['fila']['codigo'] === null) : [];
+		foreach ($totals === [] ? [] : self::totalsWithANewTerm($totals, $forms, $anio, $serie) as $n => $row) {
+			foreach ($row as $columna => $reason) {
+				$reasons[$n][$columna] ??= $reason;
+			}
+		}
+
 		return $reasons;
+	}
+
+	/**
+	 * The cells of these totals of a form newer than the list that add in it one
+	 * whose months are not added: the list read the same total without it.
+	 *
+	 * @param array<int, array<int, Celda>> $totals
+	 * @param Closure(int): array<array-key, Hoja> $forms
+	 * @return array<int, array<int, string>> each NOT_REVIEWED
+	 */
+	private static function totalsWithANewTerm(array $totals, Closure $forms, int $anio, string $serie): array {
+		$terms = array_map(static fn (array $row): array => array_map(static fn (array $cell): array => RemForm::termsOf(...$cell), $row), $totals);
+		$wanted = array_column(array_merge(...array_merge(...array_map(array_values(...), $terms))), 0, 0);
+		$added = [];
+		foreach ($forms($anio) as $hoja => $form) {
+			foreach (RemForm::keyed($form) as $key => $seccion) {
+				$filas = array_filter(array_merge(...array_column($seccion['tablas'], 'filas')), static fn (array $fila): bool => isset($wanted[$fila['codigo'] ?? '']));
+				$reasons = $filas === [] ? [] : self::of($forms, $anio, $serie, (string)$hoja, (string)$key, array_map(array_values(...), array_column($filas, 'celdas', 'fila')));
+				foreach ($filas as $fila) {
+					$added[$fila['codigo']] = array_map(static fn (int $columna): bool => $reasons[$fila['fila']][$columna] === null, $fila['celdas']);
+				}
+			}
+		}
+		$isAdded = static fn (array $term): bool => $added[$term[0]][$term[1]] ?? false;
+
+		return array_map(static fn (array $row): array => array_map(
+			static fn (): string => self::NOT_REVIEWED,
+			array_filter($row, static fn (array $cell): bool => array_filter($cell, $isAdded) !== $cell),
+		), $terms);
 	}
 
 	/**
