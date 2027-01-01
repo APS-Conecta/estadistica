@@ -48,6 +48,8 @@ And its slider (#289), over the forms of 2017 and 2026: dragged with the mouse, 
 arrows of the keyboard, it passes through every date, each in its year's own form; a drag is one step of the history;
 the table stays scrolled where it was, and dimmed while a year is on its way; and «Solo filas con datos» leaves the rows
 with a figure. The form's own «Total» has the sum of the rows its formula names, and says which, in each form (#290).
+And its search (#296): a question gives a list, whose rows the keyboard reaches and Back returns to, or opens the row
+clearly better than the rest or the sección it names; no match and a failure say so; and no address has the question.
 
 And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
 Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
@@ -1262,7 +1264,7 @@ def rem_page(page, where):
     failures += says(
         page,
         where,
-        "Elige una hoja y una sección para ver las cifras del centro.",
+        "Escribe tu pregunta arriba, o elige una hoja por su número y título.",
         "Back from P6 A.1",
     )
     page.go_forward()
@@ -2170,6 +2172,115 @@ def rem_since(page, where):
     finally:
         forget_serie_p(SERIE_A_MONTHS, "A")
         psql(aside.format("A", "~", METAS_YEAR))
+
+
+def rem_search(page, where):
+    """The search of «Consultar el REM» (#296) over SERIE_P: a list, by the keyboard alone, and a row of it and Back; a row
+    that opens at once, with the others that fit; a hoja; no match; and a failure. At 1280 and 390 px."""
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 800})
+    box = page.get_by_role("searchbox", name="Pregunta al REM")
+    titles = page.locator(".estadistica-halladas h3")
+    route = "/apps/estadistica/api/v1/rem/buscar"
+
+    def ask(question):
+        """Asks with Enter; the question is in the body of a POST and not in its address."""
+        box.fill(question)
+        with page.expect_request(f"**{route}*") as sent:
+            box.press("Enter")
+        request = sent.value
+        asked = (request.method, request.url.endswith(route), request.post_data_json)
+        if asked != ("POST", True, {"pregunta": question}):
+            failures.append(f"{where}: «{question}» is asked as {asked}")
+
+    def is_at(address, how):
+        try:
+            page.wait_for_function(
+                "(address) => location.hash === address", arg=address, timeout=30_000
+            )
+        except PlaywrightTimeout:
+            at = page.evaluate("() => location.hash")
+            failures.append(f"{where}: {how}, the address is {at}, not {address}")
+
+    def shows(what, text, how):
+        try:
+            expect(what).to_contain_text(text, timeout=30_000)
+        except AssertionError as error:
+            failures.append(f"{where}: {how}: {' '.join(str(error).split())[:300]}")
+
+    open_address(page, "#/rem")
+    start = page.locator(".estadistica-consult__start")
+    shows(start, "¿Qué quieres saber del REM?", "the first screen")
+    if start.get_by_role("button").count() != 6:
+        failures.append(f"{where}: the first screen has no six questions to try")
+    failures += letters(page, f"{where} the search's first screen")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-inicio.png"))
+
+    question = "personas en control en el programa de salud mental"
+    ask(question)
+    shows(titles, f"con «{question}»", "the list")
+    is_at("#/rem/buscar", "with a list")
+    row = page.locator(".estadistica-halladas tbody tr").filter(has_text="1.004")
+    shows(row, "Número de personas en control en el programa", "the main row of P6 A.1")
+    shows(row, "30 de junio de 2026", "the date of its newest figure")
+    failures += letters(page, f"{where} the list at 1280 px")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-lista.png"))
+    # From the title, which has the focus, the next stop is the first row.
+    first = page.locator(".estadistica-halladas tbody button").first
+    try:
+        expect(titles).to_be_focused(timeout=30_000)
+        page.keyboard.press("Tab")
+        expect(first).to_be_focused(timeout=30_000)
+    except AssertionError as error:
+        failures.append(f"{where}: the list by keyboard: {str(error)[:300]}")
+    row.get_by_role("button").focus()
+    page.keyboard.press("Enter")
+    is_at("#/rem/P/P6/A.1/fila/P6221000/2026-06", "a row of the list")
+    shows(page.locator(".estadistica-fila__total").first, "1.004", "that row's page")
+    if box.input_value() != question:
+        failures.append(f"{where}: the box of a row's page has {box.input_value()!r}")
+    page.go_back()
+    is_at("#/rem/buscar", "Back from a row")
+    shows(titles, f"con «{question}»", "Back from a row")
+
+    ask("población en control con método de regulación de fertilidad")
+    shows(titles, "regulación de fertilidad", "a second question")
+    ask("dislipidemia en control")
+    is_at("#/rem/P/P4/A/fila/P4150603/2026", "a row clearly better than the rest")
+    shows(
+        page.locator(".estadistica-consult__header h3"), "Dislipidemia", "the row open"
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-fila.png"))
+
+    ask("P6 sección A.1")
+    is_at("#/rem/P/P6/A.1", "a sección by its name")
+
+    ask("xqzt")
+    shows(titles, "No encontré esas palabras en el REM", "a question of no row")
+    page.get_by_role("button", name="Serie P", exact=True).click()
+    if not page.get_by_role("button", name=re.compile("^P6 ?Población")).is_visible():
+        failures.append(f"{where}: with no row found, no hoja is offered by its title")
+
+    ASKED_REFUSALS.append(route)
+    page.route(f"**{route}*", lambda one: one.abort())
+    ask("asma")
+    failures += says(
+        page,
+        where,
+        "No se pudo buscar. Revisa la conexión e inténtalo de nuevo.",
+        "a question with no connection",
+    )
+    page.unroute(f"**{route}*")
+    ASKED_REFUSALS.remove(route)
+
+    page.set_viewport_size({"width": 390, "height": 800})
+    ask(question)
+    shows(titles, f"con «{question}»", "the list at 390 px")
+    failures += letters(page, f"{where} the list at 390 px")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-buscar-telefono.png"))
+    page.set_viewport_size(size)
+    return failures
 
 
 def rem_since_walk(page, where):
@@ -4111,6 +4222,7 @@ def main():
             failures += rem_row(page, "chromium")
             failures += rem_row_years(page, "chromium")
             failures += rem_since(page, "chromium")
+            failures += rem_search(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -4196,6 +4308,7 @@ def main():
             failures += rem_row(page, "firefox")
             failures += rem_row_years(page, "firefox")
             failures += rem_since(page, "firefox")
+            failures += rem_search(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
@@ -4284,6 +4397,9 @@ def main():
     )
     print(
         "ok    «Consultar el REM» opens P6 A.1 from its list and from its address with the seeded figures under the form's headings, by heading group or whole, the list and the table scrolling on their own, and says what the form does not have, in Chromium and Firefox"
+    )
+    print(
+        "ok    «Consultar el REM» answers a question with a list or with the row clearly better, by the keyboard too, says when there is none and when it could not ask, and keeps the question out of the address, in Chromium and Firefox"
     )
     print(
         "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"

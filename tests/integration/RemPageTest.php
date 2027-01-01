@@ -109,10 +109,14 @@ final class RemPageTest extends RemTestCase {
 			Server::get(RemController::class)->fila(2025, 'D', 'D15', 'A', '15000010')->getData(),
 			['grupos' => Server::get(RemController::class)->fila(2026, 'P', 'P6', 'A.1', self::MAIN)->getData()['grupos']],
 		);
+		$answers['buscar'] = array_replace(
+			Server::get(RemController::class)->buscar('15000010')->getData(),
+			['lugar' => Server::get(RemController::class)->buscar('D15')->getData()['lugar']],
+		);
 		self::load(2026, 'D', self::yearForm('Varones', 'Otra fila'), self::deis(6, '15000010', [1 => '1']));
 		$answers['comparacion'] = self::comparacion('2017,2026', 6, 'D', 'D15', 'A');
 		foreach ($answers as $route => $answer) {
-			$data = $spec['paths']["/ocs/v2.php/apps/estadistica/api/v1/rem/$route"]['get']['responses']['200']['content']['application/json']['schema']['properties']['ocs']['properties']['data'];
+			$data = $spec['paths']["/ocs/v2.php/apps/estadistica/api/v1/rem/$route"][$route === 'buscar' ? 'post' : 'get']['responses']['200']['content']['application/json']['schema']['properties']['ocs']['properties']['data'];
 			self::assertSame($keys($data), $served($answer), $route);
 		}
 	}

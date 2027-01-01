@@ -116,7 +116,7 @@ describe('Consult', () => {
 
 	it('lists the hojas of a serie, and an open one\'s secciones, saying which have no figure', async () => {
 		const wrapper = await open([])
-		expect(wrapper.text()).toContain('Elige una hoja y una sección')
+		expect(wrapper.text()).toContain('elige una hoja por su número y título')
 		expect(wrapper.find('[aria-pressed="true"]').text(), 'the first serie with a form').toBe('D')
 		await wrapper.find('[aria-label="Serie P"]').trigger('click')
 		const hojas = () => wrapper.findAll('[aria-expanded]')
