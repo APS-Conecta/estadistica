@@ -120,6 +120,9 @@ const SEXES = [
 	[/^ambos sexos$/i, 'de ambos sexos', 'de ambos sexos'],
 ]
 
+/** Whether what the form has not is a sex, not an age or a column. */
+const isSex = (one) => ['hombres', 'mujeres'].includes(one)
+
 /** A heading that only says that ages or totals come under it. */
 const OVER_ALL = /^(rango|grupo|total)/i
 
@@ -225,7 +228,8 @@ export default {
 			const period = periodName(this.mes, this.isSince)
 			const figures = cosas.flatMap((columnas) => this.figuresOf(columnas)).join(' ')
 			return {
-				title: titles[cosas.length] ?? 'El REM no cruza esos datos.',
+				// A row not told apart by sex is still the answer.
+				title: titles[cosas.length || Number(faltan.every(isSex))] ?? 'El REM no cruza esos datos.',
 				text: [
 					cosas.length > 1 && 'Los cuenta en columnas separadas, y la app no estima lo que falta.',
 					figures && (this.years.length ? `${period.startsWith('enero a ') ? 'De' : 'En'} ${period}, ${figures}` : figures),
@@ -238,12 +242,12 @@ export default {
 		absences() {
 			const { faltan, edades } = this.fila.marcas
 			const form = `El formulario de ${this.fila.anio}`
-			const ages = faltan.filter((one) => /[a-z]/.test(one) && !['hombres', 'mujeres'].includes(one))
+			const ages = faltan.filter((one) => /[a-z]/.test(one) && !isSex(one))
 			return [
 				ages.length && (edades.length
 					? `${form} no tiene en esta fila la edad ${list(ages.map((age) => `«${ageInWords(age)}»`))}. Las que tiene son: ${list(edades.map(normalText))}.`
 					: `${form} no separa esta fila por edad.`),
-				faltan.some((one) => ['hombres', 'mujeres'].includes(one)) && `${form} no separa esta fila por sexo.`,
+				faltan.some(isSex) && `${form} no separa esta fila por sexo.`,
 				faltan.some((one) => /^[\d.]+$/.test(one)) && `${form} no tiene en esta fila, con el mismo título, una columna que pediste.`,
 			].filter(Boolean)
 		},

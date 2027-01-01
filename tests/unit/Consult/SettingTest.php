@@ -29,9 +29,17 @@ final class SettingTest extends TestCase {
 		yield 'over an age' => ['mayores de 65', $of('mayor de 65 anos')];
 		yield 'fewer years than' => ['con menos de 5 años', $of('menor de 5 anos')];
 		yield 'one age' => ['niños de 12 años', $of('12 anos')];
+		yield 'one age with no «de»' => ['mujeres 15 años en salud mental', $of('15 anos') + ['sexo' => 'mujeres']];
+		yield 'one age at the end' => ['salud mental 12 años', $of('12 anos')];
+		yield 'up to an age' => ['niños hasta 9 años en control', $of('hasta 9 anos')];
 		yield 'two ages' => ['de 10 a 14 años y de 15 a 19 años', ['edades' => ['10 a 14 anos', '15 a 19 anos']]];
 		yield 'an age upside down' => ['de 19 a 15 años', []];
 		yield 'a time is no age' => ['controles de los últimos 12 meses, hace 2 años', []];
+		yield 'the last years are no age' => ['salud mental en los últimos 5 años', []];
+		yield 'in some years is no age' => ['controles en 2 años', []];
+		yield 'during some years is no age' => ['controles durante 3 años', []];
+		yield 'a date is no age' => ['salud mental 01-06-2026', ['anios' => [2026], 'desde_enero' => true]];
+		yield 'a date is no age, its year first' => ['salud mental 2026-01-06', ['anios' => [2026], 'desde_enero' => true]];
 		yield 'a day is no age' => ['salud mental 1 a 30 de junio', ['mes' => 6]];
 		yield 'a código and a hoja are no age' => ['P6221600 P6 A05', []];
 

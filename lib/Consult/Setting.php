@@ -22,15 +22,17 @@ final class Setting {
 	private const UNIT = 'anos?|mes(?:es)?|dias?';
 
 	/**
-	 * An age, as the form's own (ColumnGroups): «15 a 19 años», «entre 12 y 13», «80 y más», «menores de 5», «de 12 años». One
-	 * number alone needs its unit and a «de»: «los últimos 12 meses» is a time, and so is «1 a 30 de junio».
+	 * An age, as the form's own (ColumnGroups): «15 a 19 años», «entre 12 y 13», «80 y más», «menores de 5», «de 12 años»,
+	 * «12 años», «hasta 9 años». One number alone needs its unit and, but for years, a «de»: «los últimos 12 meses» is a
+	 * time, and so are «hace 2 años» and «1 a 30 de junio». «01-06-2026» is a date.
 	 */
 	private const AGE = '/\b(?:'
-		. '(?:(?<entre>entre )|de )?(?<from>\d{1,3})(?: (?<fromUnit>' . self::UNIT . '))?(?: ?- ?| al? | hasta |(?(entre) y |(?!)))(?<to>\d{1,3})\b(?: (?<toUnit>' . self::UNIT . '))?'
+		. '(?:(?<entre>entre )|de )?(?<!\d-)(?<from>\d{1,3})(?: (?<fromUnit>' . self::UNIT . '))?(?: ?- ?| al? | hasta |(?(entre) y |(?!)))(?<to>\d{1,3})\b(?!-\d)(?: (?<toUnit>' . self::UNIT . '))?'
 		. '|(?:de )?(?<open>\d{1,3})(?: (?<openUnit>' . self::UNIT . '))? [yo] mas\b(?: (?<moreUnit>' . self::UNIT . '))?'
 		. '|(?<sign>menor|mayor)(?:es)?(?: de| a)? (?<limit>\d{1,3})\b(?: (?<limitUnit>' . self::UNIT . '))?'
 		. '|(?<than>menos|mas) de (?<count>\d{1,3}) (?<countUnit>' . self::UNIT . ')'
 		. '|(?:de|con|tienen?) (?<one>\d{1,3}) (?<oneUnit>' . self::UNIT . ')'
+		. '|(?<!\bhace |\bultimos |\ben |\bdurante )(?<upTo>hasta )?(?<years>\d{1,3}) (?<yearsUnit>anos?)'
 		. ')\b(?! de (?:' . self::MONTH . ')\b)/';
 
 	private const MONTH = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre';
@@ -77,8 +79,8 @@ final class Setting {
 
 	/**
 	 * An age in the words of AGE's own canon, which ColumnGroups reads: «15 a
-	 * 19 anos», «80 anos y mas», «menor de 5 anos», «1 ano»; null when it goes
-	 * backwards.
+	 * 19 anos», «80 anos y mas», «menor de 5 anos», «hasta 9 anos», «1 ano»;
+	 * null when it goes backwards.
 	 *
 	 * @param array<array-key, ?string> $is
 	 */
@@ -103,6 +105,7 @@ final class Setting {
 			$is['open'] !== null => $of($is['open'], $is['openUnit'] ?? $is['moreUnit']) . ' y mas',
 			$is['sign'] !== null => $is['sign'] . ' de ' . $of((string)$is['limit'], $is['limitUnit']),
 			$is['than'] !== null => ($is['than'] === 'menos' ? 'menor' : 'mayor') . ' de ' . $of((string)$is['count'], $is['countUnit']),
+			$is['years'] !== null => (string)$is['upTo'] . $of($is['years'], $is['yearsUnit']),
 			default => $of((string)$is['one'], $is['oneUnit']),
 		};
 	}
