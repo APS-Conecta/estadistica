@@ -33,8 +33,8 @@ final class ManualTest extends TestCase {
 
 	/** The ones DEIS itself ends with no full stop, in their last words. */
 	private const ENDS = [
-		'A 2026' => ['A01 H', 'A03 D.2', 'A04 C', 'A04 R', 'A06 G', 'A08 Q', 'A09 E', 'A19a A.2', 'A19a A.4', 'A19a D', 'A21 C.1.2', 'A27 J', 'A28 B.6', 'A32 C'],
-		'A 2027' => ['A04 C', 'A04 Q', 'A05 U', 'A08 Q', 'A19a A.4', 'A19a D', 'A27 J', 'A28 A.10', 'A28 B.6', 'A33 C'],
+		'A 2026' => ['A01 H', 'A03 D.2', 'A04 C', 'A04 R', 'A06 G', 'A08 O', 'A08 Q', 'A09 E', 'A19a A.2', 'A19a A.4', 'A19a D', 'A21 C.1.2', 'A27 J', 'A28 B.6', 'A32 C'],
+		'A 2027' => ['A04 C', 'A04 Q', 'A05 U', 'A08 O', 'A08 Q', 'A19a A.4', 'A19a D', 'A27 J', 'A28 A.10', 'A28 B.6', 'A33 C'],
 		'BS 2026' => ['B17 S'],
 		'BS 2027' => ['B17 O'],
 		'P 2027' => ['P5 A.1', 'P7 C'],
@@ -95,7 +95,7 @@ final class ManualTest extends TestCase {
 		self::assertSame($manual['titulo'], $documents[$anio][$serie]['titulo']);
 		self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $documents[$anio][$serie]['sha256']);
 		self::assertSame(array_keys($hojas), array_keys($texts));
-		$without = $open = $cut = [];
+		$without = $open = $cut = $rules = [];
 		foreach ($hojas as $hoja => $form) {
 			$secciones = RemForm::keyed($form);
 			self::assertSame(array_keys(array_intersect_key($secciones, $texts[$hoja])), array_keys($texts[$hoja]), "$hoja: its secciones, in its order");
@@ -107,6 +107,9 @@ final class ManualTest extends TestCase {
 				self::assertContains($entry['pagina'], range(1, $manual['paginas']), $name);
 				foreach ($entry['texto'] as $paragraph) {
 					self::assertDoesNotMatchRegularExpression('/^\s|\s$|\s{2}|[^\S ]|\p{C}|^Secci[oó]n [A-Z][\d.]*:|MANUAL REM 20/u', $paragraph, $name);
+					if (preg_match('/Reglas (de )?consistencia:?$|^R\.\d+:/u', $paragraph) === 1) {
+						$rules[] = "$name: " . mb_substr($paragraph, -40);
+					}
 				}
 				if (isset($entry['sigue'])) {
 					$cut[$name] = $entry['sigue'];
@@ -116,6 +119,7 @@ final class ManualTest extends TestCase {
 				}
 			}
 		}
+		self::assertSame([], $rules, 'the consistency rules are another part of the manual');
 		self::assertSame(self::WITHOUT["$serie $anio"] ?? [], $without);
 		self::assertSame(self::ENDS["$serie $anio"] ?? [], $open, 'any other ends at the end of a sentence');
 		self::assertSame(self::CUT["$serie $anio"] ?? [], $cut);

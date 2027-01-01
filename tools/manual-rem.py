@@ -90,7 +90,10 @@ OPERATIONAL = re.compile(
     r"Definici[oó]n(es)? (conceptuales y )?operacional(es)?\W*", re.IGNORECASE
 )
 CONCEPTUAL = re.compile(r"Definici[oó]n(es)? conceptual(es)?\W*", re.IGNORECASE)
-RULES = re.compile(r"Reglas? de consistencia\b.*", re.IGNORECASE)
+# A21 H and I have it without «de», and A33 E of 2027 in two lines: «Reglas de | consistencia».
+RULES = re.compile(r"Reglas? (de$|(de )?consistencia\b.*)", re.IGNORECASE)
+# A08 O has it with no bold, at the end of a line of its text.
+PLAIN_RULES = "Reglas de consistencia"
 PARTS = (OPERATIONAL, CONCEPTUAL, RULES)
 TABLE = re.compile(r"Tabla\b")
 ITEM = re.compile(r"[•▪\-–*]\s|o\s(?=[A-ZÁÉÍÓÚ])|[A-Za-z]?\.?\d{1,2}[.):]\s|[a-z]\)\s")
@@ -127,7 +130,9 @@ class Line:
 
     def is_part(self, *kinds):
         """Whether it is the heading of one of these parts of a sección."""
-        return self.is_bold and any(kind.fullmatch(self.text) for kind in kinds)
+        return (self.is_bold or self.text == PLAIN_RULES) and any(
+            kind.fullmatch(self.text) for kind in kinds
+        )
 
 
 def split(chunks):
