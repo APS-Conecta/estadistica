@@ -115,23 +115,34 @@ export default {
 			return [...new Set(names)].map((name) => ({ name, dates: names.filter((one) => one === name).length }))
 		},
 
+		/** The years with a date whose figure DEIS's file does not let the app know. */
+		unread() {
+			return [...new Set(this.fechas.filter((_, i) => this.columna.estados[i] === 'ilegible').map((fecha) => fecha.slice(0, 4)))]
+		},
+
 		/** What its figures say, and only that: a date that does not compare, or cannot be read, is not a blank nor a 0. */
 		figures() {
-			const { highest, columna: { cifras, estados } } = this
+			const { highest, unread, columna: { cifras, estados } } = this
 			if (highest === null) {
+				if (unread.length) {
+					return 'Aquí no hay cifras que se puedan leer.'
+				}
 				return this.isBlank ? 'El centro no tiene cifras en esta fila.' : 'Aquí no hay cifras en las fechas que se comparan.'
 			}
 			if (cifras.some(Boolean)) {
-				return `El más alto: ${figure(highest.value)}, ${this.serie === 'P' ? 'al' : 'en'} ${dateName(this.serie, highest.fecha)}.`
+				return `El más alto${unread.length ? ' de las fechas que se pueden leer' : ''}: ${figure(highest.value)}, ${this.serie === 'P' ? 'al' : 'en'} ${dateName(this.serie, highest.fecha)}.`
 			}
-			return estados.every((estado) => ['cifra', 'sin_informar'].includes(estado))
-				? 'Todas las cifras informadas son 0.'
-				: 'Todas las cifras de las fechas que se comparan son 0.'
+			const which = [
+				!estados.every((estado) => ['cifra', 'sin_informar', 'ilegible'].includes(estado)) && 'se comparan',
+				unread.length && 'se pueden leer',
+			].filter(Boolean).join(' y ')
+			return which ? `Todas las cifras de las fechas que ${which} son 0.` : 'Todas las cifras informadas son 0.'
 		},
 
 		summary() {
-			const { antes, despues } = this.columna
-			return [this.figures, antes && limitInWords(antes, 'desde'), despues && limitInWords(despues, 'hasta')].filter(Boolean).join(' ')
+			const { unread, columna: { antes, despues } } = this
+			const file = unread.length > 0 && `El archivo del DEIS no permite saber la cifra de ${new Intl.ListFormat('es').format(unread)}.`
+			return [this.figures, file, antes && limitInWords(antes, 'desde'), despues && limitInWords(despues, 'hasta')].filter(Boolean).join(' ')
 		},
 	},
 

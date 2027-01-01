@@ -1,8 +1,8 @@
 # ADR-0012 — A form version is a checked pair, kept as published
 
 - **Status:** accepted (2026-12-22)
-- **Affects:** `lib/Form/FormVersions.php`, `lib/Form/FormCheck.php`, `lib/Form/HandLoad.php`, `lib/BackgroundJob/RemJob.php`,
-  `lib/Controller/AdminController.php`
+- **Affects:** `lib/Form/FormVersions.php`, `lib/Form/FormCheck.php`, `lib/Form/HandLoad.php`, `lib/Catalog/Catalog.php`,
+  `lib/BackgroundJob/RemJob.php`, `lib/Controller/AdminController.php`
 
 ## Context
 
@@ -30,6 +30,9 @@
 - **`'has_internet_connection' => false`** makes no call.
 - **A pair is also loaded by hand** (`HandLoad::load`), from the caller's own Files: the form keeps DEIS's file name,
   which is the version it is checked and kept under by the same `FormVersions::add`. «Formularios del DEIS» serves it.
+- **A held version is read at once** (`Catalog::readHeldVersions`), at the end of each daily look and of a load by hand:
+  the search of «Consultar el REM» has its rows before anyone opens its year. One that cannot be read is logged, and
+  stops no other.
 
 ## Consequences
 

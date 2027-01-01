@@ -119,6 +119,7 @@ final class FormVersionsTest extends RemTestCase {
 			Server::get(IAppManager::class),
 			// Stopped, so two looks leave the same status.
 			$time ?? $this->clockAt(1_700_000_000),
+			$logger === null ? Server::get(Catalog::class) : new Catalog($this->db(), Server::get(ITempManager::class), Server::get(ITimeFactory::class), $logger, Server::get(FormVersions::class)),
 		);
 	}
 
@@ -556,7 +557,7 @@ final class FormVersionsTest extends RemTestCase {
 	}
 
 	private function handLoad(): HandLoad {
-		return new HandLoad(Server::get(IRootFolder::class), $this->sessionOf($this->byHandUser()), Server::get(ITempManager::class), Server::get(FormVersions::class));
+		return new HandLoad(Server::get(IRootFolder::class), $this->sessionOf($this->byHandUser()), Server::get(ITempManager::class), Server::get(FormVersions::class), Server::get(Catalog::class));
 	}
 
 	/**

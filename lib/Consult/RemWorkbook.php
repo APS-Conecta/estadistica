@@ -94,7 +94,7 @@ class RemWorkbook {
 			...$view['notes'],
 			'Lo que está sin informar queda en blanco, nunca en 0.',
 			...(in_array(self::WORDS[RemForm::NOT_COMPARABLE], array_merge(...array_merge(...$view['tables'])), true)
-				? [sprintf('Donde dice «no comparable», la fila o la columna no existía o tenía otro texto en esa fecha, o en un año entre ella y %d.', $form['anio'])]
+				? [sprintf('Donde dice «no comparable»: en esa fecha, o en un año entre ella y %d, la fila o la columna no existía o tenía otro texto, o la app no tiene el formulario.', $form['anio'])]
 				: []),
 		];
 		$lines = self::column($top);
