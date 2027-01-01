@@ -70,7 +70,7 @@ It makes everything it needs and removes it all however it ends:
   its next tick, so the run sets Nextcloud's background jobs to cron mode, where no page load runs a job, and puts back
   the mode it found;
 - for «Consultar el REM», Serie P of 2017 and 2026 loaded as the job loads them, from zips of DEIS's diccionarios and rows
-  made here;
+  made here, and of 2025 too while the years are compared;
 - the establishment code, set to a fabricated one and put back after, and for a moment its name in the DEIS register;
 - an app password, a throwaway user and a group delegated the section;
 - the admin's dark theme, for each browser's walk through the views.

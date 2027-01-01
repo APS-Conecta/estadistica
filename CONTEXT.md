@@ -102,7 +102,8 @@ that year's own form, in the sección with most of the same códigos (docs/adr/0
 **Comparable**, of a fila and a columna in «Consultar el REM» — the same in the form of another year: same código and same
 text, same heading, with every year between them the same too (docs/adr/0015). It is not the **comparable** of the
 metas' Histórico, which is of a whole year and a ruta's labels. **Evolución** is a row's first column shown over every
-date, drawn only where it is comparable.
+date, drawn only where it is comparable. **Comparar años** sets a column of a sección side by side in the years a person
+chooses, at one corte or month, by the form of the newest of them; a year where the fila is not comparable is in grey.
 
 ## Metas
 

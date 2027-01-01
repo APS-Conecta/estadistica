@@ -1,5 +1,5 @@
 /** The sentences that say when a figure is of and where it comes from. */
-import { monthName } from './aps/dates.js'
+import { monthName, MONTHS } from './aps/dates.js'
 
 /**
  * Where a month's figures come from, as GET resumen says it (docs/adr/0010):
@@ -29,4 +29,16 @@ const CUT_DAYS = { '06': 30, 12: 31 }
 export function dateName(serie, mes) {
 	const day = serie === 'P' && CUT_DAYS[mes.slice(5)]
 	return day ? `${day} de ${monthName(mes)}` : monthName(mes)
+}
+
+/**
+ * The same date of any year: «30 de junio», «marzo».
+ *
+ * @param {string} serie
+ * @param {string} month as MM
+ */
+export function cutName(serie, month) {
+	const day = serie === 'P' && CUT_DAYS[month]
+	const name = MONTHS[Number(month) - 1]
+	return day ? `${day} de ${name}` : name
 }

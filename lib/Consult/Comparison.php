@@ -106,6 +106,27 @@ final class Comparison {
 	}
 
 	/**
+	 * The column of the sección $there that is $columna of $own, the same
+	 * sección in another year, by the rule follow() sets a cell beside another
+	 * with; null when none is.
+	 *
+	 * @param Seccion $own
+	 * @param Seccion $there
+	 */
+	public static function columnIn(int $columna, array $own, array $there): ?int {
+		foreach ($own['tablas'] as $tabla) {
+			foreach (isset($tabla['columnas'][$columna]) ? $there['tablas'] : [] as $other) {
+				$found = self::column($columna, ['tabla' => $tabla, 'seccion' => $own], ['tabla' => $other, 'seccion' => $there]);
+				if (is_int($found)) {
+					return $found;
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * @param Lugar $row
 	 * @return Celda
 	 */
@@ -208,8 +229,8 @@ final class Comparison {
 	 * whole heading or, when none has it, the one with its heading below the
 	 * first level, if in both secciones it is the only one.
 	 *
-	 * @param Lugar $row
-	 * @param Lugar $there
+	 * @param array{tabla: Tabla, seccion: Seccion, ...} $row
+	 * @param array{tabla: Tabla, seccion: Seccion, ...} $there
 	 * @return int|string its number, or why none is
 	 */
 	private static function column(int $columna, array $row, array $there): int|string {

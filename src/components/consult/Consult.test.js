@@ -996,6 +996,36 @@ describe('Consult', () => {
 		expect(asked('comparacion')[0]).toMatchObject({ anios, mes })
 	})
 
+	it('completes an address with no years nor month when the person chooses a column', async () => {
+		serveComparison()
+		const { wrapper, history } = await walk('P', 'P6', 'A.1', 'comparar')
+		await pick(wrapper, 'columnas', 'Total, Hombres')
+		expect(history.at(-1)[1]).toBe('P/P6/A.1/comparar/2019,2020,2025,2026/06/2026/5')
+	})
+
+	it('keeps the figures shown, dimmed, while other years are on their way, and drops an answer that comes late', async () => {
+		serveComparison()
+		const served = get.getMockImplementation()
+		const { wrapper } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2026', '06', '2026')
+		const release = {}
+		get.mockImplementation((url, options) => url.endsWith('/rem/comparacion')
+			? new Promise((resolve) => {
+					release[options.params.anios] = () => resolve(served(url, options))
+				})
+			: served(url, options))
+		await button(wrapper, '2020').trigger('click')
+		await button(wrapper, '2025').trigger('click')
+		await flushPromises()
+		expect(heads(wrapper)).toEqual([['Fila', '2019', '2026', 'Cambio 2019 a 2026']])
+		expect(wrapper.find('[role="region"]').attributes('aria-busy')).toBe('true')
+		release['2019,2020,2025,2026']()
+		await flushPromises()
+		release['2019,2020,2026']()
+		await flushPromises()
+		expect(heads(wrapper)[0].slice(1, -1)).toEqual(['2019', '2020', '2025', '2026'])
+		expect(wrapper.find('[role="region"]').attributes('aria-busy')).toBe('false')
+	})
+
 	it('says what each year of a row is: a blank, a grey one and why, a closed row, and one that cannot be read', async () => {
 		const antes = stop(2020, 'otro_texto', ['FACTORES DE RIESGO', 'Otra'])
 		const filas = [

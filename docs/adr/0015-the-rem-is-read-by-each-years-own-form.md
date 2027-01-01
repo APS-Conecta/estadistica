@@ -3,7 +3,7 @@
 - **Status:** accepted (2026-12-31, APS-Conecta/estadistica#285); amends ADR-0004; what a faulty diccionario
   leaves blank added the same day (APS-Conecta/estadistica#286), and so was the sección of another year
   (APS-Conecta/estadistica#289); when a row and a column are the same in two years added 2027-01-01
-  (APS-Conecta/estadistica#291)
+  (APS-Conecta/estadistica#291), and the years a person chooses to compare the same day (APS-Conecta/estadistica#292)
 - **Affects:** `lib/Catalog/`, `lib/Consult/`, `lib/Xlsx/XlsxReader.php`, `lib/Migration/Version000023Date20261231180000.php`
 
 ## Context
@@ -95,6 +95,10 @@
   - DEIS's spelling is not corrected: «D.I.U. T de Cobre» of 2017 is not «con Cobre» of 2018.
   - `GET rem/evolucion` gives a column over every date of the serie, blank where it does not compare, and for each row the
     first year that fails on each side, why, and that year's text when it is another.
+  - `GET rem/comparacion` gives a column in the years a person chooses, at one month of each. The form in use is the newest
+    of them, so a year between two chosen ones counts, chosen or not. It says what each year of a row is: its figure,
+    `sin_informar`, `no_comparable`, `cerrada` in the form in use, `ilegible` (that year's file does not let the app know
+    the figure), or `sin_celda` (that year's file has no column there for the row). Every figure is of one snapshot.
 - **A figure with no column is said, not dropped in silence.** DEIS's file numbers a código's columns from 1. A row whose
   numbers skip one, or that has none, and a row with a figure past its last one, are marked (`sin_columna` in
   `GET rem/seccion`): the figure is in no cell, and its sección does not read as «sin informar».
