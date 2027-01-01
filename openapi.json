@@ -1990,7 +1990,7 @@
             "get": {
                 "operationId": "rem-seccion",
                 "summary": "A sección as DEIS's form of that year draws it, with the establishment's figures at every date of the year: the planilla's in a month one covers, a blank of it included, else DEIS's (docs/adr/0010).",
-                "description": "fechas are the months the establishment reported in the serie (mes, YYYY-MM), oldest first, each with its origen: «planilla del establecimiento», saved that day (fecha_corte, YYYY-MM-DD), or «datos públicos DEIS», cut at the year's fecha de corte (YYYY-MM). fecha is the newest with a figure in this sección; null with none.\nWith de, seccion is the name the form of that year gives it, and the answer is the sección of the same hoja that has most of its códigos in the year's own form; with a tie, the one with the same letra, then the first. When none has any, the form did not have it: 422.\nA tabla's columnas carry the form's headings by levels, top first (niveles), and columna, the sheet's own number. A fila is its row in the sheet, with its text by levels; encabezado marks one that only heads the rows below it, and cerrada one DEIS closed: neither has figures. celdas are the columnas where DEIS's file has a column for the row's código: in any other the row has no figure to give. cifras has one list per fecha, with one figure per celda; null is a blank, sin informar, never 0. sin_columna marks a fila for which DEIS's file leaves a column without a name: a figure there has no place in the form, and is in no cifras (docs/adr/0015).\ntotal marks a fila the form computes: DEIS gives it no código and publishes no figure of it. Its cifras are the form's own formula over the establishment's figures of that fecha; null when every cell it adds is blank. ilegibles are the columnas that stay without a figure because the formula needs a cell the app cannot read, or would leave out a sin_columna fila it adds elsewhere; a total with neither celdas nor ilegibles is one for which DEIS's file writes no formula. suma are the filas it adds, or takes away (resta), with the hoja and the sección they are in and the columnas where it does; empty when in every columna it adds each fila of its tabla with a celda there, and no other.\nno_suman has one value per celda: null where its months may be added from January, else why not. personas and lugares may be in more than one month; existencias are what there is on a day, and capacidad what could be used; no_consta is what DEIS's manual does not settle; sin_revisar, a fila or a columna that is not the same in the nearest form of the reviewed list; and nueva, a fila that form, older than this one, has not or has with another text (docs/adr/0016). A total has the first reason of what it adds.",
+                "description": "fechas are the months the establishment reported in the serie (mes, YYYY-MM), oldest first, each with its origen: «planilla del establecimiento», saved that day (fecha_corte, YYYY-MM-DD), or «datos públicos DEIS», cut at the year's fecha de corte (YYYY-MM). fecha is the newest with a figure in this sección; null with none.\nWith de, seccion is the name the form of that year gives it, and the answer is the sección of the same hoja that has most of its códigos in the year's own form; with a tie, the one with the same letra, then the first. When none has any, the form did not have it: 422.\nA tabla's columnas carry the form's headings by levels, top first (niveles), and columna, the sheet's own number. A fila is its row in the sheet, with its text by levels; encabezado marks one that only heads the rows below it, and cerrada one DEIS closed: neither has figures. celdas are the columnas where DEIS's file has a column for the row's código: in any other the row has no figure to give. cifras has one list per fecha, with one figure per celda; null is a blank, sin informar, never 0. sin_columna marks a fila for which DEIS's file leaves a column without a name: a figure there has no place in the form, and is in no cifras (docs/adr/0015).\ntotal marks a fila the form computes: DEIS gives it no código and publishes no figure of it. Its cifras are the form's own formula over the establishment's figures of that fecha; null when every cell it adds is blank. ilegibles are the columnas that stay without a figure because the formula needs a cell the app cannot read, or would leave out a sin_columna fila it adds elsewhere; a total with neither celdas nor ilegibles is one for which DEIS's file writes no formula. suma are the filas it adds, or takes away (resta), with the hoja and the sección they are in and the columnas where it does; empty when in every columna it adds each fila of its tabla with a celda there, and no other.\nno_suman has one value per celda: null where its months may be added from January, else why not. personas and lugares may be in more than one month; existencias are what there is on a day, and capacidad what could be used; no_consta is what DEIS's manual does not settle; sin_revisar, a fila or a columna that is not the same in the nearest form of the reviewed list; and nueva, a fila that form, older than this one, has not or has with another text (docs/adr/0016). A total has the first reason of what it adds.\ncon_manual says whether GET rem/manual has a text of the sección, by the anio and the seccion of this answer.",
                 "tags": [
                     "rem"
                 ],
@@ -2093,6 +2093,7 @@
                                                         "seccion",
                                                         "letra",
                                                         "titulo",
+                                                        "con_manual",
                                                         "fecha",
                                                         "fechas",
                                                         "tablas"
@@ -2119,6 +2120,9 @@
                                                         },
                                                         "titulo": {
                                                             "type": "string"
+                                                        },
+                                                        "con_manual": {
+                                                            "type": "boolean"
                                                         },
                                                         "fecha": {
                                                             "type": "string",
@@ -2314,6 +2318,202 @@
                     },
                     "422": {
                         "description": "Understood and refused, as a hoja the year's form does not have — {message: the Spanish sentence}",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Current user is not logged in",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": []
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/estadistica/api/v1/rem/manual": {
+            "get": {
+                "operationId": "rem-manual",
+                "summary": "What DEIS's manual says of a sección, in its own words (docs/adr/0016).",
+                "description": "titulo and anio are the manual's: of the form's own year or, for a form newer than the last manual, the last one's, when its form had the sección with the same letra and titulo. pagina is the number printed on the page where the text starts, and texto its paragraphs, as plain text. sigue is the page where the manual goes on when the text is not whole, because a table follows; null when it is.",
+                "tags": [
+                    "rem"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "anio",
+                        "in": "query",
+                        "description": "the year",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64"
+                        }
+                    },
+                    {
+                        "name": "serie",
+                        "in": "query",
+                        "description": "A, BM, BS, D or P",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "hoja",
+                        "in": "query",
+                        "description": "the hoja's name, as GET rem/hojas gives it",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seccion",
+                        "in": "query",
+                        "description": "the sección's name, as GET rem/hojas gives it",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The text and where it is",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "titulo",
+                                                        "anio",
+                                                        "pagina",
+                                                        "texto",
+                                                        "sigue"
+                                                    ],
+                                                    "properties": {
+                                                        "titulo": {
+                                                            "type": "string"
+                                                        },
+                                                        "anio": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        },
+                                                        "pagina": {
+                                                            "type": "integer",
+                                                            "format": "int64"
+                                                        },
+                                                        "texto": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "sigue": {
+                                                            "type": "integer",
+                                                            "format": "int64",
+                                                            "nullable": true
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Understood and refused, as a sección the manual does not describe — {message: the Spanish sentence}",
                         "content": {
                             "application/json": {
                                 "schema": {

@@ -33,7 +33,7 @@ seeds/              Metas Sanitarias de cada año, leídas de documentos del MIN
 src/                interfaz en Vue
 templates/          plantillas PHP de la página y de la administración
 tests/              pruebas unitarias, de integración y de JavaScript
-tools/              comprobación de navegador con Playwright
+tools/              comprobación de navegador con Playwright y lector de los manuales del DEIS
 vendor/             copias de aps-common
 CONTEXT.md          vocabulario del dominio, en inglés
 Makefile            pruebas, instancia de desarrollo y paquetes

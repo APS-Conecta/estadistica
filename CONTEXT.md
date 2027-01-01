@@ -124,6 +124,10 @@ A month with no figure adds nothing and is named. A fila **nueva** is one that a
 time, or with another text: it is shown month by month.
 _Avoid_: acumulado, total anual
 
+**Qué dice el manual**, in «Consultar el REM» — what DEIS's manual of the form's year says of a sección, in its own words,
+with the document and its printed page (docs/adr/0016). A sección the manual does not describe has none. A form newer than
+the last manual shows that one's, with its year, for a sección with the same letter and title.
+
 ## Metas
 
 **Metas Sanitarias** — the yearly goals of Atención Primaria under the Ley 19.813, Metas I–VIII. A **resolución de

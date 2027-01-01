@@ -1,8 +1,10 @@
 # ADR-0016 — What the REM page ships as reviewed lists
 
 - **Status:** accepted (2027-01-01, APS-Conecta/estadistica#295); the words of a question and the main
-  rows added the same day (APS-Conecta/estadistica#296, APS-Conecta/estadistica#297)
-- **Affects:** `seeds/lectura-rem.json`, `seeds/palabras-rem.json`, `seeds/filas-principales-rem.json`, `lib/Consult/`
+  rows added the same day (APS-Conecta/estadistica#296, APS-Conecta/estadistica#297), and the manual's texts
+  (APS-Conecta/estadistica#298)
+- **Affects:** `seeds/lectura-rem.json`, `seeds/palabras-rem.json`, `seeds/filas-principales-rem.json`,
+  `seeds/manual-rem.json`, `tools/manual-rem.py`, `lib/Consult/`
 
 ## Context
 
@@ -124,6 +126,29 @@
     each and no estimate.
 - **A row only an earlier form had is found in the last form that had it** (`SearchIndex`): the one no later form has with
   the same text, as `Comparison` says it (ADR-0015).
+- **`seeds/manual-rem.json` has what DEIS's manuals of 2026 and 2027 say of each sección,** which the page shows behind
+  «Qué dice el manual». `tools/manual-rem.py` writes it from the four PDFs, and nobody edits it by hand. One entry a line:
+
+  ```
+  "A.1": {"titulo": "Población en control en APS al corte", "pagina": 114, "texto": ["Definiciones operacionales:", "En esta…"]}
+  ```
+
+  - `documentos` names each PDF by its address and its checksum. The PDFs are not in the repository, and the script neither
+    downloads one nor opens one with another checksum.
+  - `texto` is DEIS's, word for word, in its paragraphs: only the lines and the spaces of the page's layout are mended. It is
+    the sección's «Definiciones operacionales», what DEIS asks to register; where there are none, its «Definiciones
+    conceptuales», and else what is under its title. Consistency rules are not in it.
+  - `titulo` is the sección's in the manual, and `pagina` the number printed on the page where the text starts. In
+    `lectura-rem.json` it is the page that settles the sum, which may be another of the same sección.
+  - A text is whole but for a table, which cannot be read as prose: it stops before one, at the end of a sentence, and `sigue`
+    is the page where the manual goes on. A few end with no full stop, because DEIS wrote none.
+  - A sección is matched by its hoja and its letter. Where the manual has the wrong letter over the right title, the script's
+    `SLIPS` says so: B17 S of 2026 is headed «Sección O».
+  - A sección the manual does not describe has no entry, and the page no button. Two secciones are never joined, nor a
+    text given for the ones a heading covers.
+- **A text is of the form of its own year.** The letters change between years, so no year shows another's. Only a form newer
+  than the last manual shows that one's, for a sección with the same letter and the same title, and the page says of which
+  year it is (`Manual`). A form older than 2026 has none.
 - **What a question is looked for in is made once for the forms the app holds** and kept in the server's cache
   (`RemSearch`), since eleven years of forms are some 200 MB. It is made again when a form or the app changes.
 
@@ -139,6 +164,10 @@
   list, or when no trial question opens it. It also asks each question of `tests/fixtures/preguntas-rem.json`, whose answers were read in
   the forms of 2027.
 
+- `ManualTest` walks the ten forms beside the texts. It fails when a text is of no sección of its form or shares no word with
+  its title, a page is not one of the manual, a sección gains or loses its text, or one that is not in its list ends with no
+  full stop.
+
 ## A new form
 
 1. Until someone reads its manual, its rows follow the list of the newest year in it, and its new ones are `nueva`.
@@ -146,6 +175,10 @@
 3. Add its five diccionarios to `tests/fixtures/diccionarios` and the year to the test, which names what is missing.
 4. The words need nothing: a question reads the newest form of each serie as soon as the app has it.
 5. A main row whose código, title or text has changed gives the list until its line is changed.
+6. Until the manual's texts have the year, a sección with the letter and the title it had shows the last ones, with their
+   year. To add it, put its PDFs in `DOCUMENTS` of `tools/manual-rem.py`, with their address and checksum, run the script over
+   a folder that has every PDF of the list, and read what it prints: the secciones with no text, the pages that are not the
+   ones of `lectura-rem.json`, and the texts that stop before a table or end with no full stop. Those go in `ManualTest`.
 
 ## Consequences
 

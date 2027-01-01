@@ -50,6 +50,7 @@ the table stays scrolled where it was, and dimmed while a year is on its way; an
 with a figure. The form's own «Total» has the sum of the rows its formula names, and says which, in each form (#290).
 And its search (#296): a question gives a list, whose rows the keyboard reaches and Back returns to, or opens the row
 clearly better than the rest or the sección it names; no match and a failure say so; and no address has the question.
+And «Qué dice el manual» (#298): asked for when it is opened, by the keyboard, in a sección and in its rows' pages.
 
 And «Planillas y permisos» (#207), in Chromium and Firefox: without a team folder «REM» a folder is picked in
 Files; with one, a group ticked is read back from it, and a refused or aborted save and read are said.
@@ -2336,6 +2337,114 @@ def rem_search(page, where):
     return failures
 
 
+def rem_manual(page, where):
+    """«Qué dice el manual» (#298) over SERIE_P: P6 A.1's text and its page, asked for when it is opened, by the keyboard
+    alone; in a row's page too; no button where the manual says nothing; and a failure. At 1280 and 390 px, in light and dark."""
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 800})
+    button = page.get_by_role(
+        "button", name=re.compile("^(Qué dice|Ocultar) el manual$")
+    )
+    text = page.get_by_role("region", name="Qué dice el manual")
+    route = "/apps/estadistica/api/v1/rem/manual"
+    sent = []
+
+    def note(request):
+        if route in request.url:
+            sent.append(request.url)
+
+    def expect_that(is_so, what):
+        if not is_so:
+            failures.append(f"{where}: {what}")
+
+    def shows(words, how):
+        try:
+            expect(text).to_contain_text(words, timeout=30_000)
+        except AssertionError as error:
+            failures.append(f"{where}: {how}: {' '.join(str(error).split())[:300]}")
+
+    page.on("request", note)
+    open_address(page, "#/rem/P/P6/A.1")
+    button.wait_for(timeout=30_000)
+    expect_that(
+        not sent and button.get_attribute("aria-expanded") == "false",
+        f"before it is opened, the manual is asked for: {sent}",
+    )
+    button.focus()
+    page.keyboard.press("Enter")
+    shows("Manual Serie REM P 2026, versión 1.1, página 114.", "P6 A.1's manual")
+    shows(
+        "En esta sección corresponde registrar el número de población en control",
+        "P6 A.1's manual",
+    )
+    expect_that(
+        button.get_attribute("aria-expanded") == "true" and len(sent) == 1,
+        f"opened, it is asked for {len(sent)} times",
+    )
+    page.keyboard.press("Tab")
+    try:
+        expect(text).to_be_focused(timeout=30_000)
+        page.keyboard.press("PageDown")
+        page.wait_for_function(
+            "() => document.querySelector('.estadistica-manual').scrollTop > 0",
+            timeout=30_000,
+        )
+    except (AssertionError, PlaywrightTimeout) as error:
+        failures.append(f"{where}: the text by keyboard: {str(error)[:300]}")
+    for width in (1280, 390):
+        for theme in ("light", "dark"):
+            page.set_viewport_size({"width": width, "height": 800})
+            page.emulate_media(color_scheme=theme)
+            failures += letters(page, f"{where} the manual at {width} px, {theme}")
+            left = page.locator(".estadistica-consult__scroll").bounding_box()["height"]
+            expect_that(
+                left >= 200,
+                f"at {width} px the manual leaves the table {left} px of height",
+            )
+            text.scroll_into_view_if_needed()
+            page.screenshot(path=str(SHOTS / f"{where}-rem-manual-{width}-{theme}.png"))
+    page.emulate_media(color_scheme="light")
+    page.set_viewport_size({"width": 1280, "height": 800})
+
+    page.locator('[data-fila="P6221000"]').click()
+    page.locator(".estadistica-fila__total").first.wait_for(timeout=30_000)
+    shows("página 114.", "the manual in a row's page")
+    page.screenshot(path=str(SHOTS / f"{where}-rem-manual-fila.png"))
+    button.click()
+    expect_that(text.count() == 0, "pressed again, it does not close the manual")
+
+    # P12 A of 2026 shares no código with any sección of the P12 of 2017, the year the page asks for ahead.
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/seccion")
+    for address in ("P12/A", "P1/A/2017-06"):
+        with page.expect_response(
+            lambda one: "/rem/seccion?" in one.url and "&de=" in one.url
+        ):
+            open_address(page, f"#/rem/P/{address}")
+            page.get_by_role("heading", name="Sección A:").wait_for(timeout=30_000)
+        expect_that(
+            button.count() == 0, f"{address} has no text of a manual, but a button"
+        )
+    ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/seccion")
+
+    ASKED_REFUSALS.append(route)
+    page.route(f"**{route}*", lambda one: one.abort())
+    open_address(page, "#/rem/P/P6/A.2")
+    button.click()
+    shows(
+        "No se pudo leer el manual. Revisa la conexión e inténtalo de nuevo.",
+        "with no connection",
+    )
+    page.unroute(f"**{route}*")
+    ASKED_REFUSALS.remove(route)
+    button.click()
+    button.click()
+    shows("Manual Serie REM P 2026", "opened again with a connection")
+    page.remove_listener("request", note)
+    page.set_viewport_size(size)
+    return failures
+
+
 def rem_asked(page, where):
     """What a question sets of its main row (#297) over SERIE_P_YEARS and SERIE_A_MONTHS: words that only say «by age», its ages
     marked and said, two things the form does not cross, an age it has in another row and one it has not, years side by side
@@ -4444,6 +4553,7 @@ def main():
             failures += rem_since(page, "chromium")
             failures += rem_search(page, "chromium")
             failures += rem_asked(page, "chromium")
+            failures += rem_manual(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -4531,6 +4641,7 @@ def main():
             failures += rem_since(page, "firefox")
             failures += rem_search(page, "firefox")
             failures += rem_asked(page, "firefox")
+            failures += rem_manual(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
@@ -4622,6 +4733,9 @@ def main():
     )
     print(
         "ok    «Consultar el REM» answers a question with a list or with the row clearly better, by the keyboard too, says when there is none and when it could not ask, and keeps the question out of the address, in Chromium and Firefox"
+    )
+    print(
+        "ok    «Qué dice el manual» is asked for when it is opened and shows DEIS's text with its page, by the keyboard, in P6 A.1 and its row's page, with no button where there is none, in Chromium and Firefox"
     )
     print(
         "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"

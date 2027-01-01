@@ -33,10 +33,11 @@ use OCA\Estadistica\Service\YearWindow;
  * @psalm-import-type Grupos from ColumnGroups
  * @psalm-import-type GrupoDeEdades from ColumnGroups
  * @psalm-import-type Marcas from ColumnGroups
+ * @psalm-import-type TextoDelManual from Manual
  * @psalm-type FilaEntera = array{anio: int, serie: string, hoja: string, seccion: string, fila: int, niveles: list<string>, codigo: ?string, cerrada: bool, fechas: list<array{mes: string, origen: ?string, fecha_corte: ?string}>, columnas: list<array{columna: int, niveles: list<string>, cifras: list<?float>, estados: list<string>, no_suma: ?string, no_suman: list<?string>, antes: ?Fin, despues: ?Fin}>, totales: list<int>, grupos: list<GrupoDeEdades>, otras: list<int>, otras_edades: list<int>, marcas: Marcas}
  * @psalm-type Evolucion = array{fechas: list<string>, filas: list<array{fila: int, cifras: list<?float>, antes: ?Fin, despues: ?Fin}>}
  * @psalm-type Comparacion = array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, faltan: list<list<int>>, no_suman: list<?string>, cambio: ?float, antes: ?Fin}>}
- * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
+ * @psalm-type Seccion = array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, con_manual: bool, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<FilaConCifras>}>}
  */
 class RemForm {
 	/** The last year four digits write. */
@@ -143,7 +144,8 @@ class RemForm {
 				$cells[$fila['fila']] = $fila['codigo'] === null ? array_keys(array_filter($totales)) : array_values($fila['celdas']);
 			}
 		}
-		$reasons = AddedMonths::of(fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie), $anio, $serie, $hoja, $seccion, $cells);
+		$forms = fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie);
+		$reasons = AddedMonths::of($forms, $anio, $serie, $hoja, $seccion, $cells);
 
 		$fecha = null;
 		$tablas = [];
@@ -196,10 +198,24 @@ class RemForm {
 			'seccion' => $seccion,
 			'letra' => $found['letra'],
 			'titulo' => $found['titulo'],
+			'con_manual' => Manual::of($forms, $anio, $serie, $hoja, $seccion) !== null,
 			'fecha' => $fecha,
 			'fechas' => array_map(static fn (string $mes): array => ['mes' => $mes] + self::source($planillas[$mes] ?? null, $corte), $meses),
 			'tablas' => $tablas,
 		];
+	}
+
+	/**
+	 * What DEIS's manual says of a sección of the form of $anio.
+	 *
+	 * @return TextoDelManual
+	 * @throws RefusedException
+	 */
+	public function manual(int $anio, string $serie, string $hoja, string $seccion): array {
+		[$hojas] = $this->opened($anio, $serie, $hoja, $seccion, null);
+
+		return Manual::of(fn (int $year): array => $year === $anio ? $hojas : $this->hojas($year, $serie), $anio, $serie, $hoja, $seccion)
+			?? throw new RefusedException('El manual del DEIS no describe esa sección.');
 	}
 
 	/**

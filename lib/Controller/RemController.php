@@ -115,12 +115,15 @@ class RemController extends OCSController {
 	 * nueva, a fila that form, older than this one, has not or has with another
 	 * text (docs/adr/0016). A total has the first reason of what it adds.
 	 *
+	 * con_manual says whether GET rem/manual has a text of the sección, by the
+	 * anio and the seccion of this answer.
+	 *
 	 * @param int $anio the year
 	 * @param string $serie A, BM, BS, D or P
 	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
 	 * @param string $seccion the sección's name, as GET rem/hojas gives it
 	 * @param ?int $de the year whose form gives seccion that name; when omitted, anio
-	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool, columnas: list<int>}>, celdas: list<int>, no_suman: list<?string>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, hoja_titulo: string, seccion: string, letra: string, titulo: string, con_manual: bool, fecha: ?string, fechas: list<array{mes: string, origen: string, fecha_corte: ?string}>, tablas: list<array{columnas: list<array{columna: int, niveles: list<string>}>, filas: list<array{fila: int, niveles: list<string>, codigo: ?string, encabezado: bool, cerrada: bool, total: bool, sin_columna: bool, ilegibles: list<int>, suma: list<array{hoja: string, seccion: string, fila: int, niveles: list<string>, resta: bool, columnas: list<int>}>, celdas: list<int>, no_suman: list<?string>, cifras: list<list<?float>>}>}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
 	 *
 	 * 200: The sección and its figures
 	 * 422: Understood and refused, as a hoja the year's form does not have — {message: the Spanish sentence}
@@ -131,6 +134,36 @@ class RemController extends OCSController {
 	public function seccion(int $anio, string $serie, string $hoja, string $seccion, ?int $de = null): DataResponse {
 		try {
 			return new DataResponse($this->form->seccion($anio, $serie, $hoja, $seccion, $de));
+		} catch (RefusedException $e) {
+			return $this->refuse($e->getMessage());
+		}
+	}
+
+	/**
+	 * What DEIS's manual says of a sección, in its own words (docs/adr/0016).
+	 *
+	 * titulo and anio are the manual's: of the form's own year or, for a form
+	 * newer than the last manual, the last one's, when its form had the sección
+	 * with the same letra and titulo. pagina is the number printed on the page
+	 * where the text starts, and texto its paragraphs, as plain text. sigue is
+	 * the page where the manual goes on when the text is not whole, because a
+	 * table follows; null when it is.
+	 *
+	 * @param int $anio the year
+	 * @param string $serie A, BM, BS, D or P
+	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
+	 * @param string $seccion the sección's name, as GET rem/hojas gives it
+	 * @return DataResponse<Http::STATUS_OK, array{titulo: string, anio: int, pagina: int, texto: list<string>, sigue: ?int}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The text and where it is
+	 * 422: Understood and refused, as a sección the manual does not describe — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/manual')]
+	public function manual(int $anio, string $serie, string $hoja, string $seccion): DataResponse {
+		try {
+			return new DataResponse($this->form->manual($anio, $serie, $hoja, $seccion));
 		} catch (RefusedException $e) {
 			return $this->refuse($e->getMessage());
 		}
