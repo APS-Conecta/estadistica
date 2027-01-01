@@ -1050,6 +1050,30 @@ SERIE_P_ROW = {
 }
 
 
+# The Junes rem_row_years adds, but for the 2026 it has as SERIE_P_ROW does: P6 A.1's main row, which nobody filled in
+# 2020, and a row of P1 A, whose form of 2020 has other ages than 2026's.
+SERIE_P_YEARS = {
+    anio: (
+        f"DICCIONARIO CODIGOS SP_{anio % 100}_V1.0.xlsm",
+        [(6, "P6221000", [total])] if total else [(6, "P1010100", ["150", "150"])],
+    )
+    for anio, total in (
+        (2019, "1127"),
+        (2020, None),
+        (2021, "1872"),
+        (2022, "2263"),
+        (2023, "2146"),
+        (2024, "1777"),
+    )
+} | {
+    METAS_YEAR - 1: SERIE_P_ROW[METAS_YEAR - 1],
+    METAS_YEAR: (
+        SERIE_P_ROW[METAS_YEAR][0],
+        SERIE_P_ROW[METAS_YEAR][1] + [(6, "P1010100", ["200", "200"])],
+    ),
+}
+
+
 def load_serie_p(years):
     """Serie P of `years`, SERIE_P or the like, each loaded as the job loads it, from a zip of DEIS's own diccionario and the rows."""
     fixtures = Path(__file__).parent.parent / "tests" / "fixtures" / "diccionarios"
@@ -1865,6 +1889,224 @@ def rem_row_walk(page, where):
     page.set_viewport_size(size)
     # Not before: the page asks for the year beside on its own, and that form has no such row either.
     ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/fila")
+    return failures
+
+
+# The lowest contrast of a shaded cell's number over each step of its shade, by the colour of the theme's it is a shade of:
+# the theme's own, the org's, and the two no other is darker or lighter than. And whether the darkest step is a shade at all.
+SHADE_CONTRAST = """(cell) => {
+    const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    const luminance = (colour) => {
+        canvas.fillStyle = colour
+        canvas.fillRect(0, 0, 1, 1)
+        const [r, g, b] = [...canvas.getImageData(0, 0, 1, 1).data].map((n) => n / 255)
+            .map((n) => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const own = cell.style.cssText
+    const lowest = ['', '#7f21fe', '#000', '#fff'].map((colour) => {
+        if (colour) {
+            cell.style.setProperty('--color-primary-element', colour)
+        }
+        return Math.min(...Array.from({ length: 21 }, (_, step) => {
+            cell.style.setProperty('--tono', step / 20)
+            const style = getComputedStyle(cell)
+            const [a, b] = [style.color, style.backgroundColor].map(luminance)
+            return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+        }))
+    })
+    cell.style.cssText = own
+    cell.style.setProperty('--tono', 0)
+    const light = getComputedStyle(cell).backgroundColor
+    cell.style.setProperty('--tono', 1)
+    const dark = getComputedStyle(cell).backgroundColor
+    cell.style.cssText = own
+    return [lowest, light !== dark]
+}"""
+
+
+def rem_row_years(page, where):
+    """«Comparar años» on a row's page (#294) over SERIE_P_YEARS: P6 A.1's main row from its sección and back, in every
+    table a year that does not compare, its shades in light and dark; at 1440, 1280 and 390 px."""
+    load_serie_p(SERIE_P_YEARS)
+    try:
+        return rem_row_years_walk(page, where)
+    finally:
+        forget_serie_p(SERIE_P_YEARS)
+        load_serie_p({METAS_YEAR: SERIE_P[METAS_YEAR]})
+
+
+def rem_row_years_walk(page, where):
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1440, "height": 900})
+    name = "Número de personas en control en el programa"
+    here = "#/rem/P/P6/A.1"
+    row = f"{here}/fila/P6221000"
+    junes = list(range(2019, METAS_YEAR + 1))
+    compared = f"comparar/{','.join(map(str, junes))}/06/{METAS_YEAR}"
+    every = compared.replace("/2019", "/2017,2019")
+    totals = page.get_by_role("table", name="Total por año")
+    men = page.get_by_role("table", name="Rango etario y sexo, hombres, por año")
+    rest = page.get_by_role("table", name="En esta misma fila")
+    strip = page.get_by_role("group", name="Años que se comparan")
+    figures = ["1.127", "–", "1.872", "2.263", "2.146", "1.777", "1.440", "1.004"]
+
+    def expect_that(is_so, what):
+        if not is_so:
+            failures.append(f"{where}: {what}")
+
+    def shows(table, line, texts, address, how):
+        """A line of a table, its cells, and the address."""
+        try:
+            expect(
+                table.get_by_role("row", name=re.compile(f"^{line}")).first.locator(
+                    "td"
+                )
+            ).to_have_text(texts, timeout=30_000)
+        except AssertionError as error:
+            failures.append(
+                f"{where}: {how}, «{line}» does not show {texts}: {str(error).splitlines()[0]}"
+            )
+        at = page.evaluate("() => location.hash")
+        expect_that(at == address, f"{how}, the address is {at}, not {address}")
+
+    # As the list does not know of a year loaded since, the page starts again.
+    open_address(page, here)
+    page.reload()
+    page.get_by_role("button", name="Comparar años", exact=True).click()
+    page.get_by_role("columnheader", name="Cambio 2017 a 2026").wait_for(timeout=30_000)
+    page.get_by_role("button", name=name, exact=True).click()
+    shows(
+        totals,
+        "Ambos sexos",
+        ["no comparable", *figures, ""],
+        f"{row}/{every}",
+        "from the years of its sección",
+    )
+    # 2017, which nobody can compare without the form of 2018, in the totals, the ages of each sex and the rest.
+    plain = page.locator(".estadistica-celdas").evaluate_all(
+        """(all) => all.map((one) => {
+        const look = (n) => getComputedStyle(n).backgroundColor
+        return [...one.querySelectorAll('tbody tr')].filter((tr) => look(tr.cells[1]) === look(tr.cells[0]) || !tr.cells[1].title).length
+    })"""
+    )
+    expect_that(
+        plain == [0, 0, 0, 0],
+        f"the lines whose year that does not compare is not grey, or does not say why, in each of the four tables: {plain}",
+    )
+    title = totals.get_by_role("cell").first.get_attribute("title")
+    expect_that(
+        title
+        == "No se compara con 2018 ni antes: la app no tiene el formulario de 2018.",
+        f"the year that does not compare says «{title}»",
+    )
+
+    strip.get_by_role("button", name="2017", exact=True).press("Enter")
+    shows(
+        totals, "Ambos sexos", [*figures, "−123"], f"{row}/{compared}", "without 2017"
+    )
+    shows(
+        men,
+        "15 a 19 años",
+        ["–"] * 6 + ["60", "30"],
+        f"{row}/{compared}",
+        "in the ages of hombres",
+    )
+    shows(
+        rest,
+        "Gestantes",
+        ["–"] * 7 + ["9"],
+        f"{row}/{compared}",
+        "in the other columns",
+    )
+    marks = page.locator(".estadistica-fechas__fecha:has(.estadistica-fechas__marca)")
+    expect_that(
+        marks.count() == len(junes)
+        and all(
+            one.get_attribute("aria-pressed") == "true"
+            and one.locator(".estadistica-fechas__marca").is_visible()
+            for one in marks.all()
+        ),
+        f"{marks.count()} dates have a mark, not the {len(junes)} compared",
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-fila-anios.png"))
+    cut = page.locator(".estadistica-celdas").evaluate_all(
+        "(all) => all.filter((n) => n.scrollWidth > n.clientWidth).map((n) => n.querySelector('table').ariaLabel)"
+    )
+    expect_that(not cut, f"at 1440 px eight years do not fit in {cut}")
+    failures += letters(page, f"{where} a row by years at 1440 px")
+
+    shaded = men.locator(".estadistica-celdas__tono").first
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        lowest, is_shade = shaded.evaluate(SHADE_CONTRAST)
+        expect_that(
+            is_shade and min(lowest) >= 4.5,
+            f"in {scheme}, the numbers over the shades have a contrast of {lowest}, or there is no shade",
+        )
+    page.emulate_media(color_scheme="light")
+
+    # A press on a column of the same cut takes its year away, and Back gives it again.
+    page.get_by_role("button", name="30 de junio de 2019: 1.127", exact=True).click()
+    shows(
+        totals,
+        "Ambos sexos",
+        [*figures[1:], ""],
+        f"{row}/{compared.replace('2019,', '')}",
+        "after a press on 2019",
+    )
+    page.go_back()
+    shows(totals, "Ambos sexos", [*figures, "−123"], f"{row}/{compared}", "Back")
+    page.reload()
+    shows(totals, "Ambos sexos", [*figures, "−123"], f"{row}/{compared}", "reloaded")
+
+    for width in (1280, 390):
+        page.set_viewport_size({"width": width, "height": 800})
+        overflow, fixed = men.locator("xpath=..").evaluate(
+            """(n) => {
+            n.scrollTo(n.scrollWidth, 0)
+            const name = n.querySelector('tbody th').getBoundingClientRect()
+            const page = n.closest('.estadistica-consult__scroll')
+            return [page.scrollWidth - page.clientWidth, Math.abs(name.left - n.getBoundingClientRect().left) < 3 && (n.scrollLeft > 0 || n.scrollWidth === n.clientWidth)]
+        }"""
+        )
+        expect_that(
+            overflow <= 0 and fixed,
+            f"at {width} px the page is {overflow} px wider than its place, or the ages do not stay in view: {fixed}",
+        )
+    failures += letters(page, f"{where} a row by years at 390 px")
+    men.scroll_into_view_if_needed()
+    page.screenshot(path=str(SHOTS / f"{where}-rem-fila-anios-telefono.png"))
+    page.set_viewport_size({"width": 1440, "height": 900})
+
+    page.get_by_role("button", name=re.compile("^P6, Sección A.1: ")).click()
+    try:
+        expect(page.get_by_role("button", name=name, exact=True)).to_be_focused(
+            timeout=30_000
+        )
+        page.get_by_role("columnheader", name="Cambio 2019 a 2026").wait_for(
+            timeout=30_000
+        )
+    except (AssertionError, PlaywrightTimeout):
+        failures.append(
+            f"{where}: back in the sección, the row has no focus or the years are not side by side"
+        )
+    at = page.evaluate("() => location.hash")
+    expect_that(at == f"{here}/{compared}", f"back in the sección, the address is {at}")
+
+    open_address(page, f"#/rem/P/P1/A/fila/P1010100/comparar/2020,2026/06/{METAS_YEAR}")
+    failures += says(
+        page,
+        where,
+        "El formulario de 2020 tenía otras edades, que aquí no se muestran: las filas son las del formulario de 2026.",
+        "that the ages of 2020 were others",
+    )
+    expect_that(
+        page.get_by_role("rowheader", name="55 y más años").count() == 0,
+        "an age only the form of 2020 has is a line of its own",
+    )
+    page.set_viewport_size(size)
     return failures
 
 
@@ -3676,6 +3918,7 @@ def main():
             failures += rem_dates(page, "chromium")
             failures += rem_years(page, "chromium")
             failures += rem_row(page, "chromium")
+            failures += rem_row_years(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -3759,6 +4002,7 @@ def main():
             failures += rem_dates(page, "firefox")
             failures += rem_years(page, "firefox")
             failures += rem_row(page, "firefox")
+            failures += rem_row_years(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
@@ -3853,6 +4097,9 @@ def main():
     )
     print(
         "ok    a row of it opens its own page with its totals, its ages as a pyramid on one scale for every date, each number readable, its dates as columns that move it, and nothing gliding with less motion asked for, in Chromium and Firefox"
+    )
+    print(
+        "ok    a row's page compares its years: the totals with their change, the ages of each sex as shades whose numbers keep 4.5:1 in light and dark, the rest, and a year that does not compare grey in each, going to its sección and back with the years and the cut, in Chromium and Firefox"
     )
     print(
         "ok    «Formularios del DEIS» takes a pair from Files on an install without internet, refuses a mismatched one with the reason, replaces nothing, says why a request or the picker fails and fits a phone, in Chromium and Firefox"
