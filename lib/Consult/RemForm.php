@@ -216,7 +216,7 @@ class RemForm {
 	 * @param Hoja $hoja
 	 * @return array<array-key, array{letra: string, titulo: string, fila: int, tablas: list<array>}>
 	 */
-	private static function keyed(array $hoja): array {
+	public static function keyed(array $hoja): array {
 		$times = array_count_values(array_column($hoja['secciones'], 'letra'));
 		$keyed = [];
 		foreach ($hoja['secciones'] as $seccion) {
@@ -244,7 +244,7 @@ class RemForm {
 	 * @param array{letra: string, tablas: list<array>, ...} $seccion
 	 * @param Hoja $form
 	 */
-	private static function counterpart(array $seccion, array $form): string {
+	public static function counterpart(array $seccion, array $form): string {
 		$codigos = self::codigos($seccion);
 		$name = '';
 		$best = [0, false];
