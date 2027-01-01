@@ -185,7 +185,7 @@ class MetadataTest extends TestCase {
 	 */
 	public function testEveryOcsRouteIsRoutedOpenAndRateLimited(): void {
 		$actions = [...$this->actions(ApiController::class), ...$this->actions(RemController::class)];
-		self::assertCount(7, $actions, 'the OCS routes of ApiController and RemController');
+		self::assertCount(8, $actions, 'the OCS routes of ApiController and RemController');
 
 		foreach ($actions as $method) {
 			$name = $method->class . '::' . $method->getName();

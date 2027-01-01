@@ -78,7 +78,7 @@ const refusal = (message) => Object.assign(new Error('HTTP 422'), { response: { 
 const LINELESS = { fechas: CUTS, filas: [] }
 const serve = (seccion, evolucion = LINELESS) => get.mockImplementation(async (url) => envelope({ hojas: INDEX, seccion, evolucion }[url.split('/').at(-1)]))
 
-/** What each request for one of the three routes asked. */
+/** What each request for one of the four routes asked. */
 const asked = (route) => get.mock.calls.filter(([url]) => url.endsWith(`/rem/${route}`)).map(([, { params }]) => params)
 
 async function open(place) {
@@ -808,5 +808,311 @@ describe('Consult', () => {
 		await open(['P', 'P6', 'A.1'])
 
 		expect(asked('evolucion')).toEqual([])
+	})
+
+	/** «Comparar años» over years of Serie P with a June, and two of them with a December too. */
+	const COMPARED_CUTS = ['2019-06', '2019-12', '2020-06', '2025-06', '2025-12', '2026-06']
+	const COMPARED_INDEX = { ...INDEX, series: INDEX.series.map((one) => ({ ...one, fechas: one.serie === 'P' ? COMPARED_CUTS : MONTHS })) }
+	const DEIS = 'datos públicos DEIS'
+	/**
+	 * One row of GET rem/comparacion: a number is its figure, and a word its estado.
+	 *
+	 * @param fila
+	 * @param years
+	 * @param cambio
+	 * @param antes
+	 */
+	const row = (fila, years, cambio = null, antes = null) => ({
+		fila,
+		cifras: years.map((one) => typeof one === 'number' ? one : null),
+		estados: years.map((one) => typeof one === 'number' ? 'cifra' : one),
+		cambio,
+		antes,
+	})
+	/**
+	 * Serves the comparison of any years: each row's figure is the year, but for what `filas` says.
+	 *
+	 * @param filas
+	 * @param more
+	 * @param seccion
+	 */
+	function serveComparison(filas = null, more = {}, seccion = SECCION) {
+		get.mockImplementation(async (url, { params }) => {
+			const route = url.split('/').at(-1)
+			if (route === 'hojas') {
+				return envelope({ ...COMPARED_INDEX, anio: params.anio ?? 2026 })
+			}
+			if (route === 'seccion') {
+				return envelope({ ...seccion, anio: params.anio, seccion: params.anio === 2020 ? 'A' : params.seccion })
+			}
+			if (route === 'evolucion') {
+				return envelope({ fechas: COMPARED_CUTS, filas: [line(13, [1, 2, 3, 4, 5, 6])] })
+			}
+			const anios = params.anios.split(',').map(Number)
+			return envelope({
+				anio: anios.at(-1),
+				serie: params.serie,
+				hoja: params.hoja,
+				seccion: params.seccion,
+				columna: params.columna ?? null,
+				mes: params.mes,
+				anios: anios.map((anio) => ({ anio, origen: DEIS, fecha_corte: `${anio}-12` })),
+				filas: filas ?? [row(13, anios, anios.length > 1 ? anios.at(-1) - anios[0] : null)],
+				...more,
+			})
+		})
+	}
+	const button = (wrapper, text) => wrapper.findAll('button').find((one) => one.text() === text)
+	/** The years of the strip, each with whether it is pressed; those that cannot be, in parentheses. */
+	const strip = (wrapper) => wrapper.findAll('[aria-label="Años que se comparan"] button').map((one) => {
+		const text = `${one.text()}${one.attributes('aria-pressed') === 'true' ? ' on' : ''}`
+		return one.attributes('disabled') === undefined ? text : `(${text})`
+	})
+	/** Chooses an option of the control of that class. */
+	async function pick(wrapper, name, option) {
+		await wrapper.find(`.estadistica-consult__${name} .vs__selected-options`).trigger('mousedown')
+		await flushPromises()
+		const options = [...document.querySelectorAll('[role="option"]')]
+		const texts = options.map((one) => one.textContent)
+		options.find((one) => one.textContent === option).click()
+		await flushPromises()
+		return texts
+	}
+
+	it('goes from a date to every year of the serie at its cut, side by side, and back to the newest one chosen', async () => {
+		serveComparison()
+		const { wrapper, history } = await walk('P', 'P6', 'A.1', '2019-06', '2026')
+		expect(button(wrapper, 'Una fecha').attributes('aria-pressed')).toBe('true')
+		await button(wrapper, 'Comparar años').trigger('click')
+		await flushPromises()
+
+		expect(history.at(-1)).toEqual(['open', 'P/P6/A.1/comparar/2019,2020,2025,2026/06/2026'])
+		expect([button(wrapper, 'Una fecha'), button(wrapper, 'Comparar años')].map((one) => one.attributes('aria-pressed'))).toEqual(['false', 'true'])
+		expect(slider(wrapper).exists()).toBe(false)
+		expect(strip(wrapper)).toEqual(['2019 on', '2020 on', '2025 on', '2026 on'])
+		expect(asked('comparacion')).toEqual([{ anios: '2019,2020,2025,2026', mes: 6, serie: 'P', hoja: 'P6', seccion: 'A.1' }])
+		expect(heads(wrapper)).toEqual([['Fila', '2019', '2020', '2025', '2026', 'Cambio 2019 a 2026']])
+		expect(lines(wrapper)[0]).toEqual(['Personas en control', '2.019', '2.020', '2.025', '2.026', '+7'])
+		expect(wrapper.find('header').text()).toContain('30 de junio de cada año. Datos públicos DEIS.')
+		expect(drawn(wrapper).dot, 'the newest date compared').toEqual([97, '4'])
+		expect(wrapper.text()).toContain('La evolución sigue la columna que se compara en todas las fechas')
+
+		await button(wrapper, 'Una fecha').trigger('click')
+		await flushPromises()
+		expect(history.at(-1)).toEqual(['open', 'P/P6/A.1/2026-06'])
+		expect(heads(wrapper)[0]).toEqual(['Fila', 'Total'])
+	})
+
+	it('switches a year on or off, always with one left, and the rows are of the newest', async () => {
+		serveComparison()
+		const { wrapper, history } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2020', '06', '2026')
+		expect(strip(wrapper)).toEqual(['2019 on', '2020 on', '2025', '2026'])
+		expect(asked('seccion'), 'the form of 2020, and no other year ahead').toEqual([{ anio: 2020, serie: 'P', hoja: 'P6', seccion: 'A.1', de: 2026 }])
+		expect(asked('comparacion')[0]).toEqual({ anios: '2019,2020', mes: 6, serie: 'P', hoja: 'P6', seccion: 'A.1', de: 2026 })
+		expect(wrapper.find('.estadistica-consult__list').text()).toContain('Serie P de 2020.')
+
+		await button(wrapper, '2025').trigger('click')
+		await flushPromises()
+		expect(history.at(-1)).toEqual(['open', 'P/P6/A.1/comparar/2019,2020,2025/06/2026'])
+		await button(wrapper, '2020').trigger('click')
+		await flushPromises()
+		await button(wrapper, '2019').trigger('click')
+		await flushPromises()
+		expect(heads(wrapper), 'one year alone has no change').toEqual([['Fila', '2025']])
+		const before = history.length
+		await button(wrapper, '2025').trigger('click')
+		await flushPromises()
+		expect(history).toHaveLength(before)
+		expect(strip(wrapper)).toEqual(['2019', '2020', '2025 on', '2026'])
+	})
+
+	it('chooses the cut; a year with no figure then cannot be chosen, and comes back with the other cut', async () => {
+		serveComparison()
+		const { wrapper, history } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2025,2026', '06', '2026')
+		expect(wrapper.find('.estadistica-consult__mes label').text()).toBe('Corte')
+		expect(await pick(wrapper, 'mes', '31 de diciembre')).toEqual(['30 de junio', '31 de diciembre'])
+
+		expect(history.at(-1)).toEqual(['open', 'P/P6/A.1/comparar/2019,2025,2026/12/2026'])
+		expect(strip(wrapper)).toEqual(['2019 on', '(2020 (sin cifras))', '2025 on', '(2026 (sin publicar))'])
+		expect(asked('comparacion').at(-1)).toMatchObject({ anios: '2019,2025', mes: 12 })
+		await button(wrapper, '2019').trigger('click')
+		await flushPromises()
+		expect(history.at(-1)[1]).toBe('P/P6/A.1/comparar/2025,2026/12/2026')
+		await pick(wrapper, 'mes', '30 de junio')
+		expect(strip(wrapper)).toEqual(['2019', '2020', '2025 on', '2026 on'])
+	})
+
+	it('chooses the month in the other series', async () => {
+		serveComparison(null, {}, { ...SECCION, serie: 'D' })
+		const { wrapper } = await walk('D', 'D15', 'A', 'comparar', '2025,2026', '06', '2026')
+		expect(wrapper.find('.estadistica-consult__mes label').text()).toBe('Mes')
+		expect(wrapper.find('header').text()).toContain('Junio de cada año.')
+		expect(await pick(wrapper, 'mes', 'Mayo'), 'the months with a figure in some year').toEqual(['Marzo', 'Mayo', 'Junio'])
+		expect(strip(wrapper)).toEqual(['2025 on', '(2026 (sin cifras))'])
+	})
+
+	it('compares the column the person chooses, which the address names with the form it is of', async () => {
+		serveComparison()
+		const { wrapper, history } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2026', '06', '2026')
+		expect(wrapper.find('.estadistica-consult__columnas label').text()).toBe('Columna')
+		expect(wrapper.find('.estadistica-consult__columnas .vs__selected').text()).toBe('Total, Ambos sexos')
+		const names = await pick(wrapper, 'columnas', 'Rango etario, 0 a 4 años, Mujeres')
+		expect(names).toHaveLength(7)
+
+		expect(history.at(-1)).toEqual(['open', 'P/P6/A.1/comparar/2019,2026/06/2026/8'])
+		expect(asked('comparacion').at(-1)).toMatchObject({ columna: 8 })
+		expect(asked('evolucion').at(-1)).toMatchObject({ columna: 8 })
+		expect(wrapper.find('.estadistica-consult__columnas .vs__selected').text()).toBe('Rango etario, 0 a 4 años, Mujeres')
+
+		await button(wrapper, '2020').trigger('click')
+		await button(wrapper, '2026').trigger('click')
+		await flushPromises()
+		expect(history.at(-1)[1], 'still the column 8 of 2026').toBe('P/P6/A.1/comparar/2019,2020/06/2026/8')
+		await pick(wrapper, 'columnas', 'Total, Hombres')
+		expect(history.at(-1)[1], 'its name and its number in the form shown').toBe('P/P6/A/comparar/2019,2020/06/2020/5')
+	})
+
+	it('keeps the view, the years and the cut for another sección, and each serie\'s own years', async () => {
+		serveComparison()
+		const { wrapper, history } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2026', '06', '2026', '8')
+		await wrapper.findAll('.estadistica-consult__seccion')[1].trigger('click')
+		await flushPromises()
+		expect(history.at(-1), 'the column is another sección\'s').toEqual(['open', 'P/P6/B.1/comparar/2019,2026/06/2026'])
+
+		await wrapper.setProps({ place: ['D', 'D15', 'A', 'comparar', '2019,2026', '06', '2026'] })
+		await flushPromises()
+		expect(strip(wrapper), '2019 is not one of the serie').toEqual(['2025', '2026 on'])
+		await openFirstOfP(wrapper)
+		expect(history.at(-1)).toEqual(['open', 'P/P6/A.1/comparar/2019,2026/06/2026'])
+	})
+
+	it.each([
+		['no years', ['comparar'], '2019,2020,2025,2026', 6],
+		['years with no figure', ['comparar', '2018,ayer', '12', '2026'], '2019,2025', 12],
+		['a month with no figure', ['comparar', '2019,2025', '13', '2026'], '2019,2025', 6],
+	])('compares what there is for an address with %s', async (what, rest, anios, mes) => {
+		serveComparison()
+		await walk('P', 'P6', 'A.1', ...rest)
+		expect(asked('comparacion')[0]).toMatchObject({ anios, mes })
+	})
+
+	it('completes an address with no years nor month when the person chooses a column', async () => {
+		serveComparison()
+		const { wrapper, history } = await walk('P', 'P6', 'A.1', 'comparar')
+		await pick(wrapper, 'columnas', 'Total, Hombres')
+		expect(history.at(-1)[1]).toBe('P/P6/A.1/comparar/2019,2020,2025,2026/06/2026/5')
+	})
+
+	it('keeps the figures shown, dimmed, while other years are on their way, and drops an answer that comes late', async () => {
+		serveComparison()
+		const served = get.getMockImplementation()
+		const { wrapper } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2026', '06', '2026')
+		const release = {}
+		get.mockImplementation((url, options) => url.endsWith('/rem/comparacion')
+			? new Promise((resolve) => {
+					release[options.params.anios] = () => resolve(served(url, options))
+				})
+			: served(url, options))
+		await button(wrapper, '2020').trigger('click')
+		await button(wrapper, '2025').trigger('click')
+		await flushPromises()
+		expect(heads(wrapper)).toEqual([['Fila', '2019', '2026', 'Cambio 2019 a 2026']])
+		expect(wrapper.find('[role="region"]').attributes('aria-busy')).toBe('true')
+		release['2019,2020,2025,2026']()
+		await flushPromises()
+		release['2019,2020,2026']()
+		await flushPromises()
+		expect(heads(wrapper)[0].slice(1, -1)).toEqual(['2019', '2020', '2025', '2026'])
+		expect(wrapper.find('[role="region"]').attributes('aria-busy')).toBe('false')
+	})
+
+	it('says what each year of a row is: a blank, a grey one and why, a closed row, and one that cannot be read', async () => {
+		const antes = stop(2020, 'otro_texto', ['FACTORES DE RIESGO', 'Otra'])
+		const filas = [
+			row(13, [1234.5, 'sin_informar', 1004], -230.5),
+			row(15, ['no_comparable', 'no_comparable', 0], null, antes),
+			row(16, ['ilegible', 'sin_celda', 3]),
+			row(21, ['cerrada', 'cerrada', 'cerrada']),
+		]
+		serveComparison(filas)
+		const { wrapper } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2020,2026', '06', '2026')
+
+		expect(lines(wrapper)).toEqual([
+			['Personas en control', '1.234,5', '–', '1.004', '−230,5'],
+			['Factores de riesgo'],
+			['Violencia física'],
+			['Víctima', 'no comparable', 'no comparable', '0', ''],
+			['Agresor/a', '‡', '', '3', ''],
+			['Abuso sexual', '', '', '', ''],
+		])
+		const grey = wrapper.findAll('.estadistica-seccion__gris')
+		expect(grey.map((one) => one.attributes('title'))).toEqual(Array(2).fill('No se compara con 2020 ni antes: en el formulario de 2020 la fila dice «Factores de riesgo › Otra».'))
+		expect(grey[0].find('.hidden-visually').text()).toBe('no comparable')
+		expect(wrapper.text()).toContain('En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto.')
+		expect(wrapper.find('header').text()).toContain('Donde dice ‡, el archivo del DEIS de ese año no permite saber la cifra.')
+
+		await wrapper.find('input[type="checkbox"]').setValue(true)
+		expect(lines(wrapper).map(([name]) => name), 'a figure in any year').toEqual(['Personas en control', 'Factores de riesgo', 'Violencia física', 'Víctima', 'Agresor/a'])
+	})
+
+	it('explains neither the grey nor the ‡ when there is none, and says when no year has a figure', async () => {
+		serveComparison([row(13, ['sin_informar', 'sin_informar'])])
+		const { wrapper } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2026', '06', '2026')
+		expect(wrapper.text()).not.toContain('En gris, un año')
+		expect(wrapper.find('header').text()).not.toContain('‡')
+		expect(wrapper.find('header').text()).toContain('El centro no informó esta sección en esos años.')
+		await wrapper.find('input[type="checkbox"]').setValue(true)
+		expect(lines(wrapper)).toEqual([['Ninguna fila tiene cifras en esos años.']])
+	})
+
+	it('says which years are of a planilla and which of DEIS', async () => {
+		serveComparison(null, { anios: [{ anio: 2019, origen: DEIS }, { anio: 2020, origen: null }, { anio: 2025, origen: DEIS }, { anio: 2026, origen: 'planilla del establecimiento' }].map((one) => ({ fecha_corte: null, ...one })) })
+		const { wrapper } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2020,2025,2026', '06', '2026')
+		expect(wrapper.find('header').text()).toContain('30 de junio de cada año. Datos públicos DEIS en 2019 y 2025. Planilla del establecimiento en 2026.')
+	})
+
+	it('names the column over the years where there is none to choose, and whose formula the totals\' note tells', async () => {
+		const [tabla] = SECCION.tablas
+		const suma = [{ hoja: 'P6', seccion: 'A.1', fila: 13, niveles: ['Personas en control'], resta: false, columnas: [4] }]
+		serveComparison(null, {}, { ...SECCION, tablas: [
+			{ ...tabla, filas: [...tabla.filas, fila(40, ['TOTAL'], [1], { codigo: null, total: true, suma })] },
+			{ columnas: [{ columna: 4, niveles: ['OTRA'] }], filas: [fila(30, ['Otra'], [9])] },
+		] })
+		const { wrapper } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2026', '06', '2026')
+		expect(wrapper.findAll('thead').map((one) => one.findAll('tr').map((tr) => tr.findAll('th').map((th) => th.text())))).toEqual([
+			[['Fila', 'Total', 'Cambio 2019 a 2026', 'Evolución'], ['Ambos sexos'], ['2019', '2026']],
+			[['Fila', 'Otra', 'Cambio 2019 a 2026', 'Evolución'], ['2019', '2026']],
+		])
+		expect(wrapper.find('.estadistica-consult__columnas').exists()).toBe(false)
+		expect(wrapper.text()).toContain('Lo que suma cada total es del formulario de 2026; cada año usa la fórmula de su propio formulario.')
+	})
+
+	it('shows the server\'s sentence for a column the form does not have, and lets the person choose another', async () => {
+		serveComparison()
+		const served = get.getMockImplementation()
+		get.mockImplementation((url, options) => {
+			if (options.params.columna === 99) {
+				const gone = refusal('El formulario de 2026 no tiene esa columna.')
+				gone.response.status = 422
+				return Promise.reject(gone)
+			}
+			return served(url, options)
+		})
+		const { wrapper } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2026', '06', '2025', '99')
+		expect(wrapper.find('.notecard--info').text()).toBe('El formulario de 2026 no tiene esa columna.')
+		expect(wrapper.find('.estadistica-consult__scroll--unseen').exists()).toBe(true)
+		await pick(wrapper, 'columnas', 'Total, Hombres')
+		expect(wrapper.find('.notecard--info').exists()).toBe(false)
+		expect(lines(wrapper)[0]).toEqual(['Personas en control', '2.019', '2.026', '+7'])
+	})
+
+	it('offers no comparison while the centre has no figure in the serie', async () => {
+		get.mockImplementation(async (url) => envelope(url.endsWith('/rem/hojas')
+			? { ...INDEX, series: INDEX.series.map((one) => ({ ...one, fechas: [] })) }
+			: { ...SECCION, fecha: null, fechas: [] }))
+		const { wrapper } = await walk('P', 'P6', 'A.1', 'comparar', '2019,2026', '06', '2026')
+		expect(button(wrapper, 'Comparar años')).toBeUndefined()
+		expect(asked('comparacion')).toEqual([])
+		expect(lines(wrapper)[0]).toEqual(['Personas en control', '–', '–', '–'])
 	})
 })

@@ -28,24 +28,14 @@
 </template>
 
 <script>
-import { normalText } from '../../form-text.js'
 import { dateName } from '../../query.js'
+import { stopInWords } from './stops.js'
 
 const WIDTH = 190
 const HEIGHT = 26
 /** The room a dot needs at either end of the line, and over and under it. */
 const SIDE = 6
 const EDGE = 4
-
-/** What a year where the line stops did, by the motivo of GET rem/evolucion. */
-const REASONS = {
-	sin_formulario: ({ anio }) => `la app no tiene el formulario de ${anio}`,
-	sin_fila: ({ anio }) => `el formulario de ${anio} no tiene esta fila`,
-	otro_texto: ({ anio, niveles }) => `en el formulario de ${anio} la fila dice «${niveles.map(normalText).join(' › ')}»`,
-	fila_repetida: ({ anio }) => `el formulario de ${anio} tiene más de una fila que podría ser esta`,
-	sin_columna: ({ anio }) => `el formulario de ${anio} no tiene esta columna`,
-	columna_repetida: ({ anio }) => `el formulario de ${anio} tiene más de una columna con este título`,
-}
 
 export default {
 	name: 'EvolucionLine',
@@ -103,8 +93,8 @@ export default {
 			return [
 				first === last ? `Una sola cifra: ${say(first)}.` : `De ${say(first)} a ${say(last)}. La menor es ${say(ordered[0])} y la mayor, ${say(ordered.at(-1))}.`,
 				`Con cifra comparable en ${this.points.length} de ${this.fechas.length} fechas.`,
-				antes && `No se compara con ${antes.anio} ni antes: ${REASONS[antes.motivo](antes)}.`,
-				despues && `No se compara con ${despues.anio} ni después: ${REASONS[despues.motivo](despues)}.`,
+				antes && stopInWords(antes, 'antes'),
+				despues && stopInWords(despues, 'después'),
 			].filter(Boolean).join(' ')
 		},
 	},

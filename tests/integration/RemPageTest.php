@@ -15,9 +15,9 @@ use OCP\AppFramework\Http;
 use OCP\Server;
 
 /**
- * «Consultar el REM» at its three routes, against the instance's real
+ * «Consultar el REM» at its four routes, against the instance's real
  * PostgreSQL: the index of a year, a sección with the year's figures, and one
- * of its columns over every date.
+ * of its columns over every date and over the years a person chose.
  */
 final class RemPageTest extends RemTestCase {
 	/** P6 A.1's main row: «Número de personas en control en el programa». */
@@ -107,6 +107,8 @@ final class RemPageTest extends RemTestCase {
 		self::load(2025, 'D', self::yearForm('Hombres', 'Fila'));
 		self::load(2026, 'BM', (string)file_get_contents(self::dictionary()), self::deis(6, 'P1206010', [1 => '1']));
 		$answers['evolucion'] = self::evolucion(2025, 'D', 'D15', 'A');
+		self::load(2026, 'D', self::yearForm('Varones', 'Otra fila'), self::deis(6, '15000010', [1 => '1']));
+		$answers['comparacion'] = self::comparacion('2017,2026', 6, 'D', 'D15', 'A');
 		foreach ($answers as $route => $answer) {
 			$data = $spec['paths']["/ocs/v2.php/apps/estadistica/api/v1/rem/$route"]['get']['responses']['200']['content']['application/json']['schema']['properties']['ocs']['properties']['data'];
 			self::assertSame($keys($data), $served($answer), $route);
@@ -418,6 +420,144 @@ final class RemPageTest extends RemTestCase {
 		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => $sentence]], [$response->getStatus(), $response->getData()]);
 	}
 
+	private static function comparacion(string $anios, int $mes, string $serie, string $hoja, string $seccion, ?int $columna = null, ?int $de = null): array {
+		$response = Server::get(RemController::class)->comparacion($anios, $mes, $serie, $hoja, $seccion, $columna, $de);
+		self::assertSame(Http::STATUS_OK, $response->getStatus(), json_encode($response->getData()) ?: '');
+
+		return $response->getData();
+	}
+
+	/** @param array<int, array<string, array<int, string>>> $years year → código → COLnn → figure, all of June, each year with its own form of Serie P */
+	private static function junes(array $years): void {
+		foreach ($years as $anio => $rows) {
+			self::load($anio, 'P', (string)file_get_contents(XlsxFixture::official('P', $anio)), ...array_map(static fn (string $codigo, array $cols): string => ZipFixture::row($anio, 6, '900001', $codigo, $cols), array_keys($rows), $rows));
+		}
+	}
+
+	public function testASeccionOverTheYearsChosenIsReadAtOneCut(): void {
+		$main = [2019 => '1900', 2020 => '1200', 2021 => '1300', 2022 => '2100', 2023 => '2000', 2024 => '1700', 2025 => '1440'];
+		self::junes(array_map(static fn (string $all): array => [self::MAIN => [1 => $all]], $main));
+		self::loadP(self::deis(6, self::MAIN, [1 => '1004', 2 => '301']), self::deis(12, self::MAIN, [1 => '5']));
+		$this->otherCentre(self::MAIN);
+
+		$answer = self::comparacion('2026,2019,2020,2021,2022,2023,2024,2025,2026', 6, 'P', 'P6', 'A.1', 4);
+
+		self::assertSame(range(2019, 2026), array_column($answer['anios'], 'anio'), 'in order, each once');
+		self::assertSame(['anio' => 2026, 'serie' => 'P', 'hoja' => 'P6', 'seccion' => 'A.1', 'columna' => 4, 'mes' => 6], array_diff_key($answer, ['anios' => 0, 'filas' => 0]));
+		self::assertSame(
+			['fila' => 13, 'cifras' => [1900.0, 1200.0, 1300.0, 2100.0, 2000.0, 1700.0, 1440.0, 1004.0], 'estados' => array_fill(0, 8, 'cifra'), 'cambio' => -896.0, 'antes' => null],
+			$answer['filas'][0],
+		);
+
+		$two = self::comparacion('2025,2026', 6, 'P', 'P6', 'A.1', 5)['filas'][0];
+		self::assertSame([[null, 301.0], ['sin_informar', 'cifra'], null], [$two['cifras'], $two['estados'], $two['cambio']], 'no change from a blank');
+		self::assertNull(self::comparacion('2026', 6, 'P', 'P6', 'A.1', 4)['filas'][0]['cambio'], 'nor of one year alone');
+		self::assertSame([5.0], self::comparacion('2026', 12, 'P', 'P6', 'A.1', 4)['filas'][0]['cifras']);
+	}
+
+	/** P9 B of 2026 is P9 A of 2020; «Pueblos Originarios» of P1 A is column 18 of the sheet in 2026 and 15 in 2020. */
+	public function testTheRowsAndTheColumnsAreTheOnesOfTheNewestYearChosen(): void {
+		self::junes([2017 => ['P9100100' => [1 => '7']], 2018 => [], 2019 => [], 2020 => ['P9100100' => [1 => '9']]]);
+		self::loadP();
+
+		$answer = self::comparacion('2017,2020', 6, 'P', 'P9', 'B', de: 2026);
+
+		self::assertSame([2020, 'A', null], [$answer['anio'], $answer['seccion'], $answer['columna']]);
+		$rows = array_filter(self::seccion('A', 'P9', anio: 2020)['tablas'][0]['filas'], static fn (array $fila): bool => !$fila['encabezado']);
+		self::assertSame(array_column($rows, 'fila'), array_column($answer['filas'], 'fila'));
+		self::assertSame([12, [7.0, 9.0], 2.0], array_values(array_intersect_key($answer['filas'][0], ['fila' => 0, 'cifras' => 0, 'cambio' => 0])));
+		self::assertSame(15, self::comparacion('2017,2020', 6, 'P', 'P1', 'A', 18, 2026)['columna']);
+	}
+
+	/** Two years of a form whose 2025 says another thing in the first row, lacks two rows and the sección B, and has a total nobody can read; row 7 of 2026 has a second figure and one column. */
+	public function testEachYearOfARowSaysWhatItIs(): void {
+		$form = static fn (string $fila, array $more): string => (string)file_get_contents(XlsxFixture::workbook(['D15' => [
+			1 => ['B' => 'SECCIÓN A: MOVIMIENTO'],
+			2 => ['B' => 'PRODUCTO', 'C' => 'Hombres', 'D' => 'Mujeres'],
+			3 => ['A' => '15000010', 'B' => $fila, 'C' => 'COL01', 'D' => 'COL02'],
+			4 => ['A' => '15000020', 'B' => 'Solo hombres', 'C' => 'COL01'],
+		] + $more]));
+		$b = [8 => ['B' => 'SECCIÓN B: NUEVA'], 9 => ['B' => 'PRODUCTO', 'C' => 'Hombres'], 10 => ['A' => '15000090', 'B' => 'Nueva', 'C' => 'COL01']];
+		$rows = static fn (int $anio): array => [ZipFixture::row($anio, 3, '900001', '15000010', [1 => '5', 2 => '1']), ZipFixture::row($anio, 3, '900001', '15000020', [1 => $anio === 2025 ? '2.5' : '2.6'])];
+		self::load(2025, 'D', $form('Devuelto', [5 => ['B' => 'TOTAL', 'C' => ['C3*2', 0], 'D' => ['D3', 0]]]), ...$rows(2025));
+		self::load(2026, 'D', $form('Recibido', [5 => ['B' => 'TOTAL', 'C' => ['C3+C4', 0], 'D' => ['D3*2', 0]], 6 => ['A' => '15000030', 'B' => 'Agregada', 'C' => 'COL01', 'D' => 'COL02'], 7 => ['A' => '15000040', 'B' => 'Sin nombre', 'C' => 'COL01']] + $b), ...$rows(2026), ...[ZipFixture::row(2026, 3, '900001', '15000040', [1 => '8', 2 => '9'])]);
+		$of = static fn (string $seccion, int $columna): array => array_map(
+			static fn (array $fila): array => [$fila['cifras'], $fila['estados'], $fila['cambio'], $fila['antes']['motivo'] ?? null],
+			array_column(self::comparacion('2025,2026', 3, 'D', 'D15', $seccion, $columna)['filas'], null, 'fila'),
+		);
+
+		self::assertSame([
+			3 => [[null, 5.0], ['no_comparable', 'cifra'], null, 'otro_texto'],
+			4 => [[2.5, 2.6], ['cifra', 'cifra'], 0.1, null],
+			5 => [[null, 7.6], ['ilegible', 'cifra'], null, null],
+			6 => [[null, null], ['no_comparable', 'sin_informar'], null, 'sin_fila'],
+			7 => [[null, 8.0], ['no_comparable', 'cifra'], null, 'sin_fila'],
+		], $of('A', 3));
+		self::assertSame([
+			3 => [[null, 1.0], ['no_comparable', 'cifra'], null, 'otro_texto'],
+			4 => [[null, null], ['sin_celda', 'sin_celda'], null, null],
+			5 => [[1.0, null], ['cifra', 'ilegible'], null, null],
+			6 => [[null, null], ['no_comparable', 'sin_informar'], null, 'sin_fila'],
+			7 => [[null, null], ['no_comparable', 'ilegible'], null, 'sin_fila'],
+		], $of('A', 4));
+		self::assertSame([10 => [[null, null], ['no_comparable', 'sin_informar'], null, 'sin_fila']], $of('B', 3), 'a sección the form of 2025 does not have');
+	}
+
+	/** P6 A.1 closes row 21, and only heads others with row 14. */
+	public function testAClosedRowIsClosedInEveryYearAndAHeadingIsNoRow(): void {
+		self::loadP(self::deis(6, self::MAIN, [1 => '1']));
+		self::junes([2025 => [self::MAIN => [1 => '1']]]);
+
+		$states = array_column(self::comparacion('2025,2026', 6, 'P', 'P6', 'A.1')['filas'], 'estados', 'fila');
+
+		self::assertSame(['cerrada', 'cerrada'], $states[21]);
+		self::assertArrayNotHasKey(14, $states);
+	}
+
+	public function testEachYearSaysWhereItsFiguresComeFrom(): void {
+		self::junes([2025 => [self::MAIN => [1 => '1440']]]);
+		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
+		$this->planilla(-292, 6, '2026-07-03', [self::MAIN => [1 => 1000]]);
+		self::load(2026, 'BM', (string)file_get_contents(self::dictionary()), self::deis(3, 'P1206010', [1 => '1']));
+		self::load(2026, 'D', self::yearForm('Hombres', 'Fila'));
+
+		$answer = self::comparacion('2025,2026', 6, 'P', 'P6', 'A.1', 4);
+		self::assertSame([
+			['anio' => 2025, 'origen' => 'datos públicos DEIS', 'fecha_corte' => '2025-06'],
+			['anio' => 2026, 'origen' => 'planilla del establecimiento', 'fecha_corte' => '2026-07-03'],
+		], $answer['anios']);
+		self::assertSame([1440.0, 1000.0], $answer['filas'][0]['cifras']);
+
+		$other = self::comparacion('2026', 3, 'D', 'D15', 'A');
+		self::assertSame([['anio' => 2026, 'origen' => null, 'fecha_corte' => null]], $other['anios'], 'a month only another monthly serie has');
+		self::assertSame(['sin_informar'], $other['filas'][0]['estados']);
+	}
+
+	/** @return array<string, array{list<int|string|null>, string}> */
+	public static function noComparacion(): array {
+		return [
+			'a year with no figure, between two' => [['2017,2019,2026', 6, 'P', 'P6', 'A.1'], 'El centro no tiene cifras de la Serie P en el mes 6 de 2019.'],
+			'a year not published at that cut' => [['2017,2026', 12, 'P', 'P6', 'A.1'], 'El centro no tiene cifras de la Serie P en el mes 12 de 2017.'],
+			'a month there is not' => [['2026', 13, 'P', 'P6', 'A.1'], 'El centro no tiene cifras de la Serie P en el mes 13 de 2026.'],
+			'a newest year with no form' => [['2017,2030', 6, 'P', 'P6', 'A.1'], 'No hay formulario de la Serie P de 2030.'],
+			'no year' => [['', 6, 'P', 'P6', 'A.1'], 'No hay formulario de la Serie P de 0.'],
+			'a serie' => [['2026', 6, 'Z', 'P6', 'A.1'], 'Esa serie no existe: elige A, BM, BS, D o P.'],
+			'a sección' => [['2026', 6, 'P', 'P6', 'Z'], 'La hoja P6 de 2026 no tiene esa sección.'],
+			'a column' => [['2026', 6, 'P', 'P6', 'A.1', 999], 'Esa sección no tiene esa columna.'],
+			'a column of another year\'s form' => [['2026', 6, 'P', 'P6', 'A.1', 999, 2017], 'El formulario de 2026 no tiene esa columna.'],
+		];
+	}
+
+	/** @dataProvider noComparacion */
+	public function testAComparisonThatCannotBeMadeIsRefusedWithASentence(array $arguments, string $sentence): void {
+		self::loadP(self::deis(6, self::MAIN, [1 => '1']));
+		self::loadP2017(ZipFixture::row(2017, 6, '900001', self::MAIN, [1 => '1']));
+
+		$response = Server::get(RemController::class)->comparacion(...$arguments);
+
+		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => $sentence]], [$response->getStatus(), $response->getData()]);
+	}
+
 	private static function dictionary(): string {
 		return XlsxFixture::workbook(['P12' => [
 			1 => ['B' => 'SECCIÓN A: PRIMERA'],
@@ -460,7 +600,7 @@ final class RemPageTest extends RemTestCase {
 		$this->provision(EstablishmentConfig::KEY_DEIS, '');
 		$controller = Server::get(RemController::class);
 
-		foreach ([$controller->hojas(2026), $controller->seccion(2026, 'P', 'P6', 'A.1'), $controller->evolucion(2026, 'P', 'P6', 'A.1')] as $response) {
+		foreach ([$controller->hojas(2026), $controller->seccion(2026, 'P', 'P6', 'A.1'), $controller->evolucion(2026, 'P', 'P6', 'A.1'), $controller->comparacion('2026', 6, 'P', 'P6', 'A.1')] as $response) {
 			self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => 'Esta instalación todavía no tiene su establecimiento configurado: sin su código DEIS no hay cifras REM propias.']], [$response->getStatus(), $response->getData()]);
 		}
 	}

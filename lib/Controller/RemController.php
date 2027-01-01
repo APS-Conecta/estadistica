@@ -165,4 +165,50 @@ class RemController extends OCSController {
 			return $this->refuse($e->getMessage());
 		}
 	}
+
+	/**
+	 * One column of a sección at the same month of several years, side by side.
+	 * The filas are the ones of the form of the newest of them (anio), by their
+	 * row in it, as GET rem/seccion gives that year: each one with a código, each
+	 * total and each closed one. columna is the one shown, by its number in that
+	 * form; null for the first of each tabla.
+	 *
+	 * anios are the years asked, oldest first, each with the origen and the
+	 * fecha_corte of its figures, as in GET rem/seccion; null when the
+	 * establishment reported nothing in the serie that month. cifras and
+	 * estados have one value per year. estados says what each is: cifra;
+	 * sin_informar (nobody filled the cell); no_comparable (that year, or one
+	 * between it and anio, the fila or the columna is not the same, by the rule
+	 * of GET rem/evolucion); cerrada (DEIS closed the fila in the form of anio);
+	 * ilegible (that year's file of DEIS gives a column no name, or no formula
+	 * the app can read); sin_celda (that year's file has no column there for
+	 * the fila). cifras is null in all but the first.
+	 *
+	 * cambio is the last year's figure less the first's; null when either has
+	 * none, and with one year alone. antes is the first year back from anio in
+	 * which the fila does not compare, and why, as in GET rem/evolucion; null
+	 * when every one does.
+	 *
+	 * @param string $anios the years, separated by commas: each with a figure of the establishment that month, as the fechas of GET rem/hojas say
+	 * @param int $mes the month: 6 or 12 in Serie P
+	 * @param string $serie A, BM, BS, D or P
+	 * @param string $hoja the hoja's name, as GET rem/hojas gives it
+	 * @param string $seccion the sección's name, as GET rem/hojas gives it
+	 * @param ?int $columna one of the columna GET rem/seccion gives; when omitted, the first of each tabla
+	 * @param ?int $de the year whose form gives seccion that name and columna that number; when omitted, the newest of anios
+	 * @return DataResponse<Http::STATUS_OK, array{anio: int, serie: string, hoja: string, seccion: string, columna: ?int, mes: int, anios: list<array{anio: int, origen: ?string, fecha_corte: ?string}>, filas: list<array{fila: int, cifras: list<?float>, estados: list<string>, cambio: ?float, antes: ?array{anio: int, motivo: string, niveles: list<string>}}>}, array{}>|DataResponse<Http::STATUS_UNPROCESSABLE_ENTITY, array{message: string}, array{}>
+	 *
+	 * 200: The column in each of the years
+	 * 422: Understood and refused, as a year with no figure that month — {message: the Spanish sentence}
+	 */
+	#[NoAdminRequired]
+	#[UserRateLimit(limit: ApiController::READ_LIMIT, period: ApiController::PERIOD)]
+	#[ApiRoute(verb: 'GET', url: '/api/v1/rem/comparacion')]
+	public function comparacion(string $anios, int $mes, string $serie, string $hoja, string $seccion, ?int $columna = null, ?int $de = null): DataResponse {
+		try {
+			return new DataResponse($this->form->comparacion(array_map(intval(...), explode(',', $anios)), $mes, $serie, $hoja, $seccion, $columna, $de));
+		} catch (RefusedException $e) {
+			return $this->refuse($e->getMessage());
+		}
+	}
 }

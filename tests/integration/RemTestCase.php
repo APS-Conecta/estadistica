@@ -22,10 +22,12 @@ use OCP\Server;
  * diccionario and the rows are written by each test as DEIS publishes them,
  * loaded the way the job loads them.
  *
- * 2017, 2025 and 2026 are these tests' own years: they skip themselves on an
+ * The years 2017 to 2026 are these tests' own: they skip themselves on an
  * instance that holds one of them.
  */
 abstract class RemTestCase extends IntegrationTestCase {
+	private const YEARS = 'anio BETWEEN 2017 AND 2026';
+
 	private const TABLES = ['estadistica_rem', 'estadistica_ingest', 'estadistica_code', 'estadistica_hoja', 'estadistica_dictionary', 'estadistica_planilla', 'estadistica_planilla_rem'];
 
 	private bool $isOurs = false;
@@ -33,8 +35,8 @@ abstract class RemTestCase extends IntegrationTestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		foreach (self::TABLES as $table) {
-			if ((int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*$table WHERE anio IN (2017, 2025, 2026)")->fetchOne() > 0) {
-				self::markTestSkipped("this instance holds 2017, 2025 or 2026 in $table");
+			if ((int)$this->db()->executeQuery("SELECT count(*) FROM *PREFIX*$table WHERE " . self::YEARS)->fetchOne() > 0) {
+				self::markTestSkipped("this instance holds a year of 2017 to 2026 in $table");
 			}
 		}
 		$this->isOurs = true;
@@ -43,7 +45,7 @@ abstract class RemTestCase extends IntegrationTestCase {
 
 	protected function tearDown(): void {
 		foreach ($this->isOurs ? self::TABLES : [] as $table) {
-			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE anio IN (2017, 2025, 2026)");
+			$this->db()->executeStatement("DELETE FROM *PREFIX*$table WHERE " . self::YEARS);
 		}
 		ZipFixture::cleanup();
 		XlsxFixture::cleanup();

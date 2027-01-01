@@ -10,9 +10,14 @@
 	a total the app cannot read whole, a «‡». The last column draws the first one
 	over every date. Below, what each total adds that does not add every row in
 	every column.
+
+	With a comparison, the figures are one column's in the years chosen, and the
+	change from the first to the last. GET rem/comparacion says what each year of
+	a row is: a grey cell is one that does not compare, its title why, and a «‡»
+	one the app cannot read.
 -->
 <template>
-	<table class="estadistica-seccion">
+	<table class="estadistica-seccion" :class="{ 'estadistica-seccion--anios': comparacion }">
 		<caption class="hidden-visually">
 			{{ name }}
 		</caption>
@@ -43,13 +48,20 @@
 				<th
 					:scope="row.kind === 'heading' ? 'rowgroup' : 'row'"
 					class="estadistica-seccion__name"
-					:colspan="row.kind === 'heading' ? columns.length + 2 : 1"
+					:colspan="row.kind === 'heading' ? shown.length + 2 : 1"
 					:style="{ '--nivel': row.depth }">
 					{{ row.text }}{{ row.isUnnamed ? ' †' : '' }}{{ row.isUnread ? ' ‡' : '' }}
 				</th>
 				<template v-if="row.kind !== 'heading'">
-					<td v-for="column in columns" :key="column.columna">
-						{{ row.figures.has(column.columna) ? figure(row.figures.get(column.columna)) : '' }}
+					<td
+						v-for="column in shown"
+						:key="column.columna"
+						:class="{ 'estadistica-seccion__gris': row.cells.get(column.columna)?.why }"
+						:title="row.cells.get(column.columna)?.why">
+						<span v-if="row.cells.get(column.columna)?.why" class="hidden-visually">no comparable</span>
+						<template v-else>
+							{{ row.cells.get(column.columna)?.text }}
+						</template>
 					</td>
 					<td class="estadistica-seccion__evolucion">
 						<EvolucionLine
@@ -62,8 +74,8 @@
 				</template>
 			</tr>
 			<tr v-if="!rows.length">
-				<td :colspan="columns.length + 2">
-					Ninguna fila tiene cifras en esta fecha.
+				<td :colspan="shown.length + 2">
+					Ninguna fila tiene cifras en {{ comparacion ? 'esos años' : 'esta fecha' }}.
 				</td>
 			</tr>
 		</tbody>
@@ -78,10 +90,23 @@
 <script>
 import EvolucionLine from './EvolucionLine.vue'
 import { normalText } from '../../form-text.js'
+import { stopInWords } from './stops.js'
 import { isUnread, sumInWords } from './totals.js'
 
 /** A row DEIS gives a código and calls a total: the server's `total` is of the ones with none. */
 const isTotal = (text) => /^(sub-?)?total\b/i.test(text)
+
+/** @param {?number} value null when nobody filled the cell */
+const figure = (value) => value === null ? '–' : value.toLocaleString('es-CL', { maximumFractionDigits: 6 })
+
+/** @param {?number} value null when there is no change to tell */
+const change = (value) => value === null ? '' : value.toLocaleString('es-CL', { maximumFractionDigits: 6, signDisplay: 'exceptZero' }).replace('-', '−')
+
+/** What a year of a row says with no figure, by its estado; nothing in the others. */
+const WITHOUT_FIGURE = { sin_informar: '–', ilegible: '‡' }
+
+/** The place of the change among the columns of a comparison, beside the years. */
+const CHANGE = 'cambio'
 
 /**
  * The rows with a figure and the headings above them. A heading left with no
@@ -130,14 +155,35 @@ export default {
 		serie: { type: String, required: true },
 		/** GET rem/evolucion of the first of columns; null while there is none. */
 		evolucion: { type: Object, default: null },
-		/** Whether to leave out the rows with no figure in columns at that date. */
+		/** GET rem/comparacion of the sección: its years are shown in the place of columns. Null for one date. */
+		comparacion: { type: Object, default: null },
+		/** The heading to write over the years, by levels; empty where the person chose the column. */
+		heading: { type: Array, default: () => [] },
+		/** Whether to leave out the rows with no figure in columns at that date, or in any year of comparacion. */
 		onlyFilled: { type: Boolean, default: false },
 	},
 
 	computed: {
+		/** The columns drawn: those of the form, or the years compared and, from the first to the last of them, the change. */
+		shown() {
+			if (!this.comparacion) {
+				return this.columns
+			}
+			const years = this.comparacion.anios.map(({ anio }) => anio)
+			return [
+				...years.map((anio) => ({ columna: anio, niveles: [...this.heading, String(anio)] })),
+				...(years.length > 1 ? [{ columna: CHANGE, niveles: [`Cambio ${years[0]} a ${years.at(-1)}`] }] : []),
+			]
+		},
+
+		/** What GET rem/comparacion gives each fila, by its number in the form. */
+		compared() {
+			return new Map(this.comparacion?.filas.map((one) => [one.fila, one]))
+		},
+
 		/** The headings' rows: neighbours under the same levels share a cell, and a short heading reaches down to the figures. */
 		head() {
-			const levels = this.columns.map(({ niveles }) => niveles.length ? niveles.map(normalText) : [''])
+			const levels = this.shown.map(({ niveles }) => niveles.length ? niveles.map(normalText) : [''])
 			const depth = Math.max(1, ...levels.map(({ length }) => length))
 			return Array.from({ length: depth }, (_, level) => {
 				const cells = []
@@ -179,17 +225,17 @@ export default {
 				above = heads
 				if (!fila.encabezado) {
 					const text = path.at(-1) ?? ''
-					const figures = new Map(fila.celdas.map((columna, i) => [columna, fila.cifras[this.at]?.[i] ?? null]))
+					const cells = this.cellsOf(fila)
 					rows.push({
 						key: fila.fila,
 						kind: fila.cerrada ? 'closed' : (fila.total || isTotal(text)) && 'total',
 						text,
 						depth: heads.length,
-						isUnnamed: fila.sin_columna,
-						isUnread: isUnread(fila),
+						isUnnamed: !this.comparacion && fila.sin_columna,
+						isUnread: !this.comparacion && isUnread(fila),
 						sum: sumInWords(fila, this.tabla, this.hoja, this.seccion),
-						figures,
-						isFilled: this.columns.some(({ columna }) => typeof figures.get(columna) === 'number'),
+						cells,
+						isFilled: this.shown.some(({ columna }) => typeof cells.get(columna)?.value === 'number'),
 					})
 				}
 			}
@@ -198,9 +244,28 @@ export default {
 	},
 
 	methods: {
-		/** @param {?number} value null when nobody filled the cell */
-		figure(value) {
-			return value === null ? '–' : value.toLocaleString('es-CL', { maximumFractionDigits: 6 })
+		/**
+		 * What the fila has in each column: its figure and its text or, where that year does not compare, why. A column it has no
+		 * cell in is left out.
+		 *
+		 * @param {object} fila
+		 */
+		cellsOf(fila) {
+			if (!this.comparacion) {
+				return new Map(fila.celdas.map((columna, i) => {
+					const value = fila.cifras[this.at]?.[i] ?? null
+					return [columna, { value, text: figure(value) }]
+				}))
+			}
+			const { cifras, estados, cambio, antes } = this.compared.get(fila.fila) ?? { cifras: [], estados: [], cambio: null }
+			return new Map([
+				...estados.map((estado, i) => [this.comparacion.anios[i].anio, {
+					value: cifras[i],
+					text: estado === 'cifra' ? figure(cifras[i]) : WITHOUT_FIGURE[estado],
+					why: estado === 'no_comparable' ? stopInWords(antes, 'antes') : undefined,
+				}]),
+				[CHANGE, { text: change(cambio) }],
+			])
 		},
 	},
 }
@@ -258,6 +323,10 @@ export default {
 	}
 }
 
+.estadistica-seccion--anios {
+	--evolucion: 120px;
+}
+
 .estadistica-seccion .estadistica-seccion__name {
 	position: sticky;
 	inset-inline-start: 0;
@@ -272,6 +341,12 @@ export default {
 
 .estadistica-seccion tbody tr:hover > * {
 	background-color: var(--color-background-hover);
+}
+
+/* A year that does not compare stays grey under the pointer. */
+.estadistica-seccion tbody tr > .estadistica-seccion__gris,
+.estadistica-seccion tbody tr:hover > .estadistica-seccion__gris {
+	background-color: var(--color-background-dark);
 }
 
 .estadistica-seccion__heading th.estadistica-seccion__name,

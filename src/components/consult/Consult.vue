@@ -13,6 +13,12 @@
 	once the person chose one, or a year alone, and last the year of the form
 	that gives the sección its name when it is not the date's own. A sección
 	and a movement of the slider are a history entry each.
+
+	«Comparar años» sets one column of the sección side by side in several years,
+	in the form of the newest of them. In the place of the date, its address has
+	comparar/<years>/<month>, always the year of the form that gives the sección
+	its name, and last the column, by its number in that form. Each choice is a
+	history entry.
 -->
 <template>
 	<NcNoteCard v-if="failed" type="error">
@@ -81,7 +87,16 @@
 				<header v-if="seccion" class="estadistica-consult__header">
 					<p>{{ seccion.hoja }} · {{ hojaTitle(seccion.hoja_titulo) }}</p>
 					<h3>{{ title }}</h3>
-					<template v-if="!refused">
+					<template v-if="!refused && comparacion">
+						<p>{{ capitalized(cutName(seccion.serie, shown.slice(5))) }} de cada año. {{ origins }}</p>
+						<p v-if="!hasState('cifra')">
+							El centro no informó esta sección en esos años.
+						</p>
+						<p v-if="hasState('ilegible')">
+							Donde dice ‡, el archivo del DEIS de ese año no permite saber la cifra.
+						</p>
+					</template>
+					<template v-else-if="!refused">
 						<p v-if="seccion.fecha && at >= 0">
 							{{ capitalized(dateName(seccion.serie, shown)) }}. {{ capitalized(originText(seccion.fechas[at].origen, seccion.fechas[at].fecha_corte)) }}.
 						</p>
@@ -97,8 +112,32 @@
 					</template>
 				</header>
 				<div class="estadistica-consult__controls">
-					<DateSlider
+					<div
 						v-if="dates.length"
+						class="estadistica-consult__vista"
+						role="group"
+						aria-label="Qué fechas ver">
+						<NcButton
+							:aria-pressed="comparing ? 'false' : 'true'"
+							:variant="comparing ? 'tertiary' : 'primary'"
+							@click="comparing && $emit('open', placeAt(mes))">
+							Una fecha
+						</NcButton>
+						<NcButton
+							:aria-pressed="comparing ? 'true' : 'false'"
+							:variant="comparing ? 'primary' : 'tertiary'"
+							@click="comparing || compare({ anios: yearsOf(dates), mes: mes.slice(5) })">
+							Comparar años
+						</NcButton>
+					</div>
+					<YearsControls
+						v-if="comparing"
+						:dates="dates"
+						:serie="named.serie"
+						v-bind="comparing"
+						@change="compare" />
+					<DateSlider
+						v-else-if="dates.length"
 						class="estadistica-consult__fecha"
 						:dates="dates"
 						:date="mes"
@@ -106,7 +145,15 @@
 						@move="move"
 						@settle="settle" />
 					<NcSelect
-						v-if="groups.length"
+						v-if="comparing && columnas.length"
+						class="estadistica-consult__columnas"
+						inputLabel="Columna"
+						:options="columnas"
+						:clearable="false"
+						:modelValue="columna"
+						@update:modelValue="compareColumn($event.id)" />
+					<NcSelect
+						v-else-if="!comparing && groups.length"
 						class="estadistica-consult__columnas"
 						inputLabel="Columnas"
 						:options="groups"
@@ -142,6 +189,8 @@
 						:mes="shown"
 						:serie="seccion.serie"
 						:evolucion="evolucion"
+						:comparacion="comparacion"
+						:heading="columnas.length ? [] : tabla.columnas[0]?.niveles"
 						:onlyFilled="onlyFilled" />
 					<p v-if="!seccion.tablas.length">
 						El formulario no tiene filas con código en esta sección.
@@ -151,8 +200,14 @@
 						<template v-if="hasRow((fila) => fila.cerrada)">
 							En gris, las filas que el formulario tiene cerradas.
 						</template>
+						<template v-if="hasState('no_comparable')">
+							En gris, un año que no se compara: en él, o en uno entre ese y {{ seccion.anio }}, la fila o la columna no existía o tenía otro texto.
+						</template>
+						<template v-if="comparacion && hasRow((fila) => fila.suma.length)">
+							Lo que suma cada total es del formulario de {{ seccion.anio }}; cada año usa la fórmula de su propio formulario.
+						</template>
 						<template v-if="evolucion?.fechas.length">
-							La evolución sigue la primera columna de la tabla en todas las fechas: {{ span }}. Cada línea tiene su propia escala, que parte en 0, y se corta en las fechas sin cifra o cuando la fila o la columna no es la misma en el formulario de ese año.
+							La evolución sigue {{ comparacion ? 'la columna que se compara' : 'la primera columna de la tabla' }} en todas las fechas: {{ span }}. Cada línea tiene su propia escala, que parte en 0, y se corta en las fechas sin cifra o cuando la fila o la columna no es la misma en el formulario de ese año.
 						</template>
 						<template v-else-if="isLineless">
 							No se pudo leer la evolución.
@@ -171,10 +226,11 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcSelect from '@nextcloud/vue/components/NcSelect'
 import DateSlider from './DateSlider.vue'
 import SeccionTable from './SeccionTable.vue'
+import YearsControls from './YearsControls.vue'
 import { ocsGet, ocsMessageFrom, warnError } from '../../api.js'
 import { Spinner } from '../../aps/spinner.js'
 import { hojaTitle, normalText } from '../../form-text.js'
-import { dateName, originText } from '../../query.js'
+import { cutName, dateName, originText } from '../../query.js'
 import { capitalized } from '../../status.js'
 import { isUnread } from './totals.js'
 
@@ -183,6 +239,9 @@ const COLUMNS_THAT_FIT = 5
 
 /** What an address has in the place of its date when it names none: nothing, or a year alone. */
 const NO_DATE = /^(\d{4})?$/
+
+/** What an address has in the place of its date when it compares years. */
+const COMPARE = 'comparar'
 
 /** The id of the choice that shows every column. */
 const ALL = 'todas'
@@ -206,7 +265,7 @@ function once(answers, key, ask) {
 export default {
 	name: 'RemConsult',
 
-	components: { DateSlider, NcButton, NcCheckboxRadioSwitch, NcNoteCard, NcSelect, SeccionTable, Spinner },
+	components: { DateSlider, NcButton, NcCheckboxRadioSwitch, NcNoteCard, NcSelect, SeccionTable, Spinner, YearsControls },
 
 	props: {
 		/** What the address names, in its order; empty when it names no sección. */
@@ -229,6 +288,8 @@ export default {
 			/** GET rem/seccion, of the place the address names, and the date of it the table shows. */
 			seccion: null,
 			shown: '',
+			/** GET rem/comparacion, of the years the address compares; null while the table shows one date. */
+			comparacion: null,
 			/** Why there is no table to show: {text, type}. */
 			refused: null,
 			/** Whether the year of the date asked for is still on its way: the table shows the date before. */
@@ -259,11 +320,39 @@ export default {
 		 * address, that is the serie's last year with a date up to the one asked, or its first.
 		 */
 		named() {
-			const [serie, hoja = '', seccion = '', fecha = '', de] = this.place
+			const [serie, hoja = '', seccion = '', ...rest] = this.place
+			if (this.comparing) {
+				const anio = this.comparing.anios.at(-1)
+				return { serie, hoja, seccion, fecha: '', anio, de: Number(rest[3]) || anio }
+			}
+			const [fecha = '', de] = rest[0] === COMPARE ? [] : rest
 			const year = Number(fecha.slice(0, 4)) || this.newest
 			const years = NO_DATE.test(fecha) ? this.datesOf(serie).map((date) => Number(date.slice(0, 4))) : []
 			const anio = years.findLast((one) => one <= year) ?? years[0] ?? year
 			return { serie, hoja, seccion, fecha, anio, de: Number(de) || year }
+		},
+
+		/**
+		 * What the address compares: the month, or the serie's last when none of its years has that one; the years with a figure then
+		 * among the ones asked, or all when none has; and with the ones it leaves out. Null for one date, and for a serie with none.
+		 */
+		comparing() {
+			const [serie, , , view, years = '', month] = this.place
+			const dates = this.datesOf(serie)
+			if (view !== COMPARE || !dates.length) {
+				return null
+			}
+			const mes = (dates.find((date) => date.endsWith(`-${month}`)) ?? dates.at(-1)).slice(5)
+			const published = this.yearsOf(dates.filter((date) => date.endsWith(`-${mes}`)))
+			const asked = this.yearsOf(dates).filter((anio) => years.split(',').includes(String(anio)))
+			const anios = published.filter((anio) => asked.includes(anio))
+			return anios.length ? { mes, anios, kept: asked } : { mes, anios: published, kept: published }
+		},
+
+		/** The years and the month of a comparison as the address asks them, for another sección or column. */
+		choice() {
+			const [, , , , years, month] = this.place
+			return [COMPARE, years || this.comparing.kept.join(','), month || this.comparing.mes]
 		},
 
 		/** The dates the slider stops at. */
@@ -271,9 +360,12 @@ export default {
 			return this.datesOf(this.named.serie)
 		},
 
-		/** The date the slider is at: the address's or, when it has none, the sección's newest with a figure in the year `named` opens. */
+		/** The date the slider is at, or the newest one compared: the address's or, when it has none, the sección's newest with a figure in the year `named` opens. */
 		mes() {
 			const { fecha, anio } = this.named
+			if (this.comparing) {
+				return `${anio}-${this.comparing.mes}`
+			}
 			if (!NO_DATE.test(fecha)) {
 				return fecha
 			}
@@ -288,11 +380,15 @@ export default {
 
 		/**
 		 * What the address of a sección of the list adds: the date chosen, or the list's year when that serie has no such date.
-		 * With none chosen, nothing in the newest year's list and its year in another's.
+		 * With none chosen, nothing in the newest year's list and its year in another's. A comparison keeps what it asks, and the
+		 * list's year names the sección.
 		 */
 		when() {
 			const { fecha } = this.named
 			const year = String(this.index.anio)
+			if (this.comparing) {
+				return [...this.choice, year]
+			}
 			const isKept = fecha.startsWith(year) && this.datesOf(this.serie).includes(fecha)
 			return fecha === '' && this.index.anio === this.newest ? [] : [isKept ? fecha : year]
 		},
@@ -323,13 +419,35 @@ export default {
 			return this.groups.find(({ id }) => id === this.chosen) ?? this.groups[0]
 		},
 
+		/** The columns there are to compare, one at a time; none where the form has one, or several tables: the first of each. */
+		columnas() {
+			const [tabla, second] = this.seccion?.tablas ?? []
+			return !tabla || second || tabla.columnas.length < 2
+				? []
+				: tabla.columnas.map(({ columna, niveles }) => ({ id: columna, label: niveles.map(normalText).join(', ') || 'Sin título' }))
+		},
+
+		/** The one compared; none when the form has no such column. */
+		columna() {
+			return this.comparacion && (this.columnas.find(({ id }) => id === this.comparacion.columna) ?? this.columnas[0])
+		},
+
+		/** Where the figures of the years compared come from, with the years of each when they are of several. */
+		origins() {
+			const { anios } = this.comparacion
+			return [...new Set(anios.map(({ origen }) => origen).filter(Boolean))].map((origen) => {
+				const years = anios.filter((one) => one.origen === origen).map(({ anio }) => String(anio))
+				return `${capitalized(origen)}${years.length < anios.length ? ` en ${new Intl.ListFormat('es').format(years)}` : ''}.`
+			}).join(' ')
+		},
+
 		/** What to ask GET rem/evolucion, as text: it changes with the form or the first column shown, not with each date of a year. */
 		line() {
 			if (!this.seccion?.tablas.length || !this.dates.length) {
 				return ''
 			}
 			const { anio, serie, hoja, seccion } = this.seccion
-			return JSON.stringify({ anio, serie, hoja, seccion, columna: this.group?.columns[0].columna })
+			return JSON.stringify({ anio, serie, hoja, seccion, columna: this.comparacion ? this.comparacion.columna ?? undefined : this.group?.columns[0].columna })
 		},
 
 		/** The first and the last date of evolucion. */
@@ -345,10 +463,11 @@ export default {
 	},
 
 	created() {
-		/** The year's answers, by year: GET rem/hojas, and GET rem/seccion of the sección open. Each is asked for once, and so is each of its columns' GET rem/evolucion. */
+		/** The year's answers, by year: GET rem/hojas, and GET rem/seccion of the sección open. Each is asked for once, and so is each of its columns' GET rem/evolucion and each of its GET rem/comparacion. */
 		this.indexes = new Map()
 		this.secciones = new Map()
 		this.evoluciones = new Map()
+		this.comparaciones = new Map()
 		/** The sección open, as its place names it, and the place a movement of the slider leaves and reaches. */
 		this.opening = ''
 		this.leaving = null
@@ -371,6 +490,7 @@ export default {
 
 	methods: {
 		capitalized,
+		cutName,
 		dateName,
 		hojaTitle,
 		isUnread,
@@ -379,6 +499,20 @@ export default {
 
 		datesOf(serie) {
 			return this.index.series.find((one) => one.serie === serie)?.fechas ?? []
+		},
+
+		/** @param {string[]} dates */
+		yearsOf(dates) {
+			return [...new Set(dates.map((date) => Number(date.slice(0, 4))))]
+		},
+
+		/**
+		 * Whether some year of a row compared is so; false for one date.
+		 *
+		 * @param {string} estado
+		 */
+		hasState(estado) {
+			return Boolean(this.comparacion?.filas.some(({ estados }) => estados.includes(estado)))
 		},
 
 		/**
@@ -409,6 +543,14 @@ export default {
 		askSeccion(anio) {
 			const { serie, hoja, seccion, de } = this.named
 			return once(this.secciones, anio, () => ocsGet('rem/seccion', { anio, serie, hoja, seccion, ...(de !== anio && { de }) }))
+		},
+
+		askComparacion() {
+			const { anios, mes } = this.comparing
+			const { serie, hoja, seccion, anio, de } = this.named
+			const columna = Number(this.place[7]) || undefined
+			const params = { anios: anios.join(','), mes: Number(mes), serie, hoja, seccion, ...(columna && { columna }), ...(de !== anio && { de }) }
+			return once(this.comparaciones, JSON.stringify(params), () => ocsGet('rem/comparacion', params))
 		},
 
 		/** @param {string} line what to ask, or '' for nothing; an answer that comes when it is another one is dropped */
@@ -443,11 +585,13 @@ export default {
 			if (!isMove) {
 				this.secciones = new Map()
 				this.evoluciones = new Map()
-				Object.assign(this, { seccion: null, chosen: '' })
+				this.comparaciones = new Map()
+				Object.assign(this, { seccion: null, comparacion: null, chosen: '' })
 			}
 			Object.assign(this, { refused: null, isWaiting: true })
 			try {
 				const asked = this.place.length > 0 && this.askSeccion(anio)
+				const compared = this.comparing && this.askComparacion()
 				const index = await this.askIndex(anio)
 				if (asking !== this.asked) {
 					return
@@ -462,11 +606,22 @@ export default {
 				if (asking !== this.asked || !answer) {
 					return
 				}
-				this.seccion = answer
+				let comparacion = null
+				try {
+					comparacion = await compared
+				} finally {
+					// A column this form does not have: the others are still there to choose.
+					if (asking === this.asked) {
+						Object.assign(this, { seccion: answer, comparacion })
+						this.shown = this.mes
+					}
+				}
+				if (asking !== this.asked) {
+					return
+				}
 				if (!NO_DATE.test(fecha) && !this.dates.includes(fecha)) {
 					this.refused = { text: 'El centro no tiene cifras en esa fecha.', type: 'info' }
 				}
-				this.shown = this.mes
 			} catch (error) {
 				warnError('could not read the sección', error)
 				const text = await ocsMessageFrom(error, 'No se pudo leer la sección. Revisa la conexión e inténtalo de nuevo.')
@@ -483,7 +638,7 @@ export default {
 
 		/** Asks for the years beside the one shown, where the slider goes next. */
 		askAhead() {
-			if (!this.seccion) {
+			if (!this.seccion || this.comparing) {
 				return
 			}
 			const { anio } = this.named
@@ -497,14 +652,39 @@ export default {
 		},
 
 		/**
+		 * The address of the sección at a date.
+		 *
+		 * @param {string} mes one of dates
+		 */
+		placeAt(mes) {
+			const { serie, hoja, seccion, de } = this.named
+			return [serie, hoja, seccion, mes, ...(mes.startsWith(de) ? [] : [String(de)])]
+		},
+
+		/**
+		 * Opens the sección with these years side by side, in the column compared already.
+		 *
+		 * @param {{anios: number[], mes: string}} choice
+		 */
+		compare({ anios, mes }) {
+			const { serie, hoja, seccion, de } = this.named
+			this.$emit('open', [serie, hoja, seccion, COMPARE, anios.join(','), mes, String(de), ...(this.comparing ? this.place.slice(7) : [])])
+		},
+
+		/** @param {number} columna of the form shown, which names the sección too */
+		compareColumn(columna) {
+			const { serie, hoja, seccion, anio } = this.seccion
+			this.$emit('open', [serie, hoja, seccion, ...this.choice, String(anio), String(columna)])
+		},
+
+		/**
 		 * The address follows the slider, in the place of the one before.
 		 *
 		 * @param {string} mes one of dates
 		 */
 		move(mes) {
-			const { serie, hoja, seccion, de } = this.named
 			this.leaving ??= this.place
-			this.reached = [serie, hoja, seccion, mes, ...(mes.startsWith(de) ? [] : [String(de)])]
+			this.reached = this.placeAt(mes)
 			this.$emit('move', this.reached)
 		},
 
@@ -560,6 +740,11 @@ export default {
 
 .estadistica-consult__series > * {
 	flex: 1;
+}
+
+.estadistica-consult__vista {
+	display: flex;
+	gap: var(--default-grid-baseline);
 }
 
 /* Five to a row of 276 px: a button's own padding would cut «BM». */

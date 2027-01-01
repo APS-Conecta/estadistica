@@ -70,7 +70,7 @@ It makes everything it needs and removes it all however it ends:
   its next tick, so the run sets Nextcloud's background jobs to cron mode, where no page load runs a job, and puts back
   the mode it found;
 - for «Consultar el REM», Serie P of 2017 and 2026 loaded as the job loads them, from zips of DEIS's diccionarios and rows
-  made here;
+  made here, and of 2025 too while the years are compared;
 - the establishment code, set to a fabricated one and put back after, and for a moment its name in the DEIS register;
 - an app password, a throwaway user and a group delegated the section;
 - the admin's dark theme, for each browser's walk through the views.
@@ -1025,13 +1025,22 @@ SERIE_P = {
 }
 
 
-def load_serie_p():
-    """Serie P of SERIE_P's years, each loaded as the job loads it, from a zip of DEIS's own diccionario and the rows."""
+# The year rem_years adds while it runs: the form beside 2026's, with fewer figures.
+SERIE_P_BESIDE = {
+    METAS_YEAR - 1: (
+        "DICCIONARIO CODIGOS SP_25_V1.0.xlsm",
+        [(6, "P6221000", ["1440"])],
+    )
+}
+
+
+def load_serie_p(years):
+    """Serie P of `years`, SERIE_P or the like, each loaded as the job loads it, from a zip of DEIS's own diccionario and the rows."""
     fixtures = Path(__file__).parent.parent / "tests" / "fixtures" / "diccionarios"
     columns = [f"Col{n:02d}" for n in range(1, 51)]
     head = "Mes;IdServicio;Ano;IdEstablecimiento;CodigoPrestacion;IdRegion;IdComuna"
     run = ["docker", "exec", "-i", "-u", "www-data", CONTAINER]
-    for anio, (dictionary, rows) in SERIE_P.items():
+    for anio, (dictionary, rows) in years.items():
         lines = [
             ";".join([head, *columns]),
             *(
@@ -1064,9 +1073,9 @@ def load_serie_p():
     subprocess.run([*run, "rm", "/tmp/serie-p.zip"], check=True, timeout=60)
 
 
-def forget_serie_p():
-    """What load_serie_p left, removed."""
-    years = ", ".join(map(str, SERIE_P))
+def forget_serie_p(years):
+    """What load_serie_p left of `years`, removed."""
+    years = ", ".join(map(str, years))
     for table in ("rem", "ingest", "code", "hoja", "dictionary"):
         psql(
             f"DELETE FROM oc_estadistica_{table} WHERE anio IN ({years}) AND serie = 'P';"
@@ -1484,6 +1493,178 @@ def rem_dates(page, where):
     is_at(june, f"{here}/2017-06/2026", "150", "on a phone")
     failures += letters(page, f"{where} P1 A at 390 px")
     page.screenshot(path=str(SHOTS / f"{where}-rem-fechas-telefono.png"))
+    page.set_viewport_size(size)
+    return failures
+
+
+def rem_years(page, where):
+    """«Comparar años» of «Consultar el REM» (#292) over SERIE_P and SERIE_P_BESIDE: P6 A.1 in the years and the cut a
+    person chooses, one column at a time, with the address and the history it leaves; at 1280 and 390 px."""
+    load_serie_p(SERIE_P_BESIDE)
+    try:
+        return rem_years_walk(page, where)
+    finally:
+        forget_serie_p(SERIE_P_BESIDE)
+
+
+def rem_years_walk(page, where):
+    failures = []
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 720})
+    region = page.locator(".estadistica-consult__scroll")
+    # The form of 2017 writes it with no accent.
+    main = region.get_by_role(
+        "row",
+        name=re.compile(
+            "^N[uú]mero de personas en control en el programa", re.IGNORECASE
+        ),
+    )
+    strip = page.get_by_role("group", name="Años que se comparan")
+    here = "#/rem/P/P6/A.1"
+
+    def expect_that(is_so, what):
+        if not is_so:
+            failures.append(f"{where}: {what}")
+
+    def shows(heads, figures, address, how):
+        """The headings of the years, the main row's figures in them and the address."""
+        try:
+            expect(region).to_have_attribute("aria-busy", "false", timeout=30_000)
+            expect(
+                region.locator("thead th:not(.estadistica-seccion__evolucion)")
+            ).to_have_text(["Fila", *heads], timeout=30_000)
+            expect(main.locator(FIGURES)).to_have_text(figures, timeout=30_000)
+        except AssertionError as error:
+            failures.append(
+                f"{where}: {how}, P6 A.1 does not show {heads} with {figures}: {str(error).splitlines()[0]}"
+            )
+        at = page.evaluate("() => location.hash")
+        expect_that(at == address, f"{how}, the address is {at}, not {address}")
+
+    def year(name):
+        return strip.get_by_role("button", name=name, exact=True)
+
+    # As the list does not know of a year loaded since, the page starts again.
+    open_address(page, here)
+    page.reload()
+    page.get_by_role("button", name="Comparar años", exact=True).click()
+    every = ["2017", "2025", "2026", "Cambio 2017 a 2026"]
+    of_every = ["no comparable", "1.440", "1.004", ""]
+    shows(every, of_every, f"{here}/comparar/2017,2025,2026/06/2026", "compared")
+    grey = main.locator(FIGURES).first
+    looks = "(n) => [n.title, getComputedStyle(n).backgroundColor, getComputedStyle(n.nextElementSibling).backgroundColor]"
+    title, own, beside = grey.evaluate(looks)
+    expect_that(
+        title
+        == "No se compara con 2024 ni antes: la app no tiene el formulario de 2024."
+        and own != beside,
+        f"the year that does not compare says «{title}», in {own} beside {beside}",
+    )
+    failures += says(
+        page,
+        where,
+        "30 de junio de cada año. Datos públicos DEIS.",
+        "the years' date and source",
+    )
+    failures += says(
+        page,
+        where,
+        "En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto.",
+        "the note under the table",
+        exact=False,
+    )
+
+    # A year off, with the keyboard.
+    year("2017").press("Enter")
+    two = ["2025", "2026", "Cambio 2025 a 2026"]
+    of_two = f"{here}/comparar/2025,2026/06/2026"
+    shows(two, ["1.440", "1.004", "−436"], of_two, "without 2017")
+    expect_that(
+        region.evaluate("(n) => n.scrollWidth <= n.clientWidth"),
+        "at 1280 px two years scroll sideways",
+    )
+    page.screenshot(path=str(SHOTS / f"{where}-rem-anios.png"))
+    failures += letters(page, f"{where} P6 A.1 by years at 1280 px")
+
+    choose(page, "Columna", "Total, Hombres")
+    shows(two, ["–", "301", ""], f"{of_two}/5", "in the men's column")
+    page.reload()
+    shows(two, ["–", "301", ""], f"{of_two}/5", "reloaded")
+    page.go_back()
+    shows(two, ["1.440", "1.004", "−436"], of_two, "Back from the column")
+    page.go_back()
+    shows(
+        every,
+        of_every,
+        f"{here}/comparar/2017,2025,2026/06/2026",
+        "Back from the year",
+    )
+
+    # The December of 2017 alone: its own form, and no change.
+    choose(page, "Corte", "31 de diciembre")
+    shows(
+        ["2017"],
+        ["–"],
+        f"{here}/comparar/2017,2025,2026/12/2026",
+        "at the cut of December",
+    )
+    failures += says(
+        page,
+        where,
+        "Serie P de 2017. En gris, secciones sin informar.",
+        "the list with 2017 alone",
+    )
+    off = [
+        name
+        for name in ("2025 (sin cifras)", "2026 (sin publicar)")
+        if year(name).is_enabled()
+    ]
+    expect_that(not off, f"{off} can be chosen with no figure at that cut")
+    page.go_back()
+
+    # Another sección keeps the view and the years.
+    page.get_by_role("button", name=re.compile("^A.2.*, sin informar$")).click()
+    page.get_by_role("heading", name=re.compile("^Sección A.2:")).wait_for(
+        timeout=30_000
+    )
+    at = page.evaluate("() => location.hash")
+    expect_that(
+        at == "#/rem/P/P6/A.2/comparar/2017,2025,2026/06/2026",
+        f"another sección is at {at}",
+    )
+    page.go_back()
+    shows(every, of_every, f"{here}/comparar/2017,2025,2026/06/2026", "Back from A.2")
+    page.get_by_role("button", name="Una fecha", exact=True).click()
+    page.get_by_role("slider", name="Fecha").wait_for(timeout=30_000)
+    at = page.evaluate("() => location.hash")
+    expect_that(at == f"{here}/2026-06", f"back to one date, the address is {at}")
+
+    ASKED_REFUSALS.append("/apps/estadistica/api/v1/rem/comparacion")
+    open_address(page, f"{of_two}/999")
+    failures += says(
+        page, where, "Esa sección no tiene esa columna.", "a column there is not"
+    )
+    choose(page, "Columna", "Total, Ambos sexos")
+    shows(two, ["1.440", "1.004", "−436"], f"{of_two}/4", "after a column there is not")
+    ASKED_REFUSALS.remove("/apps/estadistica/api/v1/rem/comparacion")
+
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_address(page, f"{here}/comparar/2017,2025,2026/06/2026")
+    shows(every, of_every, f"{here}/comparar/2017,2025,2026/06/2026", "on a phone")
+    fixed = region.evaluate(
+        """(n) => {
+        n.scrollTo(n.scrollWidth, 0)
+        const name = n.querySelector('tbody tr:has(td) th').getBoundingClientRect()
+        return [n.scrollLeft > 0, Math.abs(name.left - n.getBoundingClientRect().left) < 2]
+    }"""
+    )
+    expect_that(
+        fixed == [True, True],
+        f"on a phone the years do not scroll with the row names fixed: {fixed}",
+    )
+    failures += letters(page, f"{where} P6 A.1 by years at 390 px")
+    region.scroll_into_view_if_needed()
+    page.screenshot(path=str(SHOTS / f"{where}-rem-anios-telefono.png"))
     page.set_viewport_size(size)
     return failures
 
@@ -3213,7 +3394,7 @@ def main():
         )
         made["metas"] = True
         made["serie P"] = True
-        load_serie_p()
+        load_serie_p(SERIE_P)
 
         # App config values reach the web workers within seconds, not at once:
         # ask until the local series is the one just configured. A worker that
@@ -3294,6 +3475,7 @@ def main():
             failures += permisos_page(page, "chromium", token)
             failures += rem_page(page, "chromium")
             failures += rem_dates(page, "chromium")
+            failures += rem_years(page, "chromium")
             failures += planillas_page(page, "chromium")
             failures += report_page(page, "chromium", token)
             failures += report_in_dark(browser, "chromium")
@@ -3375,6 +3557,7 @@ def main():
             failures += walk_the_navigation(page, fetched, "firefox")
             failures += rem_page(page, "firefox")
             failures += rem_dates(page, "firefox")
+            failures += rem_years(page, "firefox")
             failures += planillas_page(page, "firefox")
             failures += formularios_page(page, "firefox", token)
             failures += permisos_page(page, "firefox", token)
@@ -3412,7 +3595,7 @@ def main():
                 f"DELETE FROM oc_estadistica_rem WHERE estab IN ({LOCAL}, {OTHER}) AND anio = {METAS_YEAR} AND codigo IN ('A0200002', 'A0200001');"
             )
         if made.get("serie P"):
-            forget_serie_p()
+            forget_serie_p(SERIE_P)
         if previous_code.returncode == 0:
             occ(
                 "config:app:set",
