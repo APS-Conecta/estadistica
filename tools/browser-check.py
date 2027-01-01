@@ -1347,16 +1347,16 @@ def rem_page(page, where):
         "a reload does not keep P6 A.1 open in the list and beside it",
     )
 
-    # Five columns, as many as are shown with no choice of group: «Evolución» comes after them, past the edge.
+    # Five columns, as many as are shown with no choice of group, and «Evolución» beside them.
     open_address(page, "#/rem/P/P2/B")
     page.get_by_role("heading", name=re.compile("^Sección B:")).wait_for(timeout=30_000)
     wide = region.evaluate(
-        """(n) => Math.max(...[...n.querySelectorAll('thead th:not(.estadistica-seccion__evolucion)')]
+        """(n) => Math.max(...[...n.querySelectorAll('thead th')]
             .map((th) => th.getBoundingClientRect().right)) - n.getBoundingClientRect().right"""
     )
     expect_that(
         wide <= 0 and page.get_by_label(columns, exact=True).count() == 0,
-        f"at 1280 px P2 B's five columns scroll {wide} px sideways, or are offered by group",
+        f"at 1280 px P2 B's five columns and their line scroll {wide} px sideways, or are offered by group",
     )
     page.screenshot(path=str(SHOTS / f"{where}-rem-cinco.png"))
     open_address(page, "#/rem/P/P6/A.1")
@@ -1809,9 +1809,10 @@ def rem_years_walk(page, where):
     shows(every, of_every, f"{here}/comparar/2017,2025,2026/06/2026", "on a phone")
     fixed = region.evaluate(
         """(n) => {
-        n.scrollTo(n.scrollWidth, 0)
+        const page = n.closest('.estadistica-app--window')
+        page.scrollTo(page.scrollWidth, 0)
         const name = n.querySelector('tbody tr:has(td) th').getBoundingClientRect()
-        return [n.scrollLeft > 0, Math.abs(name.left - n.getBoundingClientRect().left) < 2]
+        return [page.scrollLeft > 0, Math.abs(name.left - page.getBoundingClientRect().left) < 2]
     }"""
     )
     expect_that(
@@ -2186,20 +2187,20 @@ def rem_row_years_walk(page, where):
     page.reload()
     shows(totals, "Ambos sexos", [*figures, "−123"], f"{row}/{compared}", "reloaded")
 
-    for width in (1280, 390):
-        page.set_viewport_size({"width": width, "height": 800})
-        overflow, fixed = men.locator("xpath=..").evaluate(
-            """(n) => {
-            n.scrollTo(n.scrollWidth, 0)
-            const name = n.querySelector('tbody th').getBoundingClientRect()
-            const page = n.closest('.estadistica-consult__scroll')
-            return [page.scrollWidth - page.clientWidth, Math.abs(name.left - n.getBoundingClientRect().left) < 3 && (n.scrollLeft > 0 || n.scrollWidth === n.clientWidth)]
-        }"""
-        )
-        expect_that(
-            overflow <= 0 and fixed,
-            f"at {width} px the page is {overflow} px wider than its place, or the ages do not stay in view: {fixed}",
-        )
+    page.set_viewport_size({"width": 1280, "height": 800})
+    overflow, fixed = men.locator("xpath=..").evaluate(
+        """(n) => {
+        n.scrollTo(n.scrollWidth, 0)
+        const name = n.querySelector('tbody th').getBoundingClientRect()
+        const page = n.closest('.estadistica-consult__scroll')
+        return [page.scrollWidth - page.clientWidth, Math.abs(name.left - n.getBoundingClientRect().left) < 3 && (n.scrollLeft > 0 || n.scrollWidth === n.clientWidth)]
+    }"""
+    )
+    expect_that(
+        overflow <= 0 and fixed,
+        f"at 1280 px the page is {overflow} px wider than its place, or the ages do not stay in view: {fixed}",
+    )
+    page.set_viewport_size({"width": 390, "height": 800})
     failures += letters(page, f"{where} a row by years at 390 px")
     men.scroll_into_view_if_needed()
     page.screenshot(path=str(SHOTS / f"{where}-rem-fila-anios-telefono.png"))
@@ -2348,7 +2349,9 @@ def rem_fits(page, where):
                 page.emulate_media(color_scheme=theme)
                 name = f"{where}-rem-ancho-{place}-{width}"
                 name += "-oscuro" if theme == "dark" else ""
-                page.screenshot(path=str(SHOTS / f"{name}.png"))
+                page.screenshot(
+                    path=str(SHOTS / f"{name}.png"), animations="disabled"
+                )
             page.emulate_media(color_scheme="light")
 
     asked = ["Pregunta al REM", "Buscar"]

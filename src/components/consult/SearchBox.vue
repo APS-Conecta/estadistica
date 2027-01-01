@@ -76,6 +76,7 @@ export default {
 	/* The field is the target, and NcTextField keeps its own smaller than its box. */
 	.estadistica-buscar :deep(.input-field__main-wrapper) {
 		height: calc(var(--default-clickable-area) + 2 * var(--border-width-input-focused, 2px));
+		margin-block: calc(-1 * var(--border-width-input-focused, 2px));
 	}
 }
 </style>
