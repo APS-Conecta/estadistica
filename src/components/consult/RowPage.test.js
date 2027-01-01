@@ -5,6 +5,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Consult from './Consult.vue'
+import DateColumns from './DateColumns.vue'
 
 const { get } = vi.hoisted(() => ({ get: vi.fn() }))
 vi.mock('@nextcloud/router', () => ({ generateOcsUrl: (url) => `/ocs/v2.php${url}` }))
@@ -240,7 +241,7 @@ describe('RowPage', () => {
 	it('says of the dates that compare alone that they have no figure, or only zeros', async () => {
 		serve(() => as(['no_comparable', 'no_comparable', 'no_comparable', 'ilegible']))
 		const unread = await open()
-		expect(unread.find('.estadistica-fechas').text()).toContain('Aquí no hay cifras en las fechas que se comparan.')
+		expect(unread.find('.estadistica-fechas').text()).toContain('Aquí no hay cifras que se puedan leer. El archivo del DEIS no permite saber la cifra de 2026.')
 		expect(dates(unread).map((one) => one.attributes('aria-label').split(': ')[1])).toEqual(['no comparable', 'no comparable', 'no comparable', 'el archivo del DEIS no permite saberlo'])
 		expect(unread.find('.estadistica-fechas__anios').text()).toBe('202420252026')
 		expect(unread.findAll('.estadistica-fechas__barra')).toHaveLength(0)
@@ -250,11 +251,29 @@ describe('RowPage', () => {
 		expect((await open()).find('.estadistica-fechas').text()).toContain('Todas las cifras de las fechas que se comparan son 0.')
 	})
 
+	const FILE = 'El archivo del DEIS no permite saber la cifra de 2018, 2021, 2022 y 2024.'
+	it.each([
+		[[1040000, 1059791], `El más alto de las fechas que se pueden leer: 1.059.791, en febrero de 2026. ${FILE}`],
+		[[0, 0], `Todas las cifras de las fechas que se pueden leer son 0. ${FILE}`],
+		[['no_comparable', 0], `Todas las cifras de las fechas que se comparan y se pueden leer son 0. ${FILE}`],
+		[[null, null], `Aquí no hay cifras que se puedan leer. ${FILE}`],
+	])('says what it knows of the dates that can be read alone, and names the years that cannot: %j', (values, text) => {
+		const fechas = ['2018-02', '2018-03', '2021-02', '2022-02', '2024-02', '2025-02', '2026-02']
+		const columna = column(3, ['TOTAL'], [...Array(5).fill('ilegible'), ...values])
+		const wrapper = mount(DateColumns, { props: { columna, fechas, at: 6, serie: 'A', isBlank: false } })
+		expect(wrapper.find('.estadistica-fechas > p').text()).toBe(text)
+	})
+
 	it('does not say that a row has no figure when only the column drawn has none', async () => {
 		serve(() => ({ ...ROW, totales: [], columnas: [column(4, ['Consultas'], CUTS.map(() => null)), column(13, ['Gestantes'], [null, null, null, 5])], grupos: [], otras: [4, 13] }))
 		const text = (await open()).find('.estadistica-fechas').text()
 		expect(text).toContain('Aquí no hay cifras en las fechas que se comparan.')
 		expect(text).not.toContain('en esta fila')
+	})
+
+	it('says at one date why a cell is grey', async () => {
+		const wrapper = await open([...PLACE, '2024-06', '2026'])
+		expect(wrapper.find('.estadistica-fila__otras').text()).toContain('En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto, o la app no tiene el formulario.')
 	})
 
 	it('draws the first column over the dates where the form has no total, and says which it is', async () => {
@@ -425,7 +444,7 @@ describe('RowPage', () => {
 				expect(table.find('tbody tr td').classes()).toContain('estadistica-celdas__gris')
 			}
 			expect(wrapper.find('.estadistica-celdas__gris').attributes('title')).toBe('No se compara con 2024 ni antes: en el formulario de 2024 la fila dice «Personas con trastornos».')
-			expect(wrapper.find('.estadistica-fila__otras').text()).toContain('En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto.')
+			expect(wrapper.find('.estadistica-fila__otras').text()).toContain('En gris, un año que no se compara: en él, o en uno entre ese y 2026, la fila o la columna no existía o tenía otro texto, o la app no tiene el formulario.')
 
 			await wrapper.setProps({ place: [...PLACE, 'comparar', '2025,2026', '06', '2026'] })
 			await flushPromises()

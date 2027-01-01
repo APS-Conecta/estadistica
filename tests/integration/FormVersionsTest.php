@@ -8,6 +8,8 @@ declare(strict_types=1);
 namespace OCA\Estadistica\Tests\Integration;
 
 use OCA\Estadistica\AppInfo\Application;
+use OCA\Estadistica\Catalog\Catalog;
+use OCA\Estadistica\Controller\RemController;
 use OCA\Estadistica\Exception\RefusedException;
 use OCA\Estadistica\Form\FormCheck;
 use OCA\Estadistica\Form\FormVersions;
@@ -39,7 +41,7 @@ use RuntimeException;
  * version DEIS has not published is a temporary copy of the Serie D pair with
  * its NOMBRE rewritten.
  */
-final class FormVersionsTest extends IntegrationTestCase {
+final class FormVersionsTest extends RemTestCase {
 	private const FOLDER = 'https://repositoriodeis.minsal.cl/ContenidoSitioWeb2020/REM/2027/SERIE/';
 
 	private const OFFICIAL = ['SA_27_V1.0', 'SBM_27_V1.0', 'SBS_27_V1.0', 'SD_27_V1.0', 'SP_27_V1.0'];
@@ -120,6 +122,25 @@ final class FormVersionsTest extends IntegrationTestCase {
 		);
 	}
 
+	/** What each warning names as its $key, in order. */
+	private static function logger(string $key): AbstractLogger {
+		return new class($key) extends AbstractLogger {
+			/** @var list<string> */
+			public array $warned = [];
+
+			public function __construct(
+				private string $key,
+			) {
+			}
+
+			public function log($level, string|\Stringable $message, array $context = []): void {
+				if ($level === LogLevel::WARNING) {
+					$this->warned[] = (string)($context[$this->key] ?? '');
+				}
+			}
+		};
+	}
+
 	private function check(): void {
 		$this->formCheck()->check();
 	}
@@ -152,6 +173,49 @@ final class FormVersionsTest extends IntegrationTestCase {
 		foreach (self::OFFICIAL as $name) {
 			$this->assertKeptAsPublished($name);
 		}
+	}
+
+	/** @return array{?string, int} the código and the year of the first row that «mapas de activos comunitarios» finds: only the 2027 form has it */
+	private static function found(): array {
+		$row = Server::get(RemController::class)->buscar('mapas de activos comunitarios')->getData()['filas'][0];
+
+		return [$row['codigo'], $row['anio']];
+	}
+
+	/** @return array<string, array{callable(self): mixed}> */
+	public static function waysIn(): array {
+		$pair = [self::official('form', 'SP_27_V1.0'), self::official('dictionary', 'SP_27_V1.0')];
+
+		return [
+			'taken by the daily check' => [static fn (self $test) => $test->check()],
+			'chosen by hand' => [static fn (self $test) => $test->byHand('SP_27_V1.0', ...$pair)],
+			'held before the check, and never read' => [static function (self $test) use ($pair): void {
+				Server::get(FormVersions::class)->add('SP_27_V1.0', ...$pair);
+				$test->check();
+			}],
+		];
+	}
+
+	#[DataProvider('waysIn')]
+	public function testAVersionIsSearchedWithNobodyOpeningItsYear(callable $comesIn): void {
+		self::loadP();
+		self::assertNotSame(2027, self::found()[1]);
+
+		$comesIn($this);
+
+		self::assertSame(['P7201110', 2027], self::found());
+	}
+
+	public function testAHeldVersionThatCannotBeReadIsLoggedAndStopsNoOther(): void {
+		Server::get(FormVersions::class)->add('SD_27_V1.0', self::official('form', 'SD_27_V1.0'), self::official('dictionary', 'SD_27_V1.0'));
+		Server::get(IAppDataFactory::class)->get(Application::APP_ID)->getFolder('form-SD_27_V1.0')->getFile(FormVersions::dictionaryFile('SD_27_V1.0'))->putContent('not a workbook');
+		$logger = self::logger('serie');
+
+		$this->formCheck($logger)->check();
+
+		self::assertSame(['D'], $logger->warned);
+		self::assertSame(['P7201110', 2027], self::found());
+		self::assertSame([], $this->formStatus()['failures']);
 	}
 
 	/** @return array<string, array{string, string}> the case and what the reason says */
@@ -266,16 +330,7 @@ final class FormVersionsTest extends IntegrationTestCase {
 
 	public function testARefusalIsLoggedOnceWhileItsReasonStaysTheSame(): void {
 		$this->publish('SD_27_V1.2', self::official('form', 'SD_27_V1.0'), null);
-		$logger = new class extends AbstractLogger {
-			/** @var list<string> the version each warning names */
-			public array $warned = [];
-
-			public function log($level, string|\Stringable $message, array $context = []): void {
-				if ($level === LogLevel::WARNING) {
-					$this->warned[] = (string)($context['name'] ?? '');
-				}
-			}
-		};
+		$logger = self::logger('name');
 
 		$this->formCheck($logger)->check();
 		self::assertSame(['SD_27_V1.2'], $logger->warned);
