@@ -4225,8 +4225,9 @@ def rem_print(page, where):
     """«Imprimir» of «Consultar el REM» (#301) over SERIE_P_YEARS and SERIE_A_WIDEST: P6 A.1 by its first columns, by
     all of them with the manual open, with the rows with figures alone and by years; A08 A.2, the widest of Serie A, and A11
     H, with a row that says «no se suma» in its 37 columns, since January; the page of P6 A.1's main row at a date and by
-    years; and, by every year on offer, a column of P6 A.1 and two pages of its rows with a line of years that say «no
-    comparable». Each button opens the browser's print."""
+    years; by every year on offer, a column of P6 A.1 and two pages of its rows with a line of years that say «no
+    comparable»; and, with the June of 2018 beside them, the page by ten years of a row of P4 A that only the form of 2026
+    has. Each button opens the browser's print."""
     load_serie_p(SERIE_P_YEARS)
     try:
         with serie_a(SERIE_A_WIDEST):
@@ -4357,20 +4358,33 @@ def rem_print_walk(page, where):
             8,
         ),
     )
+    both_sexes = page.get_by_role("table", name="Total por año").get_by_role(
+        "row", name="Ambos sexos"
+    )
     opens(
         f"{seccion}/fila/P6241200/{every_year}/{METAS_YEAR}",
         "total-no-comparable",
         ".estadistica-edades",
         by_years,
         40,
-        cells=(
-            page.get_by_role("table", name="Total por año").get_by_role(
-                "row", name="Ambos sexos"
-            ),
-            "no comparable",
-            7,
-        ),
+        cells=(both_sexes, "no comparable", 7),
     )
+    # The one year SERIE_P_YEARS leaves out, for this step alone: with it, ten.
+    june_2018 = {
+        2018: ("DICCIONARIO CODIGOS SP_18_V1.0.xlsm", [(6, "P6221000", ["1000"])])
+    }
+    load_serie_p(june_2018)
+    try:
+        opens(
+            f"#/rem/P/P4/A/fila/P4401030/{every_year.replace('2017,', '2017,2018,')}/{METAS_YEAR}",
+            "fila-diez-anios",
+            ".estadistica-edades",
+            by_years.replace("2017, ", "2017, 2018, "),
+            35,
+            cells=(both_sexes, "no comparable", 9),
+        )
+    finally:
+        forget_serie_p(june_2018)
     page.set_viewport_size(size)
     return failures
 
