@@ -214,23 +214,18 @@ final class RemWorkbookTest extends RemTestCase {
 		self::assertSame([4.0, null, 3.0, 2.0, null, 3.0], array_slice(array_column(self::table($lines, 'Mes a mes'), 1), 1));
 	}
 
-	/** @return array<string, array{list<mixed>, string}> */
-	public static function bare(): array {
-		return [
-			'a closed row' => [[2026, 6, '21'], 'El formulario de 2026 tiene cerrada esta fila.'],
-			'a date with no figure of the serie' => [[2026, 12, self::MAIN], 'El centro no tiene cifras de la Serie P en esa fecha.'],
-		];
-	}
-
-	/** @dataProvider bare */
-	public function testARowWithNothingToShowSaysWhy(array $row, string $sentence): void {
+	public function testARowWithNothingToShowSaysWhy(): void {
 		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
-		[$anio, $mes, $fila] = $row;
 
-		$lines = self::lines($anio, $mes, 'P', 'P6', 'A.1', fila: $fila);
+		foreach ([
+			'El formulario de 2026 tiene cerrada esta fila.' => [6, '21'],
+			'El centro no tiene cifras de la Serie P en esa fecha.' => [12, self::MAIN],
+		] as $sentence => [$mes, $fila]) {
+			$lines = self::lines(2026, $mes, 'P', 'P6', 'A.1', fila: $fila);
 
-		self::assertContains($sentence, self::top([...$lines, [null]]));
-		self::assertNotContains([null], $lines, 'and has no table');
+			self::assertContains([$sentence], $lines);
+			self::assertNotContains([null], $lines, 'and has no table');
+		}
 	}
 
 	/** A hoja made up for this: what a total adds from another hoja and takes away, one with no formula, and one DEIS's file leaves without a cell. */
@@ -280,32 +275,39 @@ final class RemWorkbookTest extends RemTestCase {
 		self::assertSame([['Fila', '@SUM(A1)'], ['=2+2', -7.0], ['+3'], ['-4'], ['@SUM(A1)']], self::table(self::lines(2026, 2, 'D', 'D15', 'A'), 'Fila'));
 	}
 
-	/** @return array<string, array{array<string, mixed>, string}> */
-	public static function names(): array {
-		return [
-			'a date' => [[], 'REM-P6-A.1-2026-06.xlsx'],
-			'since January' => [['desde_enero' => true], 'REM-P6-A.1-2026-06-desde-enero.xlsx'],
-			'years' => [['comparar' => '2026,2025'], 'REM-P6-A.1-2025-2026-mes-06.xlsx'],
-			'a row' => [['fila' => self::MAIN], 'REM-P6-A.1-fila-13-2026-06.xlsx'],
-		];
-	}
-
-	/** @dataProvider names */
-	public function testTheNameSaysHojaSeccionAndDateAndNothingStaysOnTheServer(array $more, string $name): void {
+	public function testTheNameSaysHojaSeccionAndDateAndNothingStaysOnTheServer(): void {
 		self::junes([2025 => [self::MAIN => [1 => '1440']]]);
 		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
 		$files = static fn (): array => glob(Server::get(ITempManager::class)->getTempBaseDir() . '/*') ?: [];
 		$before = $files();
 
-		$headers = self::answer(2026, 6, 'P', 'P6', 'A.1', ...$more)->getHeaders();
+		foreach ([
+			'REM-P6-A.1-2026-06.xlsx' => [],
+			'REM-P6-A.1-2026-06-desde-enero.xlsx' => ['desde_enero' => true],
+			'REM-P6-A.1-2025-2026-mes-06.xlsx' => ['comparar' => '2026,2025'],
+			'REM-P6-A.1-fila-13-2026-06.xlsx' => ['fila' => self::MAIN],
+		] as $name => $more) {
+			$headers = self::answer(2026, 6, 'P', 'P6', 'A.1', ...$more)->getHeaders();
 
-		self::assertSame(["attachment; filename=$name", 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], [$headers['Content-Disposition'], $headers['Content-Type']]);
+			self::assertSame(["attachment; filename=$name", 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'], [$headers['Content-Disposition'], $headers['Content-Type']]);
+		}
 		self::assertSame([], array_diff($files(), $before));
 	}
 
-	/** @return array<string, array{array<string, mixed>, string}> */
-	public static function refused(): array {
-		return [
+	public function testTheCentreHasItsNameInTheRegister(): void {
+		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
+		$this->db()->executeStatement("INSERT INTO *PREFIX*estadistica_establishment (estab, nombre) VALUES (900001, 'Centro Uno')");
+		try {
+			self::assertSame('Centro Uno', self::top(self::lines(2026, 6, 'P', 'P6', 'A.1'))[2]);
+		} finally {
+			$this->db()->executeStatement('DELETE FROM *PREFIX*estadistica_establishment WHERE estab = 900001');
+		}
+	}
+
+	public function testWhatTheFormDoesNotHaveIsRefusedWithASentence(): void {
+		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
+
+		foreach ([
 			'a month there is not' => [['mes' => 13], 'Ese mes no existe.'],
 			'a month before the first' => [['mes' => 0], 'Ese mes no existe.'],
 			'a sección' => [['seccion' => 'Z'], 'La hoja P6 de 2026 no tiene esa sección.'],
@@ -316,15 +318,10 @@ final class RemWorkbookTest extends RemTestCase {
 			'a year with no figure' => [['comparar' => '2026', 'mes' => 12], 'El centro no tiene cifras de la Serie P en el mes 12 de 2026.'],
 			'a year with no figure, of a row' => [['comparar' => '2026', 'mes' => 12, 'fila' => self::MAIN], 'El centro no tiene cifras de la Serie P en el mes 12 de 2026.'],
 			'a row' => [['fila' => 'P1206010'], 'Esa fila no está en la sección del formulario de 2026.'],
-		];
-	}
+		] as $what => [$asked, $sentence]) {
+			$response = self::answer(...$asked + ['anio' => 2026, 'mes' => 6, 'serie' => 'P', 'hoja' => 'P6', 'seccion' => 'A.1']);
 
-	/** @dataProvider refused */
-	public function testWhatTheFormDoesNotHaveIsRefusedWithASentence(array $asked, string $sentence): void {
-		self::loadP(self::deis(6, self::MAIN, [1 => '1004']));
-
-		$response = self::answer(...$asked + ['anio' => 2026, 'mes' => 6, 'serie' => 'P', 'hoja' => 'P6', 'seccion' => 'A.1']);
-
-		self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => $sentence]], [$response->getStatus(), $response instanceof DataResponse ? $response->getData() : null]);
+			self::assertSame([Http::STATUS_UNPROCESSABLE_ENTITY, ['message' => $sentence]], [$response->getStatus(), $response instanceof DataResponse ? $response->getData() : null], $what);
+		}
 	}
 }
