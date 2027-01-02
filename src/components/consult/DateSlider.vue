@@ -38,9 +38,7 @@
 			<div class="estadistica-fecha__ticks" aria-hidden="true">
 				<span v-for="(date, i) in dates" :key="date" :style="{ '--at': placeOf(i) }" />
 			</div>
-			<div class="estadistica-fecha__years" :class="{ 'estadistica-fecha__years--many': years.length > 6 }" aria-hidden="true">
-				<span v-for="year in years" :key="year.name" :style="{ '--at': placeOf(year.middle) }">{{ year.name }}</span>
-			</div>
+			<YearNames class="estadistica-fecha__years" :years="years" />
 		</div>
 		<NcButton
 			aria-label="Fecha siguiente"
@@ -58,6 +56,7 @@
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcIconSvgWrapper from '@nextcloud/vue/components/NcIconSvgWrapper'
+import YearNames from './YearNames.vue'
 import { mdiChevronLeft, mdiChevronRight } from '../../icons.js'
 import { dateName } from '../../query.js'
 import { capitalized } from '../../status.js'
@@ -65,7 +64,7 @@ import { capitalized } from '../../status.js'
 export default {
 	name: 'DateSlider',
 
-	components: { NcButton, NcIconSvgWrapper },
+	components: { NcButton, NcIconSvgWrapper, YearNames },
 
 	props: {
 		/** The dates it stops at, as YYYY-MM, oldest first; at least one. */
@@ -108,7 +107,7 @@ export default {
 		/** Each year with a date, and the middle of its dates, where its name goes. */
 		years() {
 			const names = this.dates.map((date) => date.slice(0, 4))
-			return [...new Set(names)].map((name) => ({ name, middle: (names.indexOf(name) + names.lastIndexOf(name)) / 2 }))
+			return [...new Set(names)].map((name) => ({ name, at: this.placeOf((names.indexOf(name) + names.lastIndexOf(name)) / 2) }))
 		},
 	},
 
@@ -147,7 +146,6 @@ export default {
 
 .estadistica-fecha__track {
 	--thumb: 24px;
-	container-type: inline-size;
 	flex: 1 1 200px;
 	min-width: 0;
 }
@@ -210,37 +208,26 @@ export default {
 	box-shadow: 0 0 0 1px var(--color-primary-element);
 }
 
-.estadistica-fecha__ticks,
-.estadistica-fecha__years {
+.estadistica-fecha__ticks {
 	position: relative;
 	height: 5px;
 }
 
+/* Each name's middle is under the thumb's at the middle of its dates, the newest's too. */
 .estadistica-fecha__years {
-	height: 1.3em;
-	color: var(--color-text-maxcontrast);
-	font-size: var(--font-size-small, 13px);
+	--last: 100%;
+	margin-inline: calc(var(--thumb) / 2);
 	line-height: 1.3;
-}
-
-.estadistica-fecha__ticks span,
-.estadistica-fecha__years span {
-	position: absolute;
-	inset-inline-start: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at));
-	transform: translateX(-50%);
+	transform: translateX(-2ch);
 }
 
 .estadistica-fecha__ticks span {
+	position: absolute;
+	inset-inline-start: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--at));
+	transform: translateX(-50%);
 	width: 1px;
 	height: 100%;
 	background-color: var(--color-border-maxcontrast);
-}
-
-/* More than six years do not fit side by side on a phone: every other one is written, the last always. */
-@container (max-width: 440px) {
-	.estadistica-fecha__years--many span:nth-last-child(even) {
-		display: none;
-	}
 }
 
 @media (max-width: 1020px) {
