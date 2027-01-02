@@ -346,7 +346,7 @@ describe('Consult', () => {
 		years({ ...FORMS, 2026: { index: { ...INDEX, series: INDEX.series.map((one) => ({ ...one, fechas })) }, seccion: SECCION } })
 		const { wrapper } = await walk('P', 'P6', 'A.1')
 		expect(wrapper.findAll('.estadistica-fecha__years span')).toHaveLength(fechas.length)
-		expect(wrapper.find('.estadistica-fecha__years--many').exists()).toBe(many)
+		expect(wrapper.find('.estadistica-years--many').exists()).toBe(many)
 	})
 
 	it('says the months of the other series with no day', async () => {

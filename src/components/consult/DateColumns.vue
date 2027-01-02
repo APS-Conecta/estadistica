@@ -41,9 +41,7 @@
 				<span v-if="years.length && chosen.includes(i)" class="estadistica-fechas__marca" aria-hidden="true">▼</span>
 			</NcButton>
 		</div>
-		<div v-if="isDrawn" class="estadistica-fechas__anios" aria-hidden="true">
-			<span v-for="year in calendar" :key="year.name" :style="{ flexGrow: year.dates }">{{ year.name }}</span>
-		</div>
+		<YearNames v-if="isDrawn" class="estadistica-fechas__anios" :years="calendar" />
 		<p>{{ summary }}</p>
 		<p v-if="years.length || columna.estados.includes('no_comparable')" class="estadistica-fechas__hint">
 			<template v-if="years.length">
@@ -58,6 +56,7 @@
 
 <script>
 import NcButton from '@nextcloud/vue/components/NcButton'
+import YearNames from './YearNames.vue'
 import { dateName } from '../../query.js'
 import { capitalized } from '../../status.js'
 import { figure, inWords } from './figures.js'
@@ -66,7 +65,7 @@ import { limitInWords } from './stops.js'
 export default {
 	name: 'DateColumns',
 
-	components: { NcButton },
+	components: { NcButton, YearNames },
 
 	props: {
 		/** One of the columnas of GET rem/fila. */
@@ -110,9 +109,10 @@ export default {
 			return this.years.length ? this.years : [this.at]
 		},
 
+		/** Each year with a date, and where its dates start. */
 		calendar() {
 			const names = this.fechas.map((fecha) => fecha.slice(0, 4))
-			return [...new Set(names)].map((name) => ({ name, dates: names.filter((one) => one === name).length }))
+			return [...new Set(names)].map((name) => ({ name, at: names.indexOf(name) / names.length }))
 		},
 
 		/** The years with a date whose figure DEIS's file does not let the app know. */
@@ -259,18 +259,6 @@ export default {
 	.estadistica-fechas__fecha {
 		--default-grid-baseline: 0px;
 	}
-}
-
-.estadistica-fechas__anios {
-	display: flex;
-	color: var(--color-text-maxcontrast);
-	font-size: var(--font-size-small, 13px);
-}
-
-.estadistica-fechas__anios span {
-	flex: 1 1 0;
-	min-width: 0;
-	overflow: hidden;
 }
 
 .estadistica-fechas__hint {
