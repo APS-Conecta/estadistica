@@ -7,6 +7,111 @@ Versioning: [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-02
+
+### Added
+
+- La aplicación guarda cada hoja del REM como la dibuja el formulario de su año: su título, sus secciones, todas sus
+  filas en orden, las que el DEIS cerró y qué suma cada total. Las metas no cambian (#285).
+- «Consultar el REM», en el menú de Estadística: abre cualquier hoja y sección del REM como la dibuja el formulario del
+  DEIS y mira las cifras que informó el centro, aunque ninguna meta las cuente. Las secciones sin informar van en gris,
+  un guion significa «sin informar» y cada sección tiene su propia dirección para guardarla o compartirla (#287).
+- «Consultar el REM» tiene un deslizador con todas las fechas en que el centro informó: arrástralo, usa sus flechas o el
+  teclado. Una fecha de otro año se ve en el formulario de ese año, con sus propias hojas, secciones y filas, aunque
+  los formularios de hoy no las tengan (#289).
+- «Solo filas con datos», sobre la tabla de «Consultar el REM», deja las filas que tienen cifra en la fecha que miras
+  (#289).
+- Si el archivo del DEIS no dice en qué columna va una cifra, «Consultar el REM» marca la fila con † y explica por qué
+  esa cifra queda en blanco (#289).
+- «Consultar el REM» muestra la cifra de los totales del formulario, los que el DEIS publica sin cifra: cada uno se
+  calcula con la fórmula del propio formulario y las cifras del centro en esa fecha. Si un total no suma todas las filas
+  de su tabla, bajo la tabla dice cuáles suma, y en qué columnas suma menos. Si el archivo del DEIS no permite
+  calcularlo, lleva ‡ y queda en blanco (#290).
+- «Consultar el REM» tiene una columna «Evolución»: una línea pequeña con la primera columna de la tabla en todas las
+  fechas que informó el centro, y un punto en la fecha que miras. Parte en 0 y se corta donde no hay cifra (#291).
+- La línea solo une años en que la fila y la columna son las mismas en el formulario del DEIS. Si un año dice otra cosa
+  con el mismo código, la línea llega hasta ahí; deja el cursor sobre ella para ver el año y qué decía ese formulario
+  (#291).
+- «Consultar el REM» compara años: «Comparar años», sobre la tabla, pone los años que elijas uno al lado del otro, en el
+  corte de junio o de diciembre de la Serie P, o en el mes que quieras de las otras series. Eliges la columna del
+  formulario, y «Cambio» dice cuánto va del primer año al último (#292).
+- Las filas son las del formulario del año más nuevo que elijas. Un año en que la fila o la columna no era la misma
+  queda en gris; deja el cursor sobre la casilla para ver por qué (#292).
+- En «Consultar el REM», cada fila abre su propia página: elige su nombre en la tabla. Muestra el total de la fecha y el
+  de un año antes, las edades por sexo como una pirámide con la cifra junto a cada barra, y las demás columnas del
+  formulario en «En esta misma fila» (#293).
+- En la página de una fila, cada fecha es una columna: elige una para ver la fila en esa fecha. Debajo dice cuál es la
+  más alta, desde qué año se compara y qué decía la fila antes, si su texto cambió (#293).
+- Donde la fila tiene un total, «% del total» muestra cada edad como porcentaje de él, o del total de su sexo si el
+  formulario lo trae (#293).
+- En «Consultar el REM», la página de una fila también compara años: muestra sus totales año por año con «Cambio», sus
+  edades por sexo y las demás columnas del formulario. En las edades, mientras más intenso es el color, más alta es la
+  cifra (#294).
+- Los años y el corte son los de la sección: se mantienen al abrir una fila y al volver. En las columnas de cada fecha,
+  una marca señala los años que comparas; elige una del mismo corte para agregar o quitar su año (#294).
+- Si el formulario de un año tenía otras edades, la página lo dice (#294).
+- En «Consultar el REM» puedes ver las cifras de «Solo el mes» o «Desde enero», que suma los meses del año hasta la fecha
+  elegida. Está en la sección, en la página de una fila y al comparar años, y se mantiene al pasar de una a otra (#295).
+- Solo se suma lo que se hizo en el mes. Las personas, lo que hay en una fecha y la capacidad no se suman, según el manual
+  del REM de cada sección; ante la duda, tampoco. Donde no se suma, la casilla dice por qué (#295).
+- Un mes sin cifra no suma nada, y la página dice cuál es (#295).
+- Una fila que un formulario más nuevo trae por primera vez, o con otro texto, aparece como «Nueva» y va mes a mes (#295).
+- En «Consultar el REM» puedes preguntar con tus palabras, como «personas mayores en control» o «embarazadas en control».
+  Si una fila calza claramente mejor que las demás, se abre de inmediato, y más abajo están las otras que calzan. Si no,
+  ves una lista de hasta diez filas, cada una con su última cifra y su evolución (#296).
+- También puedes escribir una hoja, una sección o un código, como «P6» o «A05 sección N», y vas directo (#296).
+- La búsqueda encuentra también las filas que solo tenían los formularios anteriores, y dice hasta qué año (#296).
+- Tu pregunta no se guarda ni queda en ningún registro (#296).
+- En «Consultar el REM», preguntar por un programa abre su fila principal: «salud mental», «embarazadas en control»,
+  «ingresos de personas mayores» o «consultas médicas» (#297).
+- Lo que escribas de edad y sexo queda destacado en la fila, con sus cifras arriba. Si el formulario no tiene esa edad, la
+  página te dice cuáles tiene (#297).
+- Con un año o un mes, la fila se abre en esa fecha. Con varios años, «entre 2019 y 2026», «compara» o «evolución», se abre
+  «Comparar años» (#297).
+- Si preguntas por dos cosas que el REM cuenta por separado, como migrantes de 15 a 19 años, ves las dos cifras y el aviso de
+  que el REM no las cruza. La app no estima nada (#297).
+- Bajo el buscador ves qué se leyó en tu pregunta, y los años de los que el centro no tiene cifras (#297).
+- En «Consultar el REM», el botón «Qué dice el manual» muestra lo que el manual del DEIS pide registrar en esa sección, con
+  sus mismas palabras, el nombre del documento y la página impresa donde está. También aparece en la página de cada fila
+  (#298).
+- El texto es del manual del año que estás viendo, 2026 o 2027. Si el manual no describe una sección, el botón no aparece
+  (#298).
+- En «Consultar el REM», bajo cada tabla y cada fila dice de dónde sale la cifra: el formulario y su serie, hoja, sección,
+  fila y código, la fecha, y si viene de la planilla del establecimiento, con el día en que se guardó, o de los datos
+  públicos DEIS. Con varias fechas a la vista, dice cuáles son de una planilla (#299).
+- El botón «Planilla» abre la planilla del centro de ese mes, si puedes verla en Archivos. En un mes que viene del DEIS, o
+  cuando «Desde enero» suma varias planillas, el botón no aparece (#299).
+- La página de una fila que es un total del formulario lo dice y nombra las filas que suma (#299).
+- En «Consultar el REM», el botón «Excel» descarga lo que tienes en pantalla: la tabla o la fila, con la fecha o los años,
+  las columnas y las filas que elegiste, en el mismo orden. Las cifras llegan como números, lo que está sin informar queda
+  en blanco, y arriba dice el centro, la fecha y de dónde salen (#300).
+- «Imprimir» en «Consultar el REM»: la sección o la fila que tienes abierta sale en papel con su título, el centro, la
+  fecha o los años que comparas, todas sus filas y columnas y de dónde vienen las cifras, sin menú ni buscador. Una tabla
+  ancha sale con la hoja horizontal, los encabezados se repiten en cada página y con el tema oscuro también sale en negro
+  sobre blanco. El «Informe del mes» se imprime igual que antes (#301).
+
+### Changed
+
+- Si no has elegido un primer año, la aplicación guarda el REM desde 2017. Los años que faltan se cargan solos, del más
+  nuevo al más antiguo, una serie por hora. El Resumen, las metas y Configuración muestran los mismos años que antes, y
+  un primer año ya elegido se queda como está (#288).
+- «Consultar el REM» cabe en un computador portátil y en el teléfono. En una pantalla angosta el menú de Estadística
+  parte plegado solo en esa página, y ahí la tabla muestra cinco años sin moverse hacia el lado. En el teléfono eliges la
+  hoja y la sección en dos listas, los botones son más altos, y al mover una tabla quedan a la vista sus encabezados y los
+  nombres de las filas (#302).
+
+### Fixed
+
+- Cuando el diccionario de un año se contradice, la aplicación deja sin nombre solo la columna que está mal y conserva la
+  fila: ya no muestra una cifra con el nombre de otra columna. También lee el de la Serie BS de 2018, que antes fallaba.
+  Las metas de 2026 y 2027 no cambian (#286).
+- En «Consultar el REM», si el archivo del DEIS no permite leer la cifra de algunos años, la página de una fila dice cuál es
+  la más alta de las fechas que se pueden leer y nombra los años que faltan (#322).
+- La explicación de un año que no se compara, en la página y en el Excel, incluye que la aplicación puede no tener el
+  formulario de un año (#322).
+- Un formulario nuevo del DEIS se puede buscar apenas la aplicación lo recibe: ya no hace falta que alguien abra antes ese
+  año (#322).
+
 ## [0.7.0] - 2026-12-30
 
 ### Changed
