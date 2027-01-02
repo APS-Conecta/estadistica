@@ -92,6 +92,7 @@ slice that has a screen; when that stops fitting, it wants a real suite.
 """
 
 import base64
+import itertools
 import json
 import math
 import os
@@ -2081,7 +2082,7 @@ def rem_row_years(page, where):
     try:
         failures = rem_row_years_walk(page, where)
         with serie_a(SERIE_A_N, METAS_YEAR):
-            return failures + rem_fits(page, where)
+            return failures + rem_fits(page, where) + rem_year_names(page, where)
     finally:
         forget_serie_p(SERIE_P_YEARS)
         load_serie_p({METAS_YEAR: SERIE_P[METAS_YEAR]})
@@ -2440,6 +2441,103 @@ def rem_fits(page, where):
             failures.append(
                 f"{where}: at 390 px the keyboard reaches {reached}, not {expected}"
             )
+    page.set_viewport_size(size)
+    return failures
+
+
+# The names of the years under the dates: what each says, where its letters start and end, whether they show, and whether whole.
+YEAR_NAMES = """(names) => names.map((name) => {
+    const letters = document.createRange()
+    letters.selectNodeContents(name.lastChild)
+    const { left, right, top, bottom } = letters.getBoundingClientRect()
+    let isShown = name.checkVisibility({ visibilityProperty: true }), isWhole = true
+    for (let box = name; !box.matches('section, .estadistica-consult__header'); box = box.parentElement) {
+        if (getComputedStyle(box).overflowX === 'visible') continue
+        const clip = box.getBoundingClientRect(), middle = (top + bottom) / 2
+        isShown &&= middle > clip.top && middle < clip.bottom && right > clip.left && left < clip.right
+        isWhole &&= left > clip.left - 0.5 && right < clip.right + 0.5
+    }
+    return { year: name.textContent, left, right, isShown, isWhole }
+})"""
+
+
+def rem_year_names(page, where):
+    """The years under the dates of «Consultar el REM» (#325), in a sección and on a row's page, when the newest has one
+    date: Serie P's cuts from June of 2017 to June of 2027, and the months from January of 2017 to January of 2027, the two
+    served over SERIE_P_YEARS and SERIE_A_N. Under the slider and under the columns each name written is whole and apart from
+    the next, the newest is there, and no fewer than five are, at 1440 px with the menu open and folded, 1280, 768 and
+    390 px, and a row's columns on paper."""
+    failures = []
+    size = page.viewport_size
+    newest = METAS_YEAR + 1
+    months = [
+        f"{anio}-{mes:02d}" for anio in range(2017, newest + 1) for mes in range(1, 13)
+    ]
+    dates = {
+        "P": [mes for mes in months if mes[5:] in ("06", "12")][:-1],
+        "A": months[:-11],
+    }
+
+    def served(route):
+        """GET rem/hojas and rem/fila with every one of the dates; a row's figures at each are those of METAS_YEAR's June."""
+        response = route.fetch()
+        body = response.json()
+        data = body["ocs"]["data"]
+        for serie in data.get("series", []):
+            serie["fechas"] = dates.get(serie["serie"], serie["fechas"])
+        if "columnas" in data:
+            june = [one["mes"] for one in data["fechas"]].index(f"{METAS_YEAR}-06")
+            every = dates[data["serie"]]
+            data["fechas"] = [{**data["fechas"][june], "mes": mes} for mes in every]
+            for columna in data["columnas"]:
+                for what in ("cifras", "estados", "no_suman"):
+                    columna[what] = [columna[what][june]] * len(every)
+        route.fulfill(response=response, json=body)
+
+    slider, columns = ".estadistica-fecha__years", ".estadistica-fechas__anios"
+
+    def look(selectors, at):
+        for selector in selectors:
+            names = page.locator(f"{selector} span").evaluate_all(YEAR_NAMES)
+            shown = [name for name in names if name["isShown"]]
+            written = [name["year"] for name in shown]
+            cut = [name["year"] for name in shown if not name["isWhole"]]
+            touching = [
+                f"{one['year']}{after['year']}"
+                for one, after in itertools.pairwise(shown)
+                if after["left"] - one["right"] < 1
+            ]
+            if cut or touching or written[-1:] != [str(newest)] or len(written) < 5:
+                failures.append(
+                    f"{where} {at}, {selector}: of the years {written}, cut: {cut}, touching: {touching}"
+                )
+
+    pattern = re.compile(r"/rem/(hojas|fila)\b")
+    page.route(pattern, served)
+    for place, address, selectors in (
+        ("seccion", "P/P6/A.1", [slider]),
+        ("a05-seccion", "A/A05/N", [slider]),
+        ("fila", "P/P6/A.1/fila/P6221000", [slider, columns]),
+        ("a05-fila", "A/A05/N/fila/05227400", [slider, columns]),
+    ):
+        page.set_viewport_size({"width": 1440, "height": WINDOWS[1440]})
+        open_address(page, f"#/rem/{address}/{METAS_YEAR}-06")
+        page.locator(f"{selectors[-1]} span").first.wait_for(timeout=30_000)
+        unfold_menu(page)
+        menu_opens(page, True)
+        look(selectors, f"{place} at 1440 px, the menu open")
+        page.screenshot(path=str(SHOTS / f"{where}-rem-anios-{place}.png"))
+        page.locator("button.app-navigation-toggle").click()
+        menu_opens(page, False)
+        for width in (1440, 1280, 768, 390):
+            page.set_viewport_size({"width": width, "height": WINDOWS[width]})
+            look(selectors, f"{place} at {width} px")
+        if columns in selectors:
+            page.set_viewport_size(PAPER)
+            page.emulate_media(media="print")
+            look([columns], f"{place} on paper")
+            page.emulate_media(media="null")
+    page.unroute(pattern, served)
     page.set_viewport_size(size)
     return failures
 
@@ -5860,7 +5958,7 @@ def main():
         "ok    «Excel» saves a sección and a row of it at a date, by years and since January, each under its own name with the rows of the screen in its order and its figures as numbers, and says when there is no file, in Chromium and Firefox"
     )
     print(
-        "ok    «Consultar el REM» fits 1920, 1440, 1366, 1280 and 768 px with nothing that scrolls sideways, and 390 px with only its tables, their headings and names in view, its controls 44 px high and in the keyboard's order; it folds the app's menu up to 1400 px for itself alone, in Chromium and Firefox"
+        "ok    «Consultar el REM» fits 1920, 1440, 1366, 1280 and 768 px with nothing that scrolls sideways, and 390 px with only its tables, their headings and names in view, its controls 44 px high and in the keyboard's order; every year it writes under its dates is whole and apart from the next, the newest always there; it folds the app's menu up to 1400 px for itself alone, in Chromium and Firefox"
     )
     print(
         "ok    its slider passes through every date by mouse, arrows and keyboard, each in its year's own form, one step of the history a drag, the table where it was scrolled and dimmed while a year is on its way, and P1 A's «Total» its figure and the rows it adds in each, in Chromium and Firefox"
