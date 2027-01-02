@@ -2479,8 +2479,11 @@ def rem_year_names(page, where):
     }
 
     def served(route):
-        """GET rem/hojas and rem/fila with every one of the dates; a row's figures at each are those of METAS_YEAR's June."""
-        response = route.fetch()
+        """GET rem/hojas and rem/fila with every one of the dates; a row's figures at each are those of METAS_YEAR's June.
+        The newest year, which the page asks for ahead, is answered with METAS_YEAR's form: the instance has none of it."""
+        response = route.fetch(
+            url=route.request.url.replace(f"anio={newest}", f"anio={METAS_YEAR}")
+        )
         body = response.json()
         data = body["ocs"]["data"]
         for serie in data.get("series", []):
@@ -2512,7 +2515,7 @@ def rem_year_names(page, where):
                     f"{where} {at}, {selector}: of the years {written}, cut: {cut}, touching: {touching}"
                 )
 
-    pattern = re.compile(r"/rem/(hojas|fila)\b")
+    pattern = re.compile(r"/rem/(hojas|seccion|fila)\b")
     page.route(pattern, served)
     for place, address, selectors in (
         ("seccion", "P/P6/A.1", [slider]),
