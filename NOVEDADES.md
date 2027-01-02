@@ -2,6 +2,15 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Novedades de Estadística
 
+## 0.8.0 - 2027-01-02
+
+- Antes de actualizar: si no elegiste un primer año en «Años de historia», las cifras del REM desde 2017 se cargan solas, en dos o tres días. Si guardas «Años de historia» sin cambiarlo, 2017 queda como el primer año elegido, y el «Resumen» y las metas también parten ahí.
+- Después de actualizar, «Consultar el REM» se completa de a poco durante el primer día.
+- «Consultar el REM» es una página nueva para todas las personas: pregunta con tus palabras o elige la hoja y la sección, y mira cualquier fila del REM con las cifras de tu centro.
+- Mueve la fecha para ver cada corte o mes, o compara los años que elijas. Los años en que la fila decía otra cosa quedan en gris.
+- Descarga la tabla en Excel, imprímela o abre la planilla de tu centro.
+- Si no elegiste un primer año, la aplicación guarda ahora el REM desde 2017. Los años que faltan se cargan solos, en dos o tres días.
+
 ## 0.7.0 - 2026-12-30
 
 - Antes de actualizar: la aplicación deja de tener «Consultar», «Preguntas», «Tableros» y los Archivos de la unidad. Al actualizar se borran las preguntas y los tableros guardados, y las cifras leídas de esos archivos. No se pueden recuperar. Los archivos siguen en Archivos. Si necesitas alguna de esas cifras, guárdala antes.
